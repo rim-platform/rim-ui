@@ -95,6 +95,16 @@ export const MESSAGE_BOT_FIELDS = gql`
   }
 `;
 
+/**
+ * How a message was posted when not by the person's own client. Asked for only from a server
+ * that lists `message_posted_via`.
+ */
+export const MESSAGE_POSTED_VIA_FIELDS = gql`
+  fragment MessagePostedViaFields on Message {
+    postedVia
+  }
+`;
+
 export const REACTION_FIELDS = gql`
   fragment ReactionFields on ReactionGroup {
     emoji

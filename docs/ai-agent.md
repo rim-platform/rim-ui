@@ -305,9 +305,12 @@ confirming that one change, unless a plugin says a command you approved only rea
   program's next request within 10 seconds is refused. While any dialog is open, a program's
   request is refused and can be retried; your own commands replace a program's dialog, which ends as
   discarded. Locking the account or turning the switch off also ends it as discarded. The message
-  goes out under your name, and the others in the channel are not told a program wrote it. The audit
-  log records that an agent started it, which an Owner or Moderator can read. The server's AI
-  command switch applies: on a server that has it off, sending is refused before you're asked.
+  goes out under your name. On a server that lists `message_posted_via` (`Message.postedVia`), the
+  others in the channel see a small mark next to its time, "Sent by an agent, approved by" and your
+  name, which stays when the message is edited; it is what the app shows, so a modified app could
+  leave it out. The audit log records that an agent started it, which an Owner or Moderator can
+  read. The server's AI command switch applies: on a server that has it off, sending is refused
+  before you're asked.
 - **RIM commands.** Nothing is approved to start with, and what you approved for the assistant
   doesn't carry over. The **RIM commands** section of **Choose its commands** lists, by category,
   the commands the server lists for agents in the workspaces the program has a grant in, that the

@@ -6,10 +6,14 @@ import type { ReactNode } from "react";
 import { queryKeys } from "../../../core/query/keys";
 
 const requestMock = vi.fn();
-const botsMock = vi.hoisted(() => ({ listed: false }));
+const botsMock = vi.hoisted(() => ({ listed: false, postedVia: false }));
 vi.mock("../../updater/api/serverCapabilities", () => ({
-  botDisclosureDocument: async (documents: { plain: string; withBots: string }) =>
-    botsMock.listed ? documents.withBots : documents.plain,
+  postedViaDocument: async (documents: { plain: string; withBots: string; withAgents: string }) =>
+    botsMock.postedVia
+      ? documents.withAgents
+      : botsMock.listed
+        ? documents.withBots
+        : documents.plain,
 }));
 
 vi.mock("../../../core/graphql/client", () => ({
@@ -103,6 +107,18 @@ describe("lens api hooks", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     botsMock.listed = false;
     expect(requestMock.mock.calls[0][0]).toContain("query ApplyChannelLensWithBots");
+    expect(requestMock.mock.calls[0][0]).toContain("isBot");
+    expect(requestMock.mock.calls[0][0]).not.toContain("postedVia");
+  });
+
+  it("asks for postedVia only of a server that lists message_posted_via", async () => {
+    botsMock.postedVia = true;
+    requestMock.mockResolvedValue({ applyChannelLens: [] });
+    const { result } = renderHook(() => useApplyLens("ws-1", "conv-1", "lens-1"), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    botsMock.postedVia = false;
+    expect(requestMock.mock.calls[0][0]).toContain("query ApplyChannelLensWithAgents");
+    expect(requestMock.mock.calls[0][0]).toContain("postedVia");
     expect(requestMock.mock.calls[0][0]).toContain("isBot");
   });
 

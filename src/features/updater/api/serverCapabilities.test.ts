@@ -15,7 +15,9 @@ import {
   hasCapability,
   MESSAGE_EDITED_AT,
   MESSAGE_FLAG,
+  MESSAGE_POSTED_VIA,
   messageReadDocument,
+  postedViaDocument,
   READ_MARKER,
   serverHasCapability,
   spaceHasCapability,
@@ -111,10 +113,20 @@ describe("messageReadDocument", () => {
     queryClient.clear();
   });
 
-  const documents = { plain: "plain", withEdits: "edits", withFlags: "flags", withBots: "bots" };
+  const documents = {
+    plain: "plain",
+    withEdits: "edits",
+    withFlags: "flags",
+    withBots: "bots",
+    withAgents: "agents",
+  };
 
   it("picks the newest document the server's capabilities allow", async () => {
     const cases = [
+      {
+        capabilities: [MESSAGE_EDITED_AT, MESSAGE_FLAG, BOT_DISCLOSURE, MESSAGE_POSTED_VIA],
+        document: "agents",
+      },
       { capabilities: [MESSAGE_EDITED_AT, MESSAGE_FLAG, BOT_DISCLOSURE], document: "bots" },
       { capabilities: [MESSAGE_EDITED_AT, MESSAGE_FLAG], document: "flags" },
       { capabilities: [MESSAGE_EDITED_AT], document: "edits" },
@@ -141,5 +153,24 @@ describe("botDisclosureDocument", () => {
     await expect(botDisclosureDocument(documents)).resolves.toBe("bots");
     queryClient.setQueryData(queryKeys.serverInfo, fakeServerInfo({}, { capabilities: [] }));
     await expect(botDisclosureDocument(documents)).resolves.toBe("plain");
+  });
+});
+
+describe("postedViaDocument", () => {
+  afterEach(() => {
+    queryClient.clear();
+  });
+
+  it("asks for postedVia only of a server that lists message_posted_via", async () => {
+    const documents = { plain: "plain", withBots: "bots", withAgents: "agents" };
+    const cases = [
+      { capabilities: [BOT_DISCLOSURE, MESSAGE_POSTED_VIA], document: "agents" },
+      { capabilities: [BOT_DISCLOSURE], document: "bots" },
+      { capabilities: [], document: "plain" },
+    ];
+    for (const { capabilities, document } of cases) {
+      queryClient.setQueryData(queryKeys.serverInfo, fakeServerInfo({}, { capabilities }));
+      await expect(postedViaDocument(documents)).resolves.toBe(document);
+    }
   });
 });

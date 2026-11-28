@@ -92,10 +92,12 @@ describe("skew check", () => {
     const refused = refusedOperations(schemaWithoutEditTimes(), documents);
     expect(refused.map((r) => r.label).sort()).toEqual([
       "query HostCapabilities",
+      "query MessagesWithAgents",
       "query MessagesWithBots",
       "query MessagesWithEdits",
       "query MessagesWithFlags",
       "query ServerInfo",
+      "query ThreadMessagesWithAgents",
       "query ThreadMessagesWithBots",
       "query ThreadMessagesWithEdits",
       "query ThreadMessagesWithFlags",
@@ -106,11 +108,14 @@ describe("skew check", () => {
     const refused = refusedOperations(schemaWithoutMessageFlags(), documents);
     expect(refused.map((r) => r.label).sort()).toEqual([
       "mutation ClearMessageFlag",
+      "query MessageChangesWithAgents",
       "query MessageChangesWithFlags",
       "query MessageReportWithAutomatic",
       "query MessageReportsWithAutomatic",
+      "query MessagesWithAgents",
       "query MessagesWithBots",
       "query MessagesWithFlags",
+      "query ThreadMessagesWithAgents",
       "query ThreadMessagesWithBots",
       "query ThreadMessagesWithFlags",
     ]);
@@ -152,11 +157,30 @@ describe("skew check", () => {
         .map((r) => r.label)
         .sort(),
     ).toEqual([
+      "query ApplyChannelLensWithAgents",
       "query ApplyChannelLensWithBots",
+      "query MessagesWithAgents",
       "query MessagesWithBots",
+      "query PinnedMessagesWithAgents",
       "query PinnedMessagesWithBots",
       "query ServerMembersWithBots",
+      "query ThreadMessagesWithAgents",
       "query ThreadMessagesWithBots",
+    ]);
+  });
+
+  it("refuses only the posted-via documents on a server without message_posted_via", () => {
+    const schema = schemaWithoutFields({ Message: ["postedVia"] });
+    expect(
+      refusedOperations(schema, documents)
+        .map((r) => r.label)
+        .sort(),
+    ).toEqual([
+      "query ApplyChannelLensWithAgents",
+      "query MessageChangesWithAgents",
+      "query MessagesWithAgents",
+      "query PinnedMessagesWithAgents",
+      "query ThreadMessagesWithAgents",
     ]);
   });
 

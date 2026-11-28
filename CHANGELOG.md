@@ -22,6 +22,14 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Added
+
+- A message an agent posted, from the Assistant or an agent outside RIM, after the person
+  approved it, shows a small ✦ mark next to its time, in the channel, threads, Home, Unreads and
+  the pinned list. Hovering or focusing it says "Sent by an agent, approved by" and the person's
+  name. The mark stays when the message is edited. It needs a server that lists
+  `message_posted_via`; an older server shows such messages as before.
+
 ### Changed
 
 - Builds in debug mode, such as `npm run tauri dev`, use the identifier `com.rim.rim-ui.dev`, so

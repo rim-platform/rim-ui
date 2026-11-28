@@ -451,9 +451,11 @@ Read the text before you send it. The agent may have read something meant to ste
 
 After you throw a message away, or let it expire, the same agent can't ask again for 10 seconds.
 
-The message goes out under your name. Other people in the channel aren't told that a program wrote
-it. The workspace's audit log records that an agent started it, and the workspace's Owner and
-Moderators can read that log.
+The message goes out under your name. On a server that supports it, the message shows a small ✦
+mark next to its time, and hovering or focusing the mark says "Sent by an agent, approved by" and
+your name. The mark stays when the message is edited. It is what the app shows, so a modified app
+could leave it out. The workspace's audit log records that an agent started it, and the
+workspace's Owner and Moderators can read that log.
 
 On a server whose operator switched off AI commands, posting is refused before you're asked.
 

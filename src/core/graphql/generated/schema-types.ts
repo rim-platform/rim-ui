@@ -1549,6 +1549,13 @@ export type Message = {
   mentionedUserIds: Array<Scalars['ID']['output']>;
   mentions: Array<User>;
   parentMessageId?: Maybe<Scalars['ID']['output']>;
+  /**
+   * How the message was posted when not by the person's own client: `AGENT` when an agent's
+   * call posted it (the initiator is the client's word, as on every `executeCommand` call);
+   * null otherwise and for a deleted message. Kept when the message is edited. Listed in
+   * `serverInfo.capabilities` as `message_posted_via`.
+   */
+  postedVia?: Maybe<MessagePostedVia>;
   reactions: Array<ReactionGroup>;
   rootThreadId?: Maybe<Scalars['ID']['output']>;
   sentAt: Scalars['DateTime']['output'];
@@ -1635,6 +1642,15 @@ export type MessagePage = {
   pageInfo: PageInfo;
   prev?: Maybe<MessageCursorOutput>;
 };
+
+/** How a message was posted when not by the person's own client. */
+export enum MessagePostedVia {
+  /**
+   * An `executeCommand` call with the initiator `AGENT` posted it, directly or as a step of a
+   * macro the agent ran.
+   */
+  AGENT = 'AGENT'
+}
 
 /**
  * A member's report of a message. `messageText` and `messageAuthorId` are present only when
@@ -4866,7 +4882,7 @@ export type ServerInfo = {
    * `read_marker` (`UnreadCount.unreadAfter`, `markAsUnread`, the `ReadMarkerRewound` event),
    * `bot_events` (`Bot.seesMemberJoins`, the same field of `CreateBotInput` and `UpdateBotInput`,
    * and `/api/bot/v1/events`), `pipeline_post_as_bot` (`PipelineActionGql.postAsBot`,
-   * `PipelineActionInput.postAsBot`).
+   * `PipelineActionInput.postAsBot`), `message_posted_via` (`Message.postedVia`).
    * A client ignores names it does not know.
    */
   capabilities: Array<Scalars['String']['output']>;

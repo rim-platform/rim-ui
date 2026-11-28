@@ -9,6 +9,7 @@ import {
 } from "../../features/workspaces/state/useRemovalNotices";
 import { queryKeys, VOLATILE_WORKSPACE_KEY_ROOTS } from "../query/keys";
 import type { MessageEventData, WorkspaceEvent } from "./types";
+import { MessagePostedVia } from "../graphql/generated/schema-types";
 import { requestCacheSync } from "../../features/messages/runtime/messageCacheSync";
 
 let connectedHandler: (() => void) | null = null;
@@ -651,6 +652,65 @@ describe("useWorkspaceEvents message edits", () => {
     const qc = timelineWith("2026-10-27T11:00:00Z");
     applyWorkspaceEvent(edited(), qc, "ws-1");
     expect(cached(qc)).toMatchObject({ text: "hi again", editedAt: "2026-10-27T11:00:00Z" });
+  });
+});
+
+describe("useWorkspaceEvents agent posts", () => {
+  const key = queryKeys.messages("ws-1", "c-1");
+
+  /** A client holding c-1's timeline, with m-1 marked as `postedVia` when given. */
+  function timelineWith(postedVia?: MessagePostedVia | null): QueryClient {
+    const qc = new QueryClient();
+    const items =
+      postedVia === undefined
+        ? []
+        : [{ id: "m-1", text: "hi", isDeleted: false, sentAt: "x", postedVia }];
+    qc.setQueryData(key, {
+      pages: [{ items, next: null, prev: null, pageInfo: { hasNext: false, hasPrev: false } }],
+      pageParams: [null],
+    });
+    return qc;
+  }
+
+  /** m-1 of c-1 as `type`, with `posted_via` when given. */
+  function event(
+    type: "NewMessage" | "MessageUpdated",
+    postedVia?: "agent" | null,
+  ): WorkspaceEvent {
+    const base = newMessage("c-1");
+    if (base.type !== "NewMessage") throw new Error("not a NewMessage");
+    const message = { ...base.message, id: "m-1" };
+    if (postedVia !== undefined) message.posted_via = postedVia;
+    return { type, workspace_id: "ws-1", conversation_id: "c-1", message };
+  }
+
+  function cached(qc: QueryClient) {
+    return qc.getQueryData<{ pages: { items: Record<string, unknown>[] }[] }>(key)?.pages[0]
+      .items[0];
+  }
+
+  it("NewMessage with posted_via agent puts the message in as AGENT", () => {
+    const qc = timelineWith();
+    applyWorkspaceEvent(event("NewMessage", "agent"), qc, "ws-1");
+    expect(cached(qc)).toMatchObject({ id: "m-1", postedVia: MessagePostedVia.AGENT });
+  });
+
+  it("NewMessage without posted_via puts the message in unmarked", () => {
+    const qc = timelineWith();
+    applyWorkspaceEvent(event("NewMessage"), qc, "ws-1");
+    expect(cached(qc)).toMatchObject({ id: "m-1", postedVia: null });
+  });
+
+  it("MessageUpdated without posted_via keeps the cached mark", () => {
+    const qc = timelineWith(MessagePostedVia.AGENT);
+    applyWorkspaceEvent(event("MessageUpdated"), qc, "ws-1");
+    expect(cached(qc)).toMatchObject({ postedVia: MessagePostedVia.AGENT });
+  });
+
+  it("MessageUpdated with posted_via null clears the cached mark", () => {
+    const qc = timelineWith(MessagePostedVia.AGENT);
+    applyWorkspaceEvent(event("MessageUpdated", null), qc, "ws-1");
+    expect(cached(qc)).toMatchObject({ postedVia: null });
   });
 });
 

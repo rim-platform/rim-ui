@@ -13,6 +13,8 @@ export interface MessageEventData {
   sent_at: string;
   /** When the text last changed; absent from an older server. */
   edited_at?: string | null;
+  /** `agent` when an agent's command call posted it, else null; absent from an older server. */
+  posted_via?: "agent" | null;
   reactions: ReactionGroupData[];
   /** Set on an encrypted message, whose `text` is null. Binary values are base64url. */
   encryption?: {

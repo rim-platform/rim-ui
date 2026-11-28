@@ -66,6 +66,7 @@ function sameMessage(a: MessageItemMessage, b: MessageItemMessage): boolean {
     a.sentAt === b.sentAt &&
     a.editedAt === b.editedAt &&
     a.flagged === b.flagged &&
+    a.postedVia === b.postedVia &&
     a.threadId === b.threadId &&
     a.rootThreadId === b.rootThreadId &&
     a.isPinned === b.isPinned &&

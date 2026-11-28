@@ -97,6 +97,12 @@ export const COMMAND_INITIATOR_UI = "command_initiator_ui";
  */
 export const COMMAND_RELATIVE_MINUTES = "command_relative_minutes";
 
+/**
+ * The capability of a server with `Message.postedVia`, which marks a message an agent's command
+ * call posted; such a server also lists {@link BOT_DISCLOSURE}.
+ */
+export const MESSAGE_POSTED_VIA = "message_posted_via";
+
 /** Whether `info` lists `capability`; false while unknown or for an older server. */
 export function hasCapability(info: KnownServerInfo | undefined, capability: string): boolean {
   return info?.capabilities?.includes(capability) ?? false;
@@ -111,13 +117,18 @@ export interface MessageReadDocuments<T> {
   withFlags: T;
   /** With `Message.editedAt`, `Message.flagged` and the author's bot disclosure. */
   withBots: T;
+  /** With everything in `withBots` and `Message.postedVia`. */
+  withAgents: T;
 }
 
 /**
- * The document of a message read that the connected server answers: `withBots` when it lists
- * {@link BOT_DISCLOSURE}, `withFlags` when it lists {@link MESSAGE_FLAG}, `withEdits` when it lists {@link MESSAGE_EDITED_AT}, else `plain`.
+ * The document of a message read that the connected server answers: `withAgents` when it lists
+ * {@link MESSAGE_POSTED_VIA}, `withBots` when it lists {@link BOT_DISCLOSURE}, `withFlags` when
+ * it lists {@link MESSAGE_FLAG}, `withEdits` when it lists {@link MESSAGE_EDITED_AT}, else
+ * `plain`.
  */
 export async function messageReadDocument<T>(documents: MessageReadDocuments<T>): Promise<T> {
+  if (await serverHasCapability(MESSAGE_POSTED_VIA)) return documents.withAgents;
   if (await serverHasCapability(BOT_DISCLOSURE)) return documents.withBots;
   if (await serverHasCapability(MESSAGE_FLAG)) return documents.withFlags;
   if (await serverHasCapability(MESSAGE_EDITED_AT)) return documents.withEdits;
@@ -205,4 +216,19 @@ export interface BotDisclosureDocuments<T> {
  */
 export async function botDisclosureDocument<T>(documents: BotDisclosureDocuments<T>): Promise<T> {
   return (await serverHasCapability(BOT_DISCLOSURE)) ? documents.withBots : documents.plain;
+}
+
+/** The three documents of a message read whose newer parts are the bot disclosure and `Message.postedVia`. */
+export interface PostedViaDocuments<T> extends BotDisclosureDocuments<T> {
+  /** With the author's bot disclosure and `Message.postedVia`. */
+  withAgents: T;
+}
+
+/**
+ * The document of a message read that the connected server answers: `withAgents` when it lists
+ * {@link MESSAGE_POSTED_VIA}, `withBots` when it lists {@link BOT_DISCLOSURE}, else `plain`.
+ */
+export async function postedViaDocument<T>(documents: PostedViaDocuments<T>): Promise<T> {
+  if (await serverHasCapability(MESSAGE_POSTED_VIA)) return documents.withAgents;
+  return botDisclosureDocument(documents);
 }

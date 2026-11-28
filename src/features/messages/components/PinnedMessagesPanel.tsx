@@ -8,6 +8,8 @@ import { useMessageDisplaySettingsStore } from "../state/useMessageDisplaySettin
 import { MarkdownRenderer } from "../../../shared/ui/MarkdownRenderer";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { formatTime } from "../../../shared/utils/formatTime";
+import { MessagePostedVia } from "../../../core/graphql/generated/schema-types";
+import { AgentMark } from "./message-item/AgentMark";
 import { toast } from "../../../shared/toast";
 import type { DropdownMenuItem } from "../../../shared/ui/DropdownMenu";
 import { useContextMenu } from "../../../shared/ui/contextMenu/useContextMenu";
@@ -149,6 +151,13 @@ export function PinnedMessagesPanel({
                     {msg.author?.displayName ?? msg.author?.username ?? msg.authorId.slice(0, 8)}
                   </span>
                   <span className="text-xs text-rim-text-faint">{formatTime(msg.sentAt)}</span>
+                  {msg.postedVia === MessagePostedVia.AGENT && (
+                    <AgentMark
+                      name={
+                        msg.author?.displayName ?? msg.author?.username ?? msg.authorId.slice(0, 8)
+                      }
+                    />
+                  )}
                 </div>
                 <MarkdownRenderer
                   content={msg.text ?? ""}

@@ -3,8 +3,12 @@ import { gql } from "graphql-request";
 
 import { graphqlClient } from "../../../core/graphql/client";
 import { queryKeys } from "../../../core/query/keys";
-import { MESSAGE_BOT_FIELDS, MESSAGE_WITH_REACTIONS } from "../../../graphql/fragments/message";
-import { botDisclosureDocument } from "../../updater/api/serverCapabilities";
+import {
+  MESSAGE_BOT_FIELDS,
+  MESSAGE_POSTED_VIA_FIELDS,
+  MESSAGE_WITH_REACTIONS,
+} from "../../../graphql/fragments/message";
+import { postedViaDocument } from "../../updater/api/serverCapabilities";
 import type { MessageItem } from "../../../core/types/messages";
 import {
   FilterField,
@@ -81,6 +85,30 @@ const APPLY_LENS_WITH_BOTS_QUERY = gql`
   }
   ${MESSAGE_WITH_REACTIONS}
   ${MESSAGE_BOT_FIELDS}
+`;
+
+/** The same with `Message.postedVia`, for a server that lists `message_posted_via`. */
+const APPLY_LENS_WITH_AGENTS_QUERY = gql`
+  query ApplyChannelLensWithAgents(
+    $serverId: ID!
+    $conversationId: ID!
+    $lensId: ID!
+    $limit: Int! = 50
+  ) {
+    applyChannelLens(
+      serverId: $serverId
+      conversationId: $conversationId
+      lensId: $lensId
+      limit: $limit
+    ) {
+      ...MessageWithReactions
+      ...MessageBotFields
+      ...MessagePostedViaFields
+    }
+  }
+  ${MESSAGE_WITH_REACTIONS}
+  ${MESSAGE_BOT_FIELDS}
+  ${MESSAGE_POSTED_VIA_FIELDS}
 `;
 
 // --- Mutations ---
@@ -178,9 +206,10 @@ export function useApplyLens(serverId?: string, conversationId?: string, lensId?
     enabled: Boolean(serverId && conversationId && lensId),
     staleTime: 10_000,
     queryFn: async () => {
-      const document = await botDisclosureDocument({
+      const document = await postedViaDocument({
         plain: APPLY_LENS_QUERY,
         withBots: APPLY_LENS_WITH_BOTS_QUERY,
+        withAgents: APPLY_LENS_WITH_AGENTS_QUERY,
       });
       const res = await graphqlClient.request<ApplyLensResponse>(document, {
         serverId: serverId!,

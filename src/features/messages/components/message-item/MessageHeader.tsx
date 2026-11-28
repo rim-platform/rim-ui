@@ -10,6 +10,7 @@ import { formatTime } from "../../../../shared/utils/formatTime";
 import { openDirectWithMember } from "../../../conversations/state/openDirect";
 import { blockActionFor } from "../../../relay/blocking/blockPerson";
 import { LockMark } from "../../../e2ee/components/LockMark";
+import { AgentMark } from "./AgentMark";
 import { BotBadge, MessageRoleBadge } from "../../../workspaces/components/MemberBadges";
 import { sameAuthor } from "./areMessageItemPropsEqual";
 import { useAuthorPresence } from "./useAuthorPresence";
@@ -109,14 +110,16 @@ interface MessageHeaderProps {
   encrypted?: boolean;
   /** A plaintext message of a conversation that is encrypted now, sent before that. */
   beforeEncryption?: boolean;
+  /** An agent's command call posted the message. */
+  postedByAgent?: boolean;
   onNavigateToForwardedSource?: (conversationId: string, messageId: string) => void;
   /** Binds the author's context menu to their name. */
   bindUserContextMenu?: MessageItemHandlers["bindUserContextMenu"];
 }
 
 /**
- * Author line: name (with hover card and the author's context menu), time, pin, forwarded
- * marker and status.
+ * Author line: name (with hover card and the author's context menu), time, agent mark, pin,
+ * forwarded marker and status.
  */
 export const MessageHeader = memo(function MessageHeader({
   authorId,
@@ -127,6 +130,7 @@ export const MessageHeader = memo(function MessageHeader({
   forwardedFrom,
   encrypted,
   beforeEncryption,
+  postedByAgent,
   onNavigateToForwardedSource,
   bindUserContextMenu,
 }: MessageHeaderProps) {
@@ -166,6 +170,7 @@ export const MessageHeader = memo(function MessageHeader({
         )
       )}
       <span className="text-xs text-rim-text-faint">{formatTime(sentAt)}</span>
+      {postedByAgent && <AgentMark name={author.name} />}
       {encrypted && <LockMark className="self-center" />}
       {beforeEncryption && (
         <span className="text-xs text-rim-text-faint">sent before encryption</span>
