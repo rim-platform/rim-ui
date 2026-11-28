@@ -354,7 +354,9 @@ field; a server can turn attachments off. <kbd>Escape</kbd> moves from the compo
 list, where the arrow keys move between messages and <kbd>e</kbd> edits your own.
 
 An edited message shows **(edited)** after its text; hover or focus it to see when. A server older
-than edit times shows it only in encrypted conversations.
+than edit times shows it only in encrypted conversations. A message an agent posted for someone,
+after they approved it, shows a small ✦ mark next to its time; hover or focus it to see whose
+approval it went out with. A server older than this mark shows such a message like any other.
 
 **Conversations and notifications.** The conversation list beside the rail shows the open
 workspace's conversations and what is unread in them; <kbd>Ctrl+B</kbd> hides and shows it. The

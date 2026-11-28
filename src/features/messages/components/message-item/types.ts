@@ -1,4 +1,4 @@
-import type { BotInfo } from "../../../../core/graphql/generated/schema-types";
+import type { BotInfo, MessagePostedVia } from "../../../../core/graphql/generated/schema-types";
 import type { AuthorBan } from "../../hooks/useBanExpiry";
 import type { MessageAttachment, MessageE2ee } from "../../../../core/types/messages";
 import type { DisplayDensity } from "../../../../shell/state/useShellStore";
@@ -38,6 +38,8 @@ export interface MessageItemMessage {
   editedAt?: string | null;
   /** Whether the server's automatic check flagged the message; absent when not flagged. */
   flagged?: boolean;
+  /** `AGENT` when an agent's command call posted it; null or absent otherwise. */
+  postedVia?: MessagePostedVia | null;
   threadId?: string | null;
   rootThreadId?: string | null;
   isPinned?: boolean;

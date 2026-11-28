@@ -1,6 +1,10 @@
 import { gql } from "graphql-request";
 
-import { MESSAGE_BOT_FIELDS, MESSAGE_WITH_REACTIONS } from "../../graphql/fragments/message";
+import {
+  MESSAGE_BOT_FIELDS,
+  MESSAGE_POSTED_VIA_FIELDS,
+  MESSAGE_WITH_REACTIONS,
+} from "../../graphql/fragments/message";
 
 /** The variables of a timeline page read. */
 const MESSAGES_VARIABLES = `
@@ -96,10 +100,30 @@ export const MESSAGES_WITH_BOTS_QUERY = gql`
   ${MESSAGE_BOT_FIELDS}
 `;
 
+/** The same with `Message.postedVia`, for a server that lists `message_posted_via`. */
+export const MESSAGES_WITH_AGENTS_QUERY = gql`
+  query MessagesWithAgents(${MESSAGES_VARIABLES}) {
+    messages(${MESSAGES_ARGUMENTS}) {
+      items {
+        ...MessageWithReactions
+        ...MessageBotFields
+        ...MessagePostedViaFields
+        editedAt
+        flagged
+      }
+      ${MESSAGES_PAGE_INFO}
+    }
+  }
+  ${MESSAGE_WITH_REACTIONS}
+  ${MESSAGE_BOT_FIELDS}
+  ${MESSAGE_POSTED_VIA_FIELDS}
+`;
+
 /** The timeline page documents, for `messageReadDocument`. */
 export const MESSAGES_DOCUMENTS = {
   plain: MESSAGES_QUERY,
   withEdits: MESSAGES_WITH_EDITS_QUERY,
   withFlags: MESSAGES_WITH_FLAGS_QUERY,
   withBots: MESSAGES_WITH_BOTS_QUERY,
+  withAgents: MESSAGES_WITH_AGENTS_QUERY,
 };

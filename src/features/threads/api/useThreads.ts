@@ -6,7 +6,11 @@ import type { AuthorBan } from "../../messages/hooks/useBanExpiry";
 import { graphqlClient } from "../../../core/graphql/client";
 import { queryKeys } from "../../../core/query/keys";
 import { encryptedStoreAccount, readCachedThread } from "../../messages/api/messageCache";
-import { MESSAGE_BOT_FIELDS, MESSAGE_WITH_REACTIONS } from "../../../graphql/fragments/message";
+import {
+  MESSAGE_BOT_FIELDS,
+  MESSAGE_POSTED_VIA_FIELDS,
+  MESSAGE_WITH_REACTIONS,
+} from "../../../graphql/fragments/message";
 import { messageReadDocument } from "../../updater/api/serverCapabilities";
 
 const THREAD_BY_ROOT_MESSAGE_QUERY = gql`
@@ -114,12 +118,32 @@ const THREAD_MESSAGES_WITH_BOTS_QUERY = gql`
   ${MESSAGE_BOT_FIELDS}
 `;
 
+/** The same with `Message.postedVia`, for a server that lists `message_posted_via`. */
+const THREAD_MESSAGES_WITH_AGENTS_QUERY = gql`
+  query ThreadMessagesWithAgents(${THREAD_MESSAGES_VARIABLES}) {
+    threadMessages(${THREAD_MESSAGES_ARGUMENTS}) {
+      items {
+        ...MessageWithReactions
+        ...MessageBotFields
+        ...MessagePostedViaFields
+        editedAt
+        flagged
+      }
+      ${THREAD_MESSAGES_PAGE_INFO}
+    }
+  }
+  ${MESSAGE_WITH_REACTIONS}
+  ${MESSAGE_BOT_FIELDS}
+  ${MESSAGE_POSTED_VIA_FIELDS}
+`;
+
 /** A thread's replies documents, for `messageReadDocument`. */
 const THREAD_MESSAGES_DOCUMENTS = {
   plain: THREAD_MESSAGES_QUERY,
   withEdits: THREAD_MESSAGES_WITH_EDITS_QUERY,
   withFlags: THREAD_MESSAGES_WITH_FLAGS_QUERY,
   withBots: THREAD_MESSAGES_WITH_BOTS_QUERY,
+  withAgents: THREAD_MESSAGES_WITH_AGENTS_QUERY,
 };
 
 interface ThreadDetail {

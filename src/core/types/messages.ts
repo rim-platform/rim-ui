@@ -5,7 +5,12 @@ export interface MessageReaction {
   userIds: string[];
 }
 
-import { AttachmentStatusEnum, type BotInfo, type User } from "../graphql/generated/schema-types";
+import {
+  AttachmentStatusEnum,
+  type BotInfo,
+  type MessagePostedVia,
+  type User,
+} from "../graphql/generated/schema-types";
 
 export type AttachmentStatus = AttachmentStatusEnum;
 
@@ -110,6 +115,11 @@ export interface MessageItem {
    * it; absent (not flagged) when the server does not report it.
    */
   flagged?: boolean;
+  /**
+   * How the message was posted when not by its author's own client: `AGENT` when an agent's
+   * command call posted it; null otherwise, absent when the server does not report it.
+   */
+  postedVia?: MessagePostedVia | null;
   reactions: MessageReaction[];
   attachments: MessageAttachment[];
   linkPreviews: MessageLinkPreview[];

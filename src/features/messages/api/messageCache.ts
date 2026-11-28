@@ -24,11 +24,18 @@ import type {
 import { logger } from "../../../core/logger";
 import { safeInvoke } from "../../../core/tauri/safeInvoke";
 import type { MessageCursor, MessageItem, MessagesPage } from "../../../core/types/messages";
-import { MESSAGE_WITH_REACTIONS } from "../../../graphql/fragments/message";
+import {
+  MESSAGE_POSTED_VIA_FIELDS,
+  MESSAGE_WITH_REACTIONS,
+} from "../../../graphql/fragments/message";
 import { toast } from "../../../shared/toast";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { isWebAccount, webStoreAccount } from "../../e2ee/web/webAccount";
-import { MESSAGE_FLAG, serverHasCapability } from "../../updater/api/serverCapabilities";
+import {
+  MESSAGE_FLAG,
+  MESSAGE_POSTED_VIA,
+  serverHasCapability,
+} from "../../updater/api/serverCapabilities";
 
 /** Whose cache: the server the app talks to and the signed-in user on it. */
 export interface CacheAccount {
@@ -130,6 +137,28 @@ export const MESSAGE_CHANGES_WITH_FLAGS_QUERY = gql`
   ${MESSAGE_WITH_REACTIONS}
 `;
 
+/** The same with `Message.postedVia`, for a server that lists `message_posted_via`. */
+export const MESSAGE_CHANGES_WITH_AGENTS_QUERY = gql`
+  query MessageChangesWithAgents($input: MessageChangesInput!) {
+    messageChanges(input: $input) {
+      ${MESSAGE_CHANGES_PAGE_FIELDS}
+      changes {
+        ${MESSAGE_CHANGE_FIELDS}
+        message {
+          ...MessageWithReactions
+          ...MessagePostedViaFields
+          flagged
+          encryption {
+            ciphertext
+          }
+        }
+      }
+    }
+  }
+  ${MESSAGE_WITH_REACTIONS}
+  ${MESSAGE_POSTED_VIA_FIELDS}
+`;
+
 export interface FeedConversationChanges {
   conversationId: string;
   status: ConversationChangesStatus;
@@ -146,10 +175,15 @@ export interface FeedConversationChanges {
 /** One `messageChanges` round trip. */
 export type ChangeFeed = (input: MessageChangesInput) => Promise<FeedConversationChanges[]>;
 
+/** The feed document the connected server answers, by the newest message fields it lists. */
+async function messageChangesDocument(): Promise<string> {
+  if (await serverHasCapability(MESSAGE_POSTED_VIA)) return MESSAGE_CHANGES_WITH_AGENTS_QUERY;
+  if (await serverHasCapability(MESSAGE_FLAG)) return MESSAGE_CHANGES_WITH_FLAGS_QUERY;
+  return MESSAGE_CHANGES_QUERY;
+}
+
 export const fetchMessageChanges: ChangeFeed = async (input) => {
-  const document = (await serverHasCapability(MESSAGE_FLAG))
-    ? MESSAGE_CHANGES_WITH_FLAGS_QUERY
-    : MESSAGE_CHANGES_QUERY;
+  const document = await messageChangesDocument();
   const res = await graphqlClient.request<{ messageChanges: FeedConversationChanges[] }>(document, {
     input,
   });

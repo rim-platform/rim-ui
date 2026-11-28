@@ -5,12 +5,13 @@ import { renderWithProviders } from "../../../../test/utils";
 import { MessageHeader } from "./MessageHeader";
 import type { MessageAuthorView } from "./types";
 
-function header(author: Partial<MessageAuthorView>) {
+function header(author: Partial<MessageAuthorView>, postedByAgent?: boolean) {
   return (
     <MessageHeader
       authorId="u-1"
       sentAt="2026-10-10T10:00:00Z"
       author={{ name: "Ada", isCurrentUser: false, ...author }}
+      postedByAgent={postedByAgent}
     />
   );
 }
@@ -52,5 +53,19 @@ describe("MessageHeader role badge", () => {
     const handle = { shown: "@ada", copied: "@ada:rim-platform.org" };
     renderWithProviders(header({ handle }));
     expect(screen.queryByText("@ada")).not.toBeInTheDocument();
+  });
+});
+
+describe("MessageHeader agent mark", () => {
+  const label = "Sent by an agent, approved by Ada.";
+
+  it("shows the mark for a message an agent posted", () => {
+    renderWithProviders(header({}, true));
+    expect(screen.getByRole("img", { name: label })).toBeInTheDocument();
+  });
+
+  it.each([false, undefined])("shows no mark when postedByAgent is %s", (postedByAgent) => {
+    renderWithProviders(header({}, postedByAgent));
+    expect(screen.queryByRole("img", { name: label })).not.toBeInTheDocument();
   });
 });

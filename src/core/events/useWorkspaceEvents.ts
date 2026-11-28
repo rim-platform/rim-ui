@@ -23,6 +23,7 @@ import { requestCacheSync } from "../../features/messages/runtime/messageCacheSy
 import {
   insertTimelineMessage,
   messageFromEvent,
+  postedViaFromEvent,
 } from "../../features/messages/api/timelineMessages";
 import { handleE2eeEvent } from "../../features/e2ee/runtime/e2eeRuntime";
 import { setMessageFlagged } from "./messageFlag";
@@ -289,6 +290,8 @@ export function applyWorkspaceEvent(
 
     case "MessageUpdated": {
       const updated = messageFromEvent(event.message);
+      // An older server leaves `posted_via` out: the timeline's value stands then.
+      const postedVia = postedViaFromEvent(event.message);
 
       void qc.invalidateQueries({
         queryKey: queryKeys.messages(workspaceId, event.conversation_id),
@@ -325,6 +328,7 @@ export function applyWorkspaceEvent(
                     isDeleted: updated.isDeleted,
                     sentAt: updated.sentAt,
                     editedAt: event.message.edited_at ?? m.editedAt,
+                    postedVia: postedVia === undefined ? m.postedVia : postedVia,
                   };
                 }),
               })),

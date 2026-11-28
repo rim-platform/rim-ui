@@ -1,11 +1,24 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 
 import type { MessageEventData } from "../../../core/events/types";
+import { MessagePostedVia } from "../../../core/graphql/generated/schema-types";
 import { queryKeys } from "../../../core/query/keys";
 import type { MessageItem, MessagesPage } from "../../../core/types/messages";
 
 /** A message as `sendMessage` returns it (`MessageFields`): everything but the reactions. */
 export type SentMessage = Omit<MessageItem, "reactions" | "e2ee">;
+
+/**
+ * The `postedVia` of an event's message: `AGENT` for `agent`, null for null or a value this app
+ * does not know, and undefined when the server left the field out.
+ *
+ * @param msg - The message of a `NewMessage` or `MessageUpdated` event.
+ * @returns The message's `postedVia`, or undefined when the event does not carry it.
+ */
+export function postedViaFromEvent(msg: MessageEventData): MessagePostedVia | null | undefined {
+  if (msg.posted_via === undefined) return undefined;
+  return msg.posted_via === "agent" ? MessagePostedVia.AGENT : null;
+}
 
 /** A timeline item from a `NewMessage` or `MessageUpdated` event's message. */
 export function messageFromEvent(msg: MessageEventData): MessageItem {
@@ -29,6 +42,7 @@ export function messageFromEvent(msg: MessageEventData): MessageItem {
     editedAt: msg.edited_at ?? null,
     // The check runs after the message is stored: a flag arrives as `MessageFlagChanged`.
     flagged: false,
+    postedVia: postedViaFromEvent(msg) ?? null,
     reactions: [],
     attachments: [],
     linkPreviews: [],

@@ -13,6 +13,7 @@ import {
 import { MessageAttachments } from "./message-item/MessageAttachments";
 import { EncryptedAttachments } from "../../e2ee/components/EncryptedAttachments";
 import { DeletedMessageText, MessageContent, MessageText } from "./message-item/MessageBody";
+import { AgentMark } from "./message-item/AgentMark";
 import { EditedMark } from "./message-item/EditedMark";
 import { FlaggedCover } from "./message-item/FlaggedCover";
 import { FoldableText } from "./message-item/FoldableText";
@@ -22,6 +23,7 @@ import { MessageAvatar, MessageHeader } from "./message-item/MessageHeader";
 import { MessageReactions } from "./message-item/MessageReactions";
 import { ReplyQuote } from "./message-item/ReplyQuote";
 import type { MessageTextVariant } from "./message-item/MessageBody";
+import { MessagePostedVia } from "../../../core/graphql/generated/schema-types";
 import type { MessageItemProps } from "./message-item/types";
 
 export type {
@@ -76,6 +78,8 @@ export const MessageItem = memo(function MessageItem({
   } = handlers;
 
   const isDeleted = message.isDeleted === true;
+  const postedByAgent = message.postedVia === MessagePostedVia.AGENT && !isDeleted;
+  const agentMark = postedByAgent ? <AgentMark name={author.name} className="shrink-0" /> : null;
   const encrypted = Boolean(message.e2ee || message.encryption);
   // Decrypted but breaking a rule: never show what it says.
   const unverifiable = message.e2ee?.status === "invalid";
@@ -224,6 +228,7 @@ export const MessageItem = memo(function MessageItem({
         <span className="shrink-0 text-xs text-rim-text-faint">
           {formatShortTime(message.sentAt)}
         </span>
+        {agentMark}
         {!hideAuthorLine && (
           <span
             className="shrink-0 text-sm font-semibold text-rim-accent"
@@ -324,6 +329,7 @@ export const MessageItem = memo(function MessageItem({
               <span className="shrink-0 text-xs text-rim-text-faint">
                 {formatShortTime(message.sentAt)}
               </span>
+              {agentMark}
               <div className="min-w-0 flex-1">
                 {replyQuote}
                 {content("compact")}
@@ -331,9 +337,19 @@ export const MessageItem = memo(function MessageItem({
             </div>
           ) : (
             <div className="relative">
-              <span className="absolute -left-12 top-0.5 text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
-                {formatShortTime(message.sentAt)}
-              </span>
+              {postedByAgent ? (
+                // The mark stays in the gutter beside the text; the time before it shows on hover.
+                <span className="absolute right-full top-0.5 mr-1.5 flex items-center gap-1">
+                  <span className="text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
+                    {formatShortTime(message.sentAt)}
+                  </span>
+                  {agentMark}
+                </span>
+              ) : (
+                <span className="absolute -left-12 top-0.5 text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
+                  {formatShortTime(message.sentAt)}
+                </span>
+              )}
               {replyQuote}
               {content("grouped")}
             </div>
@@ -350,6 +366,7 @@ export const MessageItem = memo(function MessageItem({
               forwardedFrom={message.forwardedFrom}
               encrypted={encrypted}
               beforeEncryption={message.beforeEncryption}
+              postedByAgent={postedByAgent}
               onNavigateToForwardedSource={handlers.onNavigateToForwardedSource}
               bindUserContextMenu={bindUserContextMenu}
             />
