@@ -667,20 +667,24 @@ export class AgentSession {
 
   /**
    * Adds one block of a prompt the agent replays to the last prompt with the same message id, or
-   * starts a new one. RIM's own context becomes the prompt's chip, never its text; any other
-   * block goes on a line of its own, as a whole block of the prompt.
+   * starts a new one. RIM's own context becomes the chip of the prompt before it, never text; any
+   * other block goes on a line of its own, as a whole block of the prompt.
    */
   private appendPromptBlock(content: ContentBlock, messageId: string | null): void {
     const transcript = [...this.snapshot.transcript];
     const last = transcript[transcript.length - 1];
-    const current = last?.kind === "user" && (last.messageId ?? null) === messageId ? last : null;
+    const label = replayedContextLabel(content);
+    // RIM's context follows the words it was attached to, whatever id the agent gives the block.
+    const current =
+      last?.kind === "user" && (label !== null || (last.messageId ?? null) === messageId)
+        ? last
+        : null;
     const item: UserItem = current ?? {
       kind: "user",
       id: this.itemId(),
       text: "",
       ...(messageId !== null ? { messageId } : {}),
     };
-    const label = replayedContextLabel(content);
     let next: UserItem;
     if (label !== null) {
       next = { ...item, about: chipOf(item.about, label) };

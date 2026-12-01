@@ -822,6 +822,20 @@ describe("AgentSession", () => {
       ]);
     });
 
+    it("puts RIM's context on the prompt before it when each block has its own message id", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: "Summarise it" }, "b1"),
+          userChunk({ type: "text", text: rimReference(BACKEND) }, "b2"),
+          userChunk({ type: "text", text: hintText }, "b3"),
+          userChunk({ type: "text", text: "Next" }, "b4"),
+        ]),
+      ).toEqual([
+        { kind: "user", text: "Summarise it", about: ABOUT_A_CHANNEL, messageId: "b1" },
+        { kind: "user", text: "Next", messageId: "b4" },
+      ]);
+    });
+
     it("puts each block of a prompt on its own line, and a note for one that isn't text", async () => {
       expect(
         await replayed([
