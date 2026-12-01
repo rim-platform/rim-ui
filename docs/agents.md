@@ -321,6 +321,12 @@ asking while a turn is running; **Stop Agent Session** does the same for the ses
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
 
+**Leave it.** Leaving a session's page keeps the session running. The arrow beside the agent's
+name goes to **Agent sessions**. **Back** in the top bar goes to where you were before: the list
+for a session opened from it, the channel for one opened with **Ask agent about**. Home, **Direct
+messages** or a workspace on the rail opens that place, a workspace with its conversations
+([Navigation](navigation.md#the-top-bar)).
+
 **The agent's settings.** Under the header, the session shows the settings the agent offers, such
 as its model, reasoning effort or mode, each as a list with the agent's name for it, the model
 first. Changing one asks the agent, which answers with all its settings as they now are; when it

@@ -5,6 +5,7 @@ import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
 import { logger } from "../../../../core/logger";
 import { toast } from "../../../../shared/toast";
+import { chooseWorkspace } from "../../../../shell/navigation/chooseWorkspace";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { findCachedConversation } from "../../../conversations/api/useConversation";
 import type { ConversationSummary } from "../../../conversations/types";
@@ -262,12 +263,7 @@ export const GENERAL_HANDLERS: Record<string, Handler> = {
       toast.info("Direct messages are not available here.");
       return;
     }
-    useWorkspaceStore.getState().setWorkspaceId(directSpaceId);
-    // Home and Unreads span every workspace, so the direct messages open in place of them.
-    const shell = useShellStore.getState();
-    if (shell.mainSurface.kind === "home" || shell.mainSurface.kind === "unreads") {
-      shell.setMainSurface({ kind: "conversation" });
-    }
+    chooseWorkspace(directSpaceId);
   },
   "workspace.add": () => useAppDialogStore.getState().open("addWorkspace"),
   "workspace.open_workspace_settings": (args, commandContext) =>

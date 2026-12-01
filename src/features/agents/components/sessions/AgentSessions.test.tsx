@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const runner = vi.hoisted(() => ({ findAgentPrograms: vi.fn(), pickAgentFolder: vi.fn() }));
@@ -41,7 +41,9 @@ vi.mock("../AgentSignInDialog", () => ({
   ),
 }));
 
+import { goBack, useNavigationHistory } from "../../../../shell/navigation/history";
 import { useShellStore } from "../../../../shell/state/useShellStore";
+import { useWorkspaceStore } from "../../../workspaces/state/useWorkspaceStore";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../../test/fakeAcpAgent";
 import type { AgentBridgeStatus } from "../../api/agentBridge";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
@@ -631,6 +633,28 @@ describe("agent session screens", () => {
       expect(useRunningAgentSessionsStore.getState().unseen).toEqual({ [key]: true });
       await user.click(row);
       await waitFor(() => expect(useRunningAgentSessionsStore.getState().unseen).toEqual({}));
+    });
+
+    it("goes to the list from the arrow beside the agent's name, and Back then leaves the list", async () => {
+      useWorkspaceStore.setState({ workspaceId: "ws-1" });
+      const history = renderHook(() => useNavigationHistory());
+      try {
+        await act(() => Promise.resolve());
+        const user = userEvent.setup();
+        await startFromDialog(user);
+        await user.click(screen.getByRole("button", { name: "Back to agent sessions" }));
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-sessions" });
+        await act(() => Promise.resolve());
+        act(() => {
+          goBack();
+        });
+        await act(() => Promise.resolve());
+        // The place before the list, not the session the arrow left.
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+      } finally {
+        history.unmount();
+        useWorkspaceStore.setState({ workspaceId: null });
+      }
     });
 
     it("offers the agent's modes", async () => {
