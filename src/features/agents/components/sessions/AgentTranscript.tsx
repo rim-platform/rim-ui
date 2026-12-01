@@ -31,6 +31,7 @@ import type {
 import type { TranscriptItem } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { lineDiff, type DiffLine } from "./lineDiff";
+import { RimPlacesLine } from "./RimPlacesLine";
 import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
 
 /** The icon of each kind of tool call. */
@@ -252,6 +253,7 @@ export function ToolCallDetails({ call }: { call: ToolCall }) {
       {input !== null && (
         <div>
           <p className="text-xs font-medium text-rim-text-faint">Input</p>
+          <RimPlacesLine rawInput={call.rawInput} />
           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-rim-void px-2 py-1 font-mono text-xs text-rim-text-muted">
             {input}
           </pre>

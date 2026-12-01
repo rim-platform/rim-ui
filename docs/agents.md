@@ -307,7 +307,9 @@ is shown as plain text: nothing the agent sends runs in RIM.
 **Approve or refuse.** When the agent asks before a step, a card shows what it wants to do and a
 button for each answer it offers, such as **Allow once**, **Always allow** or **Reject**. Only
 those buttons answer it: no command, keybind, macro, plugin or agent can. What "always" means is up
-to the agent and its own settings.
+to the agent and its own settings. When the request names a RIM workspace or channel by its id, the
+card, and later the tool call's card, also says which one it is, such as "In RIM: #backend in Demo
+Team", above what the agent sent.
 
 **Cancel or stop.** **Cancel turn** stops what the agent is doing now and refuses its waiting
 requests; the session stays open for your next prompt. **Stop** ends the agent program, after
