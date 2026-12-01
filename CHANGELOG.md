@@ -41,6 +41,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - The app says when it can't save on this device, with a bar across the top, a `[RIM:storage]`
   line in `rim.log` and a warning when an agent connects, instead of forgetting connected
   agents, drafts and assistant conversations at the next restart without a word.
+- From Agent sessions or an agent session, a workspace or **Direct messages** on the rail now
+  shows its conversations, as it does from Home, and the open workspace's button does so from any
+  page, keeping the conversation open there. The arrow beside an agent's name goes back to Agent
+  sessions without making **Back** return to the session.
 
 ### Security
 

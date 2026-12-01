@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 
 import { detectPlatform } from "../../../../core/runtime/runtime";
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import { goUpTo } from "../../../../shell/navigation/history";
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
@@ -50,8 +50,9 @@ import { useSessionSnapshot } from "./useSessionSnapshot";
 /** How close to the bottom, in pixels, still counts as following the transcript. */
 const FOLLOW_SLACK = 40;
 
+/** Goes up to the agent sessions list, back through the history when the list came just before. */
 function backToList(): void {
-  useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+  goUpTo({ kind: "agent-sessions" });
 }
 
 /** One agent session's page, by its key. */

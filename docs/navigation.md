@@ -42,6 +42,14 @@ page as before. Neither command has a default keystroke, since <kbd>Alt+ArrowLef
 to Workspace; bind them in Settings > Keybinds. The mouse's back and forward buttons are not
 used.
 
+Choosing a workspace or **Direct messages** on the workspace rail from Home, Unreads, Agent
+sessions or an agent session shows its conversations. From any other page, such as Settings or
+the audit log, choosing another workspace keeps the page, now for that workspace, and choosing
+the one already open shows its conversations, with the conversation that was open there. The arrow
+beside an agent's name in a session goes to Agent sessions; when the list came just before the
+session, it steps back to it, so **Back** then goes on to the place before the list and not to the
+session just left.
+
 In the desktop app, which draws its own window frame, the top bar is the title bar: its empty
 areas drag the window, and the window controls sit at its far right outside macOS. Zen mode, the
 sign-in screens and the workspace picker keep the plain title bar.
