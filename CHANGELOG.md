@@ -38,6 +38,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- After installing an agent, Settings > Agents no longer says it must be signed in when it may
+  already be: the row says "If you haven't used it on this computer before, sign in once.", and
+  the sign-in dialog says a person already signed in can close it.
 - The app says when it can't save on this device, with a bar across the top, a `[RIM:storage]`
   line in `rim.log` and a warning when an agent connects, instead of forgetting connected
   agents, drafts and assistant conversations at the next restart without a word.

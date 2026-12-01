@@ -256,9 +256,13 @@ while one of its sessions runs.
 A program that RIM can't find on your `PATH` any more shows **Not found**: install it from its
 row, or **Edit** it to point at the one you installed.
 
-**Sign in.** Each agent needs you to sign in to its own service once. Choose **Sign in** next to
-an agent in **Your agent programs**, or right after installing it. RIM starts the agent for a
-moment, asks how it signs in, and shows each way it offers, with its name and description:
+**Sign in.** Each agent needs you to sign in to its own service once on this computer. RIM can't
+tell whether you already have, so right after installing an agent its row says: "If you haven't
+used it on this computer before, sign in once." If you already use the agent here, skip it: a
+session tells you when the agent needs you to sign in. Choose **Sign in** next to an agent in
+**Your agent programs**, or right after installing it. RIM starts the agent for a moment, asks
+how it signs in, and shows each way it offers, with its name and description. The dialog says
+you can close it when you're already signed in.
 
 - **Open terminal** opens your computer's terminal running the agent's own sign-in, after a
   system dialog that shows the exact command. Finish signing in there, then come back. When RIM
