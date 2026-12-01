@@ -76,6 +76,9 @@ struct BridgeAnswer {
 enum Refused {
     NotFound,
     MethodNotAllowed,
+    /// A `GET` or `HEAD` on `/mcp`: an MCP client asking for the optional event stream, which the
+    /// bridge does not offer. Answered as [`Refused::MethodNotAllowed`] is.
+    NoEventStream,
     BadHost,
     HasOrigin,
     BadContentType,
@@ -92,7 +95,7 @@ impl Refused {
     fn status(self) -> u16 {
         match self {
             Self::NotFound => 404,
-            Self::MethodNotAllowed => 405,
+            Self::MethodNotAllowed | Self::NoEventStream => 405,
             Self::BadHost | Self::HasOrigin => 403,
             Self::BadContentType => 415,
             Self::TooLarge => 413,
@@ -107,7 +110,7 @@ impl Refused {
     fn code(self) -> &'static str {
         match self {
             Self::NotFound => "not_found",
-            Self::MethodNotAllowed => "method_not_allowed",
+            Self::MethodNotAllowed | Self::NoEventStream => "method_not_allowed",
             Self::BadHost => "bad_host",
             Self::HasOrigin => "has_origin",
             Self::BadContentType => "bad_content_type",
@@ -116,6 +119,25 @@ impl Refused {
             Self::Busy => "busy",
             Self::NotReady => "not_ready",
             Self::TimedOut => "timed_out",
+        }
+    }
+
+    /// The methods this refusal's response names in `Allow`, when it has that header.
+    fn allow(self) -> Option<&'static str> {
+        match self {
+            Self::MethodNotAllowed | Self::NoEventStream => Some("POST"),
+            _ => None,
+        }
+    }
+
+    /// Logs this refusal: a request for the optional event stream at `debug`, others at `info`.
+    fn log(self) {
+        if self == Self::NoEventStream {
+            log::debug!(
+                "an agent asked for the optional MCP event stream, which the bridge does not offer"
+            );
+        } else {
+            log::info!("the agent bridge refused a request: {}", self.code());
         }
     }
 
@@ -150,7 +172,12 @@ fn admit(
         return Err(Refused::NotFound);
     }
     if method != "POST" {
-        return Err(Refused::MethodNotAllowed);
+        let event_stream = path == "/mcp" && matches!(method, "GET" | "HEAD");
+        return Err(if event_stream {
+            Refused::NoEventStream
+        } else {
+            Refused::MethodNotAllowed
+        });
     }
     let is_json = content_type.is_some_and(|value| {
         value
@@ -302,12 +329,15 @@ async fn serve_connection(
     }
 }
 
-/// The response to a request: the page's answer, or a refusal, whose code is logged.
+/// The response to a request: the page's answer, or a refusal, which is logged.
 async fn respond(request: Request<Incoming>, serving: &Serving) -> Response<Full<Bytes>> {
-    let answer = handle(request, serving).await.unwrap_or_else(|refused| {
-        log::info!("the agent bridge refused a request: {}", refused.code());
-        refused.answer()
-    });
+    let (answer, allow) = match handle(request, serving).await {
+        Ok(answer) => (answer, None),
+        Err(refused) => {
+            refused.log();
+            (refused.answer(), refused.allow())
+        }
+    };
     let mut response = Response::new(Full::new(Bytes::from(answer.body)));
     *response.status_mut() =
         StatusCode::from_u16(answer.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
@@ -315,6 +345,11 @@ async fn respond(request: Request<Incoming>, serving: &Serving) -> Response<Full
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
+    if let Some(allow) = allow {
+        response
+            .headers_mut()
+            .insert(header::ALLOW, HeaderValue::from_static(allow));
+    }
     response
 }
 
@@ -663,12 +698,56 @@ mod tests {
 
     #[test]
     fn refuses_other_methods() {
-        for method in ["GET", "DELETE", "OPTIONS"] {
+        for method in ["PUT", "DELETE", "OPTIONS", "PATCH"] {
             assert_eq!(
                 admit(PORT, method, "/mcp", Some(&local_host()), None, JSON, None),
                 Err(Refused::MethodNotAllowed)
             );
         }
+        for path in ["/pair", "/pair/poll"] {
+            for method in ["GET", "HEAD"] {
+                assert_eq!(
+                    admit(PORT, method, path, Some(&local_host()), None, None, None),
+                    Err(Refused::MethodNotAllowed)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_get_or_head_on_mcp_asks_for_the_event_stream() {
+        for method in ["GET", "HEAD"] {
+            for url in ["/mcp", "/mcp?session=1"] {
+                assert_eq!(
+                    admit(PORT, method, url, Some(&local_host()), None, None, None),
+                    Err(Refused::NoEventStream)
+                );
+            }
+        }
+        assert_eq!(
+            Refused::NoEventStream.answer(),
+            Refused::MethodNotAllowed.answer()
+        );
+    }
+
+    #[test]
+    fn an_event_stream_request_is_checked_like_a_post_first() {
+        assert_eq!(
+            admit(PORT, "GET", "/mcp", Some("evil.example"), None, None, None),
+            Err(Refused::BadHost)
+        );
+        assert_eq!(
+            admit(
+                PORT,
+                "GET",
+                "/mcp",
+                Some(&local_host()),
+                Some("https://evil.example"),
+                None,
+                None
+            ),
+            Err(Refused::HasOrigin)
+        );
     }
 
     #[test]
@@ -812,6 +891,70 @@ mod tests {
     /// Sends a well-formed request and returns the response.
     fn post(port: u16, extra: &str, body: &str) -> String {
         read_response(&mut send(port, &request_bytes(port, extra, body)))
+    }
+
+    /// Sends a bodiless `method` request for `/mcp` with `extra` headers and returns the response.
+    fn bodiless(port: u16, method: &str, extra: &str) -> String {
+        let raw = format!("{method} /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n");
+        read_response(&mut send(port, raw.as_bytes()))
+    }
+
+    #[test]
+    fn a_get_on_mcp_is_405_with_allow_and_never_reaches_the_forward() {
+        let (forward, calls) = counting();
+        let listener = Listener::start(0, forward).unwrap();
+        for extra in [
+            "Authorization: Bearer abc\r\nAccept: text/event-stream\r\n",
+            "Accept: text/event-stream\r\n",
+        ] {
+            let response = bodiless(listener.port, "GET", extra);
+            assert_eq!(status_line_code(&response), 405, "{response}");
+            assert!(
+                response.ends_with(r#"{"error":"method_not_allowed"}"#),
+                "{response}"
+            );
+            let headers = response.to_lowercase();
+            assert!(headers.contains("\r\nallow: post\r\n"), "{response}");
+            assert!(
+                headers.contains("content-type: application/json"),
+                "{response}"
+            );
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn another_method_is_405_with_allow() {
+        let (forward, calls) = counting();
+        let listener = Listener::start(0, forward).unwrap();
+        let response = bodiless(listener.port, "PUT", "Content-Length: 0\r\n");
+        assert_eq!(status_line_code(&response), 405, "{response}");
+        assert!(
+            response.ends_with(r#"{"error":"method_not_allowed"}"#),
+            "{response}"
+        );
+        assert!(
+            response.to_lowercase().contains("\r\nallow: post\r\n"),
+            "{response}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_get_with_an_origin_is_refused_as_before() {
+        let (forward, calls) = counting();
+        let listener = Listener::start(0, forward).unwrap();
+        let response = bodiless(listener.port, "GET", "Origin: https://evil.example\r\n");
+        assert_eq!(status_line_code(&response), 403, "{response}");
+        assert!(
+            response.ends_with(r#"{"error":"has_origin"}"#),
+            "{response}"
+        );
+        assert!(
+            !response.to_lowercase().contains("\r\nallow:"),
+            "{response}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]
