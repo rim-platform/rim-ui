@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { House, MessagesSquare, Plus } from "lucide-react";
 
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
@@ -15,6 +15,7 @@ import { useContextMenu } from "../../shared/ui/contextMenu/useContextMenu";
 import { handleVerticalStripKeys } from "../../shared/ui/focusNavigation";
 import { useHomeMentionCount } from "../../features/home/api/useHomeMentions";
 import { useHoverContextStore } from "../state/useHoverContextStore";
+import { chooseWorkspace } from "../navigation/chooseWorkspace";
 import { useShellStore } from "../state/useShellStore";
 import { firstLetter } from "../../shared/utils/initials";
 import { RailFooter } from "./RailFooter";
@@ -38,16 +39,6 @@ function spansWorkspaces(kind: string): boolean {
 
 export function WorkspaceRail() {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const openWorkspace = useWorkspaceStore((s) => s.setWorkspaceId);
-  // Choosing a workspace on the rail leaves Home and Unreads for it.
-  const setWorkspaceId = useCallback(
-    (id: string) => {
-      openWorkspace(id);
-      const shell = useShellStore.getState();
-      if (spansWorkspaces(shell.mainSurface.kind)) shell.setMainSurface({ kind: "conversation" });
-    },
-    [openWorkspace],
-  );
   const { data: servers } = useMyServers();
   const directSpaceId = useRelayStore((s) => s.info?.directSpaceId ?? null);
   const remoteSpaces = useRelayStore((s) => s.spaces);
@@ -146,7 +137,7 @@ export function WorkspaceRail() {
               label={label}
               unread={unread}
               active={active}
-              onSelect={() => setWorkspaceId(server.id)}
+              onSelect={() => chooseWorkspace(server.id)}
             />
           );
         })}

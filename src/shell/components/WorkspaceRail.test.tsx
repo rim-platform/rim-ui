@@ -248,6 +248,75 @@ describe("WorkspaceRail", () => {
       expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute("aria-pressed", "true");
     });
 
+    describe.each([
+      ["Agent sessions", { kind: "agent-sessions" }],
+      ["an agent session", { kind: "agent-session", key: "k1" }],
+    ] as const)("on %s", (_name, page) => {
+      it("shows the open workspace's conversations when it is clicked", async () => {
+        const user = userEvent.setup();
+        useShellStore.getState().setMainSurface(page);
+        renderWithQuery(<WorkspaceRail />);
+        await user.click(screen.getByRole("button", { name: "Alpha" }));
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+        // The conversation open there stays open: the workspace is not opened afresh.
+        expect(setWorkspaceId).not.toHaveBeenCalled();
+      });
+
+      it("shows another workspace's conversations when it is chosen", async () => {
+        const user = userEvent.setup();
+        useShellStore.getState().setMainSurface(page);
+        renderWithQuery(<WorkspaceRail />);
+        await user.click(screen.getByRole("button", { name: "Beta" }));
+        expect(setWorkspaceId).toHaveBeenCalledWith("ws-2");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+      });
+
+      it("shows the direct messages when Direct messages is clicked", async () => {
+        const user = userEvent.setup();
+        useRelayStore.setState({ info: { directSpaceId: "direct-1" } as never });
+        useShellStore.getState().setMainSurface(page);
+        renderWithQuery(<WorkspaceRail />);
+        await user.click(screen.getByRole("button", { name: "Direct messages" }));
+        expect(setWorkspaceId).toHaveBeenCalledWith("direct-1");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+      });
+    });
+
+    it.each([
+      ["Settings", { kind: "settings", tab: "workspace" }],
+      ["the audit log", { kind: "audit-log" }],
+      ["message requests", { kind: "dm-requests", workspaceId: "ws-1" }],
+    ] as const)(
+      "shows the open workspace's conversations when it is clicked on %s",
+      async (_name, page) => {
+        const user = userEvent.setup();
+        useShellStore.getState().setMainSurface(page);
+        renderWithQuery(<WorkspaceRail />);
+        await user.click(screen.getByRole("button", { name: "Alpha" }));
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+      },
+    );
+
+    it("opens the open workspace afresh when it is clicked on its conversations", async () => {
+      const user = userEvent.setup();
+      renderWithQuery(<WorkspaceRail />);
+      await user.click(screen.getByRole("button", { name: "Alpha" }));
+      expect(setWorkspaceId).toHaveBeenCalledWith("ws-1");
+      expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+    });
+
+    it("keeps Settings and the audit log when another workspace is chosen", async () => {
+      const user = userEvent.setup();
+      for (const page of [{ kind: "settings", tab: "workspace" }, { kind: "audit-log" }] as const) {
+        useShellStore.getState().setMainSurface(page);
+        const { unmount } = renderWithQuery(<WorkspaceRail />);
+        await user.click(screen.getByRole("button", { name: "Beta" }));
+        expect(setWorkspaceId).toHaveBeenCalledWith("ws-2");
+        expect(useShellStore.getState().mainSurface).toEqual(page);
+        unmount();
+      }
+    });
+
     it("leaves Home when Direct messages is clicked while selected", async () => {
       const user = userEvent.setup();
       useRelayStore.setState({ info: dmInfo });

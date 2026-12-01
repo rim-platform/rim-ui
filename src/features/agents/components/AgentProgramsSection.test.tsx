@@ -547,7 +547,9 @@ describe("AgentProgramsSection", () => {
       expect(useConnectedAgentsStore.getState().agents).toHaveLength(1);
       const row = supportedRow("Codex");
       expect(await within(row).findByText("Installed by RIM, 0.102.0")).toBeInTheDocument();
-      expect(row).toHaveTextContent("Codex is installed. Sign in once so it can work.");
+      expect(row).toHaveTextContent(
+        "Codex is installed. If you haven't used it on this computer before, sign in once.",
+      );
       await user.click(within(row).getByRole("button", { name: "Sign in to Codex" }));
       expect(await screen.findByRole("dialog", { name: "Sign in to Codex" })).toHaveTextContent(
         program,

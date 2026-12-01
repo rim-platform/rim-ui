@@ -220,16 +220,36 @@ describe("workspace commands", () => {
     useRelayStore.setState({ info: null });
   });
 
-  it("leaves Home and Unreads for the direct messages, and stays on other pages", () => {
+  it("leaves Home, Unreads and the agent pages for the direct messages, and stays on other pages", () => {
     useRelayStore.setState({ info: { directSpaceId: "direct-1" } as never });
-    for (const kind of ["home", "unreads"] as const) {
-      useShellStore.getState().setMainSurface({ kind });
+    const pages = [
+      { kind: "home" },
+      { kind: "unreads" },
+      { kind: "agent-sessions" },
+      { kind: "agent-session", key: "k1" },
+    ] as const;
+    for (const page of pages) {
+      useWorkspaceStore.setState({ workspaceId: "ws-1" });
+      useShellStore.getState().setMainSurface(page);
       run("workspace.open_direct_messages");
+      expect(useWorkspaceStore.getState().workspaceId).toBe("direct-1");
       expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
     }
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
     useShellStore.getState().setMainSurface({ kind: "settings" });
     run("workspace.open_direct_messages");
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings" });
+    useRelayStore.setState({ info: null });
+  });
+
+  it("leaves any page for the direct messages already open, keeping the conversation open there", () => {
+    useRelayStore.setState({ info: { directSpaceId: "direct-1" } as never });
+    useWorkspaceStore.setState({ workspaceId: "direct-1" });
+    useShellStore.getState().setSelectedConversationId("dm-1");
+    useShellStore.getState().setMainSurface({ kind: "settings" });
+    run("workspace.open_direct_messages");
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+    expect(useShellStore.getState().selectedConversationId).toBe("dm-1");
     useRelayStore.setState({ info: null });
   });
 

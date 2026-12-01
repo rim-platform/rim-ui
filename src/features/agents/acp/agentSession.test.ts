@@ -7,6 +7,7 @@ vi.mock("./agentRunner", async () =>
 import { logger } from "../../../core/logger";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import type { AgentBridgeStatus } from "../api/agentBridge";
+import { ABOUT_A_CHANNEL, askContext, rimReference, type AskSubject } from "../runtime/askContext";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
 import {
   ADD_AGAIN,
@@ -53,6 +54,46 @@ function scriptAgent(http = true) {
       },
     }))
     .on("session/set_mode", () => ({}));
+}
+
+/** A channel "Ask agent…" was used on. */
+const BACKEND: AskSubject = {
+  workspaceId: "01a232f3-e254-7007-9903-8cbfb36d414d",
+  conversationId: "01a232f4-1631-7263-93a9-501ef0f87aad",
+  messageId: null,
+  channelName: "backend",
+  workspaceName: "Acme",
+};
+
+/** A `user_message_chunk` as an agent replays it. */
+function userChunk(content: Record<string, unknown>, messageId?: string) {
+  return { sessionUpdate: "user_message_chunk", content, ...(messageId ? { messageId } : {}) };
+}
+
+/** An `agent_message_chunk` of plain text. */
+function agentChunk(text: string) {
+  return { sessionUpdate: "agent_message_chunk", content: { type: "text", text } };
+}
+
+/**
+ * Reopens `sess_old` while the agent replays `updates`.
+ *
+ * @returns The transcript, without item ids.
+ */
+async function replayed(updates: Record<string, unknown>[]) {
+  agent
+    .on("initialize", () => helloAnswer())
+    .on("session/load", (_params, id) => {
+      queueMicrotask(() => {
+        for (const update of updates) agent.update("sess_old", update);
+        agent.respond(id, {});
+      });
+      return undefined;
+    });
+  const subject = session();
+  await subject.start({ profile: PROFILE, cwd: "/p", reopen: "sess_old" });
+  expect(subject.status).toBe("ready");
+  return subject.transcript.map(({ id: _id, ...item }) => item);
 }
 
 /** Records each status the session passes through. */
@@ -394,6 +435,29 @@ describe("AgentSession", () => {
     });
   });
 
+  it("sends the context of Ask agent after the words and shows only the words and the chip", async () => {
+    scriptAgent();
+    agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+    const subject = session();
+    await subject.start({ profile: PROFILE, cwd: "/p" });
+    const context = askContext(BACKEND);
+    await subject.prompt("Read the channel and summarise what was asked.", context);
+    expect(agent.requests("session/prompt").map((r) => (r.params as never)["prompt"])).toEqual([
+      [
+        { type: "text", text: "Read the channel and summarise what was asked." },
+        { type: "resource_link", uri: rimReference(BACKEND), name: "#backend in Acme" },
+        context.blocks[1],
+      ],
+    ]);
+    expect(subject.transcript.map(({ id: _id, ...item }) => item)).toEqual([
+      {
+        kind: "user",
+        text: "Read the channel and summarise what was asked.",
+        about: "About: #backend",
+      },
+    ]);
+  });
+
   it("refuses an attachment that is not text or a link, sending nothing", async () => {
     scriptAgent();
     const subject = session();
@@ -680,6 +744,113 @@ describe("AgentSession", () => {
         content: [{ type: "text", text: "They look fine." }],
       },
     ]);
+  });
+
+  describe("a replayed prompt", () => {
+    const words = "Read the channel and summarise what was asked.";
+    const [, hint] = askContext(BACKEND).blocks;
+    const hintText = hint.type === "text" ? hint.text : "";
+    const linkWire = {
+      type: "resource_link",
+      uri: rimReference(BACKEND),
+      name: "#backend in Acme",
+    };
+
+    it("shows the words and the link's name as the chip when the link comes back as a link", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: words }),
+          userChunk(linkWire),
+          userChunk({ type: "text", text: hintText }),
+          agentChunk("Three messages."),
+        ]),
+      ).toEqual([
+        { kind: "user", text: words, about: "About: #backend in Acme" },
+        {
+          kind: "agent_message",
+          messageId: null,
+          content: [{ type: "text", text: "Three messages." }],
+        },
+      ]);
+    });
+
+    it("shows the words and a generic chip when every block comes back as text", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: words }),
+          userChunk({ type: "text", text: rimReference(BACKEND) }),
+          userChunk({ type: "text", text: hintText }),
+          agentChunk("Three messages."),
+        ]),
+      ).toEqual([
+        { kind: "user", text: words, about: ABOUT_A_CHANNEL },
+        {
+          kind: "agent_message",
+          messageId: null,
+          content: [{ type: "text", text: "Three messages." }],
+        },
+      ]);
+    });
+
+    it("puts context that comes before the words on the prompt they belong to", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: "Hello" }),
+          agentChunk("Hi."),
+          userChunk({ type: "text", text: hintText }),
+          userChunk(linkWire),
+          userChunk({ type: "text", text: words }),
+        ]),
+      ).toEqual([
+        { kind: "user", text: "Hello" },
+        { kind: "agent_message", messageId: null, content: [{ type: "text", text: "Hi." }] },
+        { kind: "user", text: words, about: "About: #backend in Acme" },
+      ]);
+    });
+
+    it("keeps two prompts with different message ids apart", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: "First" }, "u1"),
+          userChunk({ type: "text", text: hintText }, "u1"),
+          userChunk({ type: "text", text: "Second" }, "u2"),
+          userChunk({ type: "text", text: "and more" }, "u2"),
+        ]),
+      ).toEqual([
+        { kind: "user", text: "First", about: ABOUT_A_CHANNEL, messageId: "u1" },
+        { kind: "user", text: "Second\nand more", messageId: "u2" },
+      ]);
+    });
+
+    it("puts RIM's context on the prompt before it when each block has its own message id", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: "Summarise it" }, "b1"),
+          userChunk({ type: "text", text: rimReference(BACKEND) }, "b2"),
+          userChunk({ type: "text", text: hintText }, "b3"),
+          userChunk({ type: "text", text: "Next" }, "b4"),
+        ]),
+      ).toEqual([
+        { kind: "user", text: "Summarise it", about: ABOUT_A_CHANNEL, messageId: "b1" },
+        { kind: "user", text: "Next", messageId: "b4" },
+      ]);
+    });
+
+    it("puts each block of a prompt on its own line, and a note for one that isn't text", async () => {
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: "[Request interrupted by user]" }),
+          userChunk({ type: "text", text: "Reply with the single word: ready" }),
+          userChunk({ type: "image", mimeType: "image/png", data: "AAAA" }),
+          userChunk({ type: "text", text: `Also see ${rimReference(BACKEND)}` }),
+        ]),
+      ).toEqual([
+        {
+          kind: "user",
+          text: `[Request interrupted by user]\nReply with the single word: ready\n[An image]\nAlso see ${rimReference(BACKEND)}`,
+        },
+      ]);
+    });
   });
 
   it("fails to reopen with a sentence when the agent can't load sessions", async () => {

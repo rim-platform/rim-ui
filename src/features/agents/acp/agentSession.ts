@@ -8,8 +8,10 @@
 import { logger } from "../../../core/logger";
 import { agentBridgeStatus, type AgentBridgeStatus } from "../api/agentBridge";
 import type { AgentProgramProfile, PreferredModel } from "../state/useAgentProgramsStore";
+import { ABOUT_A_CHANNEL, ABOUT_A_MESSAGE, replayedContextLabel } from "../runtime/askContext";
 import {
   AcpClient,
+  blockText,
   mergeToolCall,
   type AcpHttpMcpServer,
   type AgentCommand,
@@ -52,6 +54,8 @@ export type TranscriptItem =
       text: string;
       /** What the prompt was about, as its chip said, when the person attached something. */
       about?: string;
+      /** The agent's message id of a prompt it replayed, when it sent one. */
+      messageId?: string;
     }
   | {
       kind: "agent_message" | "thought";
@@ -64,6 +68,9 @@ export type TranscriptItem =
   | { kind: "tool_call"; id: string; call: ToolCall }
   | { kind: "plan"; id: string; entries: PlanEntry[] }
   | { kind: "notice"; id: string; tone: "info" | "error"; text: string };
+
+/** A prompt of the person's in the transcript. */
+type UserItem = Extract<TranscriptItem, { kind: "user" }>;
 
 /** A permission request waiting for the person. */
 export interface PendingPermission {
@@ -647,21 +654,47 @@ export class AgentSession {
     content: ContentBlock,
     messageId: string | null,
   ): void {
+    if (kind === "user") return this.appendPromptBlock(content, messageId);
     const transcript = [...this.snapshot.transcript];
     const last = transcript[transcript.length - 1];
-    if (kind === "user") {
-      // Only a session the agent replays has user chunks: they show what was asked before.
-      const added = content.type === "text" ? content.text : "";
-      if (last?.kind === "user")
-        transcript[transcript.length - 1] = { ...last, text: last.text + added };
-      else transcript.push({ kind: "user", id: this.itemId(), text: added });
-      return this.change({ transcript });
-    }
     if (last && last.kind === kind && last.messageId === messageId) {
       transcript[transcript.length - 1] = { ...last, content: joinContent(last.content, content) };
     } else {
       transcript.push({ kind, id: this.itemId(), messageId, content: [content] });
     }
+    this.change({ transcript });
+  }
+
+  /**
+   * Adds one block of a prompt the agent replays to the last prompt with the same message id, or
+   * starts a new one. RIM's own context becomes the chip of the prompt before it, never text; any
+   * other block goes on a line of its own, as a whole block of the prompt.
+   */
+  private appendPromptBlock(content: ContentBlock, messageId: string | null): void {
+    const transcript = [...this.snapshot.transcript];
+    const last = transcript[transcript.length - 1];
+    const label = replayedContextLabel(content);
+    // RIM's context follows the words it was attached to, whatever id the agent gives the block.
+    const current =
+      last?.kind === "user" && (label !== null || (last.messageId ?? null) === messageId)
+        ? last
+        : null;
+    const item: UserItem = current ?? {
+      kind: "user",
+      id: this.itemId(),
+      text: "",
+      ...(messageId !== null ? { messageId } : {}),
+    };
+    let next: UserItem;
+    if (label !== null) {
+      next = { ...item, about: chipOf(item.about, label) };
+    } else {
+      const added = blockText(content);
+      const text = item.text === "" || added === "" ? item.text + added : `${item.text}\n${added}`;
+      next = { ...item, text };
+    }
+    if (current) transcript[transcript.length - 1] = next;
+    else transcript.push(next);
     this.change({ transcript });
   }
 
@@ -774,6 +807,16 @@ function withValue(
   return options.map((option) =>
     option.id === configId ? { ...option, currentValue: value } : option,
   );
+}
+
+/**
+ * The chip of a replayed prompt: the one it has, unless that is only a generic one and `label`
+ * names what the prompt was about.
+ */
+function chipOf(about: string | undefined, label: string): string {
+  if (about === undefined) return label;
+  const generic = (chip: string) => chip === ABOUT_A_CHANNEL || chip === ABOUT_A_MESSAGE;
+  return generic(about) && !generic(label) ? label : about;
 }
 
 /** Joins `added` to a message's content: text to the text before it, anything else after. */

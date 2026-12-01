@@ -256,9 +256,13 @@ while one of its sessions runs.
 A program that RIM can't find on your `PATH` any more shows **Not found**: install it from its
 row, or **Edit** it to point at the one you installed.
 
-**Sign in.** Each agent needs you to sign in to its own service once. Choose **Sign in** next to
-an agent in **Your agent programs**, or right after installing it. RIM starts the agent for a
-moment, asks how it signs in, and shows each way it offers, with its name and description:
+**Sign in.** Each agent needs you to sign in to its own service once on this computer. RIM can't
+tell whether you already have, so right after installing an agent its row says: "If you haven't
+used it on this computer before, sign in once." If you already use the agent here, skip it: a
+session tells you when the agent needs you to sign in. Choose **Sign in** next to an agent in
+**Your agent programs**, or right after installing it. RIM starts the agent for a moment, asks
+how it signs in, and shows each way it offers, with its name and description. The dialog says
+you can close it when you're already signed in.
 
 - **Open terminal** opens your computer's terminal running the agent's own sign-in, after a
   system dialog that shows the exact command. Finish signing in there, then come back. When RIM
@@ -307,13 +311,21 @@ is shown as plain text: nothing the agent sends runs in RIM.
 **Approve or refuse.** When the agent asks before a step, a card shows what it wants to do and a
 button for each answer it offers, such as **Allow once**, **Always allow** or **Reject**. Only
 those buttons answer it: no command, keybind, macro, plugin or agent can. What "always" means is up
-to the agent and its own settings.
+to the agent and its own settings. When the request names a RIM workspace or channel by its id, the
+card, and later the tool call's card, also says which one it is, such as "In RIM: #backend in Demo
+Team", above what the agent sent.
 
 **Cancel or stop.** **Cancel turn** stops what the agent is doing now and refuses its waiting
 requests; the session stays open for your next prompt. **Stop** ends the agent program, after
 asking while a turn is running; **Stop Agent Session** does the same for the session that's open.
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
+
+**Leave it.** Leaving a session's page keeps the session running. The arrow beside the agent's
+name goes to **Agent sessions**. **Back** in the top bar goes to where you were before: the list
+for a session opened from it, the channel for one opened with **Ask agent about**. Home, **Direct
+messages** or a workspace on the rail opens that place, a workspace with its conversations
+([Navigation](navigation.md#the-top-bar)).
 
 **The agent's settings.** Under the header, the session shows the settings the agent offers, such
 as its model, reasoning effort or mode, each as a list with the agent's name for it, the model
@@ -351,10 +363,15 @@ never stores it. The recent list keeps only the agent, the folder, the agent's i
 the title and the times, sealed with your account on this device. The agent may keep its own
 history, in its own way.
 
-**Reopen one.** Choosing a recent session that isn't running starts its program again and asks
-the agent to open that session, when the agent can: it shows the history it kept. An agent that
-can't says "<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session
-off the list.
+**Reopen one.** A session you stopped keeps its transcript in memory until you close it or the
+app quits. Choosing it in the recent list shows that transcript as it ended, with **Reopen**.
+Once it is no longer in memory, as after the app restarts, its row in **Agent sessions** says
+**Reopen** and choosing it reopens it at once; from Home or the top bar, its page offers
+**Reopen**. Reopening starts the agent's program again and asks the agent to open that session,
+when the agent can: it shows the history it kept, with your earlier prompts as the agent kept
+them and the "About:" chip where you attached a channel or a message. An agent that can't says
+"<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session off the
+list.
 
 ## Ask agent about a message or channel
 

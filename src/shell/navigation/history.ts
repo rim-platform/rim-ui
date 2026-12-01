@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
-import { useShellStore, type Place } from "../state/useShellStore";
+import { placeKey, useShellStore, type MainSurface, type Place } from "../state/useShellStore";
 
 /** Whether a record is already queued for the end of the current change. */
 let queued = false;
@@ -89,6 +89,22 @@ export function goForward(): boolean {
   const place = useShellStore.getState().stepHistory(1);
   if (place) open(place);
   return place !== null;
+}
+
+/**
+ * Opens `surface`, a page above the one shown. When the place before this one in the history is
+ * that page in the open workspace, it steps back to it, so the way up adds no place that Back
+ * would return through.
+ */
+export function goUpTo(surface: MainSurface): void {
+  const shell = useShellStore.getState();
+  const previous = shell.history[shell.historyIndex - 1];
+  const workspaceId = useWorkspaceStore.getState().workspaceId;
+  const above: Place | null = workspaceId
+    ? { workspaceId, surface, conversationId: shell.selectedConversationId }
+    : null;
+  if (previous && above && placeKey(previous) === placeKey(above)) goBack();
+  else shell.setMainSurface(surface);
 }
 
 /** Whether Back has a place to open. */

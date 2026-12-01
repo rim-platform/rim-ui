@@ -20,17 +20,19 @@ import {
 
 import { cn } from "../../../../shared/ui/cn";
 import { MarkdownRenderer } from "../../../../shared/ui/MarkdownRenderer";
-import type {
-  ContentBlock,
-  PlanEntry,
-  ToolCall,
-  ToolCallContent,
-  ToolCallStatus,
-  ToolKind,
+import {
+  blockText,
+  type ContentBlock,
+  type PlanEntry,
+  type ToolCall,
+  type ToolCallContent,
+  type ToolCallStatus,
+  type ToolKind,
 } from "../../acp/acpClient";
 import type { TranscriptItem } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { lineDiff, type DiffLine } from "./lineDiff";
+import { RimPlacesLine } from "./RimPlacesLine";
 import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
 
 /** The icon of each kind of tool call. */
@@ -54,24 +56,6 @@ const TOOL_STATUS: Record<ToolCallStatus, { label: string; className: string }> 
   failed: { label: "Failed", className: "border-rim-danger/30 text-rim-danger" },
   cancelled: { label: "Cancelled", className: "border-rim-line text-rim-text-faint" },
 };
-
-/** The plain text of a content block, or a short note of what it is. */
-function blockText(block: ContentBlock): string {
-  switch (block.type) {
-    case "text":
-      return block.text;
-    case "resource_link":
-      return `${block.title ?? block.name} (${block.uri})`;
-    case "resource":
-      return block.text ?? block.uri;
-    case "image":
-      return "[An image]";
-    case "audio":
-      return "[Audio]";
-    case "unknown":
-      return "[Content RIM can't show]";
-  }
-}
 
 /** The transcript of a session: the person's prompts and everything the agent showed. */
 export function AgentTranscript({
@@ -101,7 +85,9 @@ function TranscriptEntry({ item, agentName }: { item: TranscriptItem; agentName:
           {item.about !== undefined && (
             <p className="text-xs text-rim-text-muted">{showInvisibleCharacters(item.about)}</p>
           )}
-          <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{item.text}</p>
+          {item.text !== "" && (
+            <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{item.text}</p>
+          )}
         </div>
       );
     case "agent_message":
@@ -252,6 +238,7 @@ export function ToolCallDetails({ call }: { call: ToolCall }) {
       {input !== null && (
         <div>
           <p className="text-xs font-medium text-rim-text-faint">Input</p>
+          <RimPlacesLine rawInput={call.rawInput} />
           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-rim-void px-2 py-1 font-mono text-xs text-rim-text-muted">
             {input}
           </pre>
