@@ -38,6 +38,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- After installing an agent, Settings > Agents no longer says it must be signed in when it may
+  already be: the row says "If you haven't used it on this computer before, sign in once.", and
+  the sign-in dialog says a person already signed in can close it.
 - The app says when it can't save on this device, with a bar across the top, a `[RIM:storage]`
   line in `rim.log` and a warning when an agent connects, instead of forgetting connected
   agents, drafts and assistant conversations at the next restart without a word.
@@ -45,6 +48,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   shows its conversations, as it does from Home, and the open workspace's button does so from any
   page, keeping the conversation open there. The arrow beside an agent's name goes back to Agent
   sessions without making **Back** return to the session.
+- In an agent session, a permission request or tool call that gives a RIM workspace or channel by
+  its id also names it, such as "In RIM: #backend in Demo Team", above the agent's raw input, so
+  the person approving can tell which channel is meant.
+- A reopened agent session shows your earlier prompts as you wrote them, with the "About:" chip,
+  instead of RIM's link and hint as text, and keeps the parts of a replayed prompt on separate
+  lines.
 
 ### Security
 
