@@ -8,6 +8,23 @@ A person is a key pair rather than an account on one server, and DMs and private
 end-to-end encrypted. The product vision and the server live in the separate `rim-server`
 repository.
 
+![RIM's Home in the web app: mentions, a channel with GitHub and Grafana bot posts, direct messages, unread conversations and quick actions on one page](https://rim-platform.org/assets/screenshots/home.webp)
+
+## Try it
+
+- **In a browser, nothing to install**: open
+  [chat.rim-platform.org](https://chat.rim-platform.org), the public relay with the RIM community
+  workspace. Creating an account needs no email. The relay is a test run, with no promise that it
+  stays up or keeps your data
+  ([a first test run](https://rim-platform.org/docs/operations/relay-public.html#a-first-test-run)).
+- **What needs the desktop app**: [coding agents](docs/agents.md), the built-in AI agent, plugins
+  that run programs on your computer, and the history archive. See [Download](#download) below.
+- **On your own server**: [Self-hosting](https://rim-platform.org/docs/self-hosting.html) covers
+  running one for yourself or your team.
+- **After signing in**: [Getting started](docs/getting-started.md) walks through the first steps.
+
+Licensed under [Apache-2.0](LICENSE). RIM is an early pre-release.
+
 ## Download
 
 Get the desktop app from the [latest release](https://github.com/rim-platform/rim-ui/releases/latest):
