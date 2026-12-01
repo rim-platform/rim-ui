@@ -46,6 +46,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - The desktop app's `cookie` and `url` libraries are updated past RUSTSEC-2026-0594 and
   RUSTSEC-2026-0592.
+- `curve25519-dalek` 5.1.0 replaces 5.0.0 in the desktop app and the web app's MLS module for
+  RUSTSEC-2026-0620 (wrong results from scalar multiplication in the AVX-512 backend). The 4.1.3
+  copy the password check (OPAQUE) pulls in is listed as not affecting either app in
+  `src-tauri/.cargo/audit.toml`: in 4.1.3 that backend is compiled only by a nightly compiler,
+  the desktop app builds on stable Rust, and the web modules are WebAssembly.
 
 ## [0.0.13] - 2026-11-14
 
