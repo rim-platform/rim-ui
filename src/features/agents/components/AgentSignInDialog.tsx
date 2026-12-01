@@ -148,6 +148,10 @@ export function AgentSignInDialog({
         <p className="text-sm text-rim-text-muted">
           You sign in with {name} itself. It keeps what you sign in with; RIM never sees it.
         </p>
+        <p className="text-sm text-rim-text-muted">
+          Already signed in to {name} on this computer? You can close this: a session tells you if
+          it needs you to sign in.
+        </p>
         {probeState.kind === "asking" && (
           <p className="text-sm text-rim-text-muted">Asking {name} how to sign in…</p>
         )}
