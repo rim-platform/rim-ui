@@ -8,7 +8,7 @@
 import { logger } from "../../../core/logger";
 import { agentBridgeStatus, type AgentBridgeStatus } from "../api/agentBridge";
 import type { AgentProgramProfile, PreferredModel } from "../state/useAgentProgramsStore";
-import { ABOUT_A_CHANNEL, ABOUT_A_MESSAGE, replayedContextLabel } from "../runtime/askContext";
+import { isGenericChip, replayedContext, type RimReference } from "../runtime/askContext";
 import {
   AcpClient,
   blockText,
@@ -54,6 +54,11 @@ export type TranscriptItem =
       text: string;
       /** What the prompt was about, as its chip said, when the person attached something. */
       about?: string;
+      /**
+       * The channel, or the message in it, a replayed prompt's context points at, so its chip can
+       * be named when the agent did not replay the name.
+       */
+      aboutReference?: RimReference;
       /** The agent's message id of a prompt it replayed, when it sent one. */
       messageId?: string;
     }
@@ -667,16 +672,17 @@ export class AgentSession {
 
   /**
    * Adds one block of a prompt the agent replays to the last prompt with the same message id, or
-   * starts a new one. RIM's own context becomes the chip of the prompt before it, never text; any
-   * other block goes on a line of its own, as a whole block of the prompt.
+   * starts a new one. RIM's own context becomes the chip of the prompt before it, never text, and
+   * the first one gives the ids the chip points at; any other block goes on a line of its own, as
+   * a whole block of the prompt.
    */
   private appendPromptBlock(content: ContentBlock, messageId: string | null): void {
     const transcript = [...this.snapshot.transcript];
     const last = transcript[transcript.length - 1];
-    const label = replayedContextLabel(content);
+    const context = replayedContext(content);
     // RIM's context follows the words it was attached to, whatever id the agent gives the block.
     const current =
-      last?.kind === "user" && (label !== null || (last.messageId ?? null) === messageId)
+      last?.kind === "user" && (context !== null || (last.messageId ?? null) === messageId)
         ? last
         : null;
     const item: UserItem = current ?? {
@@ -686,8 +692,12 @@ export class AgentSession {
       ...(messageId !== null ? { messageId } : {}),
     };
     let next: UserItem;
-    if (label !== null) {
-      next = { ...item, about: chipOf(item.about, label) };
+    if (context !== null) {
+      next = {
+        ...item,
+        about: chipOf(item.about, context.label),
+        aboutReference: item.aboutReference ?? context.reference,
+      };
     } else {
       const added = blockText(content);
       const text = item.text === "" || added === "" ? item.text + added : `${item.text}\n${added}`;
@@ -815,8 +825,7 @@ function withValue(
  */
 function chipOf(about: string | undefined, label: string): string {
   if (about === undefined) return label;
-  const generic = (chip: string) => chip === ABOUT_A_CHANNEL || chip === ABOUT_A_MESSAGE;
-  return generic(about) && !generic(label) ? label : about;
+  return isGenericChip(about) && !isGenericChip(label) ? label : about;
 }
 
 /** Joins `added` to a message's content: text to the text before it, anything else after. */

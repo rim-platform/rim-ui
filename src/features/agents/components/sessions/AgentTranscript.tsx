@@ -32,7 +32,7 @@ import {
 import type { TranscriptItem } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { lineDiff, type DiffLine } from "./lineDiff";
-import { RimPlacesLine } from "./RimPlacesLine";
+import { AboutChip, RimPlacesLine } from "./RimPlacesLine";
 import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
 
 /** The icon of each kind of tool call. */
@@ -83,7 +83,7 @@ function TranscriptEntry({ item, agentName }: { item: TranscriptItem; agentName:
         <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
           <p className="text-xs font-medium text-rim-text-faint">You</p>
           {item.about !== undefined && (
-            <p className="text-xs text-rim-text-muted">{showInvisibleCharacters(item.about)}</p>
+            <AboutChip about={item.about} reference={item.aboutReference} />
           )}
           {item.text !== "" && (
             <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{item.text}</p>

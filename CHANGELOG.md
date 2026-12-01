@@ -56,7 +56,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   the person approving can tell which channel is meant.
 - A reopened agent session shows your earlier prompts as you wrote them, with the "About:" chip,
   instead of RIM's link and hint as text, and keeps the parts of a replayed prompt on separate
-  lines.
+  lines. When the agent did not keep the channel's name, the chip names the channel, such as
+  "About: #backend", when you can see it, and says "About: a RIM channel" when you can't.
 
 ### Security
 

@@ -7,7 +7,13 @@ vi.mock("./agentRunner", async () =>
 import { logger } from "../../../core/logger";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import type { AgentBridgeStatus } from "../api/agentBridge";
-import { ABOUT_A_CHANNEL, askContext, rimReference, type AskSubject } from "../runtime/askContext";
+import {
+  ABOUT_A_CHANNEL,
+  ABOUT_A_MESSAGE,
+  askContext,
+  rimReference,
+  type AskSubject,
+} from "../runtime/askContext";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
 import {
   ADD_AGAIN,
@@ -435,7 +441,7 @@ describe("AgentSession", () => {
     });
   });
 
-  it("sends the context of Ask agent after the words and shows only the words and the chip", async () => {
+  it("sends the context of Ask agent after the words and shows only the words and the chip, with no ids kept", async () => {
     scriptAgent();
     agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
     const subject = session();
@@ -755,6 +761,11 @@ describe("AgentSession", () => {
       uri: rimReference(BACKEND),
       name: "#backend in Acme",
     };
+    const aboutReference = {
+      workspaceId: BACKEND.workspaceId,
+      conversationId: BACKEND.conversationId,
+      messageId: null,
+    };
 
     it("shows the words and the link's name as the chip when the link comes back as a link", async () => {
       expect(
@@ -765,7 +776,7 @@ describe("AgentSession", () => {
           agentChunk("Three messages."),
         ]),
       ).toEqual([
-        { kind: "user", text: words, about: "About: #backend in Acme" },
+        { kind: "user", text: words, about: "About: #backend in Acme", aboutReference },
         {
           kind: "agent_message",
           messageId: null,
@@ -783,7 +794,7 @@ describe("AgentSession", () => {
           agentChunk("Three messages."),
         ]),
       ).toEqual([
-        { kind: "user", text: words, about: ABOUT_A_CHANNEL },
+        { kind: "user", text: words, about: ABOUT_A_CHANNEL, aboutReference },
         {
           kind: "agent_message",
           messageId: null,
@@ -804,7 +815,7 @@ describe("AgentSession", () => {
       ).toEqual([
         { kind: "user", text: "Hello" },
         { kind: "agent_message", messageId: null, content: [{ type: "text", text: "Hi." }] },
-        { kind: "user", text: words, about: "About: #backend in Acme" },
+        { kind: "user", text: words, about: "About: #backend in Acme", aboutReference },
       ]);
     });
 
@@ -817,7 +828,13 @@ describe("AgentSession", () => {
           userChunk({ type: "text", text: "and more" }, "u2"),
         ]),
       ).toEqual([
-        { kind: "user", text: "First", about: ABOUT_A_CHANNEL, messageId: "u1" },
+        {
+          kind: "user",
+          text: "First",
+          about: ABOUT_A_CHANNEL,
+          aboutReference,
+          messageId: "u1",
+        },
         { kind: "user", text: "Second\nand more", messageId: "u2" },
       ]);
     });
@@ -831,9 +848,44 @@ describe("AgentSession", () => {
           userChunk({ type: "text", text: "Next" }, "b4"),
         ]),
       ).toEqual([
-        { kind: "user", text: "Summarise it", about: ABOUT_A_CHANNEL, messageId: "b1" },
+        {
+          kind: "user",
+          text: "Summarise it",
+          about: ABOUT_A_CHANNEL,
+          aboutReference,
+          messageId: "b1",
+        },
         { kind: "user", text: "Next", messageId: "b4" },
       ]);
+    });
+
+    it("keeps the ids of a message the hint names", async () => {
+      const message = { ...BACKEND, messageId: "01a232f4-2222-7263-93a9-501ef0f87aad" };
+      const [, messageHint] = askContext(message).blocks;
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: "What does it mean?" }),
+          userChunk({ type: "text", text: messageHint.type === "text" ? messageHint.text : "" }),
+        ]),
+      ).toEqual([
+        {
+          kind: "user",
+          text: "What does it mean?",
+          about: ABOUT_A_MESSAGE,
+          aboutReference: { ...aboutReference, messageId: message.messageId },
+        },
+      ]);
+    });
+
+    it("keeps the ids of the first context of a prompt", async () => {
+      const other = { ...BACKEND, conversationId: "01a232f4-3333-7263-93a9-501ef0f87aad" };
+      expect(
+        await replayed([
+          userChunk({ type: "text", text: words }),
+          userChunk({ type: "text", text: hintText }),
+          userChunk({ type: "resource_link", uri: rimReference(other), name: "#ops in Acme" }),
+        ]),
+      ).toEqual([{ kind: "user", text: words, about: "About: #ops in Acme", aboutReference }]);
     });
 
     it("puts each block of a prompt on its own line, and a note for one that isn't text", async () => {
