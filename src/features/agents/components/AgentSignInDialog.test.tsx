@@ -89,6 +89,17 @@ describe("AgentSignInDialog", () => {
     expect(agent.requests("session/new")).toEqual([]);
   });
 
+  it("says above the ways that a person already signed in can close it", async () => {
+    answerWith([{ id: "tty", name: "Terminal", type: "terminal" }]);
+    renderDialog();
+    const dialog = await screen.findByRole("dialog", { name: "Sign in to Claude Code" });
+    const line = within(dialog).getByText(
+      "Already signed in to Claude Code on this computer? You can close this: a session tells you if it needs you to sign in.",
+    );
+    const ways = await within(dialog).findByRole("list", { name: "Ways to sign in" });
+    expect(line.compareDocumentPosition(ways) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows the command to copy when there is no terminal", async () => {
     const user = userEvent.setup();
     answerWith([{ id: "tty", name: "Terminal", type: "terminal", args: ["login"] }]);

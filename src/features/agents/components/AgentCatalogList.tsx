@@ -235,7 +235,8 @@ function PresetRow({
       {justInstalled && (
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-rim-line pt-3">
           <p className="min-w-0 flex-[1_1_16rem] text-sm text-rim-text">
-            {preset.name} is installed. Sign in once so it can work.
+            {preset.name} is installed. If you haven&apos;t used it on this computer before, sign in
+            once.
           </p>
           <Button
             type="button"
