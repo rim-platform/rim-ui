@@ -44,6 +44,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - The app says when it can't save on this device, with a bar across the top, a `[RIM:storage]`
   line in `rim.log` and a warning when an agent connects, instead of forgetting connected
   agents, drafts and assistant conversations at the next restart without a word.
+- A reopened agent session shows your earlier prompts as you wrote them, with the "About:" chip,
+  instead of RIM's link and hint as text, and keeps the parts of a replayed prompt on separate
+  lines.
 
 ### Security
 

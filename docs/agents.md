@@ -355,10 +355,15 @@ never stores it. The recent list keeps only the agent, the folder, the agent's i
 the title and the times, sealed with your account on this device. The agent may keep its own
 history, in its own way.
 
-**Reopen one.** Choosing a recent session that isn't running starts its program again and asks
-the agent to open that session, when the agent can: it shows the history it kept. An agent that
-can't says "<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session
-off the list.
+**Reopen one.** A session you stopped keeps its transcript in memory until you close it or the
+app quits. Choosing it in the recent list shows that transcript as it ended, with **Reopen**.
+Once it is no longer in memory, as after the app restarts, its row in **Agent sessions** says
+**Reopen** and choosing it reopens it at once; from Home or the top bar, its page offers
+**Reopen**. Reopening starts the agent's program again and asks the agent to open that session,
+when the agent can: it shows the history it kept, with your earlier prompts as the agent kept
+them and the "About:" chip where you attached a channel or a message. An agent that can't says
+"<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session off the
+list.
 
 ## Ask agent about a message or channel
 
