@@ -69,6 +69,49 @@ export function rimReference(subject: AskSubject): string {
     : `${base}/message/${encodeURIComponent(subject.messageId)}`;
 }
 
+/** A conversation, or a message in it, as a `rim://` reference names it. */
+export interface RimReference {
+  workspaceId: string;
+  conversationId: string;
+  /** The message, or `null` for the whole conversation. */
+  messageId: string | null;
+}
+
+/** One id in a `rim://` reference: the characters `encodeURIComponent` leaves or writes. */
+const ID_PART = "([A-Za-z0-9\\-_.!~*'()%]+)";
+
+/** A `rim://` reference, its ids still percent-encoded. */
+const REFERENCE = new RegExp(
+  `^rim://workspace/${ID_PART}/conversation/${ID_PART}(?:/message/${ID_PART})?$`,
+  "u",
+);
+
+/** `part` decoded from a URI, or `null` when it is not valid percent-encoding. */
+function decodePart(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads a `rim://` reference as {@link rimReference} writes it.
+ *
+ * @returns The ids it names, decoded, or `null` when `uri` is not such a reference.
+ */
+export function parseRimReference(uri: string): RimReference | null {
+  const match = REFERENCE.exec(uri);
+  if (!match) return null;
+  const [, workspacePart, conversationPart, messagePart] = match;
+  const workspaceId = decodePart(workspacePart);
+  const conversationId = decodePart(conversationPart);
+  if (workspaceId === null || conversationId === null) return null;
+  if (messagePart === undefined) return { workspaceId, conversationId, messageId: null };
+  const messageId = decodePart(messagePart);
+  return messageId === null ? null : { workspaceId, conversationId, messageId };
+}
+
 /** What the chip above the composer says. */
 export function askChipLabel(subject: AskSubject): string {
   const channel = `#${subject.channelName}`;
@@ -91,10 +134,69 @@ export function askContext(subject: AskSubject): PromptContext {
     title: null,
     mimeType: null,
   };
-  const message = subject.messageId === null ? "" : `, message ${subject.messageId}`;
-  const hint: ContentBlock = {
-    type: "text",
-    text: `About this RIM conversation: workspace ${subject.workspaceId}, conversation ${subject.conversationId}${message}. Use RIM's tools to read it.`,
-  };
+  const hint: ContentBlock = { type: "text", text: hintSentence(subject) };
   return { label: askChipLabel(subject), blocks: [link, hint] };
+}
+
+/** The hint that names a reference's ids, as the prompt carries it. */
+function hintSentence(reference: RimReference): string {
+  const message = reference.messageId === null ? "" : `, message ${reference.messageId}`;
+  return `About this RIM conversation: workspace ${reference.workspaceId}, conversation ${reference.conversationId}${message}. Use RIM's tools to read it.`;
+}
+
+/** `text` with every character a regular expression treats specially escaped. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+/** Stands in for an id while the hint's matchers are built from {@link hintSentence}. */
+const ID_SLOT = "\u0000";
+
+/** A matcher of the whole hint, with or without a message id, any id one run of non-spaces. */
+function hintMatcher(withMessage: boolean): RegExp {
+  const sentence = hintSentence({
+    workspaceId: ID_SLOT,
+    conversationId: ID_SLOT,
+    messageId: withMessage ? ID_SLOT : null,
+  });
+  return new RegExp(`^${sentence.split(ID_SLOT).map(escapeRegExp).join("\\S+")}$`, "u");
+}
+
+const HINT_WITH_MESSAGE = hintMatcher(true);
+const HINT_WITHOUT_MESSAGE = hintMatcher(false);
+
+/** The chip of a replayed prompt about a channel, when its own name was not replayed. */
+export const ABOUT_A_CHANNEL = "About: a RIM channel";
+
+/** The chip of a replayed prompt about a message, when its own name was not replayed. */
+export const ABOUT_A_MESSAGE = "About: a message in a RIM channel";
+
+/**
+ * Recognises the context "Ask agent…" attached to a prompt when an agent replays the prompt's
+ * blocks: the `rim://` link, as a link or as text on its own, or the hint, whole.
+ *
+ * @param block - One block of a replayed prompt.
+ * @returns What the prompt's chip says, the link's name when it has one, else
+ *   {@link ABOUT_A_CHANNEL} or {@link ABOUT_A_MESSAGE}; `null` when the block is the person's
+ *   own content, including text that only contains a link or the hint.
+ */
+export function replayedContextLabel(block: ContentBlock): string | null {
+  if (block.type === "resource_link") {
+    const reference = parseRimReference(block.uri);
+    if (reference === null) return null;
+    const name = oneLine(block.name);
+    return name !== "" ? `About: ${name}` : genericLabel(reference.messageId !== null);
+  }
+  if (block.type !== "text") return null;
+  const text = block.text.trim();
+  const reference = parseRimReference(text);
+  if (reference !== null) return genericLabel(reference.messageId !== null);
+  if (HINT_WITH_MESSAGE.test(text)) return ABOUT_A_MESSAGE;
+  if (HINT_WITHOUT_MESSAGE.test(text)) return ABOUT_A_CHANNEL;
+  return null;
+}
+
+/** The chip of a replayed prompt whose link's name is not known. */
+function genericLabel(aboutMessage: boolean): string {
+  return aboutMessage ? ABOUT_A_MESSAGE : ABOUT_A_CHANNEL;
 }

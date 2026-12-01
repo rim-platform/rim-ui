@@ -20,13 +20,14 @@ import {
 
 import { cn } from "../../../../shared/ui/cn";
 import { MarkdownRenderer } from "../../../../shared/ui/MarkdownRenderer";
-import type {
-  ContentBlock,
-  PlanEntry,
-  ToolCall,
-  ToolCallContent,
-  ToolCallStatus,
-  ToolKind,
+import {
+  blockText,
+  type ContentBlock,
+  type PlanEntry,
+  type ToolCall,
+  type ToolCallContent,
+  type ToolCallStatus,
+  type ToolKind,
 } from "../../acp/acpClient";
 import type { TranscriptItem } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
@@ -56,24 +57,6 @@ const TOOL_STATUS: Record<ToolCallStatus, { label: string; className: string }> 
   cancelled: { label: "Cancelled", className: "border-rim-line text-rim-text-faint" },
 };
 
-/** The plain text of a content block, or a short note of what it is. */
-function blockText(block: ContentBlock): string {
-  switch (block.type) {
-    case "text":
-      return block.text;
-    case "resource_link":
-      return `${block.title ?? block.name} (${block.uri})`;
-    case "resource":
-      return block.text ?? block.uri;
-    case "image":
-      return "[An image]";
-    case "audio":
-      return "[Audio]";
-    case "unknown":
-      return "[Content RIM can't show]";
-  }
-}
-
 /** The transcript of a session: the person's prompts and everything the agent showed. */
 export function AgentTranscript({
   items,
@@ -102,7 +85,9 @@ function TranscriptEntry({ item, agentName }: { item: TranscriptItem; agentName:
           {item.about !== undefined && (
             <p className="text-xs text-rim-text-muted">{showInvisibleCharacters(item.about)}</p>
           )}
-          <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{item.text}</p>
+          {item.text !== "" && (
+            <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{item.text}</p>
+          )}
         </div>
       );
     case "agent_message":

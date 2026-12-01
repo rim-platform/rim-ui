@@ -256,9 +256,13 @@ while one of its sessions runs.
 A program that RIM can't find on your `PATH` any more shows **Not found**: install it from its
 row, or **Edit** it to point at the one you installed.
 
-**Sign in.** Each agent needs you to sign in to its own service once. Choose **Sign in** next to
-an agent in **Your agent programs**, or right after installing it. RIM starts the agent for a
-moment, asks how it signs in, and shows each way it offers, with its name and description:
+**Sign in.** Each agent needs you to sign in to its own service once on this computer. RIM can't
+tell whether you already have, so right after installing an agent its row says: "If you haven't
+used it on this computer before, sign in once." If you already use the agent here, skip it: a
+session tells you when the agent needs you to sign in. Choose **Sign in** next to an agent in
+**Your agent programs**, or right after installing it. RIM starts the agent for a moment, asks
+how it signs in, and shows each way it offers, with its name and description. The dialog says
+you can close it when you're already signed in.
 
 - **Open terminal** opens your computer's terminal running the agent's own sign-in, after a
   system dialog that shows the exact command. Finish signing in there, then come back. When RIM
@@ -353,10 +357,15 @@ never stores it. The recent list keeps only the agent, the folder, the agent's i
 the title and the times, sealed with your account on this device. The agent may keep its own
 history, in its own way.
 
-**Reopen one.** Choosing a recent session that isn't running starts its program again and asks
-the agent to open that session, when the agent can: it shows the history it kept. An agent that
-can't says "<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session
-off the list.
+**Reopen one.** A session you stopped keeps its transcript in memory until you close it or the
+app quits. Choosing it in the recent list shows that transcript as it ended, with **Reopen**.
+Once it is no longer in memory, as after the app restarts, its row in **Agent sessions** says
+**Reopen** and choosing it reopens it at once; from Home or the top bar, its page offers
+**Reopen**. Reopening starts the agent's program again and asks the agent to open that session,
+when the agent can: it shows the history it kept, with your earlier prompts as the agent kept
+them and the "About:" chip where you attached a channel or a message. An agent that can't says
+"<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session off the
+list.
 
 ## Ask agent about a message or channel
 
