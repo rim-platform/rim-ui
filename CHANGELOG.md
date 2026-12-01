@@ -44,6 +44,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - The app says when it can't save on this device, with a bar across the top, a `[RIM:storage]`
   line in `rim.log` and a warning when an agent connects, instead of forgetting connected
   agents, drafts and assistant conversations at the next restart without a word.
+- The desktop log no longer reports a refused request each time an agent session starts. An
+  agent asking for the optional MCP event stream, which RIM does not offer, is logged only at
+  debug level, and its `405` answer now names the accepted method in an `Allow` header.
 - From Agent sessions or an agent session, a workspace or **Direct messages** on the rail now
   shows its conversations, as it does from Home, and the open workspace's button does so from any
   page, keeping the conversation open there. The arrow beside an agent's name goes back to Agent
