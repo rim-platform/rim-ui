@@ -38,6 +38,24 @@ export type ContentBlock =
   | { type: "resource"; uri: string; mimeType: string | null; text: string | null }
   | { type: "unknown" };
 
+/** The plain text of a content block, or a short note of what it is. */
+export function blockText(block: ContentBlock): string {
+  switch (block.type) {
+    case "text":
+      return block.text;
+    case "resource_link":
+      return `${block.title ?? block.name} (${block.uri})`;
+    case "resource":
+      return block.text ?? block.uri;
+    case "image":
+      return "[An image]";
+    case "audio":
+      return "[Audio]";
+    case "unknown":
+      return "[Content RIM can't show]";
+  }
+}
+
 /** What kind of work a tool call does. */
 export type ToolKind =
   | "read"
