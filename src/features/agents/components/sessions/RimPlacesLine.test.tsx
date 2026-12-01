@@ -17,8 +17,9 @@ vi.mock("../../runtime/appAgentChanges", () => ({
 }));
 
 import type { ToolCall } from "../../acp/acpClient";
-import type { AgentSession, PendingPermission } from "../../acp/agentSession";
-import { ToolCallCard } from "./AgentTranscript";
+import type { AgentSession, PendingPermission, TranscriptItem } from "../../acp/agentSession";
+import { ABOUT_A_CHANNEL, ABOUT_A_MESSAGE } from "../../runtime/askContext";
+import { AgentTranscript, ToolCallCard } from "./AgentTranscript";
 import { ApprovalCard } from "./ApprovalCard";
 
 function call(rawInput: ToolCall["rawInput"]): ToolCall {
@@ -93,5 +94,47 @@ describe("the RIM places line", () => {
     expect(screen.getByText('{"command":"npm test"}')).toBeInTheDocument();
     await settle();
     expect(screen.queryByText(/In RIM:/u)).toBeNull();
+  });
+});
+
+describe("the chip of a replayed prompt", () => {
+  const MSG = "01a232f4-2222-7263-93a9-501ef0f87aad";
+
+  function prompt(about: string, channelId: string, messageId: string | null = null) {
+    const item: TranscriptItem = {
+      kind: "user",
+      id: "item-0",
+      text: "Read the channel and summarise what was asked.",
+      about,
+      aboutReference: { workspaceId: WS, conversationId: channelId, messageId },
+    };
+    render(<AgentTranscript items={[item]} agentName="Claude Code" />);
+  }
+
+  it("names the channel as the live chip does once it resolves", async () => {
+    prompt(ABOUT_A_CHANNEL, CH);
+    expect(screen.getByText(ABOUT_A_CHANNEL)).toBeInTheDocument();
+    expect(await screen.findByText("About: #backend")).toBeInTheDocument();
+    expect(screen.queryByText(ABOUT_A_CHANNEL)).toBeNull();
+  });
+
+  it("names the channel of a message once it resolves", async () => {
+    prompt(ABOUT_A_MESSAGE, CH, MSG);
+    expect(screen.getByText(ABOUT_A_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByText("About: a message in #backend")).toBeInTheDocument();
+  });
+
+  it("stays generic when the channel does not resolve", async () => {
+    prompt(ABOUT_A_CHANNEL, "01unknown");
+    await settle();
+    expect(screen.getByText(ABOUT_A_CHANNEL)).toBeInTheDocument();
+    expect(screen.queryByText(/#backend/u)).toBeNull();
+  });
+
+  it("leaves a chip that already names the channel as it is", async () => {
+    prompt("About: #backend in Acme", CH);
+    await settle();
+    expect(screen.getByText("About: #backend in Acme")).toBeInTheDocument();
+    expect(screen.queryByText("About: #backend")).toBeNull();
   });
 });

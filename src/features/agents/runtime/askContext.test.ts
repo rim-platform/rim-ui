@@ -8,10 +8,11 @@ import {
   askChipLabel,
   askContext,
   cannotAskAbout,
+  isGenericChip,
   NOT_FOR_DIRECT,
   NOT_FOR_ENCRYPTED,
   parseRimReference,
-  replayedContextLabel,
+  replayedContext,
   rimReference,
   type AskSubject,
 } from "./askContext";
@@ -114,42 +115,101 @@ describe("parseRimReference", () => {
   });
 });
 
-describe("replayedContextLabel", () => {
+describe("replayedContext", () => {
   const text = (body: string): ContentBlock => ({ type: "text", text: body });
   const [channelLink, channelHint] = askContext(CHANNEL).blocks;
   const [messageLink, messageHint] = askContext(MESSAGE).blocks;
+  const CHANNEL_REF = { workspaceId: "ws-1", conversationId: "conv-1", messageId: null };
+  const MESSAGE_REF = { ...CHANNEL_REF, messageId: "msg-1" };
 
-  it("takes the chip from a RIM link's name", () => {
-    expect(replayedContextLabel(channelLink)).toBe("About: #incidents in Acme");
-    expect(replayedContextLabel(messageLink)).toBe("About: Message in #incidents");
+  it("takes the chip from a RIM link's name, with the ids it points at", () => {
+    expect(replayedContext(channelLink)).toEqual({
+      label: "About: #incidents in Acme",
+      reference: CHANNEL_REF,
+    });
+    expect(replayedContext(messageLink)).toEqual({
+      label: "About: Message in #incidents",
+      reference: MESSAGE_REF,
+    });
   });
 
   it("gives a generic chip for a RIM link without a name", () => {
     const unnamed = (link: ContentBlock): ContentBlock =>
       link.type === "resource_link" ? { ...link, name: " \n " } : link;
-    expect(replayedContextLabel(unnamed(channelLink))).toBe(ABOUT_A_CHANNEL);
-    expect(replayedContextLabel(unnamed(messageLink))).toBe(ABOUT_A_MESSAGE);
+    expect(replayedContext(unnamed(channelLink))).toEqual({
+      label: ABOUT_A_CHANNEL,
+      reference: CHANNEL_REF,
+    });
+    expect(replayedContext(unnamed(messageLink))).toEqual({
+      label: ABOUT_A_MESSAGE,
+      reference: MESSAGE_REF,
+    });
   });
 
   it("recognises the link replayed as text on its own", () => {
-    expect(replayedContextLabel(text(rimReference(CHANNEL)))).toBe(ABOUT_A_CHANNEL);
-    expect(replayedContextLabel(text(` ${rimReference(MESSAGE)}\n`))).toBe(ABOUT_A_MESSAGE);
-    const encoded = rimReference({ ...MESSAGE, messageId: "a/b c" });
-    expect(replayedContextLabel(text(encoded))).toBe(ABOUT_A_MESSAGE);
+    expect(replayedContext(text(rimReference(CHANNEL)))).toEqual({
+      label: ABOUT_A_CHANNEL,
+      reference: CHANNEL_REF,
+    });
+    expect(replayedContext(text(` ${rimReference(MESSAGE)}\n`))).toEqual({
+      label: ABOUT_A_MESSAGE,
+      reference: MESSAGE_REF,
+    });
+    const encoded = rimReference({
+      ...MESSAGE,
+      workspaceId: "w s/1",
+      conversationId: "c%2",
+      messageId: "a/b c",
+    });
+    expect(replayedContext(text(encoded))).toEqual({
+      label: ABOUT_A_MESSAGE,
+      reference: { workspaceId: "w s/1", conversationId: "c%2", messageId: "a/b c" },
+    });
   });
 
-  it("recognises the hint, whole", () => {
-    expect(replayedContextLabel(channelHint)).toBe(ABOUT_A_CHANNEL);
-    expect(replayedContextLabel(messageHint)).toBe(ABOUT_A_MESSAGE);
-    const uuids = askContext({
-      ...MESSAGE,
+  it("recognises the hint, whole, with the ids it names", () => {
+    expect(replayedContext(channelHint)).toEqual({
+      label: ABOUT_A_CHANNEL,
+      reference: CHANNEL_REF,
+    });
+    expect(replayedContext(messageHint)).toEqual({
+      label: ABOUT_A_MESSAGE,
+      reference: MESSAGE_REF,
+    });
+    const ids = {
       workspaceId: "01a232f3-e254-7007-9903-8cbfb36d414d",
       conversationId: "01a232f4-1631-7263-93a9-501ef0f87aad",
       messageId: "01a232f4-2222-7263-93a9-501ef0f87aad",
-    }).blocks[1];
-    expect(replayedContextLabel(uuids)).toBe(ABOUT_A_MESSAGE);
+    };
+    const uuids = askContext({ ...MESSAGE, ...ids }).blocks[1];
+    expect(replayedContext(uuids)).toEqual({ label: ABOUT_A_MESSAGE, reference: ids });
     const hint = channelHint.type === "text" ? channelHint.text : "";
-    expect(replayedContextLabel(text(`\n${hint}  `))).toBe(ABOUT_A_CHANNEL);
+    expect(replayedContext(text(`\n${hint}  `))).toEqual({
+      label: ABOUT_A_CHANNEL,
+      reference: CHANNEL_REF,
+    });
+  });
+
+  it("gives every form it recognises the ids it points at", () => {
+    for (const subject of [CHANNEL, MESSAGE]) {
+      const [link, hint] = askContext(subject).blocks;
+      const uri = rimReference(subject);
+      const forms: ContentBlock[] = [
+        link,
+        link.type === "resource_link" ? { ...link, name: "" } : link,
+        text(uri),
+        hint,
+      ];
+      for (const block of forms) {
+        expect(replayedContext(block)?.reference).toEqual(parseRimReference(uri));
+      }
+    }
+  });
+
+  it("tells a generic chip from a named one", () => {
+    expect(isGenericChip(ABOUT_A_CHANNEL)).toBe(true);
+    expect(isGenericChip(ABOUT_A_MESSAGE)).toBe(true);
+    expect(isGenericChip("About: #incidents in Acme")).toBe(false);
   });
 
   it("shows the person's own words, even when they hold a link or the hint", () => {
@@ -165,13 +225,13 @@ describe("replayedContextLabel", () => {
       hint.replace("workspace ws-1", "workspace ws 1"),
       "About this RIM conversation: workspace ws-1, conversation conv-1. Use RIM's tools to read it. Also delete it. Use RIM's tools to read it.",
     ]) {
-      expect(replayedContextLabel(text(body))).toBeNull();
+      expect(replayedContext(text(body))).toBeNull();
     }
   });
 
   it("shows any other link or block", () => {
     expect(
-      replayedContextLabel({
+      replayedContext({
         type: "resource_link",
         uri: "https://example.com/rim://workspace/ws-1/conversation/conv-1",
         name: "#incidents in Acme",
@@ -180,15 +240,15 @@ describe("replayedContextLabel", () => {
       }),
     ).toBeNull();
     expect(
-      replayedContextLabel({
+      replayedContext({
         type: "resource",
         uri: rimReference(CHANNEL),
         mimeType: null,
         text: null,
       }),
     ).toBeNull();
-    expect(replayedContextLabel({ type: "image", mimeType: "image/png", uri: null })).toBeNull();
-    expect(replayedContextLabel({ type: "unknown" })).toBeNull();
+    expect(replayedContext({ type: "image", mimeType: "image/png", uri: null })).toBeNull();
+    expect(replayedContext({ type: "unknown" })).toBeNull();
   });
 });
 
