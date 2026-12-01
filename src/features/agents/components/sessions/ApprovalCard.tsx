@@ -5,6 +5,7 @@ import { Button } from "../../../../shared/ui/Button";
 import type { PermissionOption } from "../../acp/acpClient";
 import type { AgentSession, PendingPermission } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { RimPlacesLine } from "./RimPlacesLine";
 import { KIND_LABELS, rawInputPreview } from "./sessionText";
 
 /** How an option's button looks, by what the option means. */
@@ -58,9 +59,12 @@ export const ApprovalCard = forwardRef<
       </p>
       <p className="text-xs text-rim-text-muted">{KIND_LABELS[pending.toolCall.kind]}</p>
       {input !== null && (
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-rim-void px-2 py-1 font-mono text-xs text-rim-text-muted">
-          {input}
-        </pre>
+        <>
+          <RimPlacesLine rawInput={pending.toolCall.rawInput} />
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-rim-void px-2 py-1 font-mono text-xs text-rim-text-muted">
+            {input}
+          </pre>
+        </>
       )}
       <div className="flex flex-wrap gap-2">
         {pending.options.map((option) => {
