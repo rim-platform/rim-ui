@@ -4,6 +4,27 @@ An outside agent is a program on your computer that works with its own AI model,
 Code. You can connect it to the RIM desktop app, choose which channels it may read, and approve
 each message before it posts. This page shows how. It is for the person using RIM.
 
+## The short way
+
+This is the quickest route, with an agent RIM starts itself; the rest of the page is the detail
+and the other ways.
+
+1. Install the desktop app and sign in ([Install](install.md)). Agents need the desktop app; the
+   web app can't start or connect them.
+2. Open **Settings > Agents** and turn on **Let agents on this computer connect**. Under **Agents
+   RIM starts**, choose **Install** next to an agent such as Claude Code, or **Add** next to one
+   that shows **Found on this computer**. Sign in to the agent itself if it asks.
+3. Choose **Open agent sessions**, then **Start a session**: pick the agent and the folder it
+   works in.
+4. In a channel's menu choose **Ask agent about #channel**, pick the session, and answer **Let it
+   read #channel**. Until you do, the agent can read nothing in RIM.
+5. Tell it what to do. When it wants to post, RIM shows you the whole message, and it is sent
+   under your name only after you press **Send**.
+
+The detail: [Agents RIM starts](#agents-rim-starts), [Sessions](#sessions),
+[Choose what it can read](#choose-what-it-can-read), [When it wants to post](#when-it-wants-to-post)
+and [What RIM can't promise](#what-rim-cant-promise).
+
 ## Which one do I need?
 
 - The **Assistant** is built into RIM, uses your own AI provider key and answers in a panel
@@ -31,23 +52,8 @@ the tab says so.
 While the switch is off, nothing listens. Agents you connected earlier stay in the list, but they
 can't reach RIM until you turn it on again.
 
-**On a computer other people sign in to.** The port, 47821, is the same for everyone, and every
-account on the computer can reach it. Nothing proves to an agent that RIM is the program
-answering there: an agent sends its token to whatever holds the port. If another account's
-program takes the port first, RIM's tab says the port is in use, and an agent you set up with a
-token (the setups below, or Claude Code's plugin) would send its token to that program and
-take its answers as RIM's. That program could later use the token against RIM. On such a
-computer:
-
-- When the tab says the port is in use, don't start agents set up for RIM. Find out what holds
-  the port before you do.
-- If an agent may have run while the port was in use, disconnect it in RIM and connect it again,
-  so its old token stops working.
-- Agents RIM starts itself ([Agents RIM starts](#agents-rim-starts)) get their token only while
-  RIM is listening, so they never send it elsewhere.
-
-On a computer only you use, this doesn't apply: a program running as you can already do what you
-can.
+If other people sign in to this computer, read
+[On a computer other people sign in to](#on-a-computer-other-people-sign-in-to) first.
 
 ## Connect Claude Code
 
@@ -556,6 +562,25 @@ Disconnecting can't take anything back. What the agent already read stays with i
 
 Removing RIM from Claude Code, or the setup from any other tool, doesn't end its access, and neither does connecting it again: the
 older entry keeps working. **Disconnect** in RIM is what ends it.
+
+## On a computer other people sign in to
+
+The port, 47821, is the same for everyone, and every account on the computer can reach it.
+Nothing proves to an agent that RIM is the program answering there: an agent sends its token to
+whatever holds the port. If another account's program takes the port first, RIM's tab says the
+port is in use, and an agent you set up with a token (the setups below, or Claude Code's plugin)
+would send its token to that program and take its answers as RIM's. That program could later use
+the token against RIM. On such a computer:
+
+- When the tab says the port is in use, don't start agents set up for RIM. Find out what holds
+  the port before you do.
+- If an agent may have run while the port was in use, disconnect it in RIM and connect it again,
+  so its old token stops working.
+- Agents RIM starts itself ([Agents RIM starts](#agents-rim-starts)) get their token only while
+  RIM is listening, so they never send it elsewhere.
+
+On a computer only you use, this doesn't apply: a program running as you can already do what you
+can.
 
 ## What RIM can't promise
 

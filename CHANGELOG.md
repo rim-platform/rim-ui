@@ -22,6 +22,13 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Added
+
+- The web app's page carries a description, so link previews and search results say what RIM is,
+  and a browser without JavaScript says that RIM needs it.
+- The agents guide starts with the short way: five steps from installing the desktop app to a
+  first agent session that reads a channel and asks before it posts.
+
 ## [0.0.14] - 2026-12-01
 
 ### Added

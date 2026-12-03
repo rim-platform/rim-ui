@@ -1,12 +1,13 @@
 # RIM client
 
-RIM is a programmable communication workspace. Chat is the medium; the product is what people
-build on top of it: a command palette over every action, keybinds for anything, macros that
-chain commands, pipelines that react to events, plugins that add panels and commands, and a
-bring-your-own-model AI agent that acts through the same commands behind a human confirmation.
-A person is a key pair rather than an account on one server, and DMs and private groups are
-end-to-end encrypted. The product vision and the server live in the separate `rim-server`
-repository.
+RIM is an open-source communication workspace you can run yourself: channels, threads, direct
+messages, a web app and a desktop app. The desktop app connects the coding agents on your computer,
+such as Claude Code or Codex, to your team's channels: each one reads only the channels you allow,
+and nothing is posted until you say yes ([Connect an AI agent](docs/agents.md)). Underneath, the
+workspace is programmable: a command palette over every action, keybinds for anything, macros that
+chain commands, pipelines that react to events, and plugins that add panels and commands. A person
+is a key pair rather than an account on one server, and DMs and private groups are end-to-end
+encrypted. The product vision and the server live in the separate `rim-server` repository.
 
 ![RIM's Home in the web app: mentions, a channel with GitHub and Grafana bot posts, direct messages, unread conversations and quick actions on one page](https://rim-platform.org/assets/screenshots/home.webp)
 
