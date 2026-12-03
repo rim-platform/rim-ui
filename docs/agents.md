@@ -568,7 +568,7 @@ older entry keeps working. **Disconnect** in RIM is what ends it.
 The port, 47821, is the same for everyone, and every account on the computer can reach it.
 Nothing proves to an agent that RIM is the program answering there: an agent sends its token to
 whatever holds the port. If another account's program takes the port first, RIM's tab says the
-port is in use, and an agent you set up with a token (the setups below, or Claude Code's plugin)
+port is in use, and an agent you set up with a token (the setups above, or Claude Code's plugin)
 would send its token to that program and take its answers as RIM's. That program could later use
 the token against RIM. On such a computer:
 
