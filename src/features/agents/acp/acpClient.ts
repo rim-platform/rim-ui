@@ -188,6 +188,13 @@ export interface AgentCommand {
   hint: string | null;
 }
 
+/** What the agent says a session has cost so far. */
+export interface SessionCost {
+  amount: number;
+  /** An ISO 4217 code, or another unit such as `credits`. */
+  currency: string;
+}
+
 /** One `session/update`, by kind. A kind RIM does not know is kept as `unknown`. */
 export type SessionUpdate =
   | { kind: "user_message_chunk"; content: ContentBlock; messageId: string | null }
@@ -200,6 +207,7 @@ export type SessionUpdate =
   | { kind: "current_mode_update"; currentModeId: string }
   | { kind: "config_option_update"; configOptions: SessionConfigOption[] }
   | { kind: "session_info_update"; title: string | null }
+  | { kind: "usage_update"; used: number; size: number; cost: SessionCost | null }
   | { kind: "unknown" };
 
 /** Why a turn ended. */
@@ -692,9 +700,29 @@ export function parseSessionUpdate(value: JsonValue | undefined): SessionUpdate 
     }
     case "session_info_update":
       return { kind: "session_info_update", title: text(value, "title") };
+    case "usage_update": {
+      const used = field(value, "used");
+      const size = field(value, "size");
+      if (!isTokenCount(used) || !isTokenCount(size)) return UNKNOWN;
+      return { kind: "usage_update", used, size, cost: parseCost(field(value, "cost")) };
+    }
     default:
       return UNKNOWN;
   }
+}
+
+/** @returns Whether `value` is a non-negative whole number of tokens. */
+function isTokenCount(value: JsonValue | undefined): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** @returns The cost the agent reported, or `null` when it is absent or malformed. */
+function parseCost(value: JsonValue | undefined): SessionCost | null {
+  if (!isObject(value)) return null;
+  const amount = field(value, "amount");
+  const currency = text(value, "currency");
+  if (typeof amount !== "number" || !Number.isFinite(amount)) return null;
+  return currency ? { amount, currency } : null;
 }
 
 const UNKNOWN: SessionUpdate = { kind: "unknown" };

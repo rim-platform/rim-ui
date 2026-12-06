@@ -41,6 +41,7 @@ vi.mock("./AgentRunsDialog", () => ({
 }));
 
 import { toast } from "../../../shared/toast";
+import { useAgentSessionDisplayStore } from "../state/useAgentSessionDisplayStore";
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
 import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
@@ -119,6 +120,7 @@ describe("AgentsSettings", () => {
           return Promise.reject(new Error(`unexpected ${command}`));
       }
     });
+    useAgentSessionDisplayStore.setState({ showListContext: true, showCost: false });
     useConnectedAgentsStore.setState({ agents: [] });
     useAgentProgramsStore.setState({ profiles: [] });
     usePendingPairingStore.setState({ reset });
@@ -129,6 +131,22 @@ describe("AgentsSettings", () => {
     reset.mockReset();
     vi.mocked(toast.error).mockReset();
     usePendingPairingStore.setState(usePendingPairingStore.getInitialState(), true);
+  });
+
+  it("flips the agent session display switches", async () => {
+    const user = userEvent.setup();
+    await renderedSwitch();
+    expect(screen.getByRole("heading", { name: "Agent sessions" })).toBeInTheDocument();
+    const list = screen.getByRole("switch", { name: "Show context use in the sessions list" });
+    const cost = screen.getByRole("switch", { name: "Show cost when the agent reports it" });
+    expect(list).toBeChecked();
+    expect(cost).not.toBeChecked();
+    await user.click(list);
+    await user.click(cost);
+    expect(useAgentSessionDisplayStore.getState()).toMatchObject({
+      showListContext: false,
+      showCost: true,
+    });
   });
 
   it("says what the tab is and what connecting means", async () => {
@@ -381,7 +399,7 @@ describe("AgentsSettings", () => {
         name: "Disconnect",
       }),
     );
-    await waitFor(() => expect(screen.getByRole("switch")).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("switch", { name: SWITCH })).toHaveFocus());
   });
 
   it("keeps the program when disconnecting is cancelled", async () => {

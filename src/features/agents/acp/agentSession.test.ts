@@ -306,6 +306,51 @@ describe("AgentSession", () => {
     });
   });
 
+  describe("context use", () => {
+    /** A prompt that sends `updates` and ends the turn. */
+    function turn(updates: Record<string, unknown>[]) {
+      agent.on("session/prompt", (_params, id) => {
+        queueMicrotask(() => {
+          for (const update of updates) agent.update("sess_1", update);
+          agent.respond(id, { stopReason: "end_turn" });
+        });
+        return undefined;
+      });
+    }
+
+    it("stores the usage, and keeps the last cost when an update has none", async () => {
+      scriptAgent();
+      turn([
+        {
+          sessionUpdate: "usage_update",
+          used: 100,
+          size: 1000,
+          cost: { amount: 0.5, currency: "USD" },
+        },
+        { sessionUpdate: "usage_update", used: 200, size: 1000 },
+      ]);
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      expect(subject.getSnapshot()).toMatchObject({ usage: null, usageReported: "unknown" });
+      await subject.prompt("Hi");
+      expect(subject.getSnapshot().usage).toEqual({
+        used: 200,
+        size: 1000,
+        cost: { amount: 0.5, currency: "USD" },
+      });
+      expect(subject.getSnapshot().usageReported).toBe("yes");
+    });
+
+    it("says the agent does not report it once a turn ends without an update", async () => {
+      scriptAgent();
+      turn([]);
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      await subject.prompt("Hi");
+      expect(subject.getSnapshot()).toMatchObject({ usage: null, usageReported: "no" });
+    });
+  });
+
   it("waits for the person on a permission request and sends their answer", async () => {
     scriptAgent();
     let promptId = -1;

@@ -2,7 +2,9 @@ import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
+import { formatShare } from "./ContextUsage";
 import { SessionStatusChip } from "./sessionParts";
 import { openAgentSession, UNTITLED_SESSION } from "./sessionText";
 import type { AgentSessionRow } from "./useAgentSessionRows";
@@ -25,6 +27,7 @@ function ListAction({ label, onClick }: { label: string; onClick: () => void }) 
 function SessionRowButton({ row, onOpen }: { row: AgentSessionRow; onOpen: () => void }) {
   const title = row.title ? showInvisibleCharacters(row.title) : UNTITLED_SESSION;
   const name = showInvisibleCharacters(row.agentName);
+  const showContext = useAgentSessionDisplayStore((s) => s.showListContext);
   return (
     <button
       type="button"
@@ -38,7 +41,14 @@ function SessionRowButton({ row, onOpen }: { row: AgentSessionRow; onOpen: () =>
         )}
         <span className={cn("min-w-0 truncate", row.unseen && "font-semibold")}>{name}</span>
         {row.status !== null ? (
-          <SessionStatusChip status={row.status} />
+          <>
+            <SessionStatusChip status={row.status} />
+            {showContext && row.contextShare !== null && (
+              <span className="shrink-0 text-xs text-rim-text-faint">
+                {formatShare(row.contextShare)} context
+              </span>
+            )}
+          </>
         ) : (
           row.lastActivityAt && (
             <time dateTime={row.lastActivityAt} className="shrink-0 text-xs text-rim-text-faint">

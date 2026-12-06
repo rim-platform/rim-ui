@@ -349,6 +349,15 @@ switches to that model before your first prompt when the agent still offers it; 
 agent's own default stays. Only you change these, from the session: nothing an agent or a message
 sends does.
 
+**Context use.** Next to its status, the session bar shows how much of the agent's context is in
+use, when the agent reports it: a small bar and a percentage, with the tokens on hover. The bar
+turns warm from 80% and red from 95%. An agent that reports nothing by the end of its first turn
+gets the note "Context not reported". Two switches in **Settings > Agents > Agent sessions** change
+what is shown: the percentage in the **Agent sessions** list for running sessions (on), and the
+cost the agent reports, on hover (off). On a subscription plan that cost can be a price at API
+rates rather than what you pay. RIM doesn't save the figures: a reopened session shows them after the agent's next
+report. The switches stay on this device.
+
 **RIM's tools.** When **Let agents on this computer connect** is on and the agent can reach an
 MCP server over HTTP, the session gets RIM's tools under the agent RIM connected for the program,
 with what you granted it and nothing more. Otherwise the session says that RIM's tools are off, or

@@ -278,7 +278,7 @@ describe("AcpClient", () => {
       ["sess_1", "agent_message_chunk"],
       ["sess_1", "tool_call"],
       ["sess_1", "tool_call_update"],
-      ["sess_1", "unknown"],
+      ["sess_1", "usage_update"],
     ]);
     const [, created] = updates[1];
     const [, patched] = updates[2];
@@ -490,6 +490,51 @@ const PARSED_OPTIONS = [
 ];
 
 describe("parseSessionUpdate", () => {
+  it("reads a usage update, with the cost when it is well formed", () => {
+    const base = { sessionUpdate: "usage_update", used: 53000, size: 200000 };
+    expect(parseSessionUpdate(base)).toEqual({
+      kind: "usage_update",
+      used: 53000,
+      size: 200000,
+      cost: null,
+    });
+    expect(parseSessionUpdate({ ...base, cost: { amount: 0.045, currency: "USD" } })).toEqual({
+      kind: "usage_update",
+      used: 53000,
+      size: 200000,
+      cost: { amount: 0.045, currency: "USD" },
+    });
+    for (const cost of [
+      "1",
+      { amount: "1", currency: "USD" },
+      { amount: 1 },
+      { amount: 1, currency: "" },
+      { amount: 1, currency: 5 },
+    ]) {
+      expect(parseSessionUpdate({ ...base, cost })).toMatchObject({
+        kind: "usage_update",
+        cost: null,
+      });
+    }
+  });
+
+  it("keeps a usage update with a bad count as unknown", () => {
+    for (const [used, size] of [
+      [-1, 10],
+      [1.5, 10],
+      ["1", 10],
+      [1, -10],
+      [1, 0.5],
+      [1, "10"],
+      [undefined, 10],
+      [1, undefined],
+    ]) {
+      expect(parseSessionUpdate({ sessionUpdate: "usage_update", used, size })).toEqual({
+        kind: "unknown",
+      });
+    }
+  });
+
   it("reads each kind it knows and keeps the rest as unknown", () => {
     expect(
       parseSessionUpdate({

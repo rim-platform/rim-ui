@@ -30,6 +30,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   first agent session that reads a channel and asks before it posts.
 - An **Ask an agent** button in a channel's header in the desktop app asks a coding agent about
   the channel, as the channel menu's **Ask agent about** item does.
+- An agent session shows how much of the agent's context is in use, when the agent reports it,
+  next to its status: a percentage, with the tokens on hover, warm from 80% and red from 95%.
+  Settings > Agents > Agent sessions shows it in the sessions list too (on by default) and adds
+  the cost the agent reports (off by default).
 
 ### Changed
 

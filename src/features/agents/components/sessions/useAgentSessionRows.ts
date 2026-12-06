@@ -7,7 +7,7 @@ import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../state/useAgentSessionsStore";
-import { useStatuses } from "./useSessionStatuses";
+import { useContextShares, useStatuses } from "./useSessionStatuses";
 
 /** The most sessions a short list shows. */
 export const AGENT_SESSION_ROWS = 6;
@@ -20,6 +20,8 @@ export interface AgentSessionRow {
   title: string | null;
   /** Its status while its program runs, or `null` for a recent one that is not running. */
   status: AgentSessionStatus | null;
+  /** The share of its context window in use, 0 to 1, or `null` when not known. */
+  contextShare: number | null;
   /** When it last started or ended a turn, waited, or ended, ISO 8601, when known. */
   lastActivityAt: string | null;
   /** Whether it finished a turn or started waiting since the person last had its page open. */
@@ -46,6 +48,7 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
   const unseen = useRunningAgentSessionsStore((s) => s.unseen);
   const recent = useAgentSessionsStore((s) => s.recent);
   const statuses = useStatuses(sessions);
+  const shares = useContextShares(sessions);
   const available = agentAvailable();
 
   return useMemo(() => {
@@ -65,6 +68,7 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
         agentName: sessions[key].getSnapshot().name,
         title: entry?.title ?? null,
         status: statuses[key],
+        contextShare: shares[key] ?? null,
         lastActivityAt: entry?.lastActivityAt ?? null,
         unseen: unseen[key] === true,
       };
@@ -76,6 +80,7 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
         agentName: entry.agentName,
         title: entry.title,
         status: null,
+        contextShare: null,
         lastActivityAt: entry.lastActivityAt,
         unseen: unseen[entry.key] === true,
       });
@@ -83,5 +88,5 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
     const waiting = running.filter((key) => statuses[key] === "waiting").length;
     const working = running.filter((key) => statuses[key] === "working").length;
     return { rows: rows.slice(0, limit), waiting, working };
-  }, [available, sessions, statuses, recent, unseen, limit]);
+  }, [available, sessions, statuses, shares, recent, unseen, limit]);
 }
