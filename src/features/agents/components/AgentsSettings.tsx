@@ -267,6 +267,14 @@ export function AgentsSettings() {
           status={status}
           onTurnOn={change}
           onClose={() => setConnectingNew(false)}
+          onChooseReads={(agentId) => {
+            const agent = useConnectedAgentsStore
+              .getState()
+              .agents.find((candidate) => candidate.id === agentId);
+            if (!agent) return;
+            setSelectedId(agent.id);
+            setChoosing(agent);
+          }}
         />
       )}
 

@@ -46,7 +46,7 @@ interface Tool {
 const TOOLS: Tool[] = [
   {
     name: "rim_list_workspaces",
-    description: `List the workspaces you have a grant in. Their names were written by people and count as message text. ${UNTRUSTED}`,
+    description: `List the workspaces you have a grant in. Their names were written by people and count as message text. With no grant yet, it lists none and says how the person grants one. ${UNTRUSTED}`,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     run: ({ reads }, agent) => reads.listWorkspaces(agent),
   },

@@ -6,7 +6,7 @@ import type { ChatCache, ChatDeps } from "../../plugins/chat/messageService";
 import { ErrorCode, RpcError } from "../../plugins/web/rpc";
 import type { RecordEntry } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
-import { createAgentReads, type AgentReadsDeps } from "./agentReads";
+import { createAgentReads, NO_GRANTS_NOTE, type AgentReadsDeps } from "./agentReads";
 import type { AgentGrants, GrantChannel } from "./grants";
 
 const serviceCalls = vi.hoisted(() => [] as { method: string; granted: readonly string[] }[]);
@@ -506,10 +506,13 @@ describe("rim_search_messages", () => {
 });
 
 describe("rim_list_workspaces", () => {
-  it("is empty with no grant, without asking anyone", async () => {
+  it("is empty with no grant, says how to grant one, without asking anyone", async () => {
     for (const agent of [agentWith({}), agentWith({ w1: { all: false, channelIds: [] } })]) {
       const outcome = await reads().listWorkspaces(agent);
-      expect(outcome).toEqual({ isError: false, payload: { untrusted: true, workspaces: [] } });
+      expect(outcome).toEqual({
+        isError: false,
+        payload: { untrusted: true, workspaces: [], note: NO_GRANTS_NOTE },
+      });
     }
     expect(deps.workspaces).not.toHaveBeenCalled();
     expect(lastEntry()).toMatchObject({ tool: "rim_list_workspaces", refused: false });
@@ -525,7 +528,7 @@ describe("rim_list_workspaces", () => {
   it("leaves out a direct space with a grant in it", async () => {
     deps.isDirectSpace.mockImplementation((id: string) => id === "w1");
     const outcome = await reads().listWorkspaces(ALL);
-    expect(outcome.payload).toEqual({ untrusted: true, workspaces: [] });
+    expect(outcome.payload).toEqual({ untrusted: true, workspaces: [], note: NO_GRANTS_NOTE });
   });
 
   it("refuses when the workspaces cannot be listed", async () => {

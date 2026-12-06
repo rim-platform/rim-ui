@@ -16,8 +16,9 @@ and the other ways.
    that shows **Found on this computer**. Sign in to the agent itself if it asks.
 3. Choose **Open agent sessions**, then **Start a session**: pick the agent and the folder it
    works in.
-4. In a channel's menu choose **Ask agent about #channel**, pick the session, and answer **Let it
-   read #channel**. Until you do, the agent can read nothing in RIM.
+4. In a channel's header choose **Ask an agent** (or **Ask agent about #channel** in its menu),
+   pick the session, and answer **Let it read #channel**. Until you do, the agent can read
+   nothing in RIM.
 5. Tell it what to do. When it wants to post, RIM shows you the whole message, and it is sent
    under your name only after you press **Send**.
 
@@ -80,10 +81,14 @@ Then:
 1. Start Claude Code (`claude` in a terminal) and type "connect to RIM" in its chat.
 2. Claude Code shows a code. RIM comes to the front and shows a dialog with a code too.
 3. Check that the two codes are the same. Then choose **The code matches, connect**.
-4. Restart Claude Code, or type `/mcp` in its chat.
+4. RIM says the program is connected and offers **Choose what it can read**.
+5. Restart Claude Code, or type `/mcp` in its chat.
 
 If the codes differ, or you didn't ask for this, choose **Don't connect**. Closing the dialog or
 pressing Escape also refuses. A request nobody answers ends after two minutes.
+
+Until you choose, the agent sees no workspaces: its `rim_list_workspaces` comes back empty and
+says how you grant one. The same holds for an agent connected from RIM, below.
 
 The name in the dialog is what the program calls itself. RIM can't check it, so the code is what
 tells you it's the program you started.
@@ -106,8 +111,9 @@ Code can too, if you'd rather not use the plugin.
    - the address, `http://127.0.0.1:47821/mcp`;
    - the token, hidden until you choose **Show**, with **Copy**;
    - a tab for each tool, with the setup to paste, the token already in it, and where it goes.
-4. Paste the setup into the tool, then choose **Done**. The agent is in the list like one that
-   paired, and can read nothing until you choose what.
+4. Paste the setup into the tool, then choose **Choose what it can read** to pick its channels,
+   or **Later**. The agent is in the list like one that paired, and can read nothing until you
+   choose what.
 
 There is no code to compare: you started it inside RIM. While **Let agents on this computer
 connect** is off, the dialog says so and offers the switch, and connects nothing.
@@ -383,12 +389,13 @@ list.
 
 ## Ask agent about a message or channel
 
-In the desktop app, a channel's menu has **Ask agent about #channel**, and a message's menu has
-**Ask agent…**. The commands **Ask Agent About Conversation…** and **Ask Agent About Message…** do
-the same for the open channel and the selected message; the web app says "Starting agents needs
-the desktop app". Direct messages, groups and encrypted conversations can't be given to agents yet,
-so their menus don't offer it, and the commands say "Agents can't be given direct messages or
-groups yet." or "Agents can't read encrypted conversations yet."
+In the desktop app, a channel's header has an **Ask an agent** button and its menu has **Ask agent
+about #channel**, which do the same; a message's menu has **Ask agent…**. The commands **Ask Agent
+About Conversation…** and **Ask Agent About Message…** do the same for the open channel and the
+selected message; the web app says "Starting agents needs the desktop app". Direct messages, groups
+and encrypted conversations can't be given to agents yet, so their menus don't offer it, and the
+commands say "Agents can't be given direct messages or groups yet." or "Agents can't read encrypted
+conversations yet."
 
 1. **Choose a session.** RIM lists the sessions that are ready or working, with the agent, the
    title and the folder, and **New session…**, which opens **Start an agent session** and goes on

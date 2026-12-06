@@ -53,6 +53,14 @@ function startRows(
       args: { conversationId: firstChannelId },
     });
   }
+  if (desktop) {
+    rows.push({
+      id: "agents",
+      title: "Give your coding agent a conversation",
+      hint: "Connect Claude Code or another agent, then ask it about a channel",
+      commandId: settingsTabCommandId("agents"),
+    });
+  }
   rows.push(
     {
       id: "search",
@@ -83,20 +91,12 @@ function startRows(
     });
   }
   if (desktop) {
-    rows.push(
-      {
-        id: "assistant",
-        title: "Ask the assistant",
-        hint: "An AI panel with your own provider key",
-        commandId: settingsTabCommandId("agent"),
-      },
-      {
-        id: "agents",
-        title: "Connect an agent",
-        hint: "Let Claude Code or another program read what you choose",
-        commandId: settingsTabCommandId("agents"),
-      },
-    );
+    rows.push({
+      id: "assistant",
+      title: "Ask the assistant",
+      hint: "An AI panel with your own provider key",
+      commandId: settingsTabCommandId("agent"),
+    });
   }
   rows.push({
     id: "home",

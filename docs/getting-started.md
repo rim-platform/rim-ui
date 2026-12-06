@@ -139,6 +139,9 @@ More: [The Assistant](ai-agent.md). The web app has no Assistant.
 3. Select the agent under **Agents on this computer**, choose **Choose what it can read** and pick
    the channels.
 
+To give a conversation to an agent session started from RIM instead, choose **Ask an agent** in
+a channel's header.
+
 More: [Agents](agents.md).
 
 **Save an action you repeat, as a macro.**

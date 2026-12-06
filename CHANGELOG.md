@@ -28,6 +28,21 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   and a browser without JavaScript says that RIM needs it.
 - The agents guide starts with the short way: five steps from installing the desktop app to a
   first agent session that reads a channel and asks before it posts.
+- An **Ask an agent** button in a channel's header in the desktop app asks a coding agent about
+  the channel, as the channel menu's **Ask agent about** item does.
+
+### Changed
+
+- Getting started offers giving a conversation to a coding agent second on the desktop, after
+  Say hello.
+- After you connect an agent, RIM offers **Choose what it can read**, and Settings > Agents says
+  "Can't read anything yet" for an agent with no grant. An agent with no grant that lists
+  workspaces is told how you grant one.
+
+### Security
+
+- DOMPurify is updated to 3.5.1, past GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. RIM never
+  used the affected `SAFE_FOR_TEMPLATES` option.
 
 ### Fixed
 
