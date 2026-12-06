@@ -69,12 +69,12 @@ describe("the Getting started box", () => {
     render(<GettingStartedBody />);
     expect(titles()).toEqual([
       "Say hello",
+      "Give your coding agent a conversation",
       "Search and run anything",
       "Catch up on Unreads",
       "Add a tool beside the conversation",
       "Bring alerts into a channel",
       "Ask the assistant",
-      "Connect an agent",
       "Make Home yours",
     ]);
   });
@@ -98,6 +98,13 @@ describe("the Getting started box", () => {
     expect(titles()[0]).toBe("Search and run anything");
   });
 
+  it("puts the agent row first on desktop where there is no Say hello", () => {
+    facts.channels = [];
+    facts.desktop = true;
+    render(<GettingStartedBody />);
+    expect(titles()[0]).toBe("Give your coding agent a conversation");
+  });
+
   it("runs each row's command", async () => {
     facts.moderator = true;
     facts.desktop = true;
@@ -105,12 +112,12 @@ describe("the Getting started box", () => {
     render(<GettingStartedBody />);
     const expected: [string, string, unknown?][] = [
       ["Say hello", "workspace.navigate_to_channel", { conversationId: "c-general" }],
+      ["Give your coding agent a conversation", "settings.open.agents"],
       ["Search and run anything", "workspace.open_search"],
       ["Catch up on Unreads", "workspace.open_unreads"],
       ["Add a tool beside the conversation", "settings.open.plugins"],
       ["Bring alerts into a channel", "settings.open.bots"],
       ["Ask the assistant", "settings.open.agent"],
-      ["Connect an agent", "settings.open.agents"],
       ["Make Home yours", "workspace.edit_home"],
     ];
     for (const [title, commandId, args] of expected) {

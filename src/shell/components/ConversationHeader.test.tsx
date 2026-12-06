@@ -40,6 +40,12 @@ vi.mock("../../features/commands/runtime/runFromClick", async (importOriginal) =
   return { ...actual, runCommandFromClick: vi.fn(actual.runCommandFromClick) };
 });
 
+const platform = vi.hoisted(() => ({ value: "web" as "web" | "desktop" }));
+vi.mock("../../core/runtime/runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../core/runtime/runtime")>();
+  return { ...actual, detectPlatform: () => platform.value };
+});
+
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useSearchOverlayStore } from "../../features/messages/state/useSearchOverlayStore";
 import { lockVault } from "../../core/accountVault/accountVault";
@@ -706,5 +712,60 @@ describe("ConversationHeader — the commands its controls run", () => {
     expect(
       requestMock.mock.calls.filter(([doc]) => String(doc).includes("ExecuteCommand")),
     ).toEqual([]);
+  });
+});
+
+describe("ConversationHeader — Ask an agent", () => {
+  beforeEach(() => {
+    requestMock.mockReset();
+    platform.value = "desktop";
+    useWorkspaceStore.setState({ workspaceId: "srv-1" });
+    useShellStore.setState({ selectedConversationId: "conv-1" });
+  });
+
+  afterEach(() => {
+    platform.value = "web";
+    useWorkspaceStore.setState({ workspaceId: null });
+    useShellStore.getState().reset();
+  });
+
+  const ASK = { name: "Ask an agent about #general" };
+
+  it("is shown for a plain channel on desktop and runs the command on that channel", async () => {
+    serveConversation(makeConversation({ title: "general" }));
+    vi.mocked(runCommandFromClick).mockClear();
+    vi.mocked(runCommandFromClick).mockResolvedValueOnce({
+      ok: false,
+      cancelled: true,
+      message: "",
+    });
+    renderHeader();
+
+    fireEvent.click(await screen.findByRole("button", ASK));
+    expect(runCommandFromClick).toHaveBeenCalledWith("agents.ask_about_conversation", undefined, {
+      target: { workspaceId: "srv-1", conversationId: "conv-1" },
+    });
+  });
+
+  it("is not shown on the web", async () => {
+    platform.value = "web";
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+
+    await screen.findByRole("button", { name: /^Search in/ });
+    expect(screen.queryByRole("button", { name: /^Ask an agent/ })).toBeNull();
+  });
+
+  it.each([
+    ["a direct message", { conversationType: ConversationTypeEnum.DIRECT }],
+    ["a group", { conversationType: ConversationTypeEnum.GROUP }],
+    ["an encrypted channel", { encryptedAt: "2026-01-01T00:00:00Z" }],
+    ["an archived channel", { isArchived: true }],
+  ])("is not shown for %s", async (_name, patch) => {
+    serveConversation(makeConversation({ title: "general", ...patch }));
+    renderHeader();
+
+    await screen.findByRole("button", { name: /^Search in/ });
+    expect(screen.queryByRole("button", { name: /^Ask an agent/ })).toBeNull();
   });
 });
