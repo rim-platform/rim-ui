@@ -42,6 +42,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - After you connect an agent, RIM offers **Choose what it can read**, and Settings > Agents says
   "Can't read anything yet" for an agent with no grant. An agent with no grant that lists
   workspaces is told how you grant one.
+- An agent session's model picker names the model the agent's default entry uses, such as
+  "Opus 5.5 · Default" for Claude Code, and a short line under it says what the selected entry
+  does: that it follows the agent's default model, or the model's own description.
 
 ### Fixed
 

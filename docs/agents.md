@@ -344,7 +344,10 @@ as its model, reasoning effort or mode, each as a list with the agent's name for
 first. Changing one asks the agent, which answers with all its settings as they now are; when it
 refuses, the session says why. They can't change while a turn is running. An agent that offers no
 such settings but has a list of models gets a **Model** list, and one with only modes a **Mode**
-list. RIM remembers the model you chose last for each agent program, and a new session of it
+list. When the agent's default entry says which model it uses, the list shows that model, such
+as **Opus 5.5 · Default**, and a line under the list says what the selected entry does: that it
+follows the agent's default model, or the model's own description. RIM remembers the model you
+chose last for each agent program, and a new session of it
 switches to that model before your first prompt when the agent still offers it; otherwise the
 agent's own default stays. Only you change these, from the session: nothing an agent or a message
 sends does.

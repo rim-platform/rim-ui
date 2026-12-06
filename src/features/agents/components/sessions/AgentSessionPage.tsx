@@ -281,7 +281,7 @@ function LiveSession({
           <div
             role="group"
             aria-label={`${shownName}'s settings`}
-            className="flex flex-wrap items-center gap-x-4 gap-y-1"
+            className="flex flex-wrap items-start gap-x-4 gap-y-1"
           >
             <SessionSettings sessionKey={sessionKey} session={session} snapshot={snapshot} />
           </div>

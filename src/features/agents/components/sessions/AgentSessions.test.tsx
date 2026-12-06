@@ -592,6 +592,79 @@ describe("agent session screens", () => {
         await waitFor(() => expect(screen.getByRole("combobox", { name: "Model" })).toBeEnabled());
       });
 
+      it("names the model the default entry uses and says what the selected entry does", async () => {
+        const models = (current: string) => ({
+          id: "model",
+          name: "Model",
+          category: "model",
+          type: "select",
+          currentValue: current,
+          options: [
+            { value: "default", name: "Default (recommended)", description: "Opus 5.5" },
+            { value: "opus", name: "Opus 5.5", description: "For complex work and everyday tasks" },
+            { value: "plain", name: "Plain" },
+          ],
+        });
+        agent
+          .on("session/new", () => ({ sessionId: "sess_1", configOptions: [models("default")] }))
+          .on("session/set_config_option", (params) => ({
+            configOptions: [models(String((params as { value: string }).value))],
+          }));
+        const user = userEvent.setup();
+        await startFromDialog(user);
+        const select = screen.getByRole("combobox", { name: "Model" });
+        expect(select).toHaveValue("default");
+        expect(
+          within(select)
+            .getAllByRole("option")
+            .map((o) => o.textContent),
+        ).toEqual(["Opus 5.5 · Default", "Opus 5.5", "Plain"]);
+        expect(select).toHaveAccessibleDescription("Follows Fake Agent's default model.");
+
+        await user.selectOptions(select, "opus");
+        await waitFor(() =>
+          expect(agent.requests("session/set_config_option")[0]?.params).toMatchObject({
+            configId: "model",
+            value: "opus",
+          }),
+        );
+        await waitFor(() =>
+          expect(screen.getByRole("combobox", { name: "Model" })).toHaveAccessibleDescription(
+            "For complex work and everyday tasks",
+          ),
+        );
+
+        await user.selectOptions(screen.getByRole("combobox", { name: "Model" }), "plain");
+        await waitFor(() =>
+          expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("plain"),
+        );
+        expect(screen.getByRole("combobox", { name: "Model" })).not.toHaveAttribute(
+          "aria-describedby",
+        );
+      });
+
+      it("labels the older model list's default entry the same way", async () => {
+        agent.on("session/new", () => ({
+          sessionId: "sess_1",
+          models: {
+            currentModelId: "default",
+            availableModels: [
+              { modelId: "default", name: "Default (recommended)", description: "Opus 5.5" },
+              { modelId: "sonnet", name: "Sonnet 5.5", description: "Most efficient" },
+            ],
+          },
+        }));
+        const user = userEvent.setup();
+        await startFromDialog(user);
+        const select = screen.getByRole("combobox", { name: "Model" });
+        expect(
+          within(select)
+            .getAllByRole("option")
+            .map((o) => o.textContent),
+        ).toEqual(["Opus 5.5 · Default", "Sonnet 5.5"]);
+        expect(select).toHaveAccessibleDescription("Follows Fake Agent's default model.");
+      });
+
       it("offers the older model list of an agent without config options", async () => {
         agent
           .on("session/new", () => ({
