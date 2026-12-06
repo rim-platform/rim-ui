@@ -22,7 +22,14 @@ interface PresenceEntry {
   lastSeenAt: string;
 }
 
-export function useWorkspacePresence(workspaceId: string | null) {
+/**
+ * Fetches the open workspace's presence list and takes it as the truth for the people in it.
+ *
+ * @param workspaceId - The open workspace, or `null` for none.
+ * @param directSpaceId - This account's direct space, whose events arrive whichever workspace is
+ *   open, so the people it reported keep their status.
+ */
+export function useWorkspacePresence(workspaceId: string | null, directSpaceId: string | null) {
   const query = useQuery({
     queryKey: queryKeys.workspacePresence(workspaceId ?? undefined),
     enabled: Boolean(workspaceId),
@@ -36,12 +43,14 @@ export function useWorkspacePresence(workspaceId: string | null) {
   });
 
   useEffect(() => {
-    if (query.data) {
-      usePresenceStore
-        .getState()
-        .setBulk(query.data.map((e) => ({ userId: e.userId, status: e.status })));
+    if (query.data && workspaceId) {
+      usePresenceStore.getState().setFromList(
+        workspaceId,
+        query.data.map((e) => ({ userId: e.userId, status: e.status })),
+        directSpaceId,
+      );
     }
-  }, [query.data]);
+  }, [query.data, workspaceId, directSpaceId]);
 
   return query;
 }

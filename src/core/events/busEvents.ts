@@ -26,6 +26,8 @@ export interface UnreadRewoundEvent {
 export interface PresenceChangedEvent {
   userId: string;
   status: string; // raw status string — feature normalizes it
+  /** The space whose event this is. */
+  workspaceId: string;
 }
 
 export interface TypingStartedEvent {

@@ -5,33 +5,68 @@ export { PresenceStatus };
 
 interface PresenceState {
   presenceMap: Record<string, PresenceStatus>; // userId -> status
+  /** The space whose list or event last set each person's status, by user id. */
+  sourceOf: Record<string, string>;
   /** The user this client is signed in as, once it has said its own status. */
   selfId: string | null;
-  setPresence: (userId: string, status: PresenceStatus) => void;
-  setBulk: (entries: { userId: string; status: PresenceStatus }[]) => void;
+  /**
+   * Sets one person's status.
+   *
+   * @param spaceId - The space whose event reported it, when known.
+   */
+  setPresence: (userId: string, status: PresenceStatus, spaceId?: string) => void;
+  /**
+   * Takes a space's presence list as the truth: each listed person gets their status, and anyone
+   * shown online or away who is missing from it becomes offline. A status this client kept while
+   * the space was closed may be stale, since its events stop when another workspace opens.
+   *
+   * @param spaceId - The space the list is for.
+   * @param entries - The server's list for that space.
+   * @param keepFrom - A space whose events arrive whichever workspace is open, such as the direct
+   *   space: someone it last reported keeps their status when another space's list leaves them out.
+   */
+  setFromList: (
+    spaceId: string,
+    entries: { userId: string; status: PresenceStatus }[],
+    keepFrom?: string | null,
+  ) => void;
   /** This client's own status, which the server's list and events never override. */
   setSelf: (userId: string, status: PresenceStatus) => void;
 }
 
 export const usePresenceStore = create<PresenceState>((set) => ({
   presenceMap: {},
+  sourceOf: {},
   selfId: null,
-  setPresence: (userId, status) =>
+  setPresence: (userId, status, spaceId) =>
     set((state) =>
       userId === state.selfId
         ? state
         : {
             presenceMap: { ...state.presenceMap, [userId]: status },
+            sourceOf: spaceId ? { ...state.sourceOf, [userId]: spaceId } : state.sourceOf,
           },
     ),
-  setBulk: (entries) =>
+  setFromList: (spaceId, entries, keepFrom = null) =>
     set((state) => {
-      const next = { ...state.presenceMap };
+      const presenceMap = { ...state.presenceMap };
+      const sourceOf = { ...state.sourceOf };
+      const listed = new Set<string>();
       for (const entry of entries) {
         if (entry.userId === state.selfId) continue;
-        next[entry.userId] = entry.status;
+        listed.add(entry.userId);
+        presenceMap[entry.userId] = entry.status;
+        sourceOf[entry.userId] = spaceId;
       }
-      return { presenceMap: next };
+      const kept = keepFrom !== null && keepFrom !== spaceId ? keepFrom : null;
+      for (const [userId, status] of Object.entries(presenceMap)) {
+        if (userId === state.selfId || listed.has(userId)) continue;
+        if (status === PresenceStatus.OFFLINE) continue;
+        if (kept !== null && sourceOf[userId] === kept) continue;
+        presenceMap[userId] = PresenceStatus.OFFLINE;
+        sourceOf[userId] = spaceId;
+      }
+      return { presenceMap, sourceOf };
     }),
   setSelf: (userId, status) =>
     set((state) => ({

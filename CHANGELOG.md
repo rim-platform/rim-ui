@@ -29,6 +29,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - The agents guide starts with the short way: five steps from installing the desktop app to a
   first agent session that reads a channel and asks before it posts.
 
+### Fixed
+
+- Someone who went offline while you had another workspace open no longer stays shown as online
+  when you come back: the workspace's presence list now turns anyone missing from it offline.
+
 ## [0.0.14] - 2026-12-01
 
 ### Added
