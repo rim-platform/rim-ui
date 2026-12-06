@@ -7,6 +7,7 @@ import { logger } from "../../../core/logger";
 import { storageFailed } from "../../../core/storageHealth";
 import { toast } from "../../../shared/toast";
 import { rejectOutsideAgentConfirmation } from "../../agent/state/confirmationModalStore";
+import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { desktopShowWindow } from "../../desktop-shell/api/desktopShell";
 import { BUILD_VERSION } from "../../updater/api/updaterApi";
 import {
@@ -24,6 +25,7 @@ import { appAgentCommands } from "./appAgentCommands";
 import { appAgentPlugins } from "./appAgentPlugins";
 import { appAgentReads } from "./appAgentReads";
 import { handleBridgeRequest } from "./bridgeHandler";
+import { showInvisibleCharacters } from "./invisibleCharacters";
 import { createPairing } from "./pairing";
 
 /** Whether the bridge is still listening. A status that cannot be read counts as not. */
@@ -59,6 +61,14 @@ export function useAgentBridge(): void {
       random: secureRandom,
       connect: (agent) => {
         useConnectedAgentsStore.getState().add(agent);
+        toast.success(`“${showInvisibleCharacters(agent.name)}” is connected`, {
+          description: "It can't read anything until you choose what.",
+          action: {
+            label: "Choose what it can read",
+            onClick: () => void runCommandFromClick("agents.choose_reads", { agent_id: agent.id }),
+          },
+          duration: 10000,
+        });
         void warnIfNotSaved();
       },
       onPendingChanged: (view) => {

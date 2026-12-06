@@ -69,6 +69,9 @@ const ID_SHAPE = /^[A-Za-z0-9_:.-]{1,128}$/;
 
 const DENIED_TEXT =
   "You have no grant for this channel. The person can grant it in RIM's Settings > Agents.";
+/** What an agent with no grant is told when it lists workspaces: how the person grants one. */
+export const NO_GRANTS_NOTE =
+  "The person hasn't chosen anything for you to read yet. Ask them to choose what you can read in RIM: Settings > Agents > Choose what it can read.";
 const NOT_STORED_TEXT = "This channel is not stored on this device yet. Try again shortly.";
 const FAILED_TEXT = "RIM could not read this.";
 
@@ -269,13 +272,14 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
         channelId: null,
         query: false,
       };
-      let listed: { id: string; name: string }[] = [];
-      if (Object.keys(grantsOf(agent)).some((id) => workspaceGranted(agent, id))) {
-        try {
-          listed = await deps.workspaces();
-        } catch {
-          return refuse(call, failed());
-        }
+      if (!Object.keys(grantsOf(agent)).some((id) => workspaceGranted(agent, id))) {
+        return handOver(call, [], { untrusted: true, workspaces: [], note: NO_GRANTS_NOTE });
+      }
+      let listed: { id: string; name: string }[];
+      try {
+        listed = await deps.workspaces();
+      } catch {
+        return refuse(call, failed());
       }
       const workspaces = listed
         .filter((workspace) => workspaceGranted(agent, workspace.id))

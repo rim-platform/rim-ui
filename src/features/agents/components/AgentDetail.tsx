@@ -64,7 +64,7 @@ export function grantSummary(agent: ConnectedAgent): string {
       : []),
     ...(listed > 0 ? [`${plural(listed, "channel", "channels")} granted`] : []),
   ];
-  return parts.length > 0 ? parts.join(" · ") : "Nothing granted";
+  return parts.length > 0 ? parts.join(" · ") : "Can't read anything yet";
 }
 
 /** How many approved plugin commands can run now, and how many cannot. */
@@ -156,7 +156,10 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
 
       <Section title="Can read">
         {granted.length === 0 ? (
-          <p className="text-sm text-rim-text-muted">Nothing yet.</p>
+          <p className="text-sm text-rim-text-muted">
+            Nothing yet. Until you choose, it sees no workspaces and can&apos;t help with a
+            conversation.
+          </p>
         ) : (
           <>
             <ul className="space-y-2">

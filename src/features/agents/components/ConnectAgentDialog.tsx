@@ -72,10 +72,12 @@ function ConnectedStep({
   minted,
   address,
   onDone,
+  onChooseReads,
 }: {
   minted: MintedAgent;
   address: string;
   onDone: () => void;
+  onChooseReads?: () => void;
 }) {
   const [showToken, setShowToken] = useState(false);
   const [tab, setTab] = useState(0);
@@ -202,10 +204,21 @@ function ConnectedStep({
         transport.
       </p>
 
-      <div className="flex justify-end">
-        <Button type="button" onClick={onDone}>
-          Done
-        </Button>
+      <div className="flex justify-end gap-2">
+        {onChooseReads ? (
+          <>
+            <Button type="button" variant="secondary" onClick={onDone}>
+              Later
+            </Button>
+            <Button type="button" onClick={onChooseReads}>
+              Choose what it can read
+            </Button>
+          </>
+        ) : (
+          <Button type="button" onClick={onDone}>
+            Done
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -218,15 +231,19 @@ function ConnectedStep({
  * @param status - The bridge's status, `null` while it is not known.
  * @param onTurnOn - Turns on letting agents connect, as the Settings > Agents switch does.
  * @param onClose - Closes the dialog.
+ * @param onChooseReads - Offers choosing what the new agent can read, given its id; without it
+ *   the last step only offers Done.
  */
 export function ConnectAgentDialog({
   status,
   onTurnOn,
   onClose,
+  onChooseReads,
 }: {
   status: AgentBridgeStatus | null;
   onTurnOn: (enabled: boolean) => void;
   onClose: () => void;
+  onChooseReads?: (agentId: string) => void;
 }) {
   const [name, setName] = useState("");
   const [nameRefused, setNameRefused] = useState(false);
@@ -270,7 +287,19 @@ export function ConnectAgentDialog({
       onClose={minted ? done : onClose}
     >
       {minted ? (
-        <ConnectedStep minted={minted} address={address} onDone={done} />
+        <ConnectedStep
+          minted={minted}
+          address={address}
+          onDone={done}
+          onChooseReads={
+            onChooseReads
+              ? () => {
+                  done();
+                  onChooseReads(minted.agent.id);
+                }
+              : undefined
+          }
+        />
       ) : (
         <form
           className="space-y-4"
