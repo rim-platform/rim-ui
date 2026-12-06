@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
-import { contextShare } from "./ContextUsage";
+import { contextShare } from "./contextUse";
 
 /**
  * Every session's status, kept current: re-renders whenever one changes.

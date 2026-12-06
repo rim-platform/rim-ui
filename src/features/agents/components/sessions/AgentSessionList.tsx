@@ -4,7 +4,7 @@ import { useShellStore } from "../../../../shell/state/useShellStore";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
-import { formatShare } from "./ContextUsage";
+import { formatShare } from "./contextUse";
 import { SessionStatusChip } from "./sessionParts";
 import { openAgentSession, UNTITLED_SESSION } from "./sessionText";
 import type { AgentSessionRow } from "./useAgentSessionRows";

@@ -129,8 +129,8 @@ export interface AgentSessionSnapshot {
   /** How much of the context window the agent last said is in use, or `null` before it did. */
   usage: SessionUsage | null;
   /**
-   * Whether the agent reports context use: `unknown` until a usage update arrives or a turn ends
-   * without one, then `yes` or `no`.
+   * Whether the agent reports context use: `unknown` until a usage update arrives or a turn ends,
+   * not cancelled, without one; then `yes` or `no`.
    */
   usageReported: "unknown" | "yes" | "no";
 }
@@ -139,7 +139,7 @@ export interface AgentSessionSnapshot {
 export interface SessionUsage {
   /** Tokens in the context window. */
   used: number;
-  /** Size of the context window in tokens; 0 when the agent gave none. */
+  /** Size of the context window in tokens, as the agent gave it. */
   size: number;
   /** The cost so far as the agent reports it; kept from an earlier update when a later one has none. */
   cost: SessionCost | null;
@@ -429,7 +429,9 @@ export class AgentSession {
     try {
       const reason = await client.prompt(sessionId, [{ type: "text", text }, ...extra]);
       if (this.isOver()) return null;
-      if (this.snapshot.usageReported === "unknown") this.change({ usageReported: "no" });
+      if (reason !== "cancelled" && this.snapshot.usageReported === "unknown") {
+        this.change({ usageReported: "no" });
+      }
       if (reason === "cancelled") this.cancelUnfinishedCalls();
       const notice = STOP_NOTICES[reason];
       if (notice) this.notice("info", notice);

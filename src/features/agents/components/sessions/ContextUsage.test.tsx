@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 import { AgentSession, type AgentSessionSnapshot } from "../../acp/agentSession";
 import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
-import { ContextUsage, contextShare, formatCost, formatShare, formatTokens } from "./ContextUsage";
+import { contextShare, formatCost, formatShare, formatTokens } from "./contextUse";
+import { ContextUsage } from "./ContextUsage";
 
 function snapshotWith(changes: Partial<AgentSessionSnapshot>): AgentSessionSnapshot {
   return { ...new AgentSession().getSnapshot(), ...changes };

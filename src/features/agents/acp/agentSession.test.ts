@@ -308,11 +308,11 @@ describe("AgentSession", () => {
 
   describe("context use", () => {
     /** A prompt that sends `updates` and ends the turn. */
-    function turn(updates: Record<string, unknown>[]) {
+    function turn(updates: Record<string, unknown>[], stopReason = "end_turn") {
       agent.on("session/prompt", (_params, id) => {
         queueMicrotask(() => {
           for (const update of updates) agent.update("sess_1", update);
-          agent.respond(id, { stopReason: "end_turn" });
+          agent.respond(id, { stopReason });
         });
         return undefined;
       });
@@ -348,6 +348,15 @@ describe("AgentSession", () => {
       await subject.start({ profile: PROFILE, cwd: "/p" });
       await subject.prompt("Hi");
       expect(subject.getSnapshot()).toMatchObject({ usage: null, usageReported: "no" });
+    });
+
+    it("does not decide from a cancelled turn", async () => {
+      scriptAgent();
+      turn([], "cancelled");
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      await subject.prompt("Hi");
+      expect(subject.getSnapshot().usageReported).toBe("unknown");
     });
   });
 
