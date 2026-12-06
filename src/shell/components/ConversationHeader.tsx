@@ -1,5 +1,5 @@
 import { useRef, useEffect, useCallback } from "react";
-import { ArrowLeft, Hash, Pin, Search, UserPlus } from "lucide-react";
+import { ArrowLeft, Hash, Pin, Search, Sparkles, UserPlus } from "lucide-react";
 
 import { LensPicker } from "../../features/lenses/components/LensPicker";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
@@ -43,7 +43,10 @@ import {
   workspaceNameOf,
 } from "../../features/conversations/state/directOrigin";
 import { useMyServers } from "../../features/workspaces/api/useMyServers";
-import { useRelayStore } from "../../features/relay/state/useRelayStore";
+import { useIsDirectSpace, useRelayStore } from "../../features/relay/state/useRelayStore";
+import { detectPlatform } from "../../core/runtime/runtime";
+import { cannotAskAbout } from "../../features/agents/runtime/askContext";
+import { ASK_AGENT_ABOUT_CONVERSATION } from "../../features/commands/runtime/appCommands/agentCommandIds";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { cn } from "../../shared/ui/cn";
 
@@ -276,6 +279,13 @@ function SelectedConversationHeader() {
       </div>
       {conversationId && (
         <div className="flex shrink-0 items-center gap-1">
+          {conversation && workspaceId && !viewerInvited && (
+            <AskAgentButton
+              workspaceId={workspaceId}
+              conversation={conversation}
+              title={displayTitle}
+            />
+          )}
           {canInvite && <InviteButton />}
           {isChannel && workspaceId && (
             <LensPicker serverId={workspaceId} conversationId={conversationId} />
@@ -327,6 +337,57 @@ function BackToWorkspaceButton() {
       >
         <ArrowLeft className="h-4 w-4" />
         <span className="max-w-[180px] truncate">Back to {name}</span>
+      </button>
+    </HoverTooltip>
+  );
+}
+
+/** Ask an agent about the open channel, in the desktop app: runs the channel menu's command. */
+function AskAgentButton({
+  workspaceId,
+  conversation,
+  title,
+}: {
+  workspaceId: string;
+  conversation: ConversationSummary;
+  title: string | undefined;
+}) {
+  const keybind = useKeybindLabel(ASK_AGENT_ABOUT_CONVERSATION);
+  const narrow = useShellWidth() === "narrow";
+  const inDirectSpace = useIsDirectSpace(workspaceId);
+  if (
+    detectPlatform() !== "desktop" ||
+    conversation.isArchived ||
+    cannotAskAbout(conversation, inDirectSpace) !== null
+  ) {
+    return null;
+  }
+  const label = title ? `Ask an agent about #${title}` : "Ask an agent about this channel";
+  return (
+    <HoverTooltip
+      content={
+        <span className="text-xs text-rim-text whitespace-nowrap">
+          {label}
+          {keybind && (
+            <kbd className="ml-1.5 rounded border border-rim-line bg-rim-void px-1 py-0.5 text-[10px] font-mono text-rim-text-muted">
+              {keybind}
+            </kbd>
+          )}
+        </span>
+      }
+    >
+      <button
+        type="button"
+        onClick={() =>
+          void runCommandFromClick(ASK_AGENT_ABOUT_CONVERSATION, undefined, {
+            target: { workspaceId, conversationId: conversation.id },
+          })
+        }
+        aria-label={label}
+        className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
+      >
+        <Sparkles className="h-4 w-4" />
+        {!narrow && <span>Ask an agent</span>}
       </button>
     </HoverTooltip>
   );

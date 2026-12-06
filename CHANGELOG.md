@@ -28,6 +28,13 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   and a browser without JavaScript says that RIM needs it.
 - The agents guide starts with the short way: five steps from installing the desktop app to a
   first agent session that reads a channel and asks before it posts.
+- An **Ask an agent** button in a channel's header in the desktop app asks a coding agent about
+  the channel, as the channel menu's **Ask agent about** item does.
+
+### Changed
+
+- Getting started offers giving a conversation to a coding agent second on the desktop, after
+  Say hello.
 
 ### Security
 

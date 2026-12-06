@@ -1,12 +1,14 @@
 # RIM client
 
-RIM is an open-source communication workspace you can run yourself: channels, threads, direct
-messages, a web app and a desktop app. The desktop app connects the coding agents on your computer,
-such as Claude Code or Codex, to your team's channels: each one reads only the channels you allow,
-and nothing is posted until you say yes ([Connect an AI agent](docs/agents.md)). Underneath, the
-workspace is programmable: a command palette over every action, keybinds for anything, macros that
-chain commands, pipelines that react to events, and plugins that add panels and commands. A person
-is a key pair rather than an account on one server, and DMs and private groups are end-to-end
+RIM is an open-source communication workspace you can run yourself, built so your coding agent can
+work with the context your team already shared. Your team talks in channels, threads and direct
+messages, in a web app or a desktop app. When a conversation turns into work, the desktop app hands
+it to a coding agent on your computer, such as Claude Code or Codex: it reads only the channels you
+allow, works in your project, and nothing it writes is posted until you say yes ([Connect an AI
+agent](docs/agents.md)). Agents stay optional: RIM is a complete team chat without them. Underneath,
+the workspace is programmable: a command palette over every action, keybinds for anything, macros
+that chain commands, pipelines that react to events, and plugins that add panels and commands. A
+person is a key pair rather than an account on one server, and DMs and private groups are end-to-end
 encrypted. The product vision and the server live in the separate `rim-server` repository.
 
 ![RIM's Home in the web app: mentions, a channel with GitHub and Grafana bot posts, direct messages, unread conversations and quick actions on one page](https://rim-platform.org/assets/screenshots/home.webp)

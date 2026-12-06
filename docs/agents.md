@@ -16,8 +16,9 @@ and the other ways.
    that shows **Found on this computer**. Sign in to the agent itself if it asks.
 3. Choose **Open agent sessions**, then **Start a session**: pick the agent and the folder it
    works in.
-4. In a channel's menu choose **Ask agent about #channel**, pick the session, and answer **Let it
-   read #channel**. Until you do, the agent can read nothing in RIM.
+4. In a channel's header choose **Ask an agent** (or **Ask agent about #channel** in its menu),
+   pick the session, and answer **Let it read #channel**. Until you do, the agent can read
+   nothing in RIM.
 5. Tell it what to do. When it wants to post, RIM shows you the whole message, and it is sent
    under your name only after you press **Send**.
 
@@ -383,12 +384,13 @@ list.
 
 ## Ask agent about a message or channel
 
-In the desktop app, a channel's menu has **Ask agent about #channel**, and a message's menu has
-**Ask agent…**. The commands **Ask Agent About Conversation…** and **Ask Agent About Message…** do
-the same for the open channel and the selected message; the web app says "Starting agents needs
-the desktop app". Direct messages, groups and encrypted conversations can't be given to agents yet,
-so their menus don't offer it, and the commands say "Agents can't be given direct messages or
-groups yet." or "Agents can't read encrypted conversations yet."
+In the desktop app, a channel's header has an **Ask an agent** button and its menu has **Ask agent
+about #channel**, which do the same; a message's menu has **Ask agent…**. The commands **Ask Agent
+About Conversation…** and **Ask Agent About Message…** do the same for the open channel and the
+selected message; the web app says "Starting agents needs the desktop app". Direct messages, groups
+and encrypted conversations can't be given to agents yet, so their menus don't offer it, and the
+commands say "Agents can't be given direct messages or groups yet." or "Agents can't read encrypted
+conversations yet."
 
 1. **Choose a session.** RIM lists the sessions that are ready or working, with the agent, the
    title and the folder, and **New session…**, which opens **Start an agent session** and goes on
