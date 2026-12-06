@@ -20,7 +20,7 @@ export function usePresenceEventHandler() {
       };
       const validated = validStatuses[upper];
       if (validated) {
-        usePresenceStore.getState().setPresence(payload.userId, validated);
+        usePresenceStore.getState().setPresence(payload.userId, validated, payload.workspaceId);
       }
     });
 

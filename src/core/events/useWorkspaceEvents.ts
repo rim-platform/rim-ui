@@ -541,6 +541,7 @@ export function applyWorkspaceEvent(
       eventBus.emit<PresenceChangedEvent>(BUS_EVENTS.PRESENCE_CHANGED, {
         userId: event.user_id,
         status: event.status,
+        workspaceId,
       });
       break;
     }

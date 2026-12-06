@@ -294,7 +294,7 @@ function WorkspaceShell() {
   useAllWorkspaceUnreadCounts(workspaceId);
   useWorkspaceAccessWatch();
   useMutedConversations(workspaceId ?? undefined);
-  useWorkspacePresence(workspaceId);
+  useWorkspacePresence(workspaceId, directSpaceId);
   const selfId = useAuthStore((s) => s.session?.userId ?? null);
   useHeartbeat(workspaceId, selfId);
   usePluginEvents();

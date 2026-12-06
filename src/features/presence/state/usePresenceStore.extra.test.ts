@@ -3,7 +3,7 @@ import { usePresenceStore } from "./usePresenceStore";
 
 describe("usePresenceStore (extra coverage)", () => {
   beforeEach(() => {
-    usePresenceStore.setState({ presenceMap: {} });
+    usePresenceStore.setState({ presenceMap: {}, sourceOf: {} });
   });
 
   it("starts with empty presenceMap", () => {
@@ -29,8 +29,8 @@ describe("usePresenceStore (extra coverage)", () => {
     expect(usePresenceStore.getState().presenceMap["user-2"]).toBe("OFFLINE");
   });
 
-  it("setBulk sets multiple presence entries at once", () => {
-    usePresenceStore.getState().setBulk([
+  it("setFromList sets multiple presence entries at once", () => {
+    usePresenceStore.getState().setFromList("ws-1", [
       { userId: "user-1", status: "ONLINE" },
       { userId: "user-2", status: "AWAY" },
       { userId: "user-3", status: "OFFLINE" },
@@ -42,27 +42,22 @@ describe("usePresenceStore (extra coverage)", () => {
     expect(map["user-3"]).toBe("OFFLINE");
   });
 
-  it("setBulk merges with existing data", () => {
+  it("setFromList overwrites existing entries for same user", () => {
     usePresenceStore.getState().setPresence("user-1", "ONLINE");
-    usePresenceStore.getState().setBulk([{ userId: "user-2", status: "AWAY" }]);
-
-    const map = usePresenceStore.getState().presenceMap;
-    expect(map["user-1"]).toBe("ONLINE");
-    expect(map["user-2"]).toBe("AWAY");
-  });
-
-  it("setBulk overwrites existing entries for same user", () => {
-    usePresenceStore.getState().setPresence("user-1", "ONLINE");
-    usePresenceStore.getState().setBulk([{ userId: "user-1", status: "OFFLINE" }]);
+    usePresenceStore.getState().setFromList("ws-1", [{ userId: "user-1", status: "OFFLINE" }]);
 
     expect(usePresenceStore.getState().presenceMap["user-1"]).toBe("OFFLINE");
   });
 
-  it("setBulk with empty array does not clear existing data", () => {
+  it("setFromList with an empty list turns everyone shown online or away offline", () => {
     usePresenceStore.getState().setPresence("user-1", "ONLINE");
-    usePresenceStore.getState().setBulk([]);
+    usePresenceStore.getState().setPresence("user-2", "AWAY");
+    usePresenceStore.getState().setFromList("ws-1", []);
 
-    expect(usePresenceStore.getState().presenceMap["user-1"]).toBe("ONLINE");
+    expect(usePresenceStore.getState().presenceMap).toEqual({
+      "user-1": "OFFLINE",
+      "user-2": "OFFLINE",
+    });
   });
 
   it("handles transition from ONLINE to AWAY to OFFLINE", () => {
