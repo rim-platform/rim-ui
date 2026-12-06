@@ -14,6 +14,7 @@ import {
   useRunningAgentSessionsStore,
   type RecentAgentSession,
 } from "../../agents/state/useAgentSessionsStore";
+import { useAgentSessionDisplayStore } from "../../agents/state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../agents/state/useStartAgentSessionStore";
 import { defaultLayout } from "../layout/homeLayout";
 import { boxKind, type HomeBoxData } from "./registry";
@@ -23,6 +24,15 @@ function running(name: string, status: AgentSessionStatus): AgentSession {
   return {
     status,
     getSnapshot: () => ({ name }),
+    subscribe: () => () => {},
+  } as unknown as AgentSession;
+}
+
+/** A running session that reported using `used` of `size` tokens. */
+function reporting(name: string, used: number, size: number): AgentSession {
+  return {
+    status: "working",
+    getSnapshot: () => ({ name, usage: { used, size, cost: null } }),
     subscribe: () => () => {},
   } as unknown as AgentSession;
 }
@@ -70,6 +80,7 @@ describe("Agent sessions box", () => {
   beforeEach(() => {
     available.agent = true;
     useShellStore.getState().reset();
+    useAgentSessionDisplayStore.setState({ showListContext: true, showCost: false });
   });
 
   afterEach(() => {
@@ -107,6 +118,20 @@ describe("Agent sessions box", () => {
     expect(within(list).getByText("Needs you")).toBeInTheDocument();
     expect(within(list).getByText("Ready")).toBeInTheDocument();
     expect(screen.getByTestId("count")).toHaveTextContent("1");
+  });
+
+  it("shows a running session's context use after its status, unless the setting is off", () => {
+    useAgentSessionsStore.setState({ recent: [recent("a", 1), recent("b", 2)] });
+    useRunningAgentSessionsStore.setState({
+      sessions: { a: reporting("Claude", 54000, 200000), b: running("Goose", "ready") },
+      unseen: {},
+    });
+    render(<Box />);
+    expect(screen.getAllByText(/context$/).map((node) => node.textContent)).toEqual([
+      "27% context",
+    ]);
+    act(() => useAgentSessionDisplayStore.getState().setShowListContext(false));
+    expect(screen.queryByText(/context$/)).toBeNull();
   });
 
   it("opens a session's page from its row", async () => {

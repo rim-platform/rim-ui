@@ -23,6 +23,7 @@ import {
   type PermissionRequest,
   type PlanEntry,
   type SessionConfigOption,
+  type SessionCost,
   type SessionMode,
   type SessionModels,
   type SessionSettings,
@@ -125,6 +126,23 @@ export interface AgentSessionSnapshot {
   retryPrompt: RetryPrompt | null;
   /** The last lines the program wrote to stderr, when it ended. */
   stderrTail: readonly string[];
+  /** How much of the context window the agent last said is in use, or `null` before it did. */
+  usage: SessionUsage | null;
+  /**
+   * Whether the agent reports context use: `unknown` until a usage update arrives or a turn ends,
+   * not cancelled, without one; then `yes` or `no`.
+   */
+  usageReported: "unknown" | "yes" | "no";
+}
+
+/** What an agent reported about its context window and, when it did, the session's cost. */
+export interface SessionUsage {
+  /** Tokens in the context window. */
+  used: number;
+  /** Size of the context window in tokens, as the agent gave it. */
+  size: number;
+  /** The cost so far as the agent reports it; kept from an earlier update when a later one has none. */
+  cost: SessionCost | null;
 }
 
 /** What a session reaches outside itself; tests replace these. */
@@ -196,6 +214,8 @@ const INITIAL: AgentSessionSnapshot = {
   needsSignIn: false,
   retryPrompt: null,
   stderrTail: [],
+  usage: null,
+  usageReported: "unknown",
 };
 
 /** The config option category of the model, the one setting RIM remembers per agent. */
@@ -409,6 +429,9 @@ export class AgentSession {
     try {
       const reason = await client.prompt(sessionId, [{ type: "text", text }, ...extra]);
       if (this.isOver()) return null;
+      if (reason !== "cancelled" && this.snapshot.usageReported === "unknown") {
+        this.change({ usageReported: "no" });
+      }
       if (reason === "cancelled") this.cancelUnfinishedCalls();
       const notice = STOP_NOTICES[reason];
       if (notice) this.notice("info", notice);
@@ -648,6 +671,15 @@ export class AgentSession {
           this.change({ title: update.title });
         }
         return;
+      case "usage_update":
+        return this.change({
+          usage: {
+            used: update.used,
+            size: update.size,
+            cost: update.cost ?? this.snapshot.usage?.cost ?? null,
+          },
+          usageReported: "yes",
+        });
       case "unknown":
         return;
     }

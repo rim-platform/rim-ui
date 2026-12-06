@@ -35,6 +35,7 @@ import { AgentTranscript } from "./AgentTranscript";
 import { PageBar } from "./AgentSessionsPage";
 import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
+import { ContextUsage } from "./ContextUsage";
 import { SessionStatusChip } from "./sessionParts";
 import { SessionSettings } from "./SessionSettings";
 import {
@@ -225,6 +226,7 @@ function LiveSession({
     <div className="flex h-full flex-col">
       <SessionBar name={name}>
         <SessionStatusChip status={status} />
+        <ContextUsage snapshot={snapshot} agentName={shownName} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {turnRunning && (
             <Button

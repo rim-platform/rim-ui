@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { logger } from "../../../core/logger";
+import { detectPlatform } from "../../../core/runtime/runtime";
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
@@ -17,6 +18,7 @@ import {
 import { cn } from "../../../shared/ui/cn";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { plural } from "../runtime/runs";
+import { useAgentSessionDisplayStore } from "../state/useAgentSessionDisplayStore";
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
@@ -30,6 +32,56 @@ import { BRIDGE_SWITCH_LABEL, ConnectAgentDialog } from "./ConnectAgentDialog";
 import { disconnectAgent } from "../acp/agentPrograms";
 import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
 import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
+
+/** One row of the agent session display settings: what it is, and its switch. */
+function DisplayRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-rim-line bg-rim-panel px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="text-sm font-medium text-rim-text">{label}</div>
+          <div className="text-xs text-rim-text-muted">{description}</div>
+        </div>
+        <ToggleSwitch checked={checked} onChange={onChange} label={label} />
+      </div>
+    </div>
+  );
+}
+
+/** How agent sessions are shown: the context use in the sessions list, and the reported cost. */
+function AgentSessionDisplaySection() {
+  const showListContext = useAgentSessionDisplayStore((s) => s.showListContext);
+  const showCost = useAgentSessionDisplayStore((s) => s.showCost);
+  const setShowListContext = useAgentSessionDisplayStore((s) => s.setShowListContext);
+  const setShowCost = useAgentSessionDisplayStore((s) => s.setShowCost);
+  return (
+    <>
+      <h3 className="text-base font-semibold text-rim-text">Agent sessions</h3>
+      <DisplayRow
+        label="Show context use in the sessions list"
+        description="Running sessions show how much of the agent's context is in use, when the agent reports it."
+        checked={showListContext}
+        onChange={setShowListContext}
+      />
+      <DisplayRow
+        label="Show cost when the agent reports it"
+        description="Some agents report a cost for the session. On a subscription plan it can be a price at API rates rather than what you pay."
+        checked={showCost}
+        onChange={setShowCost}
+      />
+    </>
+  );
+}
 
 /** The Agents tab of the settings: whether agents may connect, and the ones that are. */
 export function AgentsSettings() {
@@ -226,6 +278,8 @@ export function AgentsSettings() {
       )}
 
       <AgentProgramsSection />
+
+      {detectPlatform() === "desktop" && <AgentSessionDisplaySection />}
 
       {selected && <AgentDetail agent={selected} />}
 
