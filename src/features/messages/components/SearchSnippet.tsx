@@ -53,7 +53,16 @@ function markedText(fragment: DocumentFragment): string {
  * mentions named, its Markdown removed and no highlight.
  */
 export function SearchSnippet({ headline, text, nameOf }: SearchSnippetProps) {
-  if (headline === null) {
+  // A headline that can't be sanitized into a fragment shows as the plain preview.
+  const fragment =
+    headline === null
+      ? null
+      : DOMPurify.sanitize(headline, {
+          ALLOWED_TAGS: ["mark"],
+          ALLOWED_ATTR: [],
+          RETURN_DOM_FRAGMENT: true,
+        });
+  if (fragment === null) {
     return (
       <p className="text-xs leading-relaxed text-rim-text-muted line-clamp-2">
         {plainMessagePreview(text, nameOf)}
@@ -61,11 +70,6 @@ export function SearchSnippet({ headline, text, nameOf }: SearchSnippetProps) {
     );
   }
 
-  const fragment = DOMPurify.sanitize(headline, {
-    ALLOWED_TAGS: ["mark"],
-    ALLOWED_ATTR: [],
-    RETURN_DOM_FRAGMENT: true,
-  });
   const parts = plainMessagePreview(markedText(fragment), nameOf, { excerpt: true }).split(MARKED);
   const nodes: ReactNode[] = [];
   parts.forEach((part, i) => {

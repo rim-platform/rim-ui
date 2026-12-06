@@ -29,6 +29,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - The agents guide starts with the short way: five steps from installing the desktop app to a
   first agent session that reads a channel and asks before it posts.
 
+### Security
+
+- DOMPurify is updated to 3.5.1, past GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. RIM never
+  used the affected `SAFE_FOR_TEMPLATES` option.
+
 ## [0.0.14] - 2026-12-01
 
 ### Added
