@@ -39,15 +39,15 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   "Can't read anything yet" for an agent with no grant. An agent with no grant that lists
   workspaces is told how you grant one.
 
-### Security
-
-- DOMPurify is updated to 3.5.1, past GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. RIM never
-  used the affected `SAFE_FOR_TEMPLATES` option.
-
 ### Fixed
 
 - Someone who went offline while you had another workspace open no longer stays shown as online
   when you come back: the workspace's presence list now turns anyone missing from it offline.
+
+### Security
+
+- DOMPurify is updated to 3.5.1, past GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. RIM never
+  used the affected `SAFE_FOR_TEMPLATES` option.
 
 ## [0.0.14] - 2026-12-01
 
