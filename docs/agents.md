@@ -81,10 +81,14 @@ Then:
 1. Start Claude Code (`claude` in a terminal) and type "connect to RIM" in its chat.
 2. Claude Code shows a code. RIM comes to the front and shows a dialog with a code too.
 3. Check that the two codes are the same. Then choose **The code matches, connect**.
-4. Restart Claude Code, or type `/mcp` in its chat.
+4. RIM says the program is connected and offers **Choose what it can read**.
+5. Restart Claude Code, or type `/mcp` in its chat.
 
 If the codes differ, or you didn't ask for this, choose **Don't connect**. Closing the dialog or
 pressing Escape also refuses. A request nobody answers ends after two minutes.
+
+Until you choose, the agent sees no workspaces: its `rim_list_workspaces` comes back empty and
+says how you grant one. The same holds for an agent connected from RIM, below.
 
 The name in the dialog is what the program calls itself. RIM can't check it, so the code is what
 tells you it's the program you started.
@@ -107,8 +111,9 @@ Code can too, if you'd rather not use the plugin.
    - the address, `http://127.0.0.1:47821/mcp`;
    - the token, hidden until you choose **Show**, with **Copy**;
    - a tab for each tool, with the setup to paste, the token already in it, and where it goes.
-4. Paste the setup into the tool, then choose **Done**. The agent is in the list like one that
-   paired, and can read nothing until you choose what.
+4. Paste the setup into the tool, then choose **Choose what it can read** to pick its channels,
+   or **Later**. The agent is in the list like one that paired, and can read nothing until you
+   choose what.
 
 There is no code to compare: you started it inside RIM. While **Let agents on this computer
 connect** is off, the dialog says so and offers the switch, and connects nothing.

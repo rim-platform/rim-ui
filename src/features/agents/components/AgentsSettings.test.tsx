@@ -166,10 +166,24 @@ describe("AgentsSettings", () => {
       expect(await screen.findByRole("dialog", { name: "Set up the agent" })).toHaveTextContent(
         "http://127.0.0.1:47821/mcp",
       );
-      await user.click(screen.getByRole("button", { name: "Done" }));
+      await user.click(screen.getByRole("button", { name: "Later" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^Codex/ })).toBeInTheDocument();
-      expect(screen.getByText(/Nothing granted/)).toBeInTheDocument();
+      expect(screen.getByText(/Can't read anything yet/)).toBeInTheDocument();
+    });
+
+    it("opens the grants of the new agent from the last step", async () => {
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await user.click(screen.getByRole("button", { name: "Connect an agent" }));
+      const dialog = await screen.findByRole("dialog", { name: "Connect an agent" });
+      await user.click(within(dialog).getByRole("switch", { name: SWITCH }));
+      await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Codex");
+      await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+      await screen.findByRole("dialog", { name: "Set up the agent" });
+      await user.click(screen.getByRole("button", { name: "Choose what it can read" }));
+      expect(screen.queryByRole("dialog", { name: "Set up the agent" })).not.toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: /Codex/ })).toBeInTheDocument();
     });
 
     it("opens the dialog when the command asks", async () => {
@@ -286,7 +300,7 @@ describe("AgentsSettings", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Claude Code");
     expect(rows[0]).toHaveTextContent(`Connected ${new Date(AGENT.pairedAt).toLocaleString()}`);
-    expect(rows[0]).toHaveTextContent("Nothing granted");
+    expect(rows[0]).toHaveTextContent("Can't read anything yet");
     expect(rows[1]).toHaveTextContent("<b>Other</b>");
     expect(screen.queryByText(NOTHING)).not.toBeInTheDocument();
     expect(screen.queryByText(OFF_LINE)).not.toBeInTheDocument();

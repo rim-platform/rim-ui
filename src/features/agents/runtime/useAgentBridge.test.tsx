@@ -239,6 +239,23 @@ describe("useAgentBridge", () => {
     );
   });
 
+  it("offers to choose what a connected program can read", async () => {
+    const user = userEvent.setup();
+    const success = vi.spyOn(toast, "success");
+    await renderBridge();
+    const { body } = await asked("/pair", { name: "Claude Code" });
+    await user.click(await screen.findByRole("button", { name: "The code matches, connect" }));
+    await collected({ requestId: body.requestId, pollSecret: body.pollSecret });
+    expect(success).toHaveBeenCalledWith(
+      "“Claude Code” is connected",
+      expect.objectContaining({
+        description: "It can't read anything until you choose what.",
+        duration: 10000,
+        action: expect.objectContaining({ label: "Choose what it can read" }),
+      }),
+    );
+  });
+
   it("says nothing more when the connection is saved", async () => {
     const user = userEvent.setup();
     const error = vi.spyOn(toast, "error");

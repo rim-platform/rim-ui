@@ -152,6 +152,25 @@ describe("ConnectAgentDialog", () => {
     expect(screen.getByRole("tab", { name: "Generic" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("offers Later and Choose what it can read when asked, and hands over the agent's id", async () => {
+    const user = userEvent.setup();
+    const onChooseReads = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ConnectAgentDialog
+        status={ON}
+        onTurnOn={vi.fn()}
+        onClose={onClose}
+        onChooseReads={onChooseReads}
+      />,
+    );
+    await connected(user);
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Choose what it can read" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onChooseReads).toHaveBeenCalledWith(useConnectedAgentsStore.getState().agents[0].id);
+  });
+
   it("shows the token once: Done closes it and the token is gone", async () => {
     const user = userEvent.setup();
     const { onClose, view } = open();

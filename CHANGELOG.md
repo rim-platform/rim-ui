@@ -35,6 +35,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Getting started offers giving a conversation to a coding agent second on the desktop, after
   Say hello.
+- After you connect an agent, RIM offers **Choose what it can read**, and Settings > Agents says
+  "Can't read anything yet" for an agent with no grant. An agent with no grant that lists
+  workspaces is told how you grant one.
 
 ### Security
 
