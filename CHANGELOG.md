@@ -22,6 +22,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Security
+
+- The desktop app's `serde_json` library is updated to 1.0.157, past RUSTSEC-2026-0649 and
+  RUSTSEC-2026-0650.
+
 ## [0.0.15] - 2026-12-06
 
 ### Added
