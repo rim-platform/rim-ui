@@ -11,7 +11,9 @@ that chain commands, pipelines that react to events, and plugins that add panels
 person is a key pair rather than an account on one server, and DMs and private groups are end-to-end
 encrypted. The product vision and the server live in the separate `rim-server` repository.
 
-![RIM's Home in the web app: mentions, a channel with GitHub and Grafana bot posts, direct messages, unread conversations and quick actions on one page](https://rim-platform.org/assets/screenshots/home.webp)
+[Watch a teammate hand a checkout bug to Codex in RIM Desktop (37 seconds, silent)](https://rim-platform.org/#agent-demo). Codex uses the Kubernetes Pods plugin to find the startup error, fixes the config locally, and asks before posting its reply.
+
+[![Codex asks for approval to post its fix in the staging channel](https://rim-platform.org/assets/demos/staging-worker.webp)](https://rim-platform.org/#agent-demo)
 
 ## Try it
 
