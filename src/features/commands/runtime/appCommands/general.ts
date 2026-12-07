@@ -41,6 +41,7 @@ import {
   updateReady,
   updaterAvailable,
 } from "./generalAvailability";
+import { DISCOVER_PLUGINS_COMMAND_ID } from "./generalDefinitions";
 import { showWorkspace, targetWorkspaceOf } from "./targetWorkspace";
 
 export { GENERAL_ARGUMENT_PROMPTS, GENERAL_COMMANDS } from "./generalDefinitions";
@@ -256,6 +257,7 @@ const settingsTabHandlers: Record<string, Handler> = Object.fromEntries(
 /** What each of {@link GENERAL_COMMANDS} does, by command id. */
 export const GENERAL_HANDLERS: Record<string, Handler> = {
   ...settingsTabHandlers,
+  [DISCOVER_PLUGINS_COMMAND_ID]: () => useShellStore.getState().openPluginDiscovery(),
   "plugins.open_settings": () => openSettings("plugins"),
   "workspace.open_direct_messages": () => {
     const directSpaceId = useRelayStore.getState().info?.directSpaceId;

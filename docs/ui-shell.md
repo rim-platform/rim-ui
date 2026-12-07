@@ -99,8 +99,9 @@ Behavior:
   that sets the rows apart from built-in destinations. The tool panel stays as it was.
   Choosing a row opens the panel in its slot. The menu works from the keyboard (Enter or Space
   opens it, the arrow keys move, Enter chooses, Escape closes it and returns focus to the entry)
-  and closes on a click outside. With no running plugin that has a panel, it links to the plugin
-  settings instead.
+  and closes on a click outside. **Discover plugins…** and **Manage plugins…** are available
+  even before a plugin is installed. A channel header also offers **Plugins** to open discovery
+  beside the chat. On narrow screens the panel fills the page and offers a way back.
 - The Plugins entry stays marked while a plugin panel is open.
 - Each panel of a running plugin also has an "Open <panel>" command, so the palette or a keybind
   opens it without the rail.

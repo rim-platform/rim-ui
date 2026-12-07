@@ -115,7 +115,7 @@ describe("the Getting started box", () => {
       ["Give your coding agent a conversation", "settings.open.agents"],
       ["Search and run anything", "workspace.open_search"],
       ["Catch up on Unreads", "workspace.open_unreads"],
-      ["Add a tool beside the conversation", "settings.open.plugins"],
+      ["Add a tool beside the conversation", "plugins.discover"],
       ["Bring alerts into a channel", "settings.open.bots"],
       ["Ask the assistant", "settings.open.agent"],
       ["Make Home yours", "workspace.edit_home"],

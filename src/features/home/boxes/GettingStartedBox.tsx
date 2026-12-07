@@ -6,6 +6,7 @@ import { useCanManageBots } from "../../bots/availability";
 import { useKeybindLabel } from "../../commands/hooks/useKeybindLabel";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
+import { DISCOVER_PLUGINS_COMMAND_ID } from "../../commands/runtime/appCommands/generalDefinitions";
 import { settingsTabCommandId } from "../../settings/settingsTabs";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
 
@@ -79,7 +80,7 @@ function startRows(
       id: "plugins",
       title: "Add a tool beside the conversation",
       hint: "Plugins show panels next to your chat",
-      commandId: settingsTabCommandId("plugins"),
+      commandId: DISCOVER_PLUGINS_COMMAND_ID,
     },
   );
   if (canManageBots) {

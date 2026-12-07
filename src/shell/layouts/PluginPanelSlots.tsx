@@ -21,6 +21,10 @@ interface PluginPanelSlotsProps {
   onClose: () => void;
   /** Further panels that open over the page in overlay mode, after the tool panel's. */
   overlays?: ReactNode;
+  /** A plugin surface that opens beside the current page. */
+  sidebar?: ReactNode;
+  /** Hides the current page on a narrow window while keeping it mounted. */
+  hidePage?: boolean;
   /** The page shown. */
   children: ReactNode;
 }
@@ -39,6 +43,8 @@ export function PluginPanelSlots({
   onZenTransitionEnd,
   onClose,
   overlays,
+  sidebar,
+  hidePage,
   children,
 }: PluginPanelSlotsProps) {
   return (
@@ -63,17 +69,20 @@ export function PluginPanelSlots({
       )}
 
       <div className="relative flex min-w-0 flex-1">
-        {mainArea ? (
-          <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
-            <PluginSlotContainer
-              plugin={mainArea.plugin}
-              panel={mainArea.panel}
-              onClose={onClose}
-            />
-          </main>
-        ) : (
-          children
-        )}
+        <div className={cn("min-w-0 flex-1", hidePage ? "hidden" : "flex")} hidden={hidePage}>
+          {mainArea ? (
+            <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
+              <PluginSlotContainer
+                plugin={mainArea.plugin}
+                panel={mainArea.panel}
+                onClose={onClose}
+              />
+            </main>
+          ) : (
+            children
+          )}
+        </div>
+        {sidebar}
         {overlayMode && (
           <>
             {!zenMode && toolPanel && (

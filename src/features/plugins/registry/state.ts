@@ -24,10 +24,18 @@ export interface RemovalPrompt {
 
 interface RegistryUiState {
   /** The entry whose install dialog is open. */
-  installing: { serverId: string; pluginId: string } | null;
+  installing: {
+    serverId: string;
+    pluginId: string;
+    onApproved?: (pluginId: string) => void;
+  } | null;
   updates: UpdatePrompt[];
   removals: RemovalPrompt[];
-  openInstall: (serverId: string, pluginId: string) => void;
+  openInstall: (
+    serverId: string,
+    pluginId: string,
+    onApproved?: (pluginId: string) => void,
+  ) => void;
   closeInstall: () => void;
   promptUpdate: (prompt: UpdatePrompt) => void;
   dropUpdate: (pluginId: string) => void;
@@ -39,7 +47,8 @@ export const useRegistryStore = create<RegistryUiState>((set) => ({
   installing: null,
   updates: [],
   removals: [],
-  openInstall: (serverId, pluginId) => set({ installing: { serverId, pluginId } }),
+  openInstall: (serverId, pluginId, onApproved) =>
+    set({ installing: { serverId, pluginId, onApproved } }),
   closeInstall: () => set({ installing: null }),
   promptUpdate: (prompt) =>
     set((s) => ({

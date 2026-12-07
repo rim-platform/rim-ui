@@ -40,6 +40,8 @@ export function useRegistryChecks(serverId: string | null | undefined) {
   });
   return {
     checks: checks.data,
+    loading: entries.isLoading || checks.isLoading,
+    failed: entries.isError || checks.isError,
     /** The registry loaded, so an entry missing from it was removed. */
     loaded: entries.isSuccess && checks.isSuccess,
   };
@@ -57,7 +59,7 @@ export interface RegistryItem {
 /** The registry of `serverId` with each entry's badge and where this device stands with it. */
 export function useRegistryItems(serverId: string | null | undefined) {
   const { desktop } = usePluginPlatform();
-  const { checks, loaded } = useRegistryChecks(serverId);
+  const { checks, loaded, loading, failed } = useRegistryChecks(serverId);
   const { data: installed } = useInstalledPlugins();
   const { data: workspace } = useWorkspace(serverId ?? undefined);
   const { data: members } = useServerMembers(serverId ?? undefined);
@@ -79,6 +81,8 @@ export function useRegistryItems(serverId: string | null | undefined) {
     items,
     members: members ?? [],
     loaded: loaded && installed !== undefined,
+    loading,
+    failed,
     installed: installed ?? [],
     workspaceName: workspace?.name ?? "this workspace",
   };

@@ -703,11 +703,17 @@ describe("ConversationHeader — the commands its controls run", () => {
       scope: { kind: "conversation", conversationId: "conv-1" },
     });
 
+    const plugins = screen.getByRole("button", { name: "Plugins" });
+    await user.click(plugins);
+    expect(plugins).toHaveAttribute("aria-expanded", "true");
+    expect(useShellStore.getState().selectedConversationId).toBe("conv-1");
+
     expect(vi.mocked(runCommandFromClick).mock.calls).toEqual([
       ["workspace.toggle_conversation_members"],
       ["admin.invite_member"],
       ["workspace.toggle_pinned_messages"],
       ["workspace.search_in_channel"],
+      ["plugins.discover"],
     ]);
     expect(
       requestMock.mock.calls.filter(([doc]) => String(doc).includes("ExecuteCommand")),

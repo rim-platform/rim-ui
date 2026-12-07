@@ -30,8 +30,8 @@ workspace rail and the conversation list. On the left are **Back** and **Forward
 is a button that looks like a search field and runs `workspace.open_search`, which opens the
 search box under it ([Search UI](search-ui.md#the-search-box)). It names what it searches: the
 open workspace, the direct messages in the direct space, or everything on Home and Unreads, and it
-shows the keystroke bound to `workspace.open_search`. On the right, **Plugins** opens the menu of plugin panels under it
-and shows only while a running plugin has a panel, and **Notifications** opens the notification
+shows the keystroke bound to `workspace.open_search`. On the right, **Plugins** opens the menu of
+running panels, plugin discovery and settings. **Notifications** opens the notification
 inbox under it. Escape closes either one and gives focus back to its button.
 
 **Back** and **Forward** (`workspace.go_back`, `workspace.go_forward`) move through the places

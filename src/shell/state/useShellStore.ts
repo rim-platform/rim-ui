@@ -57,6 +57,8 @@ export type ActivePluginPanel = {
   panelId: string;
   /** Where the panel shows: a `main_area` panel takes the place of the page shown. */
   slot: PluginPanelSlot;
+  /** Whether the panel was opened from discovery alongside the current page. */
+  besidePage?: boolean;
 } | null;
 
 /** A place the person opened: a workspace, the page shown, and the conversation selected there. */
@@ -116,6 +118,7 @@ type ShellState = {
   activePanel: ActivePanel;
   mainSurface: MainSurface;
   activePluginPanel: ActivePluginPanel;
+  pluginDiscoveryOpen: boolean;
   selectedConversationId: string | null;
   /** The direct message being drafted; no conversation is selected meanwhile. */
   draftDirect: DirectDraft | null;
@@ -149,17 +152,21 @@ type ShellState = {
 
   setActivePanel: (panel: ActivePanel) => void;
   /**
-   * Shows `surface` as the page. Going to another page closes a main-area plugin panel; a
-   * tool-panel one stays.
+   * Shows `surface` as the page. Going to another page closes discovery and plugin panels
+   * tied to the previous page.
    */
   setMainSurface: (surface: MainSurface) => void;
   setActivePluginPanel: (panel: ActivePluginPanel) => void;
   /** Opens a plugin panel over the page shown, which stays the same page. */
   openPluginPanel: (pluginId: string, panelId: string, slot: PluginPanelSlot) => void;
   closePluginPanel: () => void;
+  openPluginDiscovery: () => void;
+  closePluginDiscovery: () => void;
+  openDiscoveredPluginPanel: (pluginId: string, panelId: string, slot: PluginPanelSlot) => void;
   /**
-   * Selects a conversation (or none) and drops any draft direct message. Selecting one closes
-   * a main-area plugin panel so the conversation shows, unless `keepPluginPanel`.
+   * Selects a conversation (or none) and drops any draft direct message. Closes discovery and
+   * its panels, and closes a main-area panel when selecting a conversation, unless
+   * `keepPluginPanel`.
    */
   setSelectedConversationId: (id: string | null, options?: SelectConversationOptions) => void;
   /**
@@ -195,9 +202,30 @@ type ShellState = {
   reset: () => void;
 };
 
-/** Closes the active plugin panel when it takes the page's place; a tool-panel one stays. */
-function withoutMainAreaPanel(state: ShellState): Partial<ShellState> {
-  return state.activePluginPanel?.slot === "main_area" ? { activePluginPanel: null } : {};
+/** Closes plugin panels tied to the current page. */
+function withoutPagePluginPanel(state: ShellState): Partial<ShellState> {
+  return state.activePluginPanel?.slot === "main_area" || state.activePluginPanel?.besidePage
+    ? { activePluginPanel: null }
+    : {};
+}
+
+/** Closes the plugin surfaces that share space with conversation panels. */
+function withoutPluginSidebar(state: ShellState): Partial<ShellState> {
+  return {
+    pluginDiscoveryOpen: false,
+    ...(state.activePluginPanel?.besidePage ? { activePluginPanel: null } : {}),
+  };
+}
+
+/** Clears the shown conversation panels when opening the plugin sidebar. */
+function withoutConversationPanels(state: ShellState): Partial<ShellState> {
+  return {
+    pinnedPanelOpen: false,
+    botsPanelOpen: false,
+    isThreadOpen: false,
+    selectedRootMessageId: null,
+    ...(state.isThreadOpen ? { lastClosedThreadId: state.selectedRootMessageId } : {}),
+  };
 }
 
 /** Whether two surfaces are the same page: the same kind with the same tab, plugin or key. */
@@ -236,6 +264,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   activePanel: "inbox",
   mainSurface: { kind: "conversation" },
   activePluginPanel: null,
+  pluginDiscoveryOpen: false,
   selectedConversationId: null,
   draftDirect: null,
   directOrigin: null,
@@ -262,12 +291,27 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setMainSurface: (surface) =>
     set((state) => ({
       mainSurface: surface,
-      ...(sameSurface(state.mainSurface, surface) ? {} : withoutMainAreaPanel(state)),
+      ...(sameSurface(state.mainSurface, surface)
+        ? {}
+        : { ...withoutPagePluginPanel(state), pluginDiscoveryOpen: false }),
     })),
   setActivePluginPanel: (panel) => set({ activePluginPanel: panel }),
   openPluginPanel: (pluginId, panelId, slot) =>
-    set({ activePluginPanel: { pluginId, panelId, slot } }),
+    set({ activePluginPanel: { pluginId, panelId, slot }, pluginDiscoveryOpen: false }),
   closePluginPanel: () => set({ activePluginPanel: null }),
+  openPluginDiscovery: () =>
+    set((state) => ({
+      ...withoutConversationPanels(state),
+      pluginDiscoveryOpen: true,
+      navDrawerOpen: false,
+    })),
+  closePluginDiscovery: () => set({ pluginDiscoveryOpen: false }),
+  openDiscoveredPluginPanel: (pluginId, panelId, slot) =>
+    set((state) => ({
+      ...withoutConversationPanels(state),
+      activePluginPanel: { pluginId, panelId, slot, besidePage: true },
+      pluginDiscoveryOpen: false,
+    })),
 
   setSelectedConversationId: (id, options) =>
     set((state) => ({
@@ -276,7 +320,10 @@ export const useShellStore = create<ShellState>((set, get) => ({
       selectedRootMessageId: null,
       isThreadOpen: false,
       editingMessageId: null,
-      ...(id !== null && !options?.keepPluginPanel ? withoutMainAreaPanel(state) : {}),
+      ...(!options?.keepPluginPanel ? { pluginDiscoveryOpen: false } : {}),
+      ...(!options?.keepPluginPanel && (id !== null || state.activePluginPanel?.besidePage)
+        ? withoutPagePluginPanel(state)
+        : {}),
     })),
 
   openDraftDirect: (draft) =>
@@ -286,7 +333,8 @@ export const useShellStore = create<ShellState>((set, get) => ({
       selectedRootMessageId: null,
       isThreadOpen: false,
       editingMessageId: null,
-      ...withoutMainAreaPanel(state),
+      ...withoutPagePluginPanel(state),
+      pluginDiscoveryOpen: false,
     })),
 
   setDirectOrigin: (origin) => set({ directOrigin: origin }),
@@ -299,7 +347,11 @@ export const useShellStore = create<ShellState>((set, get) => ({
     ),
 
   openThreadForMessage: (rootMessageId) =>
-    set({ selectedRootMessageId: rootMessageId, isThreadOpen: true }),
+    set((state) => ({
+      ...withoutPluginSidebar(state),
+      selectedRootMessageId: rootMessageId,
+      isThreadOpen: true,
+    })),
 
   closeThread: () =>
     set((state) => ({
@@ -320,9 +372,17 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setShowNewMessagePicker: (show) => set({ showNewMessagePicker: show }),
   setShowInviteDialog: (show) => set({ showInviteDialog: show }),
   setPinnedPanelOpen: (open) =>
-    set(open ? { pinnedPanelOpen: true, botsPanelOpen: false } : { pinnedPanelOpen: false }),
+    set((state) =>
+      open
+        ? { ...withoutPluginSidebar(state), pinnedPanelOpen: true, botsPanelOpen: false }
+        : { pinnedPanelOpen: false },
+    ),
   setBotsPanelOpen: (open) =>
-    set(open ? { botsPanelOpen: true, pinnedPanelOpen: false } : { botsPanelOpen: false }),
+    set((state) =>
+      open
+        ? { ...withoutPluginSidebar(state), botsPanelOpen: true, pinnedPanelOpen: false }
+        : { botsPanelOpen: false },
+    ),
 
   cycleDisplayDensity: () =>
     set((state) => {
@@ -354,6 +414,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       activePanel: "inbox",
       mainSurface: { kind: "conversation" },
       activePluginPanel: null,
+      pluginDiscoveryOpen: false,
       selectedConversationId: null,
       draftDirect: null,
       directOrigin: null,

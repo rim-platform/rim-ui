@@ -49,8 +49,16 @@ const SETTINGS_SECTION_COMMANDS: CommandDefinition[] = SETTINGS_SECTION_TABS.map
   ),
 );
 
+export const DISCOVER_PLUGINS_COMMAND_ID = "plugins.discover";
+
 /** The commands for opening Settings pages, the workspace, status, profiles, updates and more. */
 export const GENERAL_COMMANDS: CommandDefinition[] = [
+  localCommand(
+    DISCOVER_PLUGINS_COMMAND_ID,
+    "Plugins",
+    "Discover Plugins",
+    "Find plugins to add to your workspace",
+  ),
   localCommand(
     "plugins.open_settings",
     "Plugins",

@@ -59,7 +59,10 @@ export function RegistryHost() {
   const updates = useRegistryStore((s) => s.updates);
   const removals = useRegistryStore((s) => s.removals);
   const store = useRegistryStore.getState;
-  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [approval, setApproval] = useState<{
+    pluginId: string;
+    onApproved?: (pluginId: string) => void;
+  } | null>(null);
   const [removing, setRemoving] = useState(false);
   const [requiredClosed, setRequiredClosed] = useState(0);
   const syncing = useRef(false);
@@ -117,7 +120,7 @@ export function RegistryHost() {
           i.check.entry.pluginId === installing.pluginId,
       )
     : undefined;
-  const approving = approvingId ? plugins?.find((p) => p.plugin_id === approvingId) : undefined;
+  const approving = plugins?.find((p) => p.plugin_id === approval?.pluginId);
   const update = updates[0];
   const removal = removals[0];
 
@@ -181,14 +184,24 @@ export function RegistryHost() {
           onClose={() => store().closeInstall()}
           onInstalled={(pluginId) => {
             store().closeInstall();
-            setApprovingId(pluginId);
+            setApproval({ pluginId, onApproved: installing?.onApproved });
           }}
         />
       )}
       {approving && (
         <PluginCapabilityPrompt
           open
-          onClose={() => setApprovingId(null)}
+          key={approving.plugin_id}
+          onClose={() => setApproval(null)}
+          onApproved={
+            approval?.onApproved
+              ? (capabilities) => {
+                  if (capabilities.has("ui.panel") && approving.panels?.length) {
+                    approval.onApproved?.(approving.plugin_id);
+                  }
+                }
+              : undefined
+          }
           plugin={approving}
           startOnApprove
         />

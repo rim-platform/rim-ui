@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
-import { Puzzle, Settings } from "lucide-react";
+import { Compass, Puzzle, Settings } from "lucide-react";
 
+import { DISCOVER_PLUGINS_COMMAND_ID } from "../../features/commands/runtime/appCommands/generalDefinitions";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import type { RunningPluginPanel } from "../../features/plugins/pluginPanels";
 import { panelSlot } from "../../features/plugins/types";
@@ -17,12 +18,7 @@ interface PluginPanelMenuProps {
   onClose: () => void;
 }
 
-/**
- * The panels of the running plugins, one row each with the plugin's name and the panel's
- * title; choosing one opens it in its slot. Below them, set apart, "Manage plugins…" opens
- * the plugin settings. A plugin's own settings open from its panel's header, its row in
- * Settings → Plugins, or the command palette, never from here.
- */
+/** Lists the running plugin panels and opens discovery or plugin settings. */
 export function PluginPanelMenu({
   panels,
   shown,
@@ -45,12 +41,22 @@ export function PluginPanelMenu({
       },
     })),
     {
+      id: "discover-plugins",
+      label: "Discover plugins…",
+      icon: <Compass className="h-3.5 w-3.5 shrink-0 text-rim-text-muted" />,
+      separatorBefore: panels.length > 0,
+      onSelect: () => {
+        onClose();
+        void runCommandFromClick(DISCOVER_PLUGINS_COMMAND_ID, undefined, { source: "menu" });
+      },
+    },
+    {
       id: "manage-plugins",
       label: "Manage plugins…",
       icon: <Settings className="h-3.5 w-3.5 shrink-0 text-rim-text-muted" />,
-      separatorBefore: true,
       onSelect: () => {
         onClose();
+        useShellStore.getState().closePluginDiscovery();
         void runCommandFromClick("plugins.open_settings", undefined, { source: "menu" });
       },
     },
@@ -64,9 +70,7 @@ export function PluginPanelMenu({
       onClose={onClose}
       items={items}
       header={
-        panels.length === 0 ? (
-          <p className="px-3 py-2 text-xs text-rim-text-muted">No running plugin has a panel.</p>
-        ) : (
+        panels.length > 0 && (
           <p className="px-3 pb-1 pt-1.5 text-[11px] font-medium text-rim-text-faint">
             Plugin panels
           </p>

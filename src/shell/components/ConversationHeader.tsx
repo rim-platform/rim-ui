@@ -1,5 +1,5 @@
 import { useRef, useEffect, useCallback } from "react";
-import { ArrowLeft, Hash, Pin, Search, Sparkles, UserPlus } from "lucide-react";
+import { ArrowLeft, Hash, Pin, Puzzle, Search, Sparkles, UserPlus } from "lucide-react";
 
 import { LensPicker } from "../../features/lenses/components/LensPicker";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
@@ -26,6 +26,7 @@ import { queryClient } from "../../core/query/queryClient";
 import { Avatar } from "../../shared/ui/Avatar";
 import { HoverTooltip } from "../../shared/ui/HoverTooltip";
 import { useKeybindLabel } from "../../features/commands/hooks/useKeybindLabel";
+import { DISCOVER_PLUGINS_COMMAND_ID } from "../../features/commands/runtime/appCommands/generalDefinitions";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useAgentsReadingChannel } from "../../features/agents/hooks/useAgentsReadingChannel";
 import { botsInChannel, useWorkspaceBots } from "../../features/bots/hooks/useWorkspaceBots";
@@ -194,10 +195,17 @@ function SelectedConversationHeader() {
     <div
       className={cn(
         "flex items-center justify-between border-b border-rim-line px-4",
-        narrow ? "h-auto min-h-10 flex-wrap gap-y-1 py-1" : "h-10",
+        narrow
+          ? "h-auto min-h-10 flex-wrap gap-y-1 py-1"
+          : "h-10 @max-[550px]/conversation:h-auto @max-[550px]/conversation:min-h-10 @max-[550px]/conversation:flex-wrap @max-[550px]/conversation:gap-y-1 @max-[550px]/conversation:py-1",
       )}
     >
-      <div className={cn("flex min-w-0 items-center gap-3", narrow && "w-full")}>
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3 @max-[550px]/conversation:w-full",
+          narrow && "w-full",
+        )}
+      >
         <BackToWorkspaceButton />
         {dmOtherUserId ? (
           <Avatar
@@ -278,7 +286,7 @@ function SelectedConversationHeader() {
         </div>
       </div>
       {conversationId && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex max-w-full flex-wrap items-center gap-1">
           {conversation && workspaceId && !viewerInvited && (
             <AskAgentButton
               workspaceId={workspaceId}
@@ -291,6 +299,7 @@ function SelectedConversationHeader() {
             <LensPicker serverId={workspaceId} conversationId={conversationId} />
           )}
           {isChannel && <PinnedMessagesButton />}
+          {isChannel && !viewerInvited && <ChannelPluginsButton />}
           {!viewerInvited && (
             <ConversationSearchButton displayTitle={displayTitle} isChannel={isChannel} />
           )}
@@ -387,7 +396,7 @@ function AskAgentButton({
         className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
       >
         <Sparkles className="h-4 w-4" />
-        {!narrow && <span>Ask an agent</span>}
+        {!narrow && <span className="@max-[550px]/conversation:hidden">Ask an agent</span>}
       </button>
     </HoverTooltip>
   );
@@ -465,6 +474,24 @@ function ChannelBotsLine({
         </button>
       )}
     </span>
+  );
+}
+
+function ChannelPluginsButton() {
+  const discoveryOpen = useShellStore((s) => s.pluginDiscoveryOpen);
+  return (
+    <HoverTooltip content={<span className="text-xs text-rim-text">Plugins</span>}>
+      <button
+        type="button"
+        onClick={() => void runCommandFromClick(DISCOVER_PLUGINS_COMMAND_ID)}
+        aria-label="Plugins"
+        aria-expanded={discoveryOpen}
+        className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
+      >
+        <Puzzle aria-hidden className="h-4 w-4" />
+        <span className="max-[359px]:sr-only">Plugins</span>
+      </button>
+    </HoverTooltip>
   );
 }
 

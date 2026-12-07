@@ -171,12 +171,21 @@ More: [Pipelines](commands-and-automation.md#pipelines).
 
 More: [Home](home.md).
 
-**Add a tool beside the conversation, with a plugin.**
+**Use your first plugin.** Open a channel and choose **Plugins** to see tools for your
+workspace. For example, when your team discusses a change on GitHub, you can look up the pull
+request while you read the conversation.
 
-1. Open **Settings > Plugins** and install one, from a git URL or folder in the desktop app or from
-   a link in either app.
-2. Read the **Plugin Permissions** dialog and choose **Approve and turn on**.
-3. Choose **Plugins** in the top bar and pick a panel. It opens next to your chat.
+1. If your workspace recommends **GitHub Pull Requests**, choose **Set up** for that plugin.
+2. Review the publisher and version, choose **Install**, then review the permissions. This
+   plugin needs a panel to display the list and access to GitHub to fetch it. Choose
+   **Approve and turn on** to continue.
+3. The **Pull requests** panel starts with RIM's public repositories. To follow one of yours,
+   enter its GitHub `owner/name` in the panel. Next time, open **Plugins** and choose the
+   panel again.
+
+You can also use a plugin through an ordinary message. If someone starts a poll in the
+channel, reply `/vote 1` to choose the first option. Only the person starting the poll
+needs to install Poll for that vote to count.
 
 More: [Plugins](plugins.md).
 
@@ -444,8 +453,8 @@ and opens that conversation.
 Settings > Desktop can also start RIM when you sign in to the computer. It is off by default, and
 the window always opens, so an account that needs its password asks for it right away.
 
-**Plugins** in the top bar opens a menu of the panels of your running plugins and **Manage
-plugins**; it shows while a running plugin has a panel. [Plugins](plugins.md) covers installing and trusting one, and
+**Plugins** in the top bar lists running panels, **Discover plugins…** and **Manage plugins…**.
+[Plugins](plugins.md) covers installing and trusting one, and
 [UI shell](ui-shell.md) describes the shell's design.
 
 ## Keep your account safe
