@@ -8,7 +8,12 @@
 import { logger } from "../../../core/logger";
 import { agentBridgeStatus, type AgentBridgeStatus } from "../api/agentBridge";
 import type { AgentProgramProfile, PreferredModel } from "../state/useAgentProgramsStore";
-import { isGenericChip, replayedContext, type RimReference } from "../runtime/askContext";
+import {
+  isGenericChip,
+  replayedContext,
+  type AskSubject,
+  type RimReference,
+} from "../runtime/askContext";
 import {
   AcpClient,
   blockText,
@@ -136,6 +141,8 @@ export interface AgentSessionSnapshot {
   usageReported: "unknown" | "yes" | "no";
   /** The plan limits the agent last reported, by window, or `null` before it reported any. */
   planLimits: PlanLimits | null;
+  /** The messages the person wrote while the agent worked, oldest first, not sent yet. */
+  queued: readonly QueuedPrompt[];
 }
 
 /** What an agent reported about its context window and, when it did, the session's cost. */
@@ -163,6 +170,21 @@ export interface PromptContext {
   label: string;
   /** The blocks sent after the person's text: only `text` and `resource_link`. */
   blocks: readonly ContentBlock[];
+  /** The channel or message the chip was about, kept to put the chip back; never sent. */
+  subject?: AskSubject;
+}
+
+/** A message the person wrote while the agent worked, waiting to be sent. */
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  context?: PromptContext;
+}
+
+/** A prompt's words and what the person attached to them. */
+export interface PromptParts {
+  text: string;
+  context?: PromptContext;
 }
 
 /** A prompt as the person sent it, to send again in a new session. */
@@ -220,6 +242,7 @@ const INITIAL: AgentSessionSnapshot = {
   usage: null,
   usageReported: "unknown",
   planLimits: null,
+  queued: [],
 };
 
 /** The config option category of the model, the one setting RIM remembers per agent. */
@@ -260,6 +283,33 @@ export function needsSignInSentence(name: string): string {
   return `${name} needs you to sign in first.`;
 }
 
+/**
+ * Checks what a prompt would carry.
+ *
+ * @throws When `text` is blank, or `context` holds a block that is not text or a link.
+ */
+function checkPrompt(text: string, context?: PromptContext): void {
+  if (text.trim() === "") throw new Error("Write something for the agent first.");
+  const extra = context?.blocks ?? [];
+  if (extra.some((block) => block.type !== "text" && block.type !== "resource_link")) {
+    throw new Error("A prompt can only hold text and links.");
+  }
+}
+
+/**
+ * Joins queued messages into one prompt: their words separated by a blank line, and, when any
+ * has context, the distinct chips joined with " · ", every block in order, and the first subject.
+ */
+export function combineQueued(entries: readonly QueuedPrompt[]): PromptParts {
+  const text = entries.map((entry) => entry.text).join("\n\n");
+  const contexts = entries.flatMap((entry) => (entry.context ? [entry.context] : []));
+  if (contexts.length === 0) return { text };
+  const label = [...new Set(contexts.map((context) => context.label))].join(" · ");
+  const blocks = contexts.flatMap((context) => context.blocks);
+  const subject = contexts.find((context) => context.subject !== undefined)?.subject;
+  return { text, context: subject ? { label, blocks, subject } : { label, blocks } };
+}
+
 function isAuthRequired(error: unknown): boolean {
   return error instanceof AcpRemoteError && error.code === AUTH_REQUIRED;
 }
@@ -287,6 +337,7 @@ export class AgentSession {
   private started = false;
   private nextItem = 0;
   private nextPermission = 0;
+  private nextQueued = 0;
   /** Where the current turn starts in the transcript. */
   private turnStart = 0;
   private readonly waiting = new Map<string, Waiting>();
@@ -420,11 +471,8 @@ export class AgentSession {
     if (status !== "ready" || sessionId === null || client === null) {
       throw new Error("The agent can't take a prompt right now.");
     }
-    if (text.trim() === "") throw new Error("Write something for the agent first.");
+    checkPrompt(text, context);
     const extra = context?.blocks ?? [];
-    if (extra.some((block) => block.type !== "text" && block.type !== "resource_link")) {
-      throw new Error("A prompt can only hold text and links.");
-    }
     this.turnStart = this.snapshot.transcript.length;
     const item: TranscriptItem = context
       ? { kind: "user", id: this.itemId(), text, about: context.label }
@@ -440,6 +488,7 @@ export class AgentSession {
       const notice = STOP_NOTICES[reason];
       if (notice) this.notice("info", notice);
       this.change({ status: "ready", needsSignIn: false, retryPrompt: null });
+      if (reason !== "cancelled" && this.snapshot.queued.length > 0) this.sendQueuedNow();
       return reason;
     } catch (error) {
       if (this.isOver()) return null;
@@ -455,6 +504,58 @@ export class AgentSession {
       this.notice("error", sentence(error, "The agent could not finish this turn."));
       this.change({ status: "ready" });
       return null;
+    }
+  }
+
+  /**
+   * Keeps a message the person wrote while the agent works, to send when the turn ends.
+   *
+   * @param text - The person's words.
+   * @param context - What the person attached to it.
+   * @throws When no turn runs, or the message is one {@link AgentSession.prompt} would refuse.
+   */
+  enqueue(text: string, context?: PromptContext): void {
+    const { status } = this.snapshot;
+    if (status !== "working" && status !== "waiting") {
+      throw new Error("The agent can't take a message right now.");
+    }
+    this.addQueued(text, context);
+  }
+
+  /**
+   * Drops a queued message.
+   *
+   * @returns The message, or `null` when it is no longer queued.
+   */
+  removeQueued(id: string): QueuedPrompt | null {
+    const entry = this.snapshot.queued.find((item) => item.id === id);
+    if (!entry) return null;
+    this.change({ queued: this.snapshot.queued.filter((item) => item.id !== id) });
+    return entry;
+  }
+
+  /**
+   * Sends every queued message as one prompt, with `extra` added at the end first, and waits for
+   * the turn to end. When the prompt is refused, the messages go back to the front of the queue.
+   *
+   * @param extra - One more message, sent after the queued ones.
+   * @returns Why the turn ended, or `null` when the run ended during it.
+   */
+  async sendQueued(extra?: PromptParts): Promise<StopReason | null> {
+    const { status, sessionId } = this.snapshot;
+    if (status !== "ready" || sessionId === null || this.client === null) {
+      throw new Error("The agent can't take a prompt right now.");
+    }
+    if (extra) this.addQueued(extra.text, extra.context);
+    const entries = this.snapshot.queued;
+    if (entries.length === 0) throw new Error("Nothing is queued.");
+    this.change({ queued: [] });
+    const { text, context } = combineQueued(entries);
+    try {
+      return await this.prompt(text, context);
+    } catch (error) {
+      if (!this.isOver()) this.change({ queued: [...entries, ...this.snapshot.queued] });
+      throw error;
     }
   }
 
@@ -567,7 +668,7 @@ export class AgentSession {
     this.waiting.clear();
     this.syncPending();
     if (this.connection) await this.connection.stop();
-    if (!this.isOver()) this.change({ status: "ended" });
+    if (!this.isOver()) this.change({ status: "ended", queued: [] });
   }
 
   private isOver(): boolean {
@@ -583,6 +684,22 @@ export class AgentSession {
     return `item-${this.nextItem++}`;
   }
 
+  /** Adds a message to the end of the queue, after the checks {@link AgentSession.prompt} makes. */
+  private addQueued(text: string, context?: PromptContext): void {
+    checkPrompt(text, context);
+    const id = `queued-${this.nextQueued++}`;
+    const entry: QueuedPrompt = context ? { id, text, context } : { id, text };
+    this.change({ queued: [...this.snapshot.queued, entry] });
+  }
+
+  /** Starts sending the queue without waiting for the turn; says so when it was not sent. */
+  private sendQueuedNow(): void {
+    void this.sendQueued().catch((error: unknown) => {
+      logger.warn("[RIM:agents] the queued messages were not sent", error);
+      if (!this.isOver()) this.notice("error", "Your queued message was not sent.");
+    });
+  }
+
   private notice(tone: "info" | "error", text: string): void {
     this.change({
       transcript: [...this.snapshot.transcript, { kind: "notice", id: this.itemId(), tone, text }],
@@ -591,7 +708,7 @@ export class AgentSession {
 
   private fail(error: string): void {
     this.waiting.clear();
-    this.change({ status: "failed", error, pendingPermissions: [] });
+    this.change({ status: "failed", error, pendingPermissions: [], queued: [] });
   }
 
   private startFailure(error: unknown, profile: AgentProgramProfile): string {
@@ -639,7 +756,7 @@ export class AgentSession {
     const stderrTail = end.stderrTail;
     // The runner stops a run only when asked to or when the app quits: neither is a failure.
     if (this.stopping || end.reason === "stopped" || (end.reason === null && end.code === 0)) {
-      this.change({ status: "ended", pendingPermissions: [], stderrTail });
+      this.change({ status: "ended", pendingPermissions: [], stderrTail, queued: [] });
       return;
     }
     this.change({ stderrTail });

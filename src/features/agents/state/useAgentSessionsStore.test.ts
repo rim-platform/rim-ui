@@ -356,6 +356,28 @@ describe("agent sessions store", () => {
       expect(useToastStore.getState().toasts).toEqual([]);
     });
 
+    it("says a turn ended only once its queued messages were sent and answered", async () => {
+      const prompts: string[] = [];
+      let first: number | null = null;
+      agent.on("session/prompt", (params, id) => {
+        const blocks = (params as { prompt: { text: string }[] }).prompt;
+        prompts.push(blocks[0].text);
+        if (first === null) first = id;
+        else queueMicrotask(() => agent.respond(id, { stopReason: "end_turn" }));
+        return undefined;
+      });
+      const key = await started();
+      const session = agentSessionOf(key)!;
+      const turn = session.prompt("First");
+      await vi.waitFor(() => expect(first).not.toBeNull());
+      session.enqueue("Second");
+      agent.respond(first!, { stopReason: "end_turn" });
+      await turn;
+      await vi.waitFor(() => expect(prompts).toEqual(["First", "Second"]));
+      await vi.waitFor(() => expect(session.status).toBe("ready"));
+      expect(notifications.show).toHaveBeenCalledTimes(1);
+    });
+
     it("says when the agent starts waiting for the person", async () => {
       agent.on("session/prompt", () => {
         queueMicrotask(() =>

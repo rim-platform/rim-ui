@@ -12,6 +12,7 @@ import {
   cannotReopenSentence,
   type AgentSession,
   type AgentSessionSnapshot,
+  type QueuedPrompt,
 } from "../../acp/agentSession";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
@@ -37,6 +38,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
 import { ContextUsage } from "./ContextUsage";
 import { PlanLimits } from "./PlanLimits";
+import { QueuedList } from "./QueuedList";
 import { SessionStatusChip } from "./sessionParts";
 import { SessionSettings } from "./SessionSettings";
 import {
@@ -221,6 +223,13 @@ function LiveSession({
     s.profiles.some((profile) => profile.id === snapshot.profileId),
   );
   const shownName = showInvisibleCharacters(name);
+  const queuedCount = snapshot.queued.length;
+  const queuedSentence =
+    queuedCount === 0
+      ? ""
+      : queuedCount === 1
+        ? " Your queued message is not sent."
+        : " Your queued messages are not sent.";
   const canReopen = !live && entry?.canReopen === true && profileThere;
 
   return (
@@ -322,7 +331,7 @@ function LiveSession({
       {confirmingStop && (
         <ConfirmActionDialog
           title={`Stop ${shownName}?`}
-          description={`${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.`}
+          description={`${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.${queuedSentence}`}
           confirmLabel="Stop"
           danger
           onConfirm={() => void stopAgentSession(sessionKey)}
@@ -556,7 +565,7 @@ function Approvals({
   );
 }
 
-/** Why the composer is off, or `null` when it takes a prompt. */
+/** What Enter does while a turn runs, why the composer is off, or `null` when it sends. */
 function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string | null {
   switch (snapshot.status) {
     case "ready":
@@ -564,9 +573,9 @@ function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string
     case "starting":
       return `${agentName} is starting…`;
     case "working":
-      return `${agentName} is working…`;
+      return `${agentName} is working. Enter queues your message for when it finishes.`;
     case "waiting":
-      return "Waiting for your answer above";
+      return "Waiting for your answer above. Enter queues your message.";
     case "ended":
     case "failed":
       return "Session ended";
@@ -575,7 +584,7 @@ function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string
 
 /**
  * Where the person writes the next prompt: only what is typed here is sent, with the link and
- * hint of what the chip above says it is about.
+ * hint of what the chip above says it is about. While a turn runs, Enter queues the message.
  */
 function Composer({
   sessionKey,
@@ -591,38 +600,85 @@ function Composer({
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const hint = composerHint(snapshot, agentName);
-  const ready = hint === null;
+  const { status, queued } = snapshot;
+  const turnRunning = status === "working" || status === "waiting";
+  const open = status === "ready" || turnRunning;
   const focusWanted = useRunningAgentSessionsStore((s) => s.focusComposerKey === sessionKey);
 
   useEffect(() => {
-    if (!ready || !focusWanted) return;
+    if (!open || !focusWanted) return;
     inputRef.current?.focus();
     useRunningAgentSessionsStore.setState({ focusComposerKey: null });
-  }, [ready, focusWanted]);
+  }, [open, focusWanted]);
 
   const about = useAskAgentStore((s) => s.about[sessionKey]);
 
   const send = () => {
-    if (!ready || text.trim() === "") return;
+    if (!open || text.trim() === "") return;
     const prompt = text;
+    const context = about ? askContext(about) : undefined;
     setText("");
     if (about) removeAbout(sessionKey);
-    session.prompt(prompt, about ? askContext(about) : undefined).catch((error: unknown) => {
+    const putBack = () => {
       setText(prompt);
       if (about) setAbout(sessionKey, about);
-      toast.error(error instanceof Error ? error.message : "The prompt did not reach the agent.");
+    };
+    const current = session.getSnapshot();
+    if (current.status === "working" || current.status === "waiting") {
+      try {
+        session.enqueue(prompt, context);
+      } catch (error) {
+        putBack();
+        showSendError(error);
+      }
+      return;
+    }
+    if (current.queued.length === 0) {
+      session.prompt(prompt, context).catch((error: unknown) => {
+        putBack();
+        showSendError(error);
+      });
+      return;
+    }
+    session.sendQueued({ text: prompt, context }).catch((error: unknown) => {
+      // A refused send keeps every message in the queue; one refused before joining it goes back.
+      if (!session.getSnapshot().queued.some((entry) => entry.text === prompt)) putBack();
+      showSendError(error);
     });
+  };
+
+  const sendQueued = () => {
+    session.sendQueued().catch(showSendError);
+  };
+
+  const canEdit = text === "" && !about;
+  const edit = (entry: QueuedPrompt) => {
+    if (!canEdit || session.removeQueued(entry.id) === null) return;
+    setText(entry.text);
+    if (entry.context?.subject) setAbout(sessionKey, entry.context.subject);
+    inputRef.current?.focus();
   };
 
   return (
     <div className="shrink-0 border-t border-rim-line px-4 py-3">
       <div className="mx-auto max-w-3xl space-y-1">
+        {open && (
+          <QueuedList
+            entries={queued}
+            agentName={agentName}
+            turnRunning={turnRunning}
+            canEdit={canEdit}
+            onEdit={edit}
+            onRemove={(entry) => session.removeQueued(entry.id)}
+            onSend={sendQueued}
+          />
+        )}
         <AboutChip sessionKey={sessionKey} />
         <textarea
           ref={inputRef}
           rows={3}
           value={text}
-          disabled={!ready}
+          disabled={!open}
           aria-label={`Prompt for ${agentName}`}
           aria-describedby={hint !== null ? `${sessionKey}-composer-hint` : undefined}
           placeholder={`Tell ${agentName} what to do…`}
@@ -640,4 +696,9 @@ function Composer({
       </div>
     </div>
   );
+}
+
+/** Says why a prompt or a queued message did not reach the agent. */
+function showSendError(error: unknown): void {
+  toast.error(error instanceof Error ? error.message : "The prompt did not reach the agent.");
 }
