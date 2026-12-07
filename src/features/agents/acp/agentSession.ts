@@ -24,6 +24,7 @@ import {
   type PlanEntry,
   type SessionConfigOption,
   type SessionCost,
+  type PlanLimits,
   type SessionMode,
   type SessionModels,
   type SessionSettings,
@@ -133,6 +134,8 @@ export interface AgentSessionSnapshot {
    * not cancelled, without one; then `yes` or `no`.
    */
   usageReported: "unknown" | "yes" | "no";
+  /** The plan limits the agent last reported, by window, or `null` before it reported any. */
+  planLimits: PlanLimits | null;
 }
 
 /** What an agent reported about its context window and, when it did, the session's cost. */
@@ -216,6 +219,7 @@ const INITIAL: AgentSessionSnapshot = {
   stderrTail: [],
   usage: null,
   usageReported: "unknown",
+  planLimits: null,
 };
 
 /** The config option category of the model, the one setting RIM remembers per agent. */
@@ -679,6 +683,9 @@ export class AgentSession {
             cost: update.cost ?? this.snapshot.usage?.cost ?? null,
           },
           usageReported: "yes",
+          planLimits: update.limits
+            ? { ...this.snapshot.planLimits, ...update.limits }
+            : this.snapshot.planLimits,
         });
       case "unknown":
         return;

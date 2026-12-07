@@ -22,6 +22,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Added
+
+- Agent sessions: the session bar shows your plan's 5-hour and weekly limits when the agent
+  reports them (Claude Code does); turn it off in Settings > Agents.
+
 ## [0.0.15] - 2026-12-06
 
 ### Added
