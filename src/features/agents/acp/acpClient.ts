@@ -195,6 +195,22 @@ export interface SessionCost {
   currency: string;
 }
 
+/** A window of the agent's plan limits. */
+export type PlanLimitWindow = "five_hour" | "seven_day";
+
+/** How much of one plan-limit window is used, and when it resets. */
+export interface PlanLimit {
+  /** The used share of the window as a fraction, from 0; it can exceed 1. */
+  share: number;
+  /** When the window resets, in milliseconds since the epoch, or `null` when not reported. */
+  resetsAt: number | null;
+  /** Whether the agent says the limit is reached. */
+  reached: boolean;
+}
+
+/** The plan limits an agent reported, by window; a window it did not report is absent. */
+export type PlanLimits = Partial<Record<PlanLimitWindow, PlanLimit>>;
+
 /** One `session/update`, by kind. A kind RIM does not know is kept as `unknown`. */
 export type SessionUpdate =
   | { kind: "user_message_chunk"; content: ContentBlock; messageId: string | null }
@@ -207,7 +223,13 @@ export type SessionUpdate =
   | { kind: "current_mode_update"; currentModeId: string }
   | { kind: "config_option_update"; configOptions: SessionConfigOption[] }
   | { kind: "session_info_update"; title: string | null }
-  | { kind: "usage_update"; used: number; size: number; cost: SessionCost | null }
+  | {
+      kind: "usage_update";
+      used: number;
+      size: number;
+      cost: SessionCost | null;
+      limits: PlanLimits | null;
+    }
   | { kind: "unknown" };
 
 /** Why a turn ended. */
@@ -704,7 +726,13 @@ export function parseSessionUpdate(value: JsonValue | undefined): SessionUpdate 
       const used = field(value, "used");
       const size = field(value, "size");
       if (!isTokenCount(used) || !isTokenCount(size)) return UNKNOWN;
-      return { kind: "usage_update", used, size, cost: parseCost(field(value, "cost")) };
+      return {
+        kind: "usage_update",
+        used,
+        size,
+        cost: parseCost(field(value, "cost")),
+        limits: parsePlanLimits(value),
+      };
     }
     default:
       return UNKNOWN;
@@ -723,6 +751,56 @@ function parseCost(value: JsonValue | undefined): SessionCost | null {
   const currency = text(value, "currency");
   if (typeof amount !== "number" || !Number.isFinite(amount)) return null;
   return currency ? { amount, currency } : null;
+}
+
+const PLAN_LIMIT_WINDOWS: readonly PlanLimitWindow[] = ["five_hour", "seven_day"];
+
+/** @returns One window's limit from `share`, `resetsAt` (seconds) and `status`, or `null`. */
+function parsePlanLimit(
+  share: JsonValue | undefined,
+  resetsAt: JsonValue | undefined,
+  status: JsonValue | undefined,
+): PlanLimit | null {
+  if (typeof share !== "number" || !Number.isFinite(share) || share < 0) return null;
+  const reset =
+    typeof resetsAt === "number" && Number.isFinite(resetsAt) && resetsAt > 0
+      ? resetsAt * 1000
+      : null;
+  return { share, resetsAt: reset, reached: status === "rejected" };
+}
+
+/**
+ * @returns The plan limits in the `_meta["_claude/rateLimit"]` of a usage update, or `null` when
+ * it carries none or they are malformed.
+ */
+function parsePlanLimits(update: JsonObject): PlanLimits | null {
+  const meta = field(update, "_meta");
+  const info = isObject(meta) ? field(meta, "_claude/rateLimit") : undefined;
+  if (!isObject(info)) return null;
+  const limits: PlanLimits = {};
+  const windows = field(info, "unifiedWindows");
+  if (isObject(windows)) {
+    for (const name of PLAN_LIMIT_WINDOWS) {
+      const window = field(windows, name);
+      if (!isObject(window)) continue;
+      const limit = parsePlanLimit(
+        field(window, "utilization"),
+        field(window, "resetsAt"),
+        field(window, "status"),
+      );
+      if (limit) limits[name] = limit;
+    }
+  }
+  if (Object.keys(limits).length === 0) {
+    const name = oneOf(field(info, "rateLimitType"), PLAN_LIMIT_WINDOWS);
+    const limit = parsePlanLimit(
+      field(info, "utilization"),
+      field(info, "resetsAt"),
+      field(info, "status"),
+    );
+    if (name && limit) limits[name] = limit;
+  }
+  return Object.keys(limits).length === 0 ? null : limits;
 }
 
 const UNKNOWN: SessionUpdate = { kind: "unknown" };

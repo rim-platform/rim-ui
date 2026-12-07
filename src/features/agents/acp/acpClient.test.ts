@@ -497,12 +497,14 @@ describe("parseSessionUpdate", () => {
       used: 53000,
       size: 200000,
       cost: null,
+      limits: null,
     });
     expect(parseSessionUpdate({ ...base, cost: { amount: 0.045, currency: "USD" } })).toEqual({
       kind: "usage_update",
       used: 53000,
       size: 200000,
       cost: { amount: 0.045, currency: "USD" },
+      limits: null,
     });
     for (const cost of [
       "1",
@@ -516,6 +518,74 @@ describe("parseSessionUpdate", () => {
         cost: null,
       });
     }
+  });
+
+  describe("plan limits", () => {
+    const base = { sessionUpdate: "usage_update", used: 1, size: 2 };
+    const limitsOf = (rateLimit: unknown) => {
+      const update = parseSessionUpdate({ ...base, _meta: { "_claude/rateLimit": rateLimit } });
+      if (update.kind !== "usage_update") throw new Error("not a usage update");
+      return update.limits;
+    };
+
+    it("reads the window of a real report", () => {
+      expect(
+        limitsOf({
+          status: "allowed",
+          resetsAt: 1797048000,
+          rateLimitType: "seven_day",
+          overageStatus: "rejected",
+          overageDisabledReason: "org_level_disabled",
+          isUsingOverage: false,
+          unifiedWindows: {
+            seven_day: { utilization: 0.03, resetsAt: 1797048000, status: "allowed" },
+          },
+        }),
+      ).toEqual({ seven_day: { share: 0.03, resetsAt: 1797048000000, reached: false } });
+    });
+
+    it("reads both windows and a rejected one as reached", () => {
+      expect(
+        limitsOf({
+          unifiedWindows: {
+            five_hour: { utilization: 1.2, resetsAt: 1000, status: "rejected" },
+            seven_day: { utilization: 0.5, status: "allowed_warning" },
+          },
+        }),
+      ).toEqual({
+        five_hour: { share: 1.2, resetsAt: 1000000, reached: true },
+        seven_day: { share: 0.5, resetsAt: null, reached: false },
+      });
+    });
+
+    it("falls back to the top-level window", () => {
+      expect(
+        limitsOf({
+          rateLimitType: "five_hour",
+          utilization: 0.4,
+          resetsAt: 60,
+          status: "rejected",
+        }),
+      ).toEqual({ five_hour: { share: 0.4, resetsAt: 60000, reached: true } });
+    });
+
+    it("ignores other window types and malformed reports without losing the update", () => {
+      for (const rateLimit of [
+        { rateLimitType: "overage", utilization: 0.4, resetsAt: 60 },
+        { unifiedWindows: { five_hour: { utilization: "0.4" } } },
+        { unifiedWindows: { five_hour: { utilization: -1 } } },
+        { unifiedWindows: { monthly: { utilization: 0.1 } } },
+        { unifiedWindows: "x" },
+        "x",
+        null,
+      ]) {
+        expect(limitsOf(rateLimit)).toBeNull();
+      }
+      expect(parseSessionUpdate({ ...base, _meta: "x" })).toMatchObject({
+        kind: "usage_update",
+        limits: null,
+      });
+    });
   });
 
   it("keeps a usage update with a bad count as unknown", () => {

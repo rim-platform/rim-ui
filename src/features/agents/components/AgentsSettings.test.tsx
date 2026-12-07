@@ -141,11 +141,15 @@ describe("AgentsSettings", () => {
     const cost = screen.getByRole("switch", { name: "Show cost when the agent reports it" });
     expect(list).toBeChecked();
     expect(cost).not.toBeChecked();
+    const limits = screen.getByRole("switch", { name: "Show plan limits" });
+    expect(limits).toBeChecked();
     await user.click(list);
     await user.click(cost);
+    await user.click(limits);
     expect(useAgentSessionDisplayStore.getState()).toMatchObject({
       showListContext: false,
       showCost: true,
+      showPlanLimits: false,
     });
   });
 

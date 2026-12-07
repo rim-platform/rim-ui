@@ -62,8 +62,10 @@ function DisplayRow({
 function AgentSessionDisplaySection() {
   const showListContext = useAgentSessionDisplayStore((s) => s.showListContext);
   const showCost = useAgentSessionDisplayStore((s) => s.showCost);
+  const showPlanLimits = useAgentSessionDisplayStore((s) => s.showPlanLimits);
   const setShowListContext = useAgentSessionDisplayStore((s) => s.setShowListContext);
   const setShowCost = useAgentSessionDisplayStore((s) => s.setShowCost);
+  const setShowPlanLimits = useAgentSessionDisplayStore((s) => s.setShowPlanLimits);
   return (
     <>
       <h3 className="text-base font-semibold text-rim-text">Agent sessions</h3>
@@ -78,6 +80,12 @@ function AgentSessionDisplaySection() {
         description="Some agents report a cost for the session. On a subscription plan it can be a price at API rates rather than what you pay."
         checked={showCost}
         onChange={setShowCost}
+      />
+      <DisplayRow
+        label="Show plan limits"
+        description="5-hour and weekly limits, when the agent reports them (Claude Code does)."
+        checked={showPlanLimits}
+        onChange={setShowPlanLimits}
       />
     </>
   );
