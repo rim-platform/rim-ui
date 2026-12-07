@@ -27,6 +27,7 @@ import {
   type PermissionOutcome,
   type PermissionRequest,
   type PlanEntry,
+  type PlanLimits,
   type SessionConfigOption,
   type SessionCost,
   type SessionMode,
@@ -138,6 +139,8 @@ export interface AgentSessionSnapshot {
    * not cancelled, without one; then `yes` or `no`.
    */
   usageReported: "unknown" | "yes" | "no";
+  /** The plan limits the agent last reported, by window, or `null` before it reported any. */
+  planLimits: PlanLimits | null;
   /** The messages the person wrote while the agent worked, oldest first, not sent yet. */
   queued: readonly QueuedPrompt[];
 }
@@ -238,6 +241,7 @@ const INITIAL: AgentSessionSnapshot = {
   stderrTail: [],
   usage: null,
   usageReported: "unknown",
+  planLimits: null,
   queued: [],
 };
 
@@ -796,6 +800,9 @@ export class AgentSession {
             cost: update.cost ?? this.snapshot.usage?.cost ?? null,
           },
           usageReported: "yes",
+          planLimits: update.limits
+            ? { ...this.snapshot.planLimits, ...update.limits }
+            : this.snapshot.planLimits,
         });
       case "unknown":
         return;

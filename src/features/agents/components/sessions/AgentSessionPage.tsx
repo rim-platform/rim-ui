@@ -37,6 +37,7 @@ import { PageBar } from "./AgentSessionsPage";
 import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
 import { ContextUsage } from "./ContextUsage";
+import { PlanLimits } from "./PlanLimits";
 import { QueuedList } from "./QueuedList";
 import { SessionStatusChip } from "./sessionParts";
 import { SessionSettings } from "./SessionSettings";
@@ -236,6 +237,7 @@ function LiveSession({
       <SessionBar name={name}>
         <SessionStatusChip status={status} />
         <ContextUsage snapshot={snapshot} agentName={shownName} />
+        <PlanLimits snapshot={snapshot} agentName={shownName} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {turnRunning && (
             <Button

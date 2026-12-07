@@ -370,6 +370,12 @@ the cost the agent reports, on hover (off). On a subscription plan that cost can
 rates rather than what you pay. RIM doesn't save the figures: a reopened session shows them after
 the agent's next report. The switches stay on this device.
 
+**Plan limits.** After the context use, the session bar shows how much of your plan's 5-hour and
+weekly limits is used ("5h 12%", "Week 3%"), with the reset times on hover. They turn warm from 80%
+and red from 95%, and say so when a limit is reached. Only Claude Code reports them today; for an
+agent that doesn't, nothing is shown. The limits belong to your plan and are shared by all your
+sessions. **Show plan limits** in **Settings > Agents > Agent sessions** turns them off.
+
 **RIM's tools.** When **Let agents on this computer connect** is on and the agent can reach an
 MCP server over HTTP, the session gets RIM's tools under the agent RIM connected for the program,
 with what you granted it and nothing more. Otherwise the session says that RIM's tools are off, or

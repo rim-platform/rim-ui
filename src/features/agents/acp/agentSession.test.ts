@@ -343,6 +343,36 @@ describe("AgentSession", () => {
       expect(subject.getSnapshot().usageReported).toBe("yes");
     });
 
+    it("keeps the plan limits across updates without them and merges them per window", async () => {
+      scriptAgent();
+      const meta = (windows: Record<string, unknown>) => ({
+        "_claude/rateLimit": { unifiedWindows: windows },
+      });
+      turn([
+        {
+          sessionUpdate: "usage_update",
+          used: 1,
+          size: 10,
+          _meta: meta({ five_hour: { utilization: 0.1, resetsAt: 100 } }),
+        },
+        { sessionUpdate: "usage_update", used: 2, size: 10 },
+        {
+          sessionUpdate: "usage_update",
+          used: 3,
+          size: 10,
+          _meta: meta({ seven_day: { utilization: 0.2, resetsAt: 200 } }),
+        },
+      ]);
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      expect(subject.getSnapshot().planLimits).toBeNull();
+      await subject.prompt("Hi");
+      expect(subject.getSnapshot().planLimits).toEqual({
+        five_hour: { share: 0.1, resetsAt: 100000, reached: false },
+        seven_day: { share: 0.2, resetsAt: 200000, reached: false },
+      });
+    });
+
     it("says the agent does not report it once a turn ends without an update", async () => {
       scriptAgent();
       turn([]);
