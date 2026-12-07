@@ -40,6 +40,7 @@ export function PlanLimits({
     >
       <span
         tabIndex={0}
+        role="group"
         aria-label={limitsAriaLabel(shown)}
         className="flex shrink-0 items-center gap-2"
       >

@@ -56,9 +56,9 @@ export function shownLimits(limits: PlanLimits | null): [PlanLimitWindow, PlanLi
 
 /** @returns The accessible name for the limits, such as `Plan limits: 5-hour 12% used`. */
 export function limitsAriaLabel(shown: [PlanLimitWindow, PlanLimit][]): string {
-  const parts = shown.map(
-    ([window, limit]) =>
-      `${window === "five_hour" ? "5-hour" : "weekly"} ${percent(limit.share)} used`,
-  );
+  const parts = shown.map(([window, limit]) => {
+    const name = window === "five_hour" ? "5-hour" : "weekly";
+    return limit.reached ? `${name} limit reached` : `${name} ${percent(limit.share)} used`;
+  });
   return `Plan limits: ${parts.join(", ")}`;
 }

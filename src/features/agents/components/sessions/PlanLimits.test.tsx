@@ -57,6 +57,9 @@ describe("PlanLimits", () => {
     );
     expect(screen.getByText("5h 96%")).toHaveClass("text-rim-danger");
     expect(screen.getByText("Weekly limit reached")).toHaveClass("text-rim-danger");
+    expect(
+      screen.getByLabelText("Plan limits: 5-hour 96% used, weekly limit reached"),
+    ).toBeTruthy();
   });
 
   it("lists each window with its reset in the tooltip", async () => {
