@@ -325,7 +325,10 @@ session drops it, and the Stop dialog says so.
 
 **Follow it.** The agent's answer appears as it writes it. Its thinking is folded under
 **Thinking**. Each tool call is a card with its kind, title and status (pending, running, done,
-failed or cancelled); open it to see the files it changed, as removed and added lines, the text it
+failed or cancelled). Two or more actions in a row fold into one line with their count and
+kinds, such as "14 actions · 8 commands, 4 reads, 2 edits", or with what is running now; open it
+to show each action, and a failed action or a wait for your answer shows on the line. Open a
+card to see the files it changed, as removed and added lines, the text it
 returned, the files it touched and what it was called with. A plan shows as a checklist. All of it
 is shown as plain text: nothing the agent sends runs in RIM.
 

@@ -303,7 +303,7 @@ function LiveSession({
 
       <ToolsBanner state={snapshot.rimTools} agentName={shownName} />
 
-      <Transcript snapshot={snapshot} agentName={name} />
+      <Transcript snapshot={snapshot} agentName={name} sessionKey={sessionKey} />
 
       {live && (
         <RefusalCards
@@ -431,9 +431,11 @@ function ToolsBanner({
 function Transcript({
   snapshot,
   agentName,
+  sessionKey,
 }: {
   snapshot: AgentSessionSnapshot;
   agentName: string;
+  sessionKey: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -473,7 +475,12 @@ function Transcript({
               Starting {showInvisibleCharacters(agentName)}…
             </p>
           )}
-          <AgentTranscript items={transcript} agentName={agentName} />
+          <AgentTranscript
+            items={transcript}
+            agentName={agentName}
+            sessionKey={sessionKey}
+            turnStatus={status}
+          />
           {status === "failed" && error && <StartFailure error={error} stderrTail={stderrTail} />}
           {status === "ended" && <p className="text-xs text-rim-text-muted">Session ended.</p>}
         </div>

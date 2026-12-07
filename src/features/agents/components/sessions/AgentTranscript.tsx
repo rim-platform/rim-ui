@@ -9,6 +9,7 @@ import {
   CircleDot,
   FileText,
   Globe,
+  Loader2,
   Pencil,
   Repeat,
   Search,
@@ -29,11 +30,20 @@ import {
   type ToolCallStatus,
   type ToolKind,
 } from "../../acp/acpClient";
-import type { TranscriptItem } from "../../acp/agentSession";
+import type { AgentSessionStatus, TranscriptItem } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { useTranscriptFoldStore } from "../../state/useTranscriptFoldStore";
 import { lineDiff, type DiffLine } from "./lineDiff";
 import { AboutChip, RimPlacesLine } from "./RimPlacesLine";
 import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
+import {
+  actionCount,
+  failedCount,
+  groupTranscript,
+  kindsSummary,
+  liveActivity,
+  type TranscriptRow,
+} from "./transcriptGroups";
 
 /** The icon of each kind of tool call. */
 const KIND_ICONS: Record<ToolKind, LucideIcon> = {
@@ -57,22 +67,130 @@ const TOOL_STATUS: Record<ToolCallStatus, { label: string; className: string }> 
   cancelled: { label: "Cancelled", className: "border-rim-line text-rim-text-faint" },
 };
 
-/** The transcript of a session: the person's prompts and everything the agent showed. */
+/**
+ * The transcript of a session: the person's prompts and everything the agent showed, runs of
+ * actions folded into one line. With a `sessionKey` the folds' open state outlives the page;
+ * `turnStatus` lets the last fold say what is running or waited for.
+ */
 export function AgentTranscript({
   items,
   agentName,
+  sessionKey,
+  turnStatus,
 }: {
   items: readonly TranscriptItem[];
   agentName: string;
+  sessionKey?: string;
+  turnStatus?: AgentSessionStatus;
 }) {
+  const rows = useMemo(() => groupTranscript(items), [items]);
   return (
     <ol className="space-y-3" aria-label="Transcript">
-      {items.map((item) => (
-        <li key={item.id}>
-          <TranscriptEntry item={item} agentName={agentName} />
+      {rows.map((row, index) => (
+        <li key={row.kind === "item" ? row.item.id : row.id}>
+          {row.kind === "item" ? (
+            <TranscriptEntry item={row.item} agentName={agentName} />
+          ) : (
+            <ActionGroup
+              row={row}
+              agentName={agentName}
+              sessionKey={sessionKey}
+              turnStatus={index === rows.length - 1 ? turnStatus : undefined}
+            />
+          )}
         </li>
       ))}
     </ol>
+  );
+}
+
+/** A folded run of actions: one summary line that opens to each action. */
+function ActionGroup({
+  row,
+  agentName,
+  sessionKey,
+  turnStatus,
+}: {
+  row: Extract<TranscriptRow, { kind: "actions" }>;
+  agentName: string;
+  sessionKey?: string;
+  turnStatus?: AgentSessionStatus;
+}) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const foldKey = `${sessionKey ?? ""}:${row.id}`;
+  const storedOpen = useTranscriptFoldStore((state) => state.open[foldKey] === true);
+  const toggle = useTranscriptFoldStore((state) => state.toggle);
+  const open = sessionKey === undefined ? localOpen : storedOpen;
+  const bodyId = useId();
+  const failed = failedCount(row.calls);
+  const live = liveActivity(row.calls, turnStatus);
+  const running = live?.kind === "running" ? live : null;
+  const label = [
+    actionCount(row.calls),
+    running?.title != null
+      ? `Running ${showInvisibleCharacters(running.title)}`
+      : kindsSummary(row.calls),
+    failed > 0 ? `${failed} failed` : null,
+    live?.kind === "waiting" ? "Waiting for your answer" : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        aria-label={label}
+        onClick={() => (sessionKey === undefined ? setLocalOpen(!localOpen) : toggle(foldKey))}
+        className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-rim-line bg-rim-panel px-3 py-2 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+      >
+        {open ? (
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
+        )}
+        {running && (
+          <Loader2
+            className="h-3.5 w-3.5 shrink-0 animate-spin text-rim-text-muted"
+            aria-hidden="true"
+          />
+        )}
+        <span className="shrink-0 whitespace-nowrap text-rim-text">{actionCount(row.calls)}</span>
+        {running?.title != null ? (
+          <span className="min-w-0 flex-1 truncate text-rim-text-muted">
+            {" · Running "}
+            {showInvisibleCharacters(running.title)}
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-rim-text-muted">
+            {" · "}
+            {kindsSummary(row.calls)}
+          </span>
+        )}
+        {failed > 0 && (
+          <span className="shrink-0 whitespace-nowrap text-rim-danger">{` · ${failed} failed`}</span>
+        )}
+        {live?.kind === "waiting" && (
+          <span className="shrink-0 whitespace-nowrap text-rim-warm">
+            {" · Waiting for your answer"}
+          </span>
+        )}
+      </button>
+      {open && (
+        <ol
+          id={bodyId}
+          aria-label="Actions"
+          className="mt-2 space-y-2 border-l border-rim-line pl-3"
+        >
+          {row.items.map((item) => (
+            <li key={item.id}>
+              <TranscriptEntry item={item} agentName={agentName} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
