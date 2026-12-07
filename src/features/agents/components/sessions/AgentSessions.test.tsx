@@ -54,6 +54,7 @@ import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../state/useAgentSessionsStore";
+import { resetAskAgent, setAbout } from "../../state/useAskAgentStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentSessionPage } from "./AgentSessionPage";
 import { AgentSessionsPage } from "./AgentSessionsPage";
@@ -152,6 +153,7 @@ describe("agent session screens", () => {
     useAgentSessionsStore.setState({ recent: [] });
     useAgentProgramsStore.setState({ profiles: [] });
     useStartAgentSessionStore.getState().close();
+    act(() => resetAskAgent());
     useShellStore.getState().reset();
     setAgentSessionDepsForTests({});
     vi.clearAllMocks();
@@ -442,8 +444,10 @@ describe("agent session screens", () => {
             .getAllByRole("button")
             .map((button) => button.textContent),
         ).toEqual(["Allow once", "Always allow", "Reject"]);
-        expect(composer).toBeDisabled();
-        expect(screen.getByText("Waiting for your answer above")).toBeInTheDocument();
+        expect(composer).toBeEnabled();
+        expect(
+          screen.getByText("Waiting for your answer above. Enter queues your message."),
+        ).toBeInTheDocument();
         await user.click(within(card).getByRole("button", { name: "Allow once" }));
         await waitFor(() =>
           expect(answer()).toEqual({ outcome: { outcome: "selected", optionId: "allow" } }),
@@ -469,6 +473,144 @@ describe("agent session screens", () => {
         expect(screen.queryByRole("group", { name: /wants to/u })).toBeNull();
         act(() => agent.respond(held.id, { stopReason: "cancelled" }));
         expect(await screen.findByText("Stopped.")).toBeInTheDocument();
+      });
+    });
+
+    describe("queued messages", () => {
+      /** A session whose first prompt, "First", is still running. */
+      async function workingSession(user: ReturnType<typeof userEvent.setup>) {
+        const held = { id: -1 };
+        holdPrompt(held);
+        const composer = await startFromDialog(user);
+        await user.type(composer, "First{Enter}");
+        await screen.findByRole("button", { name: "Cancel turn" });
+        return { composer, held };
+      }
+
+      function queuedList() {
+        return screen.getByRole("region", { name: "Queued messages" });
+      }
+
+      /** Ends the running turn with `stopReason`. */
+      function endTurn(held: { id: number }, stopReason: string) {
+        act(() => agent.respond(held.id, { stopReason }));
+      }
+
+      it("keeps the box open while the agent works, and Enter queues the message", async () => {
+        const user = userEvent.setup();
+        const { composer } = await workingSession(user);
+        expect(composer).toBeEnabled();
+        expect(
+          screen.getByText(
+            "Fake Agent is working. Enter queues your message for when it finishes.",
+          ),
+        ).toBeInTheDocument();
+        await user.type(composer, "Then this{Enter}");
+        expect(composer).toHaveValue("");
+        const list = queuedList();
+        expect(within(list).getByRole("heading", { name: "Queued" })).toBeInTheDocument();
+        expect(within(list).getByText("Then this")).toBeInTheDocument();
+        expect(within(list).getByText("Sent when Fake Agent finishes.")).toBeInTheDocument();
+        expect(within(list).queryByRole("button", { name: "Send" })).toBeNull();
+        await user.type(composer, "And this{Enter}");
+        expect(within(list).getByRole("heading", { name: "Queued (2)" })).toBeInTheDocument();
+        expect(prompts()).toHaveLength(1);
+      });
+
+      it("removes a queued message, and edits one back into an empty box", async () => {
+        const user = userEvent.setup();
+        const { composer } = await workingSession(user);
+        await user.type(composer, "One{Enter}");
+        await user.type(composer, "Two{Enter}");
+        await user.type(composer, "draft");
+        const edits = within(queuedList()).getAllByRole("button", {
+          name: "Edit queued message",
+        });
+        expect(edits[0]).toBeDisabled();
+        expect(edits[0]).toHaveAttribute("title", "Empty the text box first.");
+        await user.clear(composer);
+        await user.click(
+          within(queuedList()).getAllByRole("button", { name: "Edit queued message" })[0],
+        );
+        expect(composer).toHaveValue("One");
+        expect(composer).toHaveFocus();
+        expect(within(queuedList()).queryByText("One")).toBeNull();
+        expect(within(queuedList()).getByRole("heading", { name: "Queued" })).toBeInTheDocument();
+        await user.click(
+          within(queuedList()).getByRole("button", { name: "Remove queued message" }),
+        );
+        expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
+      });
+
+      it("takes the chip with a queued message, and Edit puts it back", async () => {
+        const user = userEvent.setup();
+        const { composer } = await workingSession(user);
+        const surface = useShellStore.getState().mainSurface;
+        if (surface.kind !== "agent-session") throw new Error("No session page is open.");
+        act(() =>
+          setAbout(surface.key, {
+            workspaceId: "w1",
+            conversationId: "c1",
+            messageId: null,
+            channelName: "backend",
+            workspaceName: "Acme",
+          }),
+        );
+        const removeChip = { name: "Remove what this prompt is about" };
+        expect(screen.getByRole("button", removeChip)).toBeInTheDocument();
+        await user.type(composer, "About this{Enter}");
+        expect(screen.queryByRole("button", removeChip)).toBeNull();
+        expect(within(queuedList()).getByText("About: #backend")).toBeInTheDocument();
+        await user.click(within(queuedList()).getByRole("button", { name: "Edit queued message" }));
+        expect(composer).toHaveValue("About this");
+        expect(screen.getByRole("button", removeChip)).toBeInTheDocument();
+      });
+
+      it("sends the queue as one prompt when the turn ends", async () => {
+        const user = userEvent.setup();
+        const { composer, held } = await workingSession(user);
+        await user.type(composer, "a{Enter}");
+        await user.type(composer, "b{Enter}");
+        endTurn(held, "end_turn");
+        await waitFor(() => expect(prompts()).toHaveLength(2));
+        expect(prompts()[1]).toEqual([{ type: "text", text: "a\n\nb" }]);
+        expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
+      });
+
+      it("holds the queue after Cancel turn, and Send sends it", async () => {
+        const user = userEvent.setup();
+        const { composer, held } = await workingSession(user);
+        await user.type(composer, "a{Enter}");
+        await user.click(screen.getByRole("button", { name: "Cancel turn" }));
+        endTurn(held, "cancelled");
+        expect(await screen.findByText("Stopped.")).toBeInTheDocument();
+        expect(within(queuedList()).getByText("Not sent yet.")).toBeInTheDocument();
+        expect(prompts()).toHaveLength(1);
+        await user.click(within(queuedList()).getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(prompts()).toHaveLength(2));
+        expect(prompts()[1]).toEqual([{ type: "text", text: "a" }]);
+        expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
+      });
+
+      it("sends a new message after the held queue, in one prompt", async () => {
+        const user = userEvent.setup();
+        const { composer, held } = await workingSession(user);
+        await user.type(composer, "a{Enter}");
+        await user.click(screen.getByRole("button", { name: "Cancel turn" }));
+        endTurn(held, "cancelled");
+        await screen.findByText("Stopped.");
+        await user.type(composer, "b{Enter}");
+        await waitFor(() => expect(prompts()).toHaveLength(2));
+        expect(prompts()[1]).toEqual([{ type: "text", text: "a\n\nb" }]);
+      });
+
+      it("says in the Stop dialog that the queue is not sent", async () => {
+        const user = userEvent.setup();
+        const { composer } = await workingSession(user);
+        await user.type(composer, "a{Enter}");
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+        const confirm = await screen.findByRole("dialog", { name: "Stop Fake Agent?" });
+        expect(within(confirm).getByText(/Your queued message is not sent\./u)).toBeInTheDocument();
       });
     });
 

@@ -22,6 +22,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Added
+
+- Agent sessions: write while the agent works; your messages are queued and sent together when
+  its turn ends.
+
 ## [0.0.15] - 2026-12-06
 
 ### Added

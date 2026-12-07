@@ -19,7 +19,9 @@ import {
   ADD_AGAIN,
   AgentSession,
   cannotReopenSentence,
+  combineQueued,
   type AgentSessionStatus,
+  type PromptContext,
 } from "./agentSession";
 
 const TOKEN = "rimagent_session-test-token-0123456789abcdefghijklmnop";
@@ -532,6 +534,180 @@ describe("AgentSession", () => {
     expect(subject.transcript).toEqual([]);
   });
 
+  describe("the queue", () => {
+    /** Leaves every prompt open, its request id added to `ids`. */
+    function holdPrompts(ids: number[]) {
+      agent.on("session/prompt", (_params, id) => {
+        ids.push(id);
+        return undefined;
+      });
+    }
+
+    /** A ready session whose first prompt, "First", is still running. */
+    async function working(ids: number[]) {
+      scriptAgent();
+      holdPrompts(ids);
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      const turn = subject.prompt("First");
+      await vi.waitFor(() => expect(ids).toHaveLength(1));
+      return { subject, turn };
+    }
+
+    function sentPrompts() {
+      return agent.requests("session/prompt").map((r) => (r.params as never)["prompt"]);
+    }
+
+    /** Lets the microtasks queued so far run. */
+    async function settle() {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    }
+
+    it("queues only while a turn runs, and drops the queue when the session ends", async () => {
+      scriptAgent();
+      holdPrompts([]);
+      const subject = session();
+      expect(() => subject.enqueue("too early")).toThrow(
+        "The agent can't take a message right now.",
+      );
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      expect(() => subject.enqueue("ready")).toThrow("The agent can't take a message right now.");
+      void subject.prompt("First");
+      subject.enqueue("a");
+      expect(() => subject.enqueue("   ")).toThrow("Write something for the agent first.");
+      expect(subject.getSnapshot().queued).toEqual([{ id: "queued-0", text: "a" }]);
+      await subject.stop();
+      expect(subject.getSnapshot().queued).toEqual([]);
+      expect(() => subject.enqueue("late")).toThrow("The agent can't take a message right now.");
+    });
+
+    it("sends what was queued as one prompt once the turn ends", async () => {
+      const ids: number[] = [];
+      const { subject, turn } = await working(ids);
+      subject.enqueue("a");
+      subject.enqueue("b");
+      agent.respond(ids[0], { stopReason: "end_turn" });
+      await expect(turn).resolves.toBe("end_turn");
+      expect(subject.status).toBe("working");
+      expect(subject.getSnapshot().queued).toEqual([]);
+      await vi.waitFor(() => expect(ids).toHaveLength(2));
+      expect(sentPrompts()).toEqual([
+        [{ type: "text", text: "First" }],
+        [{ type: "text", text: "a\n\nb" }],
+      ]);
+      expect(
+        subject.transcript.flatMap((item) => (item.kind === "user" ? [item.text] : [])),
+      ).toEqual(["First", "a\n\nb"]);
+    });
+
+    it("holds the queue after a cancelled turn until it is sent", async () => {
+      const ids: number[] = [];
+      const { subject, turn } = await working(ids);
+      subject.enqueue("a");
+      agent.respond(ids[0], { stopReason: "cancelled" });
+      await expect(turn).resolves.toBe("cancelled");
+      await settle();
+      expect(subject.status).toBe("ready");
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["a"]);
+      expect(ids).toHaveLength(1);
+      const next = subject.sendQueued();
+      await vi.waitFor(() => expect(ids).toHaveLength(2));
+      expect(sentPrompts()[1]).toEqual([{ type: "text", text: "a" }]);
+      agent.respond(ids[1], { stopReason: "end_turn" });
+      await expect(next).resolves.toBe("end_turn");
+    });
+
+    it("holds the queue after a turn that fails", async () => {
+      const ids: number[] = [];
+      const { subject, turn } = await working(ids);
+      subject.enqueue("a");
+      agent.fail(ids[0], -32603, "Internal error");
+      await expect(turn).resolves.toBeNull();
+      await settle();
+      expect(subject.status).toBe("ready");
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["a"]);
+      expect(ids).toHaveLength(1);
+    });
+
+    it("sends a new message after the held queue, all in one prompt", async () => {
+      const ids: number[] = [];
+      const { subject, turn } = await working(ids);
+      subject.enqueue("a");
+      agent.respond(ids[0], { stopReason: "cancelled" });
+      await turn;
+      void subject.sendQueued({ text: "b" });
+      await vi.waitFor(() => expect(ids).toHaveLength(2));
+      expect(sentPrompts()[1]).toEqual([{ type: "text", text: "a\n\nb" }]);
+    });
+
+    it("combines the context of the queued messages, the chips once each", async () => {
+      const ids: number[] = [];
+      const { subject, turn } = await working(ids);
+      const backend: PromptContext = {
+        label: "About: #backend",
+        blocks: [{ type: "text", text: "backend hint" }],
+      };
+      const general: PromptContext = {
+        label: "About: #general",
+        blocks: [{ type: "text", text: "general hint" }],
+      };
+      subject.enqueue("a", backend);
+      subject.enqueue("b");
+      subject.enqueue("c", general);
+      subject.enqueue("d", backend);
+      agent.respond(ids[0], { stopReason: "end_turn" });
+      await turn;
+      await vi.waitFor(() => expect(ids).toHaveLength(2));
+      expect(sentPrompts()[1]).toEqual([
+        { type: "text", text: "a\n\nb\n\nc\n\nd" },
+        { type: "text", text: "backend hint" },
+        { type: "text", text: "general hint" },
+        { type: "text", text: "backend hint" },
+      ]);
+      expect(subject.transcript.at(-1)).toMatchObject({
+        kind: "user",
+        about: "About: #backend · About: #general",
+      });
+    });
+
+    it("removes a queued message", async () => {
+      const { subject } = await working([]);
+      subject.enqueue("a");
+      subject.enqueue("b");
+      expect(subject.removeQueued("queued-0")).toEqual({ id: "queued-0", text: "a" });
+      expect(subject.removeQueued("queued-0")).toBeNull();
+      expect(subject.getSnapshot().queued).toEqual([{ id: "queued-1", text: "b" }]);
+    });
+
+    it("refuses to send nothing, or to send while a turn runs", async () => {
+      scriptAgent();
+      holdPrompts([]);
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      await expect(subject.sendQueued()).rejects.toThrow("Nothing is queued.");
+      void subject.prompt("First");
+      subject.enqueue("a");
+      await expect(subject.sendQueued()).rejects.toThrow(
+        "The agent can't take a prompt right now.",
+      );
+      expect(subject.getSnapshot().queued).toHaveLength(1);
+    });
+
+    it("puts the messages back in the queue when the prompt is refused", async () => {
+      const ids: number[] = [];
+      const { subject, turn } = await working(ids);
+      subject.enqueue("a");
+      agent.respond(ids[0], { stopReason: "cancelled" });
+      await turn;
+      vi.spyOn(subject, "prompt").mockRejectedValueOnce(new Error("Refused."));
+      await expect(subject.sendQueued({ text: "b" })).rejects.toThrow("Refused.");
+      expect(subject.getSnapshot().queued).toEqual([
+        { id: "queued-0", text: "a" },
+        { id: "queued-1", text: "b" },
+      ]);
+    });
+  });
+
   it("sets a mode the agent offers and follows the agent's own changes", async () => {
     scriptAgent();
     const subject = session();
@@ -970,5 +1146,40 @@ describe("AgentSession", () => {
     );
     expect(agent.requests("session/load")).toHaveLength(0);
     expect(agent.stopAgentRun).toHaveBeenCalled();
+  });
+});
+
+describe("combineQueued", () => {
+  it("joins the words with a blank line and adds no context when none has one", () => {
+    expect(
+      combineQueued([
+        { id: "q0", text: "a" },
+        { id: "q1", text: "b\nc" },
+      ]),
+    ).toEqual({ text: "a\n\nb\nc" });
+  });
+
+  it("joins distinct chips, keeps every block in order and the first subject", () => {
+    const backend = askContext(BACKEND);
+    const message = askContext({ ...BACKEND, messageId: "m1" });
+    const plain: PromptContext = {
+      label: "About: #backend",
+      blocks: [{ type: "text", text: "x" }],
+    };
+    expect(
+      combineQueued([
+        { id: "q0", text: "a" },
+        { id: "q1", text: "b", context: plain },
+        { id: "q2", text: "c", context: message },
+        { id: "q3", text: "d", context: backend },
+      ]),
+    ).toEqual({
+      text: "a\n\nb\n\nc\n\nd",
+      context: {
+        label: "About: #backend · About: a message in #backend",
+        blocks: [...plain.blocks, ...message.blocks, ...backend.blocks],
+        subject: { ...BACKEND, messageId: "m1" },
+      },
+    });
   });
 });
