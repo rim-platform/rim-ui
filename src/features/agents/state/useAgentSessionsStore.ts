@@ -266,8 +266,12 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
       (previous.status === "working" || previous.status === "waiting") &&
       after.status === "ready"
     ) {
-      markUnseen(key);
-      notifyAgentSession({ kind: "finished", key, agentName: after.name, title: title ?? null });
+      // Queued messages start the next turn at once; only a session left ready has finished.
+      queueMicrotask(() => {
+        if (session.getSnapshot().status !== "ready") return;
+        markUnseen(key);
+        notifyAgentSession({ kind: "finished", key, agentName: after.name, title: title ?? null });
+      });
     }
   });
 }
