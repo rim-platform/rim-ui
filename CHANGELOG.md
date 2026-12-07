@@ -29,6 +29,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Agent sessions: write while the agent works; your messages are queued and sent together when
   its turn ends.
 
+### Changed
+
+- Agent sessions: runs of the agent's actions fold into one line, such as "14 actions · 8
+  commands, 4 reads, 2 edits", that opens to show each one.
+
 ### Security
 
 - The desktop app's `serde_json` library is updated to 1.0.157, past RUSTSEC-2026-0649 and
