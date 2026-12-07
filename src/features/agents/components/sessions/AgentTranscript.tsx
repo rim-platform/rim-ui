@@ -125,12 +125,23 @@ function ActionGroup({
   const failed = failedCount(row.calls);
   const live = liveActivity(row.calls, turnStatus);
   const running = live?.kind === "running" ? live : null;
+  const label = [
+    actionCount(row.calls),
+    running?.title != null
+      ? `Running ${showInvisibleCharacters(running.title)}`
+      : kindsSummary(row.calls),
+    failed > 0 ? `${failed} failed` : null,
+    live?.kind === "waiting" ? "Waiting for your answer" : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
   return (
     <div>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
+        aria-label={label}
         onClick={() => (sessionKey === undefined ? setLocalOpen(!localOpen) : toggle(foldKey))}
         className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-rim-line bg-rim-panel px-3 py-2 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >

@@ -23,7 +23,7 @@ describe("action groups", () => {
 
   it("shows only the summary until opened", () => {
     render(<AgentTranscript items={[tool("a"), tool("b")]} agentName="Agent" />);
-    const button = screen.getByRole("button", { name: /2 actions\s*·\s*2 commands/ });
+    const button = screen.getByRole("button", { name: "2 actions · 2 commands" });
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Step a")).toBeNull();
     fireEvent.click(button);
