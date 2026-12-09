@@ -1,0 +1,192 @@
+name: macOS Check
+
+# The desktop app end to end on macOS: rim-server runs on the runner behind Caddy at
+# https://rim.test, a debug build of the app (bundled frontend, release CSP) signs up a new
+# account through its own screens, driven by scripts/macos-check, and the check reads the result
+# on screen and in the server's database. A leg expects either `signed-in`, the app keeps its
+# session, or `cookie-bug`, the app loses it as builds before the desktop's server traffic moved
+# into the Tauri side did; a pull request runs both, the second as a control that must reproduce
+# the bug. Screenshots, the accessibility text of every screen and the logs are uploaded either
+# way.
+on:
+  workflow_dispatch:
+    inputs:
+      app_ref:
+        description: rim-ui commit, branch or tag whose app is built
+        required: true
+        default: master
+        type: string
+      server_ref:
+        description: rim-server commit, branch or tag the app signs in to
+        required: true
+        default: master
+        type: string
+      expect:
+        description: What the leg expects
+        required: true
+        default: signed-in
+        type: choice
+        options:
+          - signed-in
+          - cookie-bug
+  pull_request:
+    paths:
+      - ".github/workflows/macos-check.yaml"
+      - "scripts/macos-check/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  # rim-ui master just before the desktop's server traffic moved into the Tauri side: the build
+  # whose session cookie WKWebView drops.
+  COOKIE_BUG_REF: 058a57c05e3bd20e4dffed97752bc018f5267d76
+
+jobs:
+  legs:
+    name: Legs
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.legs.outputs.matrix }}
+    steps:
+      - name: Choose the legs
+        id: legs
+        env:
+          EVENT: ${{ github.event_name }}
+          APP_REF: ${{ inputs.app_ref }}
+          EXPECT: ${{ inputs.expect }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ $EVENT == workflow_dispatch ]]; then
+            matrix=$(jq -cn --arg ref "$APP_REF" --arg expect "$EXPECT" \
+              '[{app_ref: $ref, expect: $expect}]')
+          else
+            matrix=$(jq -cn --arg head "$HEAD_SHA" --arg control "$COOKIE_BUG_REF" \
+              '[{app_ref: $head, expect: "signed-in"}, {app_ref: $control, expect: "cookie-bug"}]')
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "$matrix"
+
+  macos_check:
+    name: macOS Check (${{ matrix.expect }})
+    needs: legs
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.legs.outputs.matrix) }}
+    env:
+      ARTIFACTS: ${{ github.workspace }}/artifacts
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      # The driver from this workflow's own commit, since the app under test may predate it.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: check
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.app_ref }}
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: rim-platform/rim-server
+          ref: ${{ inputs.server_ref || 'master' }}
+          path: server
+          persist-credentials: false
+
+      # The builds are cached by their sources: the server by its commit, the app by the trees
+      # its bundle is built from.
+      - name: Cache keys
+        id: keys
+        run: |
+          echo "server=$(git -C server rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          app=$(git -C app ls-tree HEAD -- src src-tauri public index.html package.json \
+            package-lock.json vite.config.ts tsconfig.json tsconfig.node.json | git hash-object --stdin)
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "rim-server $(git -C server rev-parse HEAD), rim-ui $(git -C app rev-parse HEAD) (sources $app)"
+      - name: Restore the server build
+        id: server-build
+        uses: actions/cache@v6
+        with:
+          path: server-bin
+          key: macos-check-server-${{ runner.arch }}-${{ steps.keys.outputs.server }}
+      - name: Restore the app build
+        id: app-build
+        uses: actions/cache@v6
+        with:
+          path: app-bundle
+          key: macos-check-app-debug-${{ runner.arch }}-${{ steps.keys.outputs.app }}
+
+      - name: Install PostgreSQL 17 and Caddy
+        run: brew install postgresql@17 caddy
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.server-build.outputs.cache-hit != 'true' || steps.app-build.outputs.cache-hit != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.server-build.outputs.cache-hit != 'true' || steps.app-build.outputs.cache-hit != 'true'
+        with:
+          workspaces: |
+            server -> target
+            app/src-tauri -> target
+          cache-on-failure: true
+
+      - name: Build rim-server
+        if: steps.server-build.outputs.cache-hit != 'true'
+        working-directory: server
+        run: |
+          cargo build -p rim_server -p migration
+          mkdir -p ../server-bin
+          cp target/debug/rim_server target/debug/migration ../server-bin/
+
+      - uses: actions/setup-node@v7
+        if: steps.app-build.outputs.cache-hit != 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: app/package-lock.json
+      # A debug build loads the bundled frontend from tauri://localhost like a release build, and
+      # needs no licence notices; the release configuration brings the release CSP.
+      - name: Build the app
+        if: steps.app-build.outputs.cache-hit != 'true'
+        working-directory: app
+        env:
+          VITE_GRAPHQL_ENDPOINT: https://rim.test/api
+        run: |
+          npm ci
+          npm run tauri build -- --debug --bundles app --config src-tauri/tauri.release.conf.json
+          mkdir -p ../app-bundle
+          cp -R src-tauri/target/debug/bundle/macos/RIM.app ../app-bundle/
+
+      - name: Start rim-server behind Caddy at https://rim.test
+        run: check/scripts/macos-check/setup-server.sh server-bin "$ARTIFACTS"
+
+      - name: Drive the app (${{ matrix.expect }})
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: check/scripts/macos-check/drive.sh "$EXPECT" app-bundle/RIM.app "$ARTIFACTS"
+
+      - name: Collect the logs
+        if: always()
+        run: |
+          mkdir -p "$ARTIFACTS/app-logs"
+          cp -R "$HOME"/Library/Logs/com.rim.rim-ui* "$ARTIFACTS/app-logs/" 2>/dev/null || true
+          ls -R "$ARTIFACTS" | head -n 200
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-check-${{ matrix.expect }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
