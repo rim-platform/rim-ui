@@ -2,15 +2,15 @@
 
 The desktop app keeps its secrets in one encrypted file: the message cache keys, the history
 archive keys and cloud refresh tokens, the offline session record, the key identity records and
-pending device links, the AI provider keys, the cloud agents' tokens, and the secret settings of plugins. The OS credential store holds a single entry, the
-key that opens the file. The code is `src-tauri/src/secret_store.rs`.
+pending device links, the AI provider keys, the cloud agents' tokens, and the secret settings of
+plugins. The OS credential store holds a single entry, the key that opens the file. The code is `src-tauri/src/secret_store.rs`.
 
 What the vault keeps for one account is sealed a second time under that account's data key, and
 opens only while the account is unlocked: the keys of its key identity record (its names stay
 readable, for the sign-in list), its pending device links, its message cache keys and its plugins' secret
 settings (`account-password.md`, "What the data key seals"). The history archive keys, AI provider
-keys, the cloud agents' tokens, the offline session record and the key identity index are the app's,
-not an account's, and stay under the vault key alone.
+keys, the cloud agents' tokens, the offline session record and the key identity index are the
+app's, not an account's, and stay under the vault key alone.
 
 Keeping the secrets out of the credential store lifts its size limit (Windows Credential Manager
 takes about 2.5 KB per credential, and `keyring` stores strings as UTF-16) and asks a Linux
