@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getGraphqlEndpoint } from "../../../core/graphql/config";
 import { readEdgeRefusal } from "../../../core/graphql/edgeRefusals";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { queryKeys } from "../../../core/query/keys";
 
 /**
@@ -12,7 +13,7 @@ export function useHealthCheck() {
   return useQuery({
     queryKey: queryKeys.healthCheck,
     queryFn: async (): Promise<boolean> => {
-      const res = await fetch(getGraphqlEndpoint(), {
+      const res = await serverFetch(getGraphqlEndpoint(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: "{ __schema { queryType { name } } }" }),

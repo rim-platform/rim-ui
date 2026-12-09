@@ -5,6 +5,7 @@ import { CSRF_HEADER, csrfToken } from "./csrf";
 import { graphqlErrorMessage } from "./errors";
 import { SESSION_SECRET_HEADER, sessionSecret } from "./sessionSecret";
 import { asGraphqlResponse } from "./edgeRefusals";
+import { serverFetch } from "./serverFetch";
 
 /**
  * Where requests for a space on another server go: the relay registers one once it knows
@@ -51,8 +52,9 @@ export function spaceOfRequest(body: string): string | null {
 }
 
 /**
- * `fetch` that sends a request about a space on another server to its host, and turns the
- * server's edge refusals into errors the GraphQL client reports.
+ * `fetch` that sends a request about a space on another server to its host, any other to this
+ * app's server ({@link serverFetch}), and turns the server's edge refusals into errors the
+ * GraphQL client reports.
  */
 const routingFetch: typeof fetch = async (input, init) => {
   if (spaceRouter && typeof init?.body === "string") {
@@ -60,7 +62,7 @@ const routingFetch: typeof fetch = async (input, init) => {
     const host = space ? spaceRouter.hostOf(space) : null;
     if (host) return asGraphqlResponse(await spaceRouter.send(host, init.body));
   }
-  return asGraphqlResponse(await fetch(input, init));
+  return asGraphqlResponse(await serverFetch(input, init));
 };
 
 /**

@@ -3,6 +3,7 @@
 
 import { authHeaders } from "../../../core/graphql/csrf";
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import type { AppPlatform } from "../../../core/runtime/runtime";
 import { featureDisabledFromResponse } from "../../../core/serverFeatures";
 import { safeInvoke } from "../../../core/tauri/safeInvoke";
@@ -52,7 +53,7 @@ export function serverBundleUrl(serverId: string, sha256: string): string {
 export async function fetchBundle(
   url: string,
   sha256: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = serverFetch,
   credentials: RequestCredentials = "omit",
 ): Promise<Uint8Array> {
   const external = credentials !== "include";
@@ -160,7 +161,7 @@ export async function fetchBundleOnDesktop(
 export function fetchLinkBytes(
   link: BundleLink,
   platform: AppPlatform,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = serverFetch,
   invokeImpl: InvokeImpl = safeInvoke,
 ): Promise<Uint8Array> {
   return platform === "desktop"

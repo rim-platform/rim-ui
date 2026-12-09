@@ -9,6 +9,7 @@
  */
 
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { graphqlErrorCode } from "../../../core/graphql/errors";
 import { logger } from "../../../core/logger";
 import { featureDisabledFromResponse } from "../../../core/serverFeatures";
@@ -194,7 +195,7 @@ export async function downloadBlob(
     }
     return res.body;
   }
-  const res = await fetch(`${getApiOrigin()}${path}`, { credentials: "include" });
+  const res = await serverFetch(`${getApiOrigin()}${path}`);
   if (!res.ok) {
     throw (await featureDisabledFromResponse(res)) ?? new Error(`Download failed: ${res.status}`);
   }
@@ -206,9 +207,8 @@ export async function downloadReportedBlob(
   reportId: string,
   blobSha256: string,
 ): Promise<Uint8Array> {
-  const res = await fetch(
+  const res = await serverFetch(
     `${getApiOrigin()}/api/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(blobSha256)}`,
-    { credentials: "include" },
   );
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   return new Uint8Array(await res.arrayBuffer());

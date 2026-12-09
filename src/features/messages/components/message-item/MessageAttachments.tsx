@@ -105,7 +105,11 @@ export const MessageAttachments = memo(function MessageAttachments({
     );
   }
 
-  async function saveRemote(att: MessageAttachment) {
+  /**
+   * Download an attachment with the session and hand it to the system as a file: for a space on
+   * another server, and on the desktop, whose page cannot reach the server's download URL itself.
+   */
+  async function saveViaBlob(att: MessageAttachment) {
     try {
       const url = URL.createObjectURL(await downloadAttachment(serverId, att.id));
       followLink(url, att.filename);
@@ -116,8 +120,9 @@ export const MessageAttachments = memo(function MessageAttachments({
   }
 
   /**
-   * A file attachment's menu: Open and Download once it is uploaded, Delete attachment when
-   * its upload failed. An attachment still uploading has none, so the message's menu opens.
+   * A file attachment's menu: Open (where the page can link to the file) and Download once it is
+   * uploaded, Delete attachment when its upload failed. An attachment still uploading has none,
+   * so the message's menu opens.
    */
   function fileMenuItems(
     att: MessageAttachment,
@@ -126,7 +131,8 @@ export const MessageAttachments = memo(function MessageAttachments({
   ): DropdownMenuItem[] {
     const items: DropdownMenuItem[] = [];
     if (downloadUrl) {
-      if (!remote)
+      const viaBlob = remote || loadsAsBlob(downloadUrl);
+      if (!viaBlob)
         items.push({
           id: "open-attachment",
           label: "Open",
@@ -135,7 +141,7 @@ export const MessageAttachments = memo(function MessageAttachments({
       items.push({
         id: "download-attachment",
         label: "Download",
-        onSelect: () => (remote ? void saveRemote(att) : followLink(downloadUrl, att.filename)),
+        onSelect: () => (viaBlob ? void saveViaBlob(att) : followLink(downloadUrl, att.filename)),
       });
     }
     if (canDelete) {
@@ -158,6 +164,7 @@ export const MessageAttachments = memo(function MessageAttachments({
         const isFailed = att.status === "FAILED" || timedOutIds.has(att.id);
         const canDownload = att.status === "READY";
         const downloadUrl = `${baseUrl}/api/attachments/${att.id}/download`;
+        const viaBlob = remote || loadsAsBlob(downloadUrl);
         const mediaKind = showInlineMedia ? mediaKindOf(att.contentType) : null;
 
         if (mediaKind && canDownload) {
@@ -187,11 +194,11 @@ export const MessageAttachments = memo(function MessageAttachments({
               )}
             >
               <a
-                href={canDownload ? (remote ? "#" : downloadUrl) : undefined}
+                href={canDownload ? (viaBlob ? "#" : downloadUrl) : undefined}
                 onClick={(event) => {
-                  if (!remote || !canDownload) return;
+                  if (!viaBlob || !canDownload) return;
                   event.preventDefault();
-                  void saveRemote(att);
+                  void saveViaBlob(att);
                 }}
                 target="_blank"
                 rel="noopener noreferrer"

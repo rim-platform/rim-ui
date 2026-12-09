@@ -16,9 +16,9 @@ contract is rim-server `docs/specs/e2ee-mls-v1.md`; the engine is the `rim_mls` 
 | `src/features/e2ee/runtime/` | The webview's driver: client loop inputs, groups (create, commit, settle, join, re-add, recovery), membership ranking, sending, events, the 12-hour key package refresh |
 | `src/features/e2ee/` components, hooks, utils | Timeline notices, composer notices, lock marks, encrypted attachments, mention and keyword rules |
 
-The webview holds the session cookie, so it makes every server call and hands the answers to
-the Tauri side; the Tauri side never talks to the server for e2ee (apart from link previews,
-which only the sender fetches).
+The webview makes every server call (through `serverFetch`, which carries the session) and hands
+the answers to the e2ee commands; those commands never talk to the server (apart from link
+previews, which only the sender fetches).
 
 ### Cache tables (schemas v6 and v7)
 

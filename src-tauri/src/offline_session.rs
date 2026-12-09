@@ -1,11 +1,12 @@
 //! The account this device was last signed in to, so the app can open offline.
 //!
-//! On a cold start the webview checks its session cookie with the server's `me` query. When
-//! the server cannot be reached, this record says who was signed in, so the app skips the
-//! sign-in screen and shows that account's local message cache (`message_cache`) until the
-//! server answers again. The session itself stays in the webview's cookie: the record keeps who
-//! the account is and the session's CSRF token, which the app sends in `X-CSRF-Token` because
-//! it cannot read the cookie of a server on another host. It never keeps the session token.
+//! On a cold start the webview checks the session with the server's `me` query. When the
+//! server cannot be reached, this record says who was signed in, so the app skips the sign-in
+//! screen and shows that account's local message cache (`message_cache`) until the server
+//! answers again. The session itself is the cookie in the app server's jar
+//! (`relay::home`): the record keeps who the account is and the session's CSRF token, which the
+//! app sends in `X-CSRF-Token` because the page cannot read that cookie. It never keeps the
+//! session token.
 //!
 //! An explicit sign-out is recorded too (`SignedOut`): the next start then lands on sign-in
 //! even if the server still accepts the old cookie (the sign-out request failed offline).

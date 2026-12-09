@@ -4,6 +4,7 @@
 // A git source's tree is checked by the desktop after its checkout.
 
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import type { AppPlatform } from "../../../core/runtime/runtime";
 import { safeInvoke } from "../../../core/tauri/safeInvoke";
 import {
@@ -168,7 +169,7 @@ export function bundleRequest(bundleUrl: string): { url: string; credentials: Re
 
 /**
  * Step 5 for a bundle source: fetch the entry's bundle and check it. The server's own copy is
- * fetched from the webview with the session on every platform. A bundle on another host is
+ * fetched with the session ({@link serverFetch}) on every platform. A bundle on another host is
  * fetched through the desktop host's `plugin_fetch_bundle` command on the desktop, which reads
  * hosts that send no `Access-Control-Allow-Origin`, and through the RIM server in the browser.
  * Either way the bytes must hash to the signed SHA-256.
@@ -180,7 +181,7 @@ export function bundleRequest(bundleUrl: string): { url: string; credentials: Re
 export async function fetchEntryBundle(
   check: VerifiedEntry,
   platform: AppPlatform,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = serverFetch,
   invokeImpl: InvokeImpl = safeInvoke,
 ): Promise<Uint8Array> {
   const source = check.statement.source;

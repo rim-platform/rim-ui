@@ -43,6 +43,13 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   `agents.send_conversation_to_cloud` and `agents.new_cloud_task`, so a plugin's
   `runs_commands` can't name them.
 
+### Fixed
+
+- The macOS desktop app stays signed in after you sign in, instead of showing "Failed to load
+  workspaces": the desktop app no longer depends on the webview accepting cross-site cookies,
+  and keeps its session with the server itself. Linux and Windows users stay signed in through
+  the update.
+
 ### Security
 
 - The desktop app's `serde_json` library is updated to 1.0.157, past RUSTSEC-2026-0649 and
