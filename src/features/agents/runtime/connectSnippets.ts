@@ -64,6 +64,22 @@ export const TOOL_SETUPS: readonly ToolSetup[] = [
       }),
   },
   {
+    id: "copilot-cli",
+    label: "Copilot CLI",
+    where: "Add this to ~/.copilot/mcp-config.json, merged with what is already there.",
+    snippet: (address, token) =>
+      json({
+        mcpServers: {
+          rim: {
+            type: "http",
+            url: address,
+            headers: { Authorization: `Bearer ${token}` },
+            tools: ["*"],
+          },
+        },
+      }),
+  },
+  {
     id: "cursor",
     label: "Cursor",
     where: "Add this to ~/.cursor/mcp.json, merged with what is already there.",

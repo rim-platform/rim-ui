@@ -96,6 +96,7 @@ describe("ConnectAgentDialog", () => {
       "Codex",
       "opencode",
       "Gemini CLI",
+      "Copilot CLI",
       "Cursor",
       "VS Code",
       "Generic",
@@ -131,6 +132,9 @@ describe("ConnectAgentDialog", () => {
     });
     expect(JSON.parse(snippet("gemini-cli"))).toEqual({
       mcpServers: { rim: { httpUrl: ADDRESS, headers } },
+    });
+    expect(JSON.parse(snippet("copilot-cli"))).toEqual({
+      mcpServers: { rim: { type: "http", url: ADDRESS, headers, tools: ["*"] } },
     });
     expect(JSON.parse(snippet("cursor"))).toEqual({
       mcpServers: { rim: { url: ADDRESS, headers } },

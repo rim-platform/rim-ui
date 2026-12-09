@@ -98,6 +98,7 @@ function catalog(
     ["goose", "Goose", "Apache-2.0"],
     ["codex", "Codex", "Apache-2.0"],
     ["gemini-cli", "Gemini CLI", "Apache-2.0"],
+    ["github-copilot", "GitHub Copilot", "proprietary"],
   ].map(([presetId, name, license]) => {
     const change = changes[presetId] ?? {};
     const available =

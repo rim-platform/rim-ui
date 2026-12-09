@@ -602,7 +602,14 @@ async fn each_archive_format_installs_and_is_allowed() {
         .collect();
     assert_eq!(
         ids,
-        ["claude-code", "opencode", "goose", "codex", "gemini-cli"]
+        [
+            "claude-code",
+            "opencode",
+            "goose",
+            "codex",
+            "gemini-cli",
+            "github-copilot"
+        ]
     );
     let goose = &catalog.agents[2];
     assert_eq!(goose.installed.as_ref().unwrap().agent.version, "1.0.0");
@@ -849,7 +856,7 @@ async fn a_failed_registry_still_lists_what_is_installed() {
     lock(&h.server.files).remove("/registry.json");
     h.installer.sources.net.forget_registry();
     let catalog = h.installer.catalog().await;
-    assert_eq!(catalog.agents.len(), 5);
+    assert_eq!(catalog.agents.len(), 6);
     assert!(catalog.agents[2].installed.is_some());
     assert!(catalog.agents.iter().all(|entry| entry.available.is_none()));
     assert!(catalog.agents[2]
