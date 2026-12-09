@@ -312,7 +312,7 @@ export const MessageItem = memo(function MessageItem({
     >
       {hideAvatar ? (
         // Preserve alignment: invisible placeholder matching avatar width
-        <div className={cn("shrink-0", isCompact ? "w-6" : "w-10")} />
+        <div className={cn("shrink-0", isCompact ? "w-5" : "w-8")} />
       ) : (
         <MessageAvatar
           authorId={message.authorId}
@@ -337,19 +337,14 @@ export const MessageItem = memo(function MessageItem({
             </div>
           ) : (
             <div className="relative">
-              {postedByAgent ? (
-                // The mark stays in the gutter beside the text; the time before it shows on hover.
-                <span className="absolute right-full top-0.5 mr-1.5 flex items-center gap-1">
-                  <span className="text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
-                    {formatShortTime(message.sentAt)}
-                  </span>
-                  {agentMark}
-                </span>
-              ) : (
-                <span className="absolute -left-12 top-0.5 text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
+              {/* In the gutter beside the text: the time on hover, then an agent's mark, level with the
+                  first line when the time takes two. */}
+              <span className="absolute right-full top-0.5 mr-1.5 flex items-center gap-1">
+                <span className="text-right text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
                   {formatShortTime(message.sentAt)}
                 </span>
-              )}
+                {agentMark && <span className="flex h-4 self-start">{agentMark}</span>}
+              </span>
               {replyQuote}
               {content("grouped")}
             </div>
