@@ -6,6 +6,7 @@ mod agent_installer;
 mod agent_proxy;
 mod agent_runner;
 mod app_identity;
+mod cloud_agents;
 mod desktop_shell;
 mod e2ee;
 mod history_archive;
@@ -307,6 +308,16 @@ pub fn run() {
             agent_installer::agent_installer_catalog,
             agent_installer::agent_installer_install,
             agent_installer::agent_installer_remove,
+            cloud_agents::cloud_agent_github_status,
+            cloud_agents::cloud_agent_github_connect,
+            cloud_agents::cloud_agent_github_check,
+            cloud_agents::cloud_agent_github_disconnect,
+            cloud_agents::cloud_agent_github_start,
+            cloud_agents::cloud_agent_github_task,
+            cloud_agents::cloud_agent_claude_routines,
+            cloud_agents::cloud_agent_claude_save_routine,
+            cloud_agents::cloud_agent_claude_remove_routine,
+            cloud_agents::cloud_agent_claude_fire,
         ])
         .build(context)
         .expect("error while building tauri application")
