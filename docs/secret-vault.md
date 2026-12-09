@@ -2,15 +2,15 @@
 
 The desktop app keeps its secrets in one encrypted file: the message cache keys, the history
 archive keys and cloud refresh tokens, the offline session record, the key identity records and
-pending device links, the AI provider keys, and the secret settings of plugins. The OS credential store holds a single entry, the
-key that opens the file. The code is `src-tauri/src/secret_store.rs`.
+pending device links, the AI provider keys, the cloud agents' tokens, and the secret settings of
+plugins. The OS credential store holds a single entry, the key that opens the file. The code is `src-tauri/src/secret_store.rs`.
 
 What the vault keeps for one account is sealed a second time under that account's data key, and
 opens only while the account is unlocked: the keys of its key identity record (its names stay
 readable, for the sign-in list), its pending device links, its message cache keys and its plugins' secret
 settings (`account-password.md`, "What the data key seals"). The history archive keys, AI provider
-keys, the offline session record and the key identity index are the app's, not an account's, and
-stay under the vault key alone.
+keys, the cloud agents' tokens, the offline session record and the key identity index are the
+app's, not an account's, and stay under the vault key alone.
 
 Keeping the secrets out of the credential store lifts its size limit (Windows Credential Manager
 takes about 2.5 KB per credential, and `keyring` stores strings as UTF-16) and asks a Linux
@@ -52,6 +52,21 @@ desktop keyring for one key per run instead of one record at a time.
 - One lock in the process serializes every read, write and delete. The file is read on every
   call; besides the key, the only thing remembered between calls is which names the credential
   store does not hold (below).
+
+## Cloud agent tokens
+
+Two app-wide records, like the AI provider keys (`provider:*`), hold what the cloud agents need.
+No command returns a token to the webview; the app reads the record on every call and makes the
+request itself.
+
+- `cloud-agent:github`: JSON `{"token": "…", "login": "…"}`, the GitHub token that starts Copilot
+  cloud agent tasks and the login GitHub gave for it. It is written only after GitHub accepted the
+  token, and deleted when the person disconnects GitHub.
+- `cloud-agent:claude-routines`: a JSON array of the saved Claude Code routines,
+  `[{"id": "trig_…", "name": "…", "repos": "…", "url": "…", "token": "sk-ant-…"}]`, where `url` is
+  the routine's trigger URL on `https://api.anthropic.com` and `token` its trigger token. The list
+  the webview reads holds only `id`, `name` and `repos`. Removing the last routine deletes the
+  record.
 
 ## Plugin secret settings
 
