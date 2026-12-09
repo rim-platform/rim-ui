@@ -110,8 +110,12 @@ npm ci
 
 ```sh
 npm run tauri dev            # the desktop app with hot reload
-npm run tauri build          # installers for this platform
+npm run tauri build          # installers for this platform, for a server on localhost
 ```
+
+An app built this way connects only to `localhost`. For one that signs in to the public relay or
+any other HTTPS server, build it as `docs/install.md` ("Build from source") says, with
+`--config src-tauri/tauri.release.conf.json`.
 
 One copy of the app runs per data directory: starting it again brings the running window forward,
 and that includes `npm run tauri dev` while an installed RIM is running. To run a second copy on
