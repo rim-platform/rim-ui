@@ -390,6 +390,17 @@ mod tests {
 
         package(
             root,
+            "@github/copilot",
+            serde_json::json!({ "bin": { "copilot": "npm-loader.js" } }),
+            &["npm-loader.js"],
+        );
+        assert_eq!(
+            package_bin(root, "@github/copilot").unwrap(),
+            root.join("node_modules/@github/copilot/npm-loader.js")
+        );
+
+        package(
+            root,
             "@agentclientprotocol/codex-acp",
             serde_json::json!({ "bin": { "other": "o.js", "codex-acp": "./bin/codex-acp.js" } }),
             &["bin/codex-acp.js", "o.js"],
