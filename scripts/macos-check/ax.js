@@ -9,7 +9,8 @@
 //   value <role> <text>      prints that element's value
 //   front                    brings the process to the front
 //   type <text>              types the text into the front process
-//   quit                     presses Command-Q in the front process
+//   menu-quit                chooses the Quit item of the app's menu, printing its name
+//   key-quit                 presses Command-Q in the front process
 //
 // <text> matches an element's name, description, value or placeholder: `=text` (or plain text)
 // exactly, `^text` as a prefix, `~text` anywhere. <role> is an AX role such as AXButton, or `*`.
@@ -127,11 +128,27 @@ function run(argv) {
     se.keystroke(rest[0]);
     return "typed";
   }
-  if (command === "quit") {
+  if (command === "menu-quit") {
+    proc.frontmost = true;
+    delay(0.2);
+    for (const item of proc.menuBars[0].menuBarItems()) {
+      const quit = safe(
+        () => item.menus[0].menuItems.whose({ name: { _beginsWith: "Quit" } })(),
+        [],
+      );
+      if (quit.length > 0) {
+        const name = quit[0].name();
+        quit[0].click();
+        return name;
+      }
+    }
+    throw new Error("no Quit item in the app's menus");
+  }
+  if (command === "key-quit") {
     proc.frontmost = true;
     delay(0.2);
     se.keystroke("q", { using: "command down" });
-    return "quit";
+    return "Command-Q";
   }
 
   const windows = proc.windows();

@@ -195,21 +195,45 @@ launch() {
   shot "launched-$tag"
 }
 
+gone() { ! kill -0 "$pid" 2>/dev/null; }
+
+# Waits up to the given number of seconds for the app's process to exit.
+wait_gone() {
+  for _ in $(seq 1 "$1"); do
+    gone && return 0
+    sleep 1
+  done
+  gone
+}
+
+# Quits the app as a person would, from its menu, then with Command-Q; the quit Apple event and
+# SIGTERM follow with a warning when neither worked.
 quit_app() {
-  local how="Command-Q"
-  ax quit >/dev/null 2>&1 || log "Command-Q could not be sent"
-  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-  if kill -0 "$pid" 2>/dev/null; then
+  local how="nothing" item
+  if item=$(ax menu-quit 2>&1); then
+    how="the menu item \"$item\""
+    log "chose $how"
+  else
+    log "the menu's Quit item could not be chosen: $item"
+  fi
+  if ! wait_gone 20; then
+    shot "still-running-after-menu-quit"
+    how="Command-Q"
+    ax key-quit >/dev/null 2>&1 || log "Command-Q could not be sent"
+  fi
+  if ! wait_gone 20; then
+    shot "still-running-after-command-q"
+    echo "::warning title=macOS check ($expect)::neither the Quit menu item nor Command-Q quit the app within 20 s each"
     how="the quit Apple event"
     bounded 20 osascript -e "tell application id \"$bundle_id\" to quit" || true
-    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    wait_gone 20 || true
   fi
-  if kill -0 "$pid" 2>/dev/null; then
+  if ! gone; then
     how="SIGTERM"
     kill -TERM "$pid" 2>/dev/null || true
-    for _ in $(seq 1 10); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    wait_gone 10 || true
   fi
-  kill -0 "$pid" 2>/dev/null && fail "the app did not exit"
+  gone || fail "the app did not exit"
   log "the app exited after $how"
 }
 
