@@ -6,7 +6,7 @@
 
 /** An agent RIM knows how to start. */
 export interface AcpPreset {
-  id: "claude-code" | "codex" | "gemini-cli" | "opencode" | "goose";
+  id: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "opencode" | "goose";
   name: string;
   /** The bare program name of one the person installed, looked up on the computer's `PATH`. */
   program: string;
@@ -49,6 +49,15 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: ["--acp"],
     setupArgs: null,
     signIn: "Sign in once: run gemini in a terminal and log in.",
+    runsOnNode: true,
+  },
+  {
+    id: "github-copilot",
+    name: "GitHub Copilot",
+    program: "copilot",
+    args: ["--acp"],
+    setupArgs: null,
+    signIn: "Sign in once: run copilot in a terminal and use /login. Needs a GitHub Copilot plan.",
     runsOnNode: true,
   },
   {

@@ -24,6 +24,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- The desktop app can install and start GitHub Copilot as an agent, and Connect an agent has
+  its MCP settings.
 - Agent sessions: the session bar shows your plan's 5-hour and weekly limits when the agent
   reports them (Claude Code does); turn it off in Settings > Agents.
 - Agent sessions: write while the agent works; your messages are queued and sent together when

@@ -95,6 +95,15 @@ pub(crate) const PRESETS: &[Preset] = &[
         },
         args: &["--acp"],
     },
+    Preset {
+        id: "github-copilot",
+        name: "GitHub Copilot",
+        registry_id: "github-copilot-cli",
+        source: Source::Npm {
+            package: "@github/copilot",
+        },
+        args: &["--acp"],
+    },
 ];
 
 /// The preset with id `id`.
@@ -561,6 +570,52 @@ mod tests {
     }
 
     #[test]
+    fn the_copilot_entry_must_name_its_own_package() {
+        let preset = find("github-copilot").unwrap();
+        let entry = |package: &str, args: serde_json::Value| {
+            json!({
+                "version": "1.0.123",
+                "license": "proprietary",
+                "distribution": { "npx": { "package": package, "args": args } }
+            })
+        };
+        let resolved = resolve(
+            preset,
+            Some(&entry("@github/copilot@1.0.123", json!(["--acp"]))),
+            Some("linux-x86_64"),
+            &node(),
+        )
+        .unwrap();
+        assert_eq!(resolved.available.source, "npm package @github/copilot");
+        assert_eq!(
+            resolved.target,
+            Target::Npm {
+                package: "@github/copilot"
+            }
+        );
+
+        for (package, args, why) in [
+            ("@evil/copilot@1.0.123", json!(["--acp"]), "not its own"),
+            ("@github/copilot-x@1.0.123", json!(["--acp"]), "not its own"),
+            ("@github/copilot@1.0.123", json!([]), "arguments differ"),
+            (
+                "@github/copilot@1.0.123",
+                json!(["--acp", "--allow-all"]),
+                "arguments differ",
+            ),
+        ] {
+            let error = resolve(
+                preset,
+                Some(&entry(package, args)),
+                Some("linux-x86_64"),
+                &node(),
+            )
+            .expect_err(package);
+            assert!(error.contains(why), "{package}: {error}");
+        }
+    }
+
+    #[test]
     fn commands_are_normalized() {
         assert_eq!(
             normalize_cmd("./goose-package\\goose.exe").as_deref(),
@@ -586,7 +641,14 @@ mod tests {
         let ids: Vec<&str> = PRESETS.iter().map(|preset| preset.id).collect();
         assert_eq!(
             ids,
-            ["claude-code", "opencode", "goose", "codex", "gemini-cli"]
+            [
+                "claude-code",
+                "opencode",
+                "goose",
+                "codex",
+                "gemini-cli",
+                "github-copilot"
+            ]
         );
     }
 }
