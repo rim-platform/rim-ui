@@ -42,6 +42,8 @@ import { queryClient } from "../../../../core/query/queryClient";
 import { makeConversation } from "../../../conversations/__fixtures__/conversations";
 import { useRelayStore } from "../../../relay/state/useRelayStore";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE } from "./messageContext";
+import { CLOUD_DESKTOP_ONLY } from "../../../agents/cloud/cloudAgentsIpc";
+import { closeSendToCloud, useSendToCloudStore } from "../../../agents/cloud/useSendToCloudStore";
 import {
   AGENT_COMMANDS,
   CONNECT_DESKTOP_ONLY_MESSAGE,
@@ -66,6 +68,9 @@ const IDS = [
   "agents.stop_session",
   "agents.ask_about_message",
   "agents.ask_about_conversation",
+  "agents.send_message_to_cloud",
+  "agents.send_conversation_to_cloud",
+  "agents.new_cloud_task",
 ];
 
 const executeBackend = vi.fn();
@@ -335,6 +340,97 @@ describe("agent commands", () => {
       await runIn("agents.ask_about_conversation", CHANNEL);
       expect(toast.info).toHaveBeenCalledWith(NOT_FOR_DIRECT);
       expect(useAskAgentStore.getState().choosing).toBeNull();
+    });
+  });
+
+  describe("send_message_to_cloud, send_conversation_to_cloud and new_cloud_task", () => {
+    const CHANNEL = { workspaceId: "ws-1", conversationId: "conv-1" };
+    const CLOUD_COMMANDS = [
+      "agents.send_message_to_cloud",
+      "agents.send_conversation_to_cloud",
+      "agents.new_cloud_task",
+    ];
+
+    function runIn(id: string, commandContext: Record<string, unknown>) {
+      const command = LOCAL_COMMANDS.find((c) => c.id === id)!;
+      return dispatchCommand(command, executeBackend, { commandContext });
+    }
+
+    function cache(overrides: Parameters<typeof makeConversation>[0] = {}) {
+      queryClient.setQueryData(queryKeys.conversations("ws-1"), {
+        items: [makeConversation(overrides)],
+      });
+      queryClient.setQueryData(queryKeys.myServers(), [{ id: "ws-1", name: "Acme" }]);
+    }
+
+    afterEach(() => {
+      queryClient.clear();
+      closeSendToCloud();
+      useRelayStore.setState({ info: null });
+    });
+
+    it("opens the dialog for the open channel", async () => {
+      cache();
+      await runIn("agents.send_conversation_to_cloud", CHANNEL);
+      expect(useSendToCloudStore.getState()).toMatchObject({
+        open: true,
+        subject: { ...CHANNEL, messageId: null, channelName: "general", workspaceName: "Acme" },
+      });
+    });
+
+    it("opens the dialog for the selected message", async () => {
+      cache();
+      await runIn("agents.send_message_to_cloud", { ...CHANNEL, selectedMessageId: "msg-7" });
+      expect(useSendToCloudStore.getState().subject).toMatchObject({ messageId: "msg-7" });
+    });
+
+    it("opens a new task with no channel", async () => {
+      await runIn("agents.new_cloud_task", {});
+      expect(useSendToCloudStore.getState()).toMatchObject({ open: true, subject: null });
+    });
+
+    it("asks for a message, and for a conversation, first", async () => {
+      cache();
+      await runIn("agents.send_message_to_cloud", CHANNEL);
+      expect(toast.info).toHaveBeenLastCalledWith(SELECT_A_MESSAGE);
+      await runIn("agents.send_conversation_to_cloud", { workspaceId: "ws-1" });
+      expect(toast.info).toHaveBeenLastCalledWith(OPEN_A_CONVERSATION);
+      expect(useSendToCloudStore.getState().open).toBe(false);
+    });
+
+    it.each([
+      ["a direct message", { conversationType: ConversationTypeEnum.DIRECT }, NOT_FOR_DIRECT],
+      ["a group", { conversationType: ConversationTypeEnum.GROUP }, NOT_FOR_DIRECT],
+      ["an encrypted channel", { encryptedAt: "2026-10-01T09:00:00Z" }, NOT_FOR_ENCRYPTED],
+    ])("refuses %s", async (_what, overrides, sentence) => {
+      cache(overrides);
+      for (const id of ["agents.send_conversation_to_cloud", "agents.send_message_to_cloud"]) {
+        vi.mocked(toast.info).mockClear();
+        await runIn(id, { ...CHANNEL, selectedMessageId: "msg-7" });
+        expect(toast.info, id).toHaveBeenCalledWith(sentence);
+      }
+      expect(useSendToCloudStore.getState().open).toBe(false);
+    });
+
+    it("refuses each outside the desktop app", async () => {
+      vi.mocked(detectPlatform).mockReturnValue("web");
+      cache();
+      for (const id of CLOUD_COMMANDS) {
+        vi.mocked(toast.info).mockClear();
+        await runIn(id, { ...CHANNEL, selectedMessageId: "msg-7" });
+        expect(toast.info, id).toHaveBeenCalledWith(CLOUD_DESKTOP_ONLY);
+      }
+      expect(useSendToCloudStore.getState().open).toBe(false);
+    });
+
+    it("never runs one for the AI agent, a plugin or another caller", () => {
+      cache();
+      for (const id of CLOUD_COMMANDS) {
+        expect(AGENT_MANAGEMENT_COMMAND_IDS.has(id), id).toBe(true);
+        expect(runDesktopLocalCommand(id), id).toBe(false);
+        expect(LOCAL_COMMANDS.find((c) => c.id === id)?.pluginRunnable, id).toBeUndefined();
+      }
+      expect(useSendToCloudStore.getState().open).toBe(false);
     });
   });
 

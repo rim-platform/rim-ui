@@ -3,6 +3,7 @@ import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-li
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { createTestQueryClient } from "../../../test/utils";
+import { closeSendToCloud, useSendToCloudStore } from "../../agents/cloud/useSendToCloudStore";
 import type { MessageItem } from "../../../core/types/messages";
 import {
   CommandInitiator,
@@ -921,6 +922,29 @@ describe("useMessageContextMenu — ask an agent", () => {
     platform.current = "web";
     await openOn(makeConversation());
     expect(labels()).not.toContain("Ask agent…");
+    expect(labels().some((l) => l.startsWith("Send to a cloud agent…"))).toBe(false);
+  });
+
+  it("sends the message to a cloud agent, right after Ask agent…, through its command", async () => {
+    await openOn(makeConversation());
+    const all = labels();
+    const ask = all.indexOf("Ask agent…");
+    expect(all[ask + 1]).toBe("Send to a cloud agent…Copilot or Claude Code works on a repo");
+    fireEvent.click(
+      screen.getByRole("menuitem", {
+        name: "Send to a cloud agent…: Copilot or Claude Code works on a repo",
+      }),
+    );
+    await waitFor(() =>
+      expect(useSendToCloudStore.getState().subject).toEqual({
+        workspaceId: "ws-1",
+        conversationId: "conv-1",
+        messageId: "msg-1",
+        channelName: "general",
+        workspaceName: "Acme",
+      }),
+    );
+    closeSendToCloud();
   });
 
   it.each([
@@ -930,5 +954,6 @@ describe("useMessageContextMenu — ask an agent", () => {
   ])("is not offered in %s", async (_what, overrides) => {
     await openOn(makeConversation(overrides));
     expect(labels()).not.toContain("Ask agent…");
+    expect(labels().some((l) => l.startsWith("Send to a cloud agent…"))).toBe(false);
   });
 });

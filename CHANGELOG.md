@@ -28,11 +28,18 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   reports them (Claude Code does); turn it off in Settings > Agents.
 - Agent sessions: write while the agent works; your messages are queued and sent together when
   its turn ends.
+- The desktop app can hand a message or a channel's latest messages to GitHub Copilot's cloud
+  agent or a Claude Code routine. You see exactly what is sent first, the task list is on the
+  Agent sessions page's new Cloud tab, and Copilot tasks report when they wait for you or open a
+  pull request.
 
 ### Changed
 
 - Agent sessions: runs of the agent's actions fold into one line, such as "14 actions · 8
   commands, 4 reads, 2 edits", that opens to show each one.
+- Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.send_message_to_cloud`,
+  `agents.send_conversation_to_cloud` and `agents.new_cloud_task`, so a plugin's
+  `runs_commands` can't name them.
 
 ### Security
 

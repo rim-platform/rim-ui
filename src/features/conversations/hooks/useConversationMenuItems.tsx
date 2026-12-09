@@ -66,8 +66,8 @@ type PendingDialog = {
  * - A channel: Join channel first for a public one the viewer is not in, then Mark as read
  *   (when unread) or Mark as unread (when read, on a host with read markers, unless what is
  *   loaded shows nothing by someone else), Notifications, Members, Invite people…, Edit topic…
- *   (Owner, Moderator or a private channel's creator), Ask agent about #name (in the desktop
- *   app, on a channel that isn't encrypted), Assign keybind…, the
+ *   (Owner, Moderator or a private channel's creator), Ask agent about #name and Send #name to
+ *   a cloud agent… (in the desktop app, on a channel that isn't encrypted), Assign keybind…, the
  *   Owner/Moderator's Moderation section (Slow mode…, Who can post… unless the server has no
  *   posting policies, New webhook… on a plaintext channel when the server has incoming webhooks,
  *   Archive channel… or Unarchive channel),
@@ -254,6 +254,11 @@ export function useConversationMenuItems(workspaceId: string | null): {
           id: "ask-agent",
           label: `Ask agent about ${name}`,
           onSelect: () => run("agents.ask_about_conversation"),
+        });
+        items.push({
+          id: "send-to-cloud",
+          label: `Send ${name} to a cloud agent…`,
+          onSelect: () => run("agents.send_conversation_to_cloud"),
         });
       }
 

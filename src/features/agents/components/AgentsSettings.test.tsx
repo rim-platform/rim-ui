@@ -34,6 +34,11 @@ vi.mock("./AgentProgramsSection", () => ({
   AgentProgramsSection: () => <h3>Agents RIM starts</h3>,
 }));
 
+// Its own tests cover it; here it would call the desktop app's cloud agent commands.
+vi.mock("../cloud/CloudAgentsSection", () => ({
+  CloudAgentsSection: () => <h3>Cloud agents</h3>,
+}));
+
 vi.mock("./AgentRunsDialog", () => ({
   AgentRunsDialog: ({ agent }: { agent: { name: string } | null }) => (
     <h2>{agent ? `Runs of ${agent.name}` : "All runs"}</h2>

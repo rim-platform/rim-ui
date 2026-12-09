@@ -79,8 +79,8 @@ function selectedTextIn(messageId: string): string | null {
  * The message context menu of a conversation, in this order: Add reaction, Copy selection
  * (while text of the message is selected) and Copy text, Reply, Reply in thread, Forward, Pin or
  * Unpin, Mark unread from here (a top-level message of the main timeline, on a host with read
- * markers), Ask agent… (in the desktop app, in a channel that isn't encrypted); then Edit and
- * Delete on the viewer's own message, Report on someone else's; a
+ * markers), Ask agent… and Send to a cloud agent… (in the desktop app, in a channel that isn't
+ * encrypted); then Edit and Delete on the viewer's own message, Report on someone else's; a
  * Moderation section with Delete for an Owner or Moderator; then the plugins' message actions.
  * Add reaction, Reply in thread and Pin or Unpin are left out where the channel's posting policy
  * keeps the viewer from them. Each item runs its command as a context-menu run on the message it
@@ -210,6 +210,12 @@ export function useMessageContextMenu({
           id: "ask-agent",
           label: "Ask agent…",
           onSelect: () => run("agents.ask_about_message"),
+        });
+        result.push({
+          id: "send-to-cloud",
+          label: "Send to a cloud agent…",
+          detail: "Copilot or Claude Code works on a repo",
+          onSelect: () => run("agents.send_message_to_cloud"),
         });
       }
 

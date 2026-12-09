@@ -29,8 +29,11 @@ export type MainSurface =
    * from outside every workspace.
    */
   | { kind: "dm-requests"; workspaceId: string | null }
-  /** The agent sessions RIM started on this computer: those running and the recent ones. */
-  | { kind: "agent-sessions" }
+  /**
+   * The agent sessions page: on its `local` tab (the default) the sessions RIM started on this
+   * computer, running and recent; on its `cloud` tab the tasks handed to cloud agents.
+   */
+  | { kind: "agent-sessions"; tab?: "local" | "cloud" }
   /** One agent session, by RIM's key for it. */
   | { kind: "agent-session"; key: string };
 
