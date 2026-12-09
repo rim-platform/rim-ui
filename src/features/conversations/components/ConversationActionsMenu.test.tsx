@@ -65,6 +65,7 @@ import {
   serveCommands,
 } from "../../../test/clickCommands";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { closeSendToCloud, useSendToCloudStore } from "../../agents/cloud/useSendToCloudStore";
 
 /** The server commands the menu and its dialogs run, which the workspace's server lists. */
 const MENU_COMMANDS = [
@@ -844,6 +845,27 @@ describe("ConversationActionsMenu — ask an agent", () => {
     serve(ServerMemberRoleGql.MEMBER);
     await openMenu(makeConversation(), ServerMemberRoleGql.MEMBER);
     expect(menuLabels().some((l) => l.startsWith("Ask agent"))).toBe(false);
+    expect(menuLabels().some((l) => l.startsWith("Send #general"))).toBe(false);
+  });
+
+  it("sends the menu's channel to a cloud agent, right after Ask agent, through its command", async () => {
+    serve(ServerMemberRoleGql.MEMBER);
+    await openMenu(makeConversation(), ServerMemberRoleGql.MEMBER);
+    const labels = menuLabels();
+    expect(labels[labels.indexOf("Ask agent about #general") + 1]).toBe(
+      "Send #general to a cloud agent…",
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Send #general to a cloud agent…" }));
+    await waitFor(() =>
+      expect(useSendToCloudStore.getState().subject).toEqual({
+        workspaceId: "ws-1",
+        conversationId: "conv-1",
+        messageId: null,
+        channelName: "general",
+        workspaceName: "this workspace",
+      }),
+    );
+    closeSendToCloud();
   });
 
   it.each([
@@ -855,6 +877,7 @@ describe("ConversationActionsMenu — ask an agent", () => {
     serve(ServerMemberRoleGql.MEMBER);
     await openMenu(makeConversation(overrides), ServerMemberRoleGql.MEMBER);
     expect(menuLabels().some((l) => l.startsWith("Ask agent"))).toBe(false);
+    expect(menuLabels().some((l) => l.includes("to a cloud agent"))).toBe(false);
   });
 });
 

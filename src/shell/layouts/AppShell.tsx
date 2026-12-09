@@ -90,6 +90,8 @@ import { AuditLogPage } from "../../features/audit/components/AuditLogPage";
 import { AgentSessionPage } from "../../features/agents/components/sessions/AgentSessionPage";
 import { AgentSessionsPage } from "../../features/agents/components/sessions/AgentSessionsPage";
 import { AskAgentHost } from "../../features/agents/components/sessions/AskAgentDialogs";
+import { SendToCloudHost } from "../../features/agents/cloud/SendToCloudDialog";
+import { useCloudTaskPolling } from "../../features/agents/cloud/useCloudTaskPolling";
 import { StartAgentSessionDialogHost } from "../../features/agents/components/sessions/StartAgentSessionDialog";
 import { HomePage } from "../../features/home/components/HomePage";
 import { UnreadsPage } from "../../features/unreads/components/UnreadsPage";
@@ -179,6 +181,7 @@ function UnlockedShell() {
   usePluginPrincipalSync();
   usePluginChatRelay();
   useWebPluginRuntime();
+  useCloudTaskPolling();
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const zenMode = useShellStore((s) => s.zenMode);
   const { capabilities } = useRuntime();
@@ -684,6 +687,7 @@ function WorkspaceShell() {
           <CommandArgumentsDialog />
           <StartAgentSessionDialogHost />
           <AskAgentHost />
+          <SendToCloudHost />
           <ConversationActionConfirmHost />
           <WorkspaceActionDialogs />
           <AppCommandDialogs />

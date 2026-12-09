@@ -1,10 +1,16 @@
+import { useId, useRef, type KeyboardEvent } from "react";
+
 import { detectPlatform } from "../../../../core/runtime/runtime";
+import { useShellStore } from "../../../../shell/state/useShellStore";
 import { Button } from "../../../../shared/ui/Button";
 import { HoverTooltip } from "../../../../shared/ui/HoverTooltip";
+import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { CloudTasksPanel } from "../../cloud/CloudTasksPanel";
+import { useCloudTasksStore } from "../../cloud/useCloudTasksStore";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import {
   isLiveStatus,
@@ -34,7 +40,18 @@ export function PageBar({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The agent sessions page: the sessions running now and the recent ones. */
+/** The agent sessions page's tabs, in order. */
+const TABS = [
+  { id: "local", label: "On this computer" },
+  { id: "cloud", label: "Cloud" },
+] as const;
+
+type SessionsTab = (typeof TABS)[number]["id"];
+
+/**
+ * The agent sessions page: on the desktop app, a tab with the sessions running now and the
+ * recent ones, and a tab with the tasks handed to cloud agents.
+ */
 export function AgentSessionsPage() {
   if (detectPlatform() !== "desktop") {
     return (
@@ -48,24 +65,62 @@ export function AgentSessionsPage() {
       </div>
     );
   }
-  return <SessionList />;
+  return <SessionTabs />;
 }
 
-function SessionList() {
+/** The sessions the local tab lists: the running ones, and the recent ones not running. */
+function useLocalSessions() {
   const sessions = useRunningAgentSessionsStore((s) => s.sessions);
   const recent = useAgentSessionsStore((s) => s.recent);
-  const hasPrograms = useAgentProgramsStore((s) => s.profiles.length > 0);
   const statuses = useStatuses(sessions);
-  const showStart = useStartAgentSessionStore((s) => s.show);
-
   const running = Object.keys(sessions).filter((key) => {
     const status = statuses[key];
     return status !== undefined && (isLiveStatus(status) || status === "failed");
   });
   const runningKeys = new Set(running);
   const recentShown = recent.filter((entry) => !runningKeys.has(entry.key));
-  const entryOf = (key: string) => recent.find((entry) => entry.key === key);
-  const empty = running.length === 0 && recentShown.length === 0;
+  return { sessions, recent, statuses, running, recentShown };
+}
+
+type LocalSessions = ReturnType<typeof useLocalSessions>;
+
+function SessionTabs() {
+  const surface = useShellStore((s) => s.mainSurface);
+  const selected: SessionsTab =
+    surface.kind === "agent-sessions" && surface.tab === "cloud" ? "cloud" : "local";
+  const local = useLocalSessions();
+  const cloudCount = useCloudTasksStore((s) => s.tasks.length);
+  const counts: Record<SessionsTab, number> = {
+    local: local.running.length + local.recentShown.length,
+    cloud: cloudCount,
+  };
+  const baseId = useId();
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const choose = (tab: SessionsTab) =>
+    useShellStore.getState().setMainSurface({ kind: "agent-sessions", tab });
+
+  const moveTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.findIndex((tab) => tab.id === selected);
+    const last = TABS.length - 1;
+    const next =
+      event.key === "ArrowRight"
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === "ArrowLeft"
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    choose(TABS[next].id);
+    tabsRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -74,76 +129,128 @@ function SessionList() {
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:px-6">
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <p className="min-w-0 flex-[1_1_16rem] text-sm text-rim-text-muted">
-              Agents RIM started on this computer. RIM keeps no transcripts: they stay in memory
-              while the app runs.
-            </p>
-            {!empty && hasPrograms && (
-              <Button type="button" size="sm" variant="secondary" onClick={showStart}>
-                Start a session
-              </Button>
-            )}
-          </header>
-
-          {empty && (
-            <div className="space-y-3 rounded-xl border border-rim-line bg-rim-panel p-6 text-center">
-              <p className="text-sm font-semibold text-rim-text">No agent sessions yet.</p>
-              {hasPrograms ? (
-                <Button type="button" size="sm" onClick={showStart}>
-                  Start a session
-                </Button>
-              ) : (
-                <>
-                  <p className="text-xs text-rim-text-muted">{ADD_PROGRAM_FIRST}</p>
-                  <Button type="button" size="sm" variant="secondary" onClick={openAgentsSettings}>
-                    Open Settings &gt; Agents
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-
-          {running.length > 0 && (
-            <section aria-labelledby="running-sessions" className="space-y-2">
-              <h2
-                id="running-sessions"
-                className="text-xs font-medium uppercase tracking-wider text-rim-text-faint"
+          <div
+            ref={tabsRef}
+            role="tablist"
+            aria-label="Agent sessions"
+            onKeyDown={moveTab}
+            className="flex flex-wrap gap-1 border-b border-rim-line"
+          >
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`${baseId}-tab-${tab.id}`}
+                aria-selected={tab.id === selected}
+                aria-controls={`${baseId}-panel`}
+                tabIndex={tab.id === selected ? 0 : -1}
+                onClick={() => choose(tab.id)}
+                className={cn(
+                  "-mb-px flex items-center gap-1.5 rounded-t-md border-b-2 px-3 py-1.5 text-sm transition-colors",
+                  tab.id === selected
+                    ? "border-rim-accent text-rim-text"
+                    : "border-transparent text-rim-text-muted hover:text-rim-text",
+                )}
               >
-                Running
-              </h2>
-              <ul className="space-y-2">
-                {running.map((key) => (
-                  <RunningRow
-                    key={key}
-                    sessionKey={key}
-                    session={sessions[key]}
-                    status={statuses[key]}
-                    entry={entryOf(key)}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {recentShown.length > 0 && (
-            <section aria-labelledby="recent-sessions" className="space-y-2">
-              <h2
-                id="recent-sessions"
-                className="text-xs font-medium uppercase tracking-wider text-rim-text-faint"
-              >
-                Recent
-              </h2>
-              <ul className="space-y-2">
-                {recentShown.map((entry) => (
-                  <RecentRow key={entry.key} entry={entry} inMemory={entry.key in sessions} />
-                ))}
-              </ul>
-            </section>
-          )}
+                {tab.label}
+                <span className="rounded-full border border-rim-line bg-rim-panel-soft px-1.5 text-xs text-rim-text-muted">
+                  {counts[tab.id]}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div
+            role="tabpanel"
+            id={`${baseId}-panel`}
+            aria-labelledby={`${baseId}-tab-${selected}`}
+            className="space-y-5"
+          >
+            {selected === "cloud" ? <CloudTasksPanel /> : <SessionList local={local} />}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function SessionList({ local }: { local: LocalSessions }) {
+  const { sessions, recent, statuses, running, recentShown } = local;
+  const hasPrograms = useAgentProgramsStore((s) => s.profiles.length > 0);
+  const showStart = useStartAgentSessionStore((s) => s.show);
+  const entryOf = (key: string) => recent.find((entry) => entry.key === key);
+  const empty = running.length === 0 && recentShown.length === 0;
+
+  return (
+    <>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <p className="min-w-0 flex-[1_1_16rem] text-sm text-rim-text-muted">
+          Agents RIM started on this computer. RIM keeps no transcripts: they stay in memory while
+          the app runs.
+        </p>
+        {!empty && hasPrograms && (
+          <Button type="button" size="sm" variant="secondary" onClick={showStart}>
+            Start a session
+          </Button>
+        )}
+      </header>
+
+      {empty && (
+        <div className="space-y-3 rounded-xl border border-rim-line bg-rim-panel p-6 text-center">
+          <p className="text-sm font-semibold text-rim-text">No agent sessions yet.</p>
+          {hasPrograms ? (
+            <Button type="button" size="sm" onClick={showStart}>
+              Start a session
+            </Button>
+          ) : (
+            <>
+              <p className="text-xs text-rim-text-muted">{ADD_PROGRAM_FIRST}</p>
+              <Button type="button" size="sm" variant="secondary" onClick={openAgentsSettings}>
+                Open Settings &gt; Agents
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
+      {running.length > 0 && (
+        <section aria-labelledby="running-sessions" className="space-y-2">
+          <h2
+            id="running-sessions"
+            className="text-xs font-medium uppercase tracking-wider text-rim-text-faint"
+          >
+            Running
+          </h2>
+          <ul className="space-y-2">
+            {running.map((key) => (
+              <RunningRow
+                key={key}
+                sessionKey={key}
+                session={sessions[key]}
+                status={statuses[key]}
+                entry={entryOf(key)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {recentShown.length > 0 && (
+        <section aria-labelledby="recent-sessions" className="space-y-2">
+          <h2
+            id="recent-sessions"
+            className="text-xs font-medium uppercase tracking-wider text-rim-text-faint"
+          >
+            Recent
+          </h2>
+          <ul className="space-y-2">
+            {recentShown.map((entry) => (
+              <RecentRow key={entry.key} entry={entry} inMemory={entry.key in sessions} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 

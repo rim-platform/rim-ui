@@ -21,6 +21,8 @@ import {
   requestStopAgentSession,
 } from "../../../agents/state/useAgentSessionsStore";
 import { askAgent } from "../../../agents/state/useAskAgentStore";
+import { CLOUD_DESKTOP_ONLY } from "../../../agents/cloud/cloudAgentsIpc";
+import { openSendToCloud } from "../../../agents/cloud/useSendToCloudStore";
 import { useConnectedAgentsStore } from "../../../agents/state/useConnectedAgentsStore";
 import { cannotAskAbout, type AskSubject } from "../../../agents/runtime/askContext";
 import { knownConversation } from "../../../conversations/api/useConversation";
@@ -39,9 +41,12 @@ import {
   APPROVE_AGENT_PAIRING,
   APPROVE_AGENT_REQUEST,
   CONNECT_AGENT,
+  NEW_CLOUD_TASK,
   OPEN_AGENT_SESSIONS,
   REFUSE_AGENT_PAIRING,
   REFUSE_AGENT_REQUEST,
+  SEND_CONVERSATION_TO_CLOUD,
+  SEND_MESSAGE_TO_CLOUD,
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
 } from "./agentCommandIds";
@@ -176,6 +181,21 @@ function askAbout(withMessage: boolean): LocalHandler {
   };
 }
 
+/**
+ * A command that opens "Send to a cloud agent" for the open channel, or a message in it, in the
+ * desktop app; the same channels as "Ask agent…", with the same reasons for any other.
+ */
+function sendToCloud(withMessage: boolean): LocalHandler {
+  return (_args, commandContext) => {
+    if (detectPlatform() !== "desktop") {
+      toast.info(CLOUD_DESKTOP_ONLY);
+      return;
+    }
+    const subject = askSubjectOf(commandContext, withMessage);
+    if (subject) openSendToCloud(subject);
+  };
+}
+
 export const AGENT_COMMANDS: CommandDefinition[] = [
   localCommand(
     APPROVE_AGENT_REQUEST,
@@ -268,6 +288,19 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "Ask Agent About Conversation…",
     "Choose an agent session and write a question about the open channel",
   ),
+  localCommand(
+    SEND_MESSAGE_TO_CLOUD,
+    "Agents",
+    "Send Message to a Cloud Agent…",
+    "Hand the selected message to GitHub Copilot or a Claude Code routine",
+  ),
+  localCommand(
+    SEND_CONVERSATION_TO_CLOUD,
+    "Agents",
+    "Send Channel to a Cloud Agent…",
+    "Hand the latest messages of this channel to a cloud agent",
+  ),
+  localCommand(NEW_CLOUD_TASK, "Agents", "New Cloud Agent Task…", "Hand a task to a cloud agent"),
 ];
 
 export const AGENT_HANDLERS: Record<string, LocalHandler> = {
@@ -353,6 +386,15 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
   },
   [ASK_AGENT_ABOUT_MESSAGE]: askAbout(true),
   [ASK_AGENT_ABOUT_CONVERSATION]: askAbout(false),
+  [SEND_MESSAGE_TO_CLOUD]: sendToCloud(true),
+  [SEND_CONVERSATION_TO_CLOUD]: sendToCloud(false),
+  [NEW_CLOUD_TASK]: () => {
+    if (detectPlatform() !== "desktop") {
+      toast.info(CLOUD_DESKTOP_ONLY);
+      return;
+    }
+    openSendToCloud(null);
+  },
 };
 
 /** The agent commands that ask for a connected agent in the palette before they run. */

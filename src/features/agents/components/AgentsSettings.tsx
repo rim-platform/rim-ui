@@ -32,6 +32,7 @@ import { BRIDGE_SWITCH_LABEL, ConnectAgentDialog } from "./ConnectAgentDialog";
 import { disconnectAgent } from "../acp/agentPrograms";
 import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
 import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
+import { CloudAgentsSection } from "../cloud/CloudAgentsSection";
 
 /** One row of the agent session display settings: what it is, and its switch. */
 function DisplayRow({
@@ -287,6 +288,8 @@ export function AgentsSettings() {
       )}
 
       <AgentProgramsSection />
+
+      <CloudAgentsSection />
 
       {detectPlatform() === "desktop" && <AgentSessionDisplaySection />}
 

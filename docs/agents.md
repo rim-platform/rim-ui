@@ -31,7 +31,9 @@ and [What RIM can't promise](#what-rim-cant-promise).
 - The **Assistant** is built into RIM, uses your own AI provider key and answers in a panel
   (<kbd>Ctrl+Shift+A</kbd>). It is set up in Settings > Assistant ([The assistant](ai-agent.md)).
 - **Agents** are programs on your computer, such as Claude Code or Codex, that you connect to RIM
-  or that RIM starts, and they see only what you grant. This page is about them.
+  or that RIM starts, and they see only what you grant. This page is about them, and about
+  **cloud agents**, which work on your repositories in their provider's cloud
+  ([Cloud agents](#cloud-agents)).
 - Both are in the desktop app only, and RIM works the same without either.
 
 The two are separate: what you allow one doesn't carry over to the other. Settings > Agents
@@ -463,6 +465,52 @@ with each id percent-encoded, and whose `name` is "#channel in <workspace>" or "
 conversation <id>, message <id>. Use RIM's tools to read it." The ids are the ones RIM's tools
 take: `workspaceId` and `channelId` for `rim_read_messages`, and the message's `id` in what it
 returns. RIM doesn't resolve `rim://` links itself; an agent reads them with its RIM tools.
+
+## Cloud agents
+
+A cloud agent works on your repositories in its provider's cloud, with your account there, and
+can open a pull request: GitHub Copilot's cloud agent, or a Claude Code routine you made at
+claude.ai. It never reaches RIM. You hand it one task, with the messages you choose, and the work
+happens on GitHub or claude.ai. The desktop app only; the web app says "Cloud agents need the
+desktop app."
+
+**Set it up once,** in Settings > Agents > **Cloud agents**. The tokens stay in this computer's
+vault, the webview never holds them, and they never reach a RIM server.
+
+- **GitHub Copilot.** **Connect…** asks for a fine-grained personal access token with the
+  repository permission **Agent tasks: Read and write**, for the repositories you want to use.
+  RIM checks it with GitHub and shows "Connected as <login>". You need a Copilot plan that
+  includes the cloud agent. **Check** asks GitHub again; **Remove** forgets the token, and tasks
+  already started keep running.
+- **Claude Code.** Make the routine at claude.ai/code/routines first, with its prompt and
+  repositories, then add an API trigger to it. **Add a routine…** takes a name, a note of its
+  repositories (only for you), the trigger URL and its token. RIM can start a routine but can't
+  see its progress. Starting one uses your Claude plan, up to 30 starts an hour per routine.
+
+**Send a task.** A message's menu has **Send to a cloud agent…**, a channel's menu **Send #channel
+to a cloud agent…**, and the commands **Send Message to a Cloud Agent…**, **Send Channel to a
+Cloud Agent…** and **New Cloud Agent Task…** do the same. Direct messages, groups and encrypted
+conversations can't be sent, as with **Ask agent**.
+
+1. **Choose the agent and where.** For Copilot, the repository (`owner/repo`) and a branch, or
+   the default branch, and whether it opens a pull request. For Claude Code, the routine. RIM
+   remembers the choice for the channel on this computer.
+2. **Say what it should do,** and check the messages that go with it: from a message, that one
+   and the four before it; from a channel, the last ten. Remove any with ×, or add earlier ones,
+   up to 50.
+3. **Review.** RIM shows the whole text exactly as it is sent, with hidden characters made
+   visible, and says that it goes to GitHub or Anthropic, naming the others whose messages are in
+   it. Send stays disabled for a second. Nothing leaves RIM before you send it.
+
+**Post a link in #channel when it starts** (off by default) sends an ordinary message from you,
+"Sent to <agent>: <first line>" with the link. The pull request comes back through the channel's
+GitHub webhook, if it has one.
+
+**Follow it** on **Agent sessions > Cloud**: the tasks you sent, from this computer only, newest
+first, each with **Open on GitHub** or **Open on claude.ai** and **Remove**. While the app runs,
+RIM asks GitHub about each active Copilot task every 30 seconds and tells you when it waits for
+you, opens a pull request, finishes or fails. A Claude Code routine shows **Started**: its
+progress is on claude.ai. RIM keeps no copy of the text you sent.
 
 ## Choose what it can read
 
