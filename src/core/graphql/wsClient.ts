@@ -2,6 +2,7 @@ import { createClient } from "graphql-ws";
 
 import { getApiOrigin, getWsEndpoint } from "./config";
 import { readEdgeRefusal, useEdgeStore, type EdgeRefusal } from "./edgeRefusals";
+import { ServerSocket, serverFetch } from "./serverFetch";
 import { sessionSecret } from "./sessionSecret";
 import { isSessionEndedClose } from "./subscriptionErrors";
 
@@ -108,10 +109,7 @@ let attemptOpened = false;
  */
 export async function probeUpgradeRefusal(): Promise<EdgeRefusal> {
   try {
-    const response = await fetch(`${getApiOrigin()}/api/ws`, {
-      credentials: "include",
-      cache: "no-store",
-    });
+    const response = await serverFetch(`${getApiOrigin()}/api/ws`, { cache: "no-store" });
     return await readEdgeRefusal(response);
   } catch {
     return null;
@@ -165,6 +163,9 @@ export const wsClient = createClient({
   // Use a function so the URL is resolved on each connection attempt,
   // allowing it to react to environment or origin changes at reconnect time.
   url: () => getWsEndpoint(),
+
+  // The desktop's socket is opened by the Tauri side, which holds the session cookie.
+  webSocketImpl: ServerSocket,
 
   // An unkept session's WebSocket opens only with the session secret.
   connectionParams: () => {

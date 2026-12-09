@@ -89,6 +89,7 @@ pub fn run() {
             app.manage(account_lock);
             app.manage(e2ee::attachment_state());
             app.manage(relay::direct::DirectState::default());
+            app.manage(relay::home::HomeState::new(vault.clone()));
             app.manage(relay::pow::PowState::default());
             app.manage(vault);
             desktop_shell::setup(app.handle());
@@ -244,6 +245,12 @@ pub fn run() {
             relay::direct::relay_direct_socket_open,
             relay::direct::relay_direct_socket_send,
             relay::direct::relay_direct_socket_close,
+            relay::home::home_open,
+            relay::home::home_fetch,
+            relay::home::home_socket_open,
+            relay::home::home_socket_send,
+            relay::home::home_socket_close,
+            relay::home::home_clear,
             relay::pow::relay_solve_pow,
             relay::pow::relay_cancel_pow,
             key_identity::commands::key_identity_sync_log,

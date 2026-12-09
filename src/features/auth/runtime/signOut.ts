@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { clearServerSession } from "../../../core/graphql/serverFetch";
 import { onWsSessionEnded } from "../../../core/graphql/wsClient";
 import { queryKeys } from "../../../core/query/keys";
 import { useShellStore } from "../../../shell/state/useShellStore";
@@ -22,7 +23,8 @@ export const SESSION_ENDED_MESSAGE = "Your session ended. Sign in again.";
 
 /**
  * Back to sign-in with nothing of the session left: the account locked on this device
- * ({@link lockAccount}), no session, no open workspace, no offline mode, a fresh shell, an empty
+ * ({@link lockAccount}), no session (on the desktop the server's cookies go too,
+ * {@link clearServerSession}), no open workspace, no offline mode, a fresh shell, an empty
  * recent-activity log and an empty query cache. `sessionEnded` marks a session the server ended,
  * which sign-in then says.
  */
@@ -31,6 +33,7 @@ export function signOutLocally(
   { sessionEnded = false }: { sessionEnded?: boolean } = {},
 ): void {
   lockAccount();
+  void clearServerSession();
   useOfflineStore.getState().setOffline(false);
   if (sessionEnded) {
     useAuthStore.getState().endSession();

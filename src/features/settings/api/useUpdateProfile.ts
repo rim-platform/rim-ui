@@ -4,6 +4,7 @@ import { gql } from "graphql-request";
 import { graphqlClient } from "../../../core/graphql/client";
 import { getApiOrigin } from "../../../core/graphql/config";
 import { authHeaders } from "../../../core/graphql/csrf";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { UpdateMyProfileInput } from "../../../core/graphql/generated/schema-types";
 import { queryKeys } from "../../../core/query/keys";
 import { featureDisabledFromResponse } from "../../../core/serverFeatures";
@@ -97,10 +98,9 @@ export async function uploadAvatar(file: Blob): Promise<string> {
   const formData = new FormData();
   formData.append("file", file, "avatar.png");
 
-  const res = await fetch(uploadUrl, {
+  const res = await serverFetch(uploadUrl, {
     method: "POST",
     body: formData,
-    credentials: "include",
     headers: authHeaders(),
   });
 

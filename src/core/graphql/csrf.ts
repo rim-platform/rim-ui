@@ -1,7 +1,8 @@
 /**
  * The CSRF token every mutation and upload sends in `X-CSRF-Token`, from one place: the web app
- * reads the `rim_csrf` cookie; the desktop app, which cannot read a cookie set by a server on
- * another host, sends the token the sign-in returned, and the cookie while it has none.
+ * reads the `rim_csrf` cookie; the desktop app, whose server cookies the Tauri side holds
+ * (`serverFetch`), sends the token the sign-in returned, and while it has none the Tauri side
+ * adds the `rim_csrf` cookie's value itself.
  */
 
 import { isTauri } from "@tauri-apps/api/core";

@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { getApiOrigin } from "../../core/graphql/config";
+import { serverFetch } from "../../core/graphql/serverFetch";
 import { detectPlatform } from "../../core/runtime/runtime";
 
 /** How long an object URL nobody shows stays cached before it is revoked. */
@@ -54,7 +55,7 @@ let generation = 0;
 
 async function download(url: string): Promise<Blob | null> {
   try {
-    const res = await fetch(url, { credentials: "include" });
+    const res = await serverFetch(url);
     return res.ok ? await res.blob() : null;
   } catch {
     return null;
