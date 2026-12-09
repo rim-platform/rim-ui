@@ -5,10 +5,16 @@ name: macOS Check
 # account through its own screens, driven by scripts/macos-check, and the check reads the result
 # on screen and in the server's database. A leg expects either `signed-in`, the app keeps its
 # session, or `cookie-bug`, the app loses it as builds before the desktop's server traffic moved
-# into the Tauri side did; a pull request runs both, the second as a control that must reproduce
-# the bug. Screenshots, the accessibility text of every screen and the logs are uploaded either
-# way.
+# into the Tauri side did. Every push to master that changes more than documentation checks that
+# commit with `signed-in`; a pull request that changes this check runs both, the second as a
+# control that must reproduce the bug. Screenshots, the accessibility text of every screen and
+# the logs are uploaded either way.
 on:
+  push:
+    branches: ["master"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
     inputs:
       app_ref:
@@ -65,6 +71,8 @@ jobs:
           if [[ $EVENT == workflow_dispatch ]]; then
             matrix=$(jq -cn --arg ref "$APP_REF" --arg expect "$EXPECT" \
               '[{app_ref: $ref, expect: $expect}]')
+          elif [[ $EVENT == push ]]; then
+            matrix=$(jq -cn --arg ref "$GITHUB_SHA" '[{app_ref: $ref, expect: "signed-in"}]')
           else
             matrix=$(jq -cn --arg head "$HEAD_SHA" --arg control "$COOKIE_BUG_REF" \
               '[{app_ref: $head, expect: "signed-in"}, {app_ref: $control, expect: "cookie-bug"}]')

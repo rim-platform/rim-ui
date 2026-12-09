@@ -89,10 +89,12 @@ AppleScript's System Events. A leg expects one of two outcomes:
   newest session's `last_seen_at` stays NULL, as with the WKWebView that drops the server's
   session cookie. The leg passes when the bug shows.
 
-It runs on pull requests that change the workflow or `scripts/macos-check/`, with two legs: the
-pull request's head expecting `signed-in`, and `058a57c`, the last `master` before the app's
-server traffic moved into the Tauri side, expecting `cookie-bug` as a control. To run it by hand
-against any commit:
+It runs on every push to `master` that changes more than documentation (`docs/` and Markdown
+files), with one leg: that commit expecting `signed-in`. A red run there means the macOS app no
+longer signs in, and is fixed like any other broken `master`. On pull requests that change the
+workflow or `scripts/macos-check/` it runs two legs: the pull request's head expecting
+`signed-in`, and `058a57c`, the last `master` before the app's server traffic moved into the
+Tauri side, expecting `cookie-bug` as a control. To run it by hand against any commit:
 
 ```sh
 gh workflow run macos-check.yaml -f app_ref=<rim-ui ref> -f expect=signed-in
