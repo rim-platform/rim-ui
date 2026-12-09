@@ -72,3 +72,33 @@ The rules above live in the repository's settings on GitHub, which the maintaine
 5. **Access.** Nobody but the maintainer holds the write role or above.
 6. **Package `rim-web`.** After the first release: visibility public, and under "Manage Actions
    access" only this repository, with the write role.
+
+## The macOS check
+
+`.github/workflows/macos-check.yaml` runs the desktop app end to end on a GitHub macOS runner,
+where nobody else runs it. It starts rim-server (`master` unless asked otherwise) with PostgreSQL
+17 behind Caddy at `https://rim.test`, with a certificate the System keychain trusts, builds the
+app in debug mode with the bundled frontend and the release configuration, and then
+`scripts/macos-check/drive.sh` signs up a new account through the app's own screens with
+AppleScript's System Events. A leg expects one of two outcomes:
+
+- `signed-in`: the app reaches a workspace screen and never shows "Failed to load workspaces",
+  the server's newest session has `last_seen_at` set, and after a restart the app opens signed in
+  with `last_seen_at` advancing.
+- `cookie-bug`: the account is created, then the app shows "Failed to load workspaces" or the
+  newest session's `last_seen_at` stays NULL, as with the WKWebView that drops the server's
+  session cookie. The leg passes when the bug shows.
+
+It runs on pull requests that change the workflow or `scripts/macos-check/`, with two legs: the
+pull request's head expecting `signed-in`, and `058a57c`, the last `master` before the app's
+server traffic moved into the Tauri side, expecting `cookie-bug` as a control. To run it by hand
+against any commit:
+
+```sh
+gh workflow run macos-check.yaml -f app_ref=<rim-ui ref> -f expect=signed-in
+gh workflow run macos-check.yaml -f app_ref=<rim-ui ref> -f server_ref=<rim-server ref> -f expect=cookie-bug
+```
+
+Each leg uploads an artifact `macos-check-<expect>` with a screenshot after every step, the
+accessibility text of every screen, the server's, Caddy's and the app's logs and the `session`
+rows.
