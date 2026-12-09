@@ -49,6 +49,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   workspaces": the desktop app no longer depends on the webview accepting cross-site cookies,
   and keeps its session with the server itself. Linux and Windows users stay signed in through
   the update.
+- A person's follow-up messages line up with their first one, and the time shown when you point
+  at one no longer covers the text with a 12-hour clock.
 
 ### Security
 
