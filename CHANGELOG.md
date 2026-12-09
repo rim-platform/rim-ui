@@ -22,6 +22,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+## [0.0.16] - 2026-12-09
+
 ### Added
 
 - The desktop app can install and start GitHub Copilot as an agent, and Connect an agent has
@@ -1566,7 +1568,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   nothing without a secret the tab holds in memory, so a session cookie left in the browser is
   worthless; reloading the page within a minute keeps the account open.
 
-[Unreleased]: https://github.com/rim-platform/rim-ui/compare/v0.0.15...HEAD
+[Unreleased]: https://github.com/rim-platform/rim-ui/compare/v0.0.16...HEAD
+[0.0.16]: https://github.com/rim-platform/rim-ui/compare/v0.0.15...v0.0.16
 [0.0.15]: https://github.com/rim-platform/rim-ui/compare/v0.0.14...v0.0.15
 [0.0.14]: https://github.com/rim-platform/rim-ui/compare/v0.0.13...v0.0.14
 [0.0.13]: https://github.com/rim-platform/rim-ui/compare/v0.0.12...v0.0.13
