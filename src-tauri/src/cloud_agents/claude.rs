@@ -165,11 +165,32 @@ pub(super) fn remove(vault: &SecretVault, id: &str) -> Result<(), CloudAgentErro
     Ok(())
 }
 
-/// Starts the saved routine `id` with `text`.
+/// Starts the saved routine `id` with `text`, after checking its saved URL is its trigger URL.
 pub(super) async fn fire(
     vault: &SecretVault,
     id: &str,
     text: &str,
+) -> Result<ClaudeSession, CloudAgentError> {
+    fire_saved(vault, id, text, true).await
+}
+
+/// Starts the saved routine `id` with `text`, whatever URL it was saved with.
+#[cfg(test)]
+pub(super) async fn fire_any_url(
+    vault: &SecretVault,
+    id: &str,
+    text: &str,
+) -> Result<ClaudeSession, CloudAgentError> {
+    fire_saved(vault, id, text, false).await
+}
+
+/// Starts the saved routine `id` with `text`; with `check_url`, a saved URL that is not the
+/// routine's trigger URL is refused.
+async fn fire_saved(
+    vault: &SecretVault,
+    id: &str,
+    text: &str,
+    check_url: bool,
 ) -> Result<ClaudeSession, CloudAgentError> {
     check_routine_id(id)?;
     check_text(text)?;
@@ -177,6 +198,11 @@ pub(super) async fn fire(
         .into_iter()
         .find(|r| r.id == id)
         .ok_or(CloudAgentError::NotConfigured)?;
+    if check_url && routine_id_from_url(&routine.url).ok().as_deref() != Some(id) {
+        return Err(CloudAgentError::Vault {
+            message: "the saved routine's URL is not its trigger URL".to_string(),
+        });
+    }
     let session = fire_at(&routine.url, &routine.token, text).await?;
     log::warn!(target: "audit", "event=cloud_agent_claude_routine_fired id={id}");
     Ok(session)
@@ -196,6 +222,10 @@ async fn fire_at(url: &str, token: &str, text: &str) -> Result<ClaudeSession, Cl
         || !answer
             .claude_code_session_url
             .starts_with("https://claude.ai/")
+        || answer
+            .claude_code_session_url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
     {
         return Err(CloudAgentError::unexpected_answer(status));
     }

@@ -864,7 +864,7 @@ async fn fire_sends_the_text_and_returns_the_session() {
         &vault,
         format!("{}/v1/claude_code/routines/trig_01abc/fire", server.url),
     );
-    let session = claude::fire(&vault, "trig_01abc", "Look at #dev")
+    let session = claude::fire_any_url(&vault, "trig_01abc", "Look at #dev")
         .await
         .unwrap();
     assert_eq!(
@@ -902,7 +902,7 @@ async fn fire_refuses_a_session_url_off_claude_ai() {
     let (_dir, vault) = vault();
     store_routine(&vault, format!("{}/fire", server.url));
     assert!(matches!(
-        claude::fire(&vault, "trig_01abc", "go").await,
+        claude::fire_any_url(&vault, "trig_01abc", "go").await,
         Err(CloudAgentError::Provider { status: 200, message }) if message == "unexpected answer"
     ));
 }
@@ -916,17 +916,54 @@ async fn fire_maps_anthropic_errors_and_checks_its_input() {
     let (_dir, vault) = vault();
     store_routine(&vault, format!("{}/fire", server.url));
     assert!(matches!(
-        claude::fire(&vault, "trig_01abc", "go").await,
+        claude::fire_any_url(&vault, "trig_01abc", "go").await,
         Err(CloudAgentError::Invalid { message }) if message == "too much"
     ));
     assert!(matches!(
-        claude::fire(&vault, "trig_01abc", &"a".repeat(65_537)).await,
+        claude::fire_any_url(&vault, "trig_01abc", &"a".repeat(65_537)).await,
         Err(CloudAgentError::TooLong { limit: 65_536 })
     ));
-    assert!(is_bad_input(claude::fire(&vault, "trig_01abc", "  ").await));
+    assert!(is_bad_input(
+        claude::fire_any_url(&vault, "trig_01abc", "  ").await
+    ));
     assert!(matches!(
-        claude::fire(&vault, "trig_other", "go").await,
+        claude::fire_any_url(&vault, "trig_other", "go").await,
         Err(CloudAgentError::NotConfigured)
     ));
     assert_eq!(server.seen().len(), 1);
+}
+
+#[tokio::test]
+async fn fire_refuses_a_saved_url_that_is_not_the_trigger_url() {
+    let server = Server::json(
+        200,
+        json!({
+            "claude_code_session_id": "session_01",
+            "claude_code_session_url": "https://claude.ai/code/session_01",
+        }),
+    );
+    let (_dir, vault) = vault();
+    store_routine(&vault, format!("{}/fire", server.url));
+    assert!(matches!(
+        claude::fire(&vault, "trig_01abc", "go").await,
+        Err(CloudAgentError::Vault { .. })
+    ));
+    assert!(server.seen().is_empty());
+}
+
+#[tokio::test]
+async fn fire_refuses_a_session_url_with_spaces() {
+    let server = Server::json(
+        200,
+        json!({
+            "claude_code_session_id": "session_01",
+            "claude_code_session_url": "https://claude.ai/code/session 01",
+        }),
+    );
+    let (_dir, vault) = vault();
+    store_routine(&vault, format!("{}/fire", server.url));
+    assert!(matches!(
+        claude::fire_any_url(&vault, "trig_01abc", "go").await,
+        Err(CloudAgentError::Provider { status: 200, .. })
+    ));
 }
