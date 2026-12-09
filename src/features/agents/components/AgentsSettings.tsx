@@ -242,8 +242,9 @@ export function AgentsSettings() {
         <div className="space-y-1">
           <p className="text-sm text-rim-text-muted">Nothing is connected.</p>
           <p className="text-sm text-rim-text-muted">
-            Use <strong>Connect an agent</strong> for Codex, opencode, Gemini CLI, Cursor, VS Code
-            or any other MCP tool. Claude Code can also connect itself with RIM&apos;s plugin.
+            Use <strong>Connect an agent</strong> for Codex, opencode, Gemini CLI, GitHub Copilot,
+            Cursor, VS Code or any other MCP tool. Claude Code can also connect itself with
+            RIM&apos;s plugin.
           </p>
         </div>
       ) : (

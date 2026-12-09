@@ -101,8 +101,8 @@ instead: see the next section.
 
 ## Connect another agent
 
-Codex, opencode, Gemini CLI, Cursor, VS Code and other MCP tools connect from inside RIM. Claude
-Code can too, if you'd rather not use the plugin.
+Codex, opencode, Gemini CLI, GitHub Copilot, Cursor, VS Code and other MCP tools connect from
+inside RIM. Claude Code can too, if you'd rather not use the plugin.
 
 1. Open **Settings > Agents** and choose **Connect an agent**. The command palette's **Connect an
    Agent…** opens the same dialog.
@@ -126,6 +126,7 @@ The setup each tab gives, with your token in place of `TOKEN`:
 | Codex | `~/.codex/config.toml` | a `[mcp_servers.rim]` table with `url` and `http_headers = { Authorization = "Bearer TOKEN" }` |
 | opencode | `~/.config/opencode/opencode.json` | `mcp.rim` with `"type": "remote"`, `url`, `"enabled": true` and `headers` |
 | Gemini CLI | `~/.gemini/settings.json` | `mcpServers.rim` with `httpUrl` and `headers` |
+| Copilot CLI | `~/.copilot/mcp-config.json` | `mcpServers.rim` with `"type": "http"`, `url`, `headers` and `"tools": ["*"]` |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers.rim` with `url` and `headers` |
 | VS Code | your user `mcp.json` (**MCP: Open User Configuration**) | `servers.rim` with `"type": "http"`, `url` and `headers` |
 | Generic | any MCP client that speaks streamable HTTP | the address, and the header `Authorization: Bearer TOKEN` on every request |
@@ -212,12 +213,12 @@ Agents**, **Agents RIM starts**. The web app can't: it says "Starting agents nee
 app". Each one is a program that speaks the Agent Client Protocol, and RIM starts it as you, with
 access to your files.
 
-**The supported agents.** The section lists Claude Code, opencode, Goose, Codex and Gemini CLI,
-one row each, with what RIM finds for it on this computer:
+**The supported agents.** The section lists Claude Code, opencode, Goose, Codex, Gemini CLI and
+GitHub Copilot, one row each, with what RIM finds for it on this computer:
 
 - **Install**, with the version and licence RIM would install, how big it is and where it comes
   from, when it isn't installed and isn't on your `PATH`. The size is the download for Claude
-  Code, opencode and Goose, and what npm puts on disk for Codex and Gemini CLI.
+  Code, opencode and Goose, and what npm puts on disk for Codex, Gemini CLI and GitHub Copilot.
 - **Installed by RIM** and its version, with what its files use, **Update to** a newer version
   when there is one, and **Remove files**.
 - **Found on this computer**, when it's on your `PATH` because you installed it yourself.
@@ -232,13 +233,13 @@ it is and what Node.js adds. Only **Install** goes on:
 
 - RIM takes the version from the Agent Client Protocol registry, and downloads only from the
   source fixed for each agent: the agent's own release on GitHub for Claude Code, opencode and
-  Goose, the npm package for Codex and Gemini CLI. A registry entry that points elsewhere is
-  refused.
+  Goose, the npm package for Codex, Gemini CLI and GitHub Copilot. A registry entry that points
+  elsewhere is refused.
 - It checks each download against its checksum before it unpacks it, and npm checks its packages
   itself.
-- Codex and Gemini CLI run on Node.js. RIM downloads its own Node.js once, from nodejs.org, and
-  uses it even when your computer has its own. Their packages install without running their
-  install scripts.
+- Codex, Gemini CLI and GitHub Copilot run on Node.js. RIM downloads its own Node.js once, from
+  nodejs.org, and uses it even when your computer has its own. Their packages install without
+  running their install scripts.
 - Everything goes into RIM's own folder; nothing is installed for the whole computer. RIM keeps
   no download cache: each download and npm's cache are deleted once the install ends.
 - RIM may then start the program it installed, so no second dialog asks. RIM adds it to
@@ -254,7 +255,8 @@ while one of its sessions runs.
 
 1. Choose **Add**, then a preset or **Custom…**.
    - The presets are Claude Code (`claude-agent-acp`), Codex (`codex-acp`), Gemini CLI
-     (`gemini --acp`), opencode (`opencode acp`) and Goose (`goose acp`).
+     (`gemini --acp`), GitHub Copilot (`copilot --acp`), opencode (`opencode acp`) and Goose
+     (`goose acp`).
    - **Custom…** asks for a name, the program (a full path, or a name found on your `PATH`) and
      its arguments, one per line.
    - Each can have a default folder, the full path of the folder its sessions start in. Write it,

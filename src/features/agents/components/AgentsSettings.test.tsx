@@ -170,7 +170,7 @@ describe("AgentsSettings", () => {
       await renderedSwitch();
       expect(screen.getByText(NOTHING)).toBeInTheDocument();
       expect(
-        screen.getByText(/for Codex, opencode, Gemini CLI, Cursor, VS Code/),
+        screen.getByText(/for Codex, opencode, Gemini CLI, GitHub Copilot, Cursor, VS Code/),
       ).toBeInTheDocument();
     });
 
