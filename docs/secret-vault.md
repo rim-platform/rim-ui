@@ -1,16 +1,17 @@
 # Secret vault
 
 The desktop app keeps its secrets in one encrypted file: the message cache keys, the history
-archive keys and cloud refresh tokens, the offline session record, the key identity records and
-pending device links, the AI provider keys, the cloud agents' tokens, and the secret settings of
-plugins. The OS credential store holds a single entry, the key that opens the file. The code is `src-tauri/src/secret_store.rs`.
+archive keys and cloud refresh tokens, the offline session record, the kept session with the
+app's server, the key identity records and pending device links, the AI provider keys, the cloud
+agents' tokens, and the secret settings of plugins. The OS credential store holds a single entry, the key that opens the file. The code is `src-tauri/src/secret_store.rs`.
 
 What the vault keeps for one account is sealed a second time under that account's data key, and
 opens only while the account is unlocked: the keys of its key identity record (its names stay
 readable, for the sign-in list), its pending device links, its message cache keys and its plugins' secret
 settings (`account-password.md`, "What the data key seals"). The history archive keys, AI provider
-keys, the cloud agents' tokens, the offline session record and the key identity index are the
-app's, not an account's, and stay under the vault key alone.
+keys, the cloud agents' tokens, the offline session record, the kept session with the app's
+server and the key identity index are the app's, not an account's, and stay under the vault key
+alone.
 
 Keeping the secrets out of the credential store lifts its size limit (Windows Credential Manager
 takes about 2.5 KB per credential, and `keyring` stores strings as UTF-16) and asks a Linux
@@ -52,6 +53,26 @@ desktop keyring for one key per run instead of one record at a time.
 - One lock in the process serializes every read, write and delete. The file is read on every
   call; besides the key, the only thing remembered between calls is which names the credential
   store does not hold (below).
+
+## The app's server session
+
+The desktop app's session cookies with its own server live in a jar on the Tauri side, never in
+the webview ([relay-client.md](relay-client.md#the-desktops-session-with-its-server)). As a
+browser keeps them, cookies with `Max-Age` or `Expires` (a session kept signed in) outlive the
+app and cookies without (an unkept session) end with it; the first kind is this record, one per
+server:
+
+- `home-session:<api base>`, where the base is the server's API origin with its path prefix and
+  no trailing slash, such as `home-session:https://relay.rim-platform.org`: JSON
+  `{"v": 1, "cookies": {"rim_session": {"value": "…", "expiresAt": 1798000000}, "rim_csrf": {…}}}`,
+  `expiresAt` in Unix seconds.
+- Written whenever the server sets or removes a persistent cookie; deleted when none remains, on
+  sign-out (`home_clear`) and when the server's sign-out answer removes them. Cookies past
+  `expiresAt` are dropped when the record is read.
+- A base without a record takes the webview's `rim_session` and `rim_csrf` cookies for it once,
+  writes them here and deletes them from the webview. When the vault cannot be read they are
+  used for that run and left in the webview.
+- No command returns the record or a cookie to the webview.
 
 ## Cloud agent tokens
 

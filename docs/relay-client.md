@@ -32,6 +32,7 @@ as before.
 | `src/features/relay/remote/` | Workspaces on other servers: invite links, joining, delegations and their renewal, the relay's own key, a revocation's fan-out, switching relays |
 | `src/features/relay/direct/` | Talking to a server directly: the transport (`directTransport.ts`), GraphQL over it, the socket shim for `graphql-ws`, the direct connection and its runtime, one-off calls |
 | `src-tauri/src/relay/direct.rs` | The desktop's direct sessions: discovery fetches, GraphQL with each server's own cookie jar, WebSockets with that cookie |
+| `src/core/graphql/serverFetch.ts`, `src-tauri/src/relay/home.rs` | Every request and the WebSocket to the app's own server: plain `fetch` in the web app, the Tauri side with its own cookie jar on the desktop ([The desktop's session with its server](#the-desktops-session-with-its-server)) |
 | `src/features/relay/pow/`, `src-tauri/src/relay/pow.rs` | The signup proof-of-work: reading a relay's registration mode, the search in a web worker and on the desktop's cores |
 | `src/core/graphql/client.ts` | `setSpaceRouter`: the GraphQL client's `fetch` sends a request about a space elsewhere to its host |
 | `src/core/graphql/config.ts` | `setRelayEndpoint`: the relay the desktop moved to after a switch |
@@ -123,7 +124,8 @@ a space bound to a host it sends the exact body to `/api/remote/<host server id>
 
 - `Rim-Device-Request`: the base64url of a `device-request` payload (method, host-relative path,
   `seq`, the body's SHA-256), and `Rim-Device-Signature`: its signature by this device's key;
-- the session cookie and `X-CSRF-Token`, as for any request to the relay.
+- the session cookie and `X-CSRF-Token`, as for any request to the relay (on the desktop the
+  Tauri side adds the cookie, [below](#the-desktops-session-with-its-server)).
 
 `seq` is `max(previous + 1, Unix time in µs)`, written to IndexedDB per (device, host) before the
 request is signed, one at a time per host. The answer must carry `Rim-Host-Response` and
@@ -432,11 +434,59 @@ The desktop app talks to a host itself when the relay fails it (`direct/directCo
 The Tauri side (`src-tauri/src/relay/direct.rs`) keeps one cookie jar per server, adds the
 `X-CSRF-Token` header from that server's `rim_csrf` cookie, and lets a session point only at
 `/api` and `/api/ws` of an origin whose discovery document it fetched. The webview never sees
-those cookies, and its own session stays with its relay.
+those cookies, and the session with the relay stays in its own jar
+([below](#the-desktops-session-with-its-server)).
 
 The web app cannot hold a session with another origin, so it fetches discovery documents and
 sends `applyRemoteRevocation` with plain `fetch` and nothing else; its "Connect directly" button
 is disabled with the reason beside it.
+
+## The desktop's session with its server
+
+The desktop app's page runs on its own origin (`tauri://localhost`, `http://tauri.localhost` on
+Windows), another site than its server, and a webview may refuse the session cookie such a
+server sets: WKWebView on macOS does, so a sign-in there was never followed by a signed-in
+request. So on every desktop platform nothing of the session lives in the webview. Every request
+to the app's own server (GraphQL, uploads, downloads, media, the forwarded requests to hosts
+above, the upgrade probe, the health check) goes through `serverFetch`
+(`src/core/graphql/serverFetch.ts`), and its WebSocket through `HomeSocket`, both carried by
+the Tauri side (`src-tauri/src/relay/home.rs`). The web app is served by its server and uses
+plain `fetch` with the cookies and the browser's `WebSocket`; nothing changes there, and nothing
+changes on the server.
+
+- **Opening.** Before its first request to a base (`getApiOrigin`, such as
+  `https://relay.rim-platform.org` or `https://api.example/rim`) the page calls `home_open`
+  once; every request and socket waits for that call. A new base, after **Use another server**
+  or a relay switch, opens again. The Tauri side starts the base's jar with the cookies the
+  secret vault keeps for it, else the `rim_session` and `rim_csrf` cookies the webview still
+  holds for it from an earlier version of the app (kept in the vault, then deleted from the
+  webview's store, so one place holds the session and nobody signs in again), else none.
+- **Requests.** `home_fetch` takes the body as raw bytes over the IPC (no base64 or JSON around
+  it) and its URL, method and headers in the `x-rim-args` header; it answers the head's JSON
+  length (big-endian u32), the head (`status`, `headers`) and the body, which the page turns
+  back into a `Response`. Only `<base>/api`, the paths below it and
+  `<base>/.well-known/rim-server` can be reached; anything else is refused on both sides. The
+  request keeps only `Content-Type`, `Accept`, `X-CSRF-Token`, `X-RIM-Session-Secret`,
+  `X-Request-Id`, `Range`, `Rim-Device-Request` and `Rim-Device-Signature`; the Tauri side adds
+  `Cookie`, and `X-CSRF-Token` from the `rim_csrf` cookie when the page sent none. The answer
+  keeps `Content-Type`, `Content-Disposition`, `Content-Length`, `Retry-After`,
+  `Cache-Control`, `ETag`, `Last-Modified`, `Rim-Host-Response` and `Rim-Host-Signature`.
+  Redirects are answered, not followed. A body over 40 MiB is refused either way (the server
+  takes attachments up to 25 MiB and relays a host's answers up to 32 MiB).
+- **The socket.** `home_socket_open` opens `<base as ws(s)>/api/ws` only, with the jar's
+  cookie, and pumps frames to the page as the direct sockets do.
+- **Cookies.** A cookie without `Max-Age` or `Expires` (an unkept session) lives in memory until
+  the app quits. A persistent one (a kept session) is written to the secret vault as
+  `home-session:<base>` whenever it changes, and dropped once it expires
+  ([secret-vault.md](secret-vault.md#the-apps-server-session)).
+- **Sign-out.** Signing out, offline too, and a session the server ended call `home_clear`: the
+  jar empties and the vault record goes.
+- **Files on the desktop.** Images and videos are downloaded with the session and shown as object
+  URLs (`shared/media/serverMedia.ts`); a file attachment's link downloads it the same way and
+  hands the object URL to the system, since the page cannot link to the server's download URL.
+
+The CSRF token and the session secret travel as before: the page sends the token the sign-in
+returned and the session secret, the Tauri side passes them on.
 
 ## Switching relays
 
