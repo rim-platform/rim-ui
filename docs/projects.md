@@ -82,8 +82,8 @@ session that's open, without sending it. Send it unchanged and the answer become
 the button; change it and it is an ordinary prompt. Like every command that manages agents, no
 agent or plugin can run it.
 
-**Write a note**, on a project's page without one, and **Edit note** open the three fields in a
-dialog, without an agent. An edited note keeps the time it was saved. **Earlier notes** lists the
+**Write a note** (on a project that has one, **Write a new note**) and **Edit note** open the three
+fields in a dialog, without an agent. An edited note keeps the time it was saved. **Earlier notes** lists the
 older ones, the newest first, to read. A project keeps its 30 newest notes, each field up to 2,000
 characters.
 

@@ -122,6 +122,21 @@ describe("the handoff note on a project's page", () => {
     expect(within(section()).getByText("You stopped here")).toBeInTheDocument();
   });
 
+  it("writes a new note over an existing one, keeping the old one as earlier", async () => {
+    const user = show([LATEST]);
+    await user.click(within(section()).getByRole("button", { name: "Write a new note" }));
+    const dialog = screen.getByRole("dialog", { name: "Write a handoff note" });
+    expect(within(dialog).getByRole("textbox", { name: "Done" })).toHaveValue("");
+    await user.type(within(dialog).getByRole("textbox", { name: "Done" }), "Merged it");
+    await user.click(within(dialog).getByRole("button", { name: "Save note" }));
+    expect(notes()).toHaveLength(2);
+    expect(notes()[0]).toMatchObject({ done: "Merged it", sessionKey: null });
+    expect(notes()[1]).toEqual(LATEST);
+    expect(
+      within(section()).getByRole("button", { name: "Earlier notes (1)" }),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the old note when the edit is discarded", async () => {
     const user = show([LATEST]);
     await user.click(within(section()).getByRole("button", { name: "Edit note" }));

@@ -11,7 +11,7 @@ const NOTE_LINK =
 
 /**
  * Where the person stopped in a project: its newest handoff note under "You stopped here", with
- * Edit note and the earlier notes, or a way to write the first one.
+ * Edit note, a new note and the earlier notes, or a way to write the first one.
  */
 export function HandoffNoteView({ project }: { project: Project }) {
   const [open, setOpen] = useState<"write" | "edit" | "earlier" | null>(null);
@@ -33,6 +33,9 @@ export function HandoffNoteView({ project }: { project: Project }) {
           <div className="mt-3 flex flex-wrap gap-4 pl-20">
             <button type="button" onClick={() => setOpen("edit")} className={NOTE_LINK}>
               Edit note
+            </button>
+            <button type="button" onClick={() => setOpen("write")} className={NOTE_LINK}>
+              Write a new note
             </button>
             {earlier.length > 0 && (
               <button type="button" onClick={() => setOpen("earlier")} className={NOTE_LINK}>
