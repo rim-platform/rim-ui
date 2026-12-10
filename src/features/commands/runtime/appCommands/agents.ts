@@ -18,7 +18,9 @@ import { DESKTOP_ONLY_MESSAGE } from "../../../agents/acp/agentRunner";
 import {
   agentSessionOf,
   isLiveStatus,
+  projectOfSession,
   requestStopAgentSession,
+  useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
 import { askAgent } from "../../../agents/state/useAskAgentStore";
 import { CLOUD_DESKTOP_ONLY } from "../../../agents/cloud/cloudAgentsIpc";
@@ -49,7 +51,9 @@ import {
   SEND_MESSAGE_TO_CLOUD,
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
+  WRAP_UP_PROJECT,
 } from "./agentCommandIds";
+import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { localCommand } from "./localCommand";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE, selectedMessageOf } from "./messageContext";
@@ -61,6 +65,9 @@ export const CONNECT_DESKTOP_ONLY_MESSAGE = "Connecting agents needs the desktop
 
 /** What stopping a session says when none is open. */
 export const NO_SESSION_OPEN = "No agent session is open";
+
+/** What Wrap up says off a running session in a project. */
+export const NO_PROJECT_SESSION_OPEN = "Open a session in a project to wrap it up";
 
 /** Whether this app can start agents; when it can't, says so. */
 function canStartAgents(): boolean {
@@ -278,6 +285,12 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "End the agent program of the session that is open",
   ),
   localCommand(
+    WRAP_UP_PROJECT,
+    "Agents",
+    "Wrap Up This Session…",
+    "Fill in the request for a handoff note in this project session",
+  ),
+  localCommand(
     ASK_AGENT_ABOUT_MESSAGE,
     "Agents",
     "Ask Agent About Message…",
@@ -398,6 +411,30 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       return;
     }
     requestStopAgentSession(surface.key);
+  },
+  // Only fills the composer: sending the request stays the person's own act.
+  [WRAP_UP_PROJECT]: () => {
+    if (!canStartAgents()) return;
+    const surface = useShellStore.getState().mainSurface;
+    const session = surface.kind === "agent-session" ? agentSessionOf(surface.key) : undefined;
+    const projectId = surface.kind === "agent-session" ? projectOfSession(surface.key) : null;
+    const inProject =
+      projectId !== null &&
+      useProjectsStore.getState().projects.some((project) => project.id === projectId);
+    if (
+      surface.kind !== "agent-session" ||
+      !session ||
+      !isLiveStatus(session.status) ||
+      !inProject
+    ) {
+      toast.info(NO_PROJECT_SESSION_OPEN);
+      return;
+    }
+    const key = surface.key;
+    useRunningAgentSessionsStore.setState((state) => ({
+      fillComposer: { ...state.fillComposer, [key]: WRAP_UP_PROMPT },
+      focusComposerKey: key,
+    }));
   },
   [ASK_AGENT_ABOUT_MESSAGE]: askAbout(true),
   [ASK_AGENT_ABOUT_CONVERSATION]: askAbout(false),

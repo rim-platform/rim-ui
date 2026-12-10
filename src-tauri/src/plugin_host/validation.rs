@@ -47,6 +47,8 @@ pub const AGENT_MANAGEMENT_COMMAND_IDS: &[&str] = &[
     "agents.send_message_to_cloud",
     "agents.send_conversation_to_cloud",
     "agents.new_cloud_task",
+    "agents.brief_project",
+    "agents.wrap_up_project",
 ];
 /// The context kinds a command's `required_context` can name, and the arguments
 /// the host adds to the command's `args` for each.

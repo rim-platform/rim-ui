@@ -7,6 +7,9 @@ import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
 import { ConfirmActionDialog } from "../../../conversations/components/ConfirmActionDialog";
+import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
+import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
+import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import {
   cannotReopenSentence,
@@ -272,6 +275,16 @@ function LiveSession({
         ? " Your queued message is not sent."
         : " Your queued messages are not sent.";
   const canReopen = !live && entry?.canReopen === true && profileThere;
+  const project = useSessionProject(sessionKey);
+  // An open draft that was closed opens again; otherwise the request goes to the agent.
+  const wrapUp = () => {
+    const current = useWrapUpStore.getState().wrapUps[sessionKey];
+    if (current && !current.shown) {
+      showWrapUp(sessionKey, true);
+      return;
+    }
+    if (project) sendWrapUp(sessionKey, session, project.id).catch(showSendError);
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -288,6 +301,18 @@ function LiveSession({
               onClick={() => void session.cancel()}
             >
               Cancel turn
+            </Button>
+          )}
+          {live && project && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={status !== "ready"}
+              title={turnRunning ? `Wait until ${shownName} is done` : undefined}
+              onClick={wrapUp}
+            >
+              Wrap up
             </Button>
           )}
           {live ? (
@@ -328,46 +353,51 @@ function LiveSession({
         </div>
       </SessionBar>
 
-      <div className="space-y-2 border-b border-rim-line px-4 py-2">
-        {live && hasSettings(snapshot) && (
-          <div
-            role="group"
-            aria-label={`${shownName}'s settings`}
-            className="flex flex-wrap items-start gap-x-4 gap-y-1"
-          >
-            <SessionSettings sessionKey={sessionKey} session={session} snapshot={snapshot} />
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="space-y-2 border-b border-rim-line px-4 py-2">
+            {live && hasSettings(snapshot) && (
+              <div
+                role="group"
+                aria-label={`${shownName}'s settings`}
+                className="flex flex-wrap items-start gap-x-4 gap-y-1"
+              >
+                <SessionSettings sessionKey={sessionKey} session={session} snapshot={snapshot} />
+              </div>
+            )}
+            {cwd && <FolderLine path={cwd} />}
+            {cwd && <SandboxNote folder={cwd} />}
           </div>
-        )}
-        {cwd && <FolderLine path={cwd} />}
-        {cwd && <SandboxNote folder={cwd} />}
+
+          <ToolsBanner state={snapshot.rimTools} agentName={shownName} />
+
+          <Transcript snapshot={snapshot} agentName={name} sessionKey={sessionKey} />
+
+          {live && (
+            <RefusalCards
+              sessionKey={sessionKey}
+              profileId={snapshot.profileId}
+              agentName={shownName}
+            />
+          )}
+
+          {snapshot.needsSignIn && (
+            <SignInBar sessionKey={sessionKey} snapshot={snapshot} agentName={shownName} />
+          )}
+
+          {snapshot.pendingPermissions.length > 0 && (
+            <Approvals session={session} snapshot={snapshot} agentName={name} />
+          )}
+
+          <Composer
+            sessionKey={sessionKey}
+            session={session}
+            snapshot={snapshot}
+            agentName={shownName}
+          />
+        </div>
+        <WrapUpPanel sessionKey={sessionKey} agentName={shownName} canStop={live} />
       </div>
-
-      <ToolsBanner state={snapshot.rimTools} agentName={shownName} />
-
-      <Transcript snapshot={snapshot} agentName={name} sessionKey={sessionKey} />
-
-      {live && (
-        <RefusalCards
-          sessionKey={sessionKey}
-          profileId={snapshot.profileId}
-          agentName={shownName}
-        />
-      )}
-
-      {snapshot.needsSignIn && (
-        <SignInBar sessionKey={sessionKey} snapshot={snapshot} agentName={shownName} />
-      )}
-
-      {snapshot.pendingPermissions.length > 0 && (
-        <Approvals session={session} snapshot={snapshot} agentName={name} />
-      )}
-
-      <Composer
-        sessionKey={sessionKey}
-        session={session}
-        snapshot={snapshot}
-        agentName={shownName}
-      />
 
       {confirmingStop && (
         <ConfirmActionDialog
@@ -652,6 +682,22 @@ function Composer({
   const turnRunning = status === "working" || status === "waiting";
   const open = status === "ready" || turnRunning;
   const focusWanted = useRunningAgentSessionsStore((s) => s.focusComposerKey === sessionKey);
+  const project = useSessionProject(sessionKey);
+
+  // Takes the text a command put in for this composer, once.
+  useEffect(() => {
+    const take = () => {
+      const fill = useRunningAgentSessionsStore.getState().fillComposer[sessionKey];
+      if (fill === undefined) return;
+      useRunningAgentSessionsStore.setState((state) => {
+        const { [sessionKey]: _taken, ...fillComposer } = state.fillComposer;
+        return { fillComposer };
+      });
+      setText(fill);
+    };
+    take();
+    return useRunningAgentSessionsStore.subscribe(take);
+  }, [sessionKey]);
 
   useEffect(() => {
     if (!open || !focusWanted) return;
@@ -679,6 +725,14 @@ function Composer({
         putBack();
         showSendError(error);
       }
+      return;
+    }
+    // The Wrap up request sent unchanged in a project session is a wrap-up, as the button's is.
+    if (current.queued.length === 0 && !about && project && isWrapUpPrompt(prompt)) {
+      sendWrapUp(sessionKey, session, project.id, prompt).catch((error: unknown) => {
+        putBack();
+        showSendError(error);
+      });
       return;
     }
     if (current.queued.length === 0) {

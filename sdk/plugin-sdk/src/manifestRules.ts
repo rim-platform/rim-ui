@@ -67,6 +67,8 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: readonly string[] = Object.freeze([
   "agents.send_message_to_cloud",
   "agents.send_conversation_to_cloud",
   "agents.new_cloud_task",
+  "agents.brief_project",
+  "agents.wrap_up_project",
 ]);
 
 /**
