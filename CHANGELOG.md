@@ -26,7 +26,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Projects in the desktop app: keep the workspaces, channels, folder and links of one piece of
   work together, and see what is new in all of them on one page. Open Projects from the workspace
-  rail, under Home. A project stays on your device and reaches no server.
+  rail, under Home. A project stays on your device and reaches no server. Switch between
+  projects from the project's name, or with Ctrl+Shift+P.
 
 ## [0.0.16] - 2026-12-09
 

@@ -12,6 +12,7 @@ import { renderWithProviders } from "../../../test/utils";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import { makeChannel, makeProject, serveProjects } from "../__fixtures__/projects";
+import { useProjectMenuStore } from "../state/useProjectMenuStore";
 import { useProjectsStore } from "../state/useProjectsStore";
 import { ProjectPage } from "./ProjectPage";
 
@@ -42,6 +43,7 @@ describe("ProjectSettings", () => {
     });
     useShellStore.getState().reset();
     useShellStore.getState().setMainSurface({ kind: "project", id: "a", page: "settings" });
+    useProjectMenuStore.setState({ open: false });
   });
 
   it("saves once something changed, and says so until the next change", async () => {
@@ -76,6 +78,12 @@ describe("ProjectSettings", () => {
     const user = show();
     await user.click(screen.getByRole("button", { name: "Back to Relay" }));
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "project", id: "a" });
+  });
+
+  it("opens the menu that switches projects from the name", async () => {
+    const user = show();
+    await user.click(screen.getByRole("button", { name: "Relay, switch project" }));
+    expect(useProjectMenuStore.getState().open).toBe(true);
   });
 
   it("asks before deleting, then opens the list", async () => {

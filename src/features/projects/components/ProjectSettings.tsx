@@ -9,6 +9,7 @@ import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacter
 import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { ProjectForm } from "./ProjectForm";
+import { ProjectNameButton } from "./ProjectNameButton";
 
 /** Changes or deletes a project. */
 export function ProjectSettings({ project }: { project: Project }) {
@@ -21,11 +22,12 @@ export function ProjectSettings({ project }: { project: Project }) {
         <button
           type="button"
           onClick={() => goUpTo({ kind: "project", id })}
-          className="flex min-w-0 items-center gap-1.5 rounded p-1 text-sm text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+          aria-label={`Back to ${name}`}
+          className="shrink-0 rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
         >
-          <ArrowLeft aria-hidden className="h-4 w-4 shrink-0" />
-          <span className="truncate">Back to {name}</span>
+          <ArrowLeft aria-hidden className="h-4 w-4" />
         </button>
+        <ProjectNameButton name={name} className="min-w-0 p-1 text-sm text-rim-text" />
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6">

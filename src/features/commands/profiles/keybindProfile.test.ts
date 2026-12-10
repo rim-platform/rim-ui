@@ -60,6 +60,16 @@ describe("built-in profiles", () => {
     expect(plain.sort()).toEqual(["?", "Escape"]);
   });
 
+  it("every built-in profile binds Ctrl+Shift+P to switching projects", () => {
+    for (const id of BUILT_IN_PROFILE_IDS) {
+      expect(BUILT_IN_PROFILES[id].bindings, id).toContainEqual({
+        keystroke: "Ctrl+Shift+P",
+        commandId: "workspace.switch_project",
+        context: "GLOBAL",
+      });
+    }
+  });
+
   it("mouse-friendly frees the keys browsers and editors use and keeps the rest", () => {
     const bindings = BUILT_IN_PROFILES["mouse-friendly"].bindings;
     const freed = bindings.filter((b) => b.commandId === null).map((b) => b.keystroke);
