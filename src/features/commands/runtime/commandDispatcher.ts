@@ -50,6 +50,7 @@ import { queryKeys } from "../../../core/query/keys";
 import { reloadCommands } from "../api/useCommands";
 import { navigatePanel } from "../../../shell/navigation/spatialNavigation";
 import { goBack, goForward } from "../../../shell/navigation/history";
+import { spansWorkspaces } from "../../../shell/navigation/spansWorkspaces";
 import { useLayoutPresetStore } from "../../../shell/state/useLayoutPresetStore";
 import { closeTopPanel } from "../../../shell/state/closeTopPanel";
 import { useKeybindProfileStore } from "../state/useKeybindProfileStore";
@@ -91,6 +92,7 @@ import { GENERAL_ARGUMENT_PROMPTS, GENERAL_HANDLERS } from "./appCommands/genera
 import { AGENT_ARGUMENT_PROMPTS, AGENT_HANDLERS } from "./appCommands/agents";
 import { AGENT_MANAGEMENT_COMMAND_IDS } from "./appCommands/agentCommandIds";
 import { MANAGE_HANDLERS } from "./appCommands/manage";
+import { PROJECT_HANDLERS } from "./appCommands/projects";
 import { withClientLabel } from "./localCommands";
 import { targetWorkspaceOf } from "./appCommands/targetWorkspace";
 import { tomorrowMorning } from "../../notifications/rules";
@@ -264,11 +266,9 @@ const localHandlers: Record<string, LocalHandler> = {
     useShellStore.getState().setMainSurface({ kind: "settings" });
   },
   "workspace.open_search": () => {
-    // From Home and Unreads the search box starts with every workspace.
+    // From a page that spans the workspaces the search box starts with every workspace.
     const kind = useShellStore.getState().mainSurface.kind;
-    useCommandStore
-      .getState()
-      .openSearchBox(kind === "home" || kind === "unreads" ? "everything" : "workspace");
+    useCommandStore.getState().openSearchBox(spansWorkspaces(kind) ? "everything" : "workspace");
   },
   "workspace.search_in_channel": () => {
     const convId = useShellStore.getState().selectedConversationId;
@@ -642,6 +642,7 @@ const localHandlers: Record<string, LocalHandler> = {
   },
   ...GENERAL_HANDLERS,
   ...AGENT_HANDLERS,
+  ...PROJECT_HANDLERS,
 };
 
 /**

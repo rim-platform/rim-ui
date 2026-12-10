@@ -210,6 +210,27 @@ describe("navigation history", () => {
     });
   });
 
+  it("goes back from a project's settings to its page, then to the project before it", async () => {
+    const { unmount } = renderHook(() => useNavigationHistory());
+    await settle();
+    const places: MainSurface[] = [
+      { kind: "project", id: "a" },
+      { kind: "project", id: "b" },
+      { kind: "project", id: "b", page: "settings" },
+    ];
+    for (const place of places) {
+      shell().setMainSurface(place);
+      await settle();
+    }
+    goBack();
+    await settle();
+    expect(shell().mainSurface).toEqual({ kind: "project", id: "b" });
+    goBack();
+    await settle();
+    expect(shell().mainSurface).toEqual({ kind: "project", id: "a" });
+    unmount();
+  });
+
   it("records nothing for a place that did not change", async () => {
     const { unmount } = renderHook(() => useNavigationHistory());
     await settle();

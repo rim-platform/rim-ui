@@ -1,0 +1,117 @@
+import { act, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const requestMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../core/graphql/client", () => ({
+  graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
+}));
+
+import { useShellStore } from "../../../shell/state/useShellStore";
+import { renderWithProviders } from "../../../test/utils";
+import { FOLDER_NEEDED } from "../../agents/components/sessions/sessionText";
+import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
+import { useRelayStore } from "../../relay/state/useRelayStore";
+import { makeProject, serveProjects } from "../__fixtures__/projects";
+import { useNewProjectStore } from "../state/useNewProjectStore";
+import { PROJECTS_LIMIT, useProjectsStore } from "../state/useProjectsStore";
+import { NewProjectDialogHost } from "./NewProjectDialog";
+import { NAME_NEEDED, PLACE_NEEDED } from "./ProjectForm";
+
+const PROGRAM = {
+  id: "p1",
+  name: "Claude Code",
+  program: "claude",
+  resolvedProgram: "/usr/bin/claude",
+  args: [],
+  defaultFolder: null,
+  presetId: null,
+  agentId: "a1",
+  token: "t",
+  addedAt: "2026-12-01T00:00:00Z",
+};
+
+function show() {
+  renderWithProviders(<NewProjectDialogHost />);
+  act(() => useNewProjectStore.getState().show());
+  return userEvent.setup();
+}
+
+const create = () => screen.getByRole("button", { name: "Create project" });
+const projects = () => useProjectsStore.getState().projects;
+
+describe("NewProjectDialog", () => {
+  beforeEach(() => {
+    requestMock.mockReset();
+    serveProjects(requestMock);
+    useRelayStore.setState({ info: null, spaces: {}, origins: {}, forked: [] });
+    useProjectsStore.setState({ projects: [], lastOpenedId: null });
+    useAgentProgramsStore.setState({ profiles: [PROGRAM] });
+    useNewProjectStore.setState({ open: false });
+    useShellStore.getState().reset();
+  });
+
+  it("needs a name and a place", async () => {
+    const user = show();
+    await user.click(create());
+    expect(screen.getByText(NAME_NEEDED)).toBeInTheDocument();
+    expect(screen.getByText(PLACE_NEEDED)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "  ");
+    await user.click(create());
+    expect(screen.getByText(NAME_NEEDED)).toBeInTheDocument();
+    expect(projects()).toEqual([]);
+  });
+
+  it("needs a folder's full path, when there is a folder", async () => {
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
+    await user.click(await screen.findByRole("checkbox", { name: "Alpha" }));
+    await user.type(screen.getByRole("textbox", { name: "Folder (optional)" }), "code/relay");
+    await user.click(create());
+    expect(screen.getByText(FOLDER_NEEDED)).toBeInTheDocument();
+    expect(projects()).toEqual([]);
+  });
+
+  it("creates the project and opens its page", async () => {
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " Relay ");
+    await user.click(await screen.findByRole("checkbox", { name: "Alpha" }));
+    await user.type(screen.getByRole("textbox", { name: "Folder (optional)" }), "/code/relay");
+    const agent = screen.getByRole("combobox", { name: "Agent (optional)" });
+    expect(agent).toHaveDisplayValue("None");
+    await user.selectOptions(agent, "Claude Code");
+    await user.click(create());
+
+    const [project] = projects();
+    expect(project).toMatchObject({
+      about: { name: "Relay", places: { w1: { all: true, channelIds: [] } }, links: [] },
+      local: { folder: "/code/relay", profileId: "p1", agentsRead: false },
+    });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "project", id: project.id });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("offers no switch for what agents read", async () => {
+    show();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    expect(screen.queryByRole("checkbox", { name: /agents read/u })).not.toBeInTheDocument();
+  });
+
+  it("makes nothing when it is cancelled", async () => {
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(projects()).toEqual([]);
+  });
+
+  it("says so when there are as many projects as RIM keeps", () => {
+    useProjectsStore.setState({
+      projects: Array.from({ length: PROJECTS_LIMIT }, (_, i) => makeProject(`p${i}`, "P", {})),
+    });
+    show();
+    expect(screen.getByText(/You have 100 projects, the most RIM keeps/u)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create project" })).not.toBeInTheDocument();
+  });
+});

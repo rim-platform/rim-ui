@@ -1,6 +1,7 @@
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
 import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
+import { spansWorkspaces } from "../../../shell/navigation/spansWorkspaces";
 import { useShellStore, type MainSurface } from "../../../shell/state/useShellStore";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { findCachedConversation } from "../../conversations/api/useConversation";
@@ -79,6 +80,10 @@ function surfaceInWords(
     case "agent-sessions":
     case "agent-session":
       return "agent sessions";
+    case "projects":
+      return "Projects";
+    case "project":
+      return "a project";
   }
 }
 
@@ -139,8 +144,7 @@ export function readAgentContext(): AgentContext {
         (workspaceId ? spaces[workspaceId]?.name : null) ??
         null),
     inDirectMessages,
-    workspaceOnScreen:
-      Boolean(workspaceId) && !inDirectMessages && kind !== "home" && kind !== "unreads",
+    workspaceOnScreen: Boolean(workspaceId) && !inDirectMessages && !spansWorkspaces(kind),
     conversationId,
     conversationName: namedChannel(cachedConversation(workspaceId, conversationId)),
     threadOpen: shell.isThreadOpen,

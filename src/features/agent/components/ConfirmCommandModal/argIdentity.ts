@@ -6,6 +6,7 @@ import {
 } from "../../../../core/graphql/generated/schema-types";
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
+import { spansWorkspaces } from "../../../../shell/navigation/spansWorkspaces";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { showInvisibleCharacters } from "../../../agents/runtime/invisibleCharacters";
 import {
@@ -159,7 +160,7 @@ export function useArgIdentity(
 
   if (!workspaceId) return { label: LABELS[kind], name: null, loading: false, elsewhere: null };
 
-  const notOpen = workspaceId !== openWorkspaceId || surface === "home" || surface === "unreads";
+  const notOpen = workspaceId !== openWorkspaceId || spansWorkspaces(surface);
   const inWorkspace = workspaceName(workspaceId);
   const elsewhere = notOpen
     ? inWorkspace === null

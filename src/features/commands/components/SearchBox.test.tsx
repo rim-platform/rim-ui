@@ -311,6 +311,12 @@ describe("the search box", () => {
     expect(fetchPage).not.toHaveBeenCalled();
   });
 
+  it("starts with every workspace from a project", () => {
+    useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+    openBox();
+    expect(chip()).toHaveTextContent("All workspaces");
+  });
+
   it("starts with every workspace from Home and from Unreads", () => {
     useShellStore.getState().setMainSurface({ kind: "home" });
     openBox();

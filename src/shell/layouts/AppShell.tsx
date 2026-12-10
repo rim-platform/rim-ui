@@ -94,6 +94,9 @@ import { SendToCloudHost } from "../../features/agents/cloud/SendToCloudDialog";
 import { useCloudTaskPolling } from "../../features/agents/cloud/useCloudTaskPolling";
 import { StartAgentSessionDialogHost } from "../../features/agents/components/sessions/StartAgentSessionDialog";
 import { HomePage } from "../../features/home/components/HomePage";
+import { NewProjectDialogHost } from "../../features/projects/components/NewProjectDialog";
+import { ProjectPage } from "../../features/projects/components/ProjectPage";
+import { ProjectsPage } from "../../features/projects/components/ProjectsPage";
 import { UnreadsPage } from "../../features/unreads/components/UnreadsPage";
 import { DmRequestsPage } from "../../features/relay/components/DmRequestsPage";
 import { StatusBar } from "../components/StatusBar";
@@ -236,8 +239,12 @@ function UnlockedShell() {
 function useNavDrawerTriggers() {
   const selectedConversationId = useShellStore((s) => s.selectedConversationId);
   const drafting = useShellStore((s) => s.draftDirect !== null);
-  const surfaceKey = useShellStore((s) =>
-    s.mainSurface.kind === "plugin" ? `plugin:${s.mainSurface.pluginId}` : s.mainSurface.kind,
+  const surfaceKey = useShellStore(({ mainSurface }) =>
+    mainSurface.kind === "plugin"
+      ? `plugin:${mainSurface.pluginId}`
+      : mainSurface.kind === "project"
+        ? `project:${mainSurface.id}:${mainSurface.page ?? ""}`
+        : mainSurface.kind,
   );
   const panelKey = useShellStore((s) =>
     s.activePluginPanel ? `${s.activePluginPanel.pluginId}/${s.activePluginPanel.panelId}` : "",
@@ -547,6 +554,29 @@ function WorkspaceShell() {
                   </main>
                 )}
 
+                {mainSurface.kind === "projects" && (
+                  <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
+                    <SurfaceErrorBoundary surface="Projects" resetKeys={[]}>
+                      <ProjectsPage />
+                    </SurfaceErrorBoundary>
+                  </main>
+                )}
+
+                {mainSurface.kind === "project" && (
+                  <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
+                    <SurfaceErrorBoundary
+                      surface="Project"
+                      resetKeys={[mainSurface.id, mainSurface.page]}
+                    >
+                      <ProjectPage
+                        key={mainSurface.id}
+                        id={mainSurface.id}
+                        page={mainSurface.page}
+                      />
+                    </SurfaceErrorBoundary>
+                  </main>
+                )}
+
                 {mainSurface.kind === "audit-log" && (
                   <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
                     <SurfaceErrorBoundary surface="Audit log" resetKeys={[]}>
@@ -686,6 +716,7 @@ function WorkspaceShell() {
           <PluginCommandConfirmDialog />
           <CommandArgumentsDialog />
           <StartAgentSessionDialogHost />
+          <NewProjectDialogHost />
           <AskAgentHost />
           <SendToCloudHost />
           <ConversationActionConfirmHost />

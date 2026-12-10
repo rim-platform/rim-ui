@@ -222,6 +222,36 @@ describe("WorkspaceRail", () => {
       );
     });
 
+    it("has no Projects on the web", () => {
+      renderWithQuery(<WorkspaceRail />);
+      expect(screen.queryByRole("button", { name: "Projects" })).not.toBeInTheDocument();
+    });
+
+    it("has Projects under Home in the desktop app, current on the list and on a project", async () => {
+      vi.stubGlobal("__TAURI_INTERNALS__", {});
+      try {
+        useRelayStore.setState({ info: dmInfo });
+        renderWithQuery(<WorkspaceRail />);
+        const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+        expect(names.slice(0, 3)).toEqual(["Home", "Projects", "Direct messages"]);
+        const projects = screen.getByRole("button", { name: "Projects" });
+        expect(projects).not.toHaveAttribute("aria-current");
+        await userEvent.click(projects);
+        expect(runCommandFromClick).toHaveBeenCalledWith("workspace.open_projects");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "projects" });
+        for (const surface of [{ kind: "projects" }, { kind: "project", id: "a" }] as const) {
+          act(() => useShellStore.getState().setMainSurface(surface));
+          expect(projects, surface.kind).toHaveAttribute("aria-current", "page");
+          expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute(
+            "aria-pressed",
+            "false",
+          );
+        }
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("highlights nothing on Unreads", () => {
       useRelayStore.setState({ info: dmInfo });
       useShellStore.getState().setMainSurface({ kind: "unreads" });
@@ -251,6 +281,8 @@ describe("WorkspaceRail", () => {
     describe.each([
       ["Agent sessions", { kind: "agent-sessions" }],
       ["an agent session", { kind: "agent-session", key: "k1" }],
+      ["Projects", { kind: "projects" }],
+      ["a project", { kind: "project", id: "a" }],
     ] as const)("on %s", (_name, page) => {
       it("shows the open workspace's conversations when it is clicked", async () => {
         const user = userEvent.setup();

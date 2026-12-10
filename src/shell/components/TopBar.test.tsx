@@ -174,6 +174,14 @@ describe("TopBar — search box", () => {
     expect(searchBox()).toHaveTextContent("Search RIM Development, or run a command");
   });
 
+  it("says it searches everything on the projects and on a project", () => {
+    renderWithProviders(<TopBar />);
+    for (const surface of [{ kind: "projects" }, { kind: "project", id: "a" }] as const) {
+      act(() => useShellStore.getState().setMainSurface(surface));
+      expect(searchBox(), surface.kind).toHaveTextContent("Search everything, or run a command");
+    }
+  });
+
   it("names a workspace on another server from its stored space", () => {
     useWorkspaceStore.setState({ workspaceId: "remote-1" });
     useRelayStore.setState({

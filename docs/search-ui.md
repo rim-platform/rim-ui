@@ -24,9 +24,9 @@ While you type, the results come in three groups, at most 5 each:
 
 **Scope.** The chip beside the field shows it: the open workspace, the direct messages in the
 direct space, or All workspaces. <kbd>Tab</kbd> or a click on the chip switches between the open
-workspace and all of them; from Home and Unreads the box starts with all of them. Across
-workspaces, Channels and people also lists the channels joined in every workspace on the rail,
-the direct messages and the workspaces.
+workspace and all of them; from Home, Unreads and the project pages the box starts with all of
+them. Across workspaces, Channels and people also lists the channels joined in every workspace on
+the rail, the direct messages and the workspaces.
 
 Messages across workspaces asks each workspace for its 5 newest matches and shows the 5 newest of
 all, from the server only, with these limits:

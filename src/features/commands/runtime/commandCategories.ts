@@ -18,6 +18,7 @@ export const COMMAND_CATEGORIES = [
   "Moderation",
   "Workspace",
   "Agents",
+  "Projects",
   "Bots & Webhooks",
   "Plugins",
   "View",

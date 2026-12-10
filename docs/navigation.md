@@ -16,9 +16,10 @@ choices, such as the hidden conversation list and zen mode, are never changed by
 | medium | 760 to 1099 px | The side panel stays. A thread, the pinned messages and a plugin panel in the tool panel slot open over the right of the main area, up to 420 px wide, full height. Escape closes the one in front, and focus returns to where it was. |
 | narrow | under 760 px | The workspace rail and tool panel are hidden. The top bar stays, 48 px high: the menu button at its left opens them as a drawer over the main area, then the search field, Plugins and Notifications. Below 400 px the search field says only "Search" and its accessible name stays "Search or run a command". Back and Forward are hidden. A press outside the drawer, Escape, or choosing a conversation, a page or a plugin panel closes it. A thread, the pinned messages and a plugin panel fill the main area. Settings lists its sections in one menu above the content. |
 
-The drawer holds the same workspace rail (Home, direct messages, the workspaces, audit log,
-settings, account menu) and conversation list as the wide layout. When a member list or a
-new-message or new-channel dialog is asked for in a narrow window, the drawer opens to show it.
+The drawer holds the same workspace rail (Home, Projects in the desktop app, direct messages, the
+workspaces, audit log, settings, account menu) and conversation list as the wide layout. When a
+member list or a new-message or new-channel dialog is asked for in a narrow window, the drawer
+opens to show it.
 The notification inbox opens under the top bar at every width.
 
 ## The top bar
@@ -29,10 +30,11 @@ panes (`workspace.navigate_panel_left` and `workspace.navigate_panel_right`), be
 workspace rail and the conversation list. On the left are **Back** and **Forward**. In the middle
 is a button that looks like a search field and runs `workspace.open_search`, which opens the
 search box under it ([Search UI](search-ui.md#the-search-box)). It names what it searches: the
-open workspace, the direct messages in the direct space, or everything on Home and Unreads, and it
-shows the keystroke bound to `workspace.open_search`. On the right, **Plugins** opens the menu of plugin panels under it
-and shows only while a running plugin has a panel, and **Notifications** opens the notification
-inbox under it. Escape closes either one and gives focus back to its button.
+open workspace, the direct messages in the direct space, or everything on Home, Unreads and the
+project pages, and it shows the keystroke bound to `workspace.open_search`. On the right,
+**Plugins** opens the menu of plugin panels under it and shows only while a running plugin has a
+panel, and **Notifications** opens the notification inbox under it. Escape closes either one and
+gives focus back to its button.
 
 **Back** and **Forward** (`workspace.go_back`, `workspace.go_forward`) move through the places
 opened in this window: a workspace, a page, and the conversation open on it. The history keeps the
@@ -42,10 +44,11 @@ page as before. Neither command has a default keystroke, since <kbd>Alt+ArrowLef
 to Workspace; bind them in Settings > Keybinds. The mouse's back and forward buttons are not
 used.
 
-Choosing a workspace or **Direct messages** on the workspace rail from Home, Unreads, Agent
-sessions or an agent session shows its conversations. From any other page, such as Settings or
-the audit log, choosing another workspace keeps the page, now for that workspace, and choosing
-the one already open shows its conversations, with the conversation that was open there. The arrow
+Choosing a workspace or **Direct messages** on the workspace rail from Home, Unreads, a
+project page, Agent sessions or an agent session shows its conversations. From any other page, such
+as Settings or the audit log, choosing another workspace keeps the page, now for that workspace,
+and choosing the one already open shows its conversations, with the conversation that was open
+there. The arrow
 beside an agent's name in a session goes to Agent sessions; when the list came just before the
 session, it steps back to it, so **Back** then goes on to the place before the list and not to the
 session just left.
@@ -67,6 +70,9 @@ gestures and no bottom bar.
 | Home | Home at the top of the workspace rail | `workspace.open_home` |
 | Editing Home | Edit Home on Home, where the server keeps Home layouts | `workspace.edit_home`, from the command palette only |
 | Unreads | See all unread on Home; Unreads above the channels in the conversation list, while something is unread | `workspace.open_unreads` |
+| Projects, in the desktop app | Projects on the workspace rail, under Home, opens the project opened last, or the list; All projects on a project's page opens the list | `workspace.open_projects` |
+| New project, in the desktop app | New project on the list of projects | `workspace.new_project` |
+| A project's settings | The gear on the project's page | none |
 | Audit log | Audit log at the foot of the workspace rail, while a workspace other than the direct space is open | `workspace.open_audit_log` |
 | Message requests | Requests row in the conversation list | `workspace.open_message_requests` |
 | Search | The search field in the top bar; Search all messages in the search box; the search button in a conversation header | `workspace.open_search`, `workspace.search_in_channel` |
