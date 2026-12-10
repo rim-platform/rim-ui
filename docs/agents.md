@@ -396,7 +396,8 @@ the session itself nothing shows. They follow your notification settings, and th
 workspace's pause and quiet hours. Choosing one opens the session.
 
 **Running and recent.** **Agent sessions** lists the sessions running now, as Working, Needs
-you, Ready or Failed, and up to 20 recent ones, with the agent, the title, the folder and when
+you, Ready or Failed, and the recent ones (up to 20 for each project and 20 outside projects, so
+a busy project doesn't push out the rest), with the agent, the title, the folder and when
 it last did something. The title is the one the agent gives the session, or the start of your
 first prompt. A dot marks a session that finished or started waiting since you last had it open.
 The **Agent sessions** box on Home shows the same, up to six, with **New session** and **All
@@ -406,7 +407,7 @@ and opens that list under the bar.
 
 **Transcripts aren't kept.** RIM keeps a session's transcript in memory while the app runs, and
 never stores it. The recent list keeps only the agent, the folder, the agent's id for the session,
-the title and the times, sealed with your account on this device. The agent may keep its own
+the title, the times and the project it belongs to, sealed with your account on this device. The agent may keep its own
 history, in its own way.
 
 **Reopen one.** A session you stopped keeps its transcript in memory until you close it or the

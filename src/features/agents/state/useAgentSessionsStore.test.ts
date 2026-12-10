@@ -38,7 +38,9 @@ import {
   chooseAgentSessionOption,
   markAgentSessionSeen,
   migrateRecentSessions,
+  projectOfSession,
   reopenAgentSession,
+  retryAgentSession,
   RECENT_SESSIONS_LIMIT,
   removeRecentAgentSession,
   setAgentSessionDepsForTests,
@@ -194,6 +196,7 @@ describe("agent sessions store", () => {
         "key",
         "lastActivityAt",
         "profileId",
+        "projectId",
         "startedAt",
         "title",
       ].sort(),
@@ -211,6 +214,112 @@ describe("agent sessions store", () => {
     expect(keys).not.toContain("k0");
     removeRecentAgentSession(keys[0]);
     expect(useAgentSessionsStore.getState().recent).toHaveLength(RECENT_SESSIONS_LIMIT - 1);
+  });
+
+  describe("projects", () => {
+    const at = (i: number) => new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString();
+
+    it("loads an entry saved without a project as one outside projects", () => {
+      const { projectId: _gone, ...old } = entry("old", at(0));
+      const { recent } = migrateRecentSessions({
+        recent: [old, entry("x", at(1), { projectId: "" })],
+      });
+      expect(recent.map((item) => item.projectId)).toEqual([null, null]);
+      expect(
+        migrateRecentSessions({ recent: [entry("p", at(0), { projectId: "a" })] }).recent[0]
+          .projectId,
+      ).toBe("a");
+    });
+
+    it("cuts a stored list by group, the newest of each", () => {
+      const stored = [];
+      for (let i = 0; i < RECENT_SESSIONS_LIMIT + 1; i++) {
+        stored.push(entry(`a${i}`, at(i), { projectId: "a" }));
+        stored.push(entry(`n${i}`, at(i)));
+      }
+      stored.push(entry("b0", at(0), { projectId: "b" }));
+      const keys = migrateRecentSessions({ recent: stored }).recent.map((item) => item.key);
+      expect(keys).toHaveLength(RECENT_SESSIONS_LIMIT * 2 + 1);
+      expect(keys).not.toContain("a0");
+      expect(keys).not.toContain("n0");
+      expect(keys).toContain("b0");
+    });
+
+    it("trims each group on its own, and keeps an old one that is running", async () => {
+      const store = useAgentSessionsStore.getState();
+      const key = await started();
+      store.upsert({ ...entry(key, at(0)), acpSessionId: "sess_1" });
+      for (let i = 1; i <= RECENT_SESSIONS_LIMIT; i++) {
+        store.upsert(entry(`a${i}`, at(i), { projectId: "a" }));
+      }
+      store.upsert(entry("b1", at(0), { projectId: "b" }));
+      store.upsert(entry("a0", at(0), { projectId: "a" }));
+      store.upsert(entry("z", at(RECENT_SESSIONS_LIMIT + 1)));
+      const keys = useAgentSessionsStore.getState().recent.map((item) => item.key);
+      expect(keys).not.toContain("a0");
+      expect(keys).toContain("b1");
+      expect(keys).toContain("a1");
+      expect(keys).toContain(key);
+    });
+
+    it("keeps a running session over the limit of its project", async () => {
+      const key = startAgentSession(PROFILE, "/p", "a");
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      const store = useAgentSessionsStore.getState();
+      for (let i = 1; i <= RECENT_SESSIONS_LIMIT; i++) {
+        store.upsert(entry(`a${i}`, at(i + 5), { projectId: "a" }));
+      }
+      store.upsert({
+        ...useAgentSessionsStore.getState().recent.find((e) => e.key === key)!,
+        lastActivityAt: at(0),
+      });
+      expect(useAgentSessionsStore.getState().recent.map((item) => item.key)).toContain(key);
+    });
+
+    it("keeps the project of a session when it starts, updates, reopens and retries", async () => {
+      const key = startAgentSession(PROFILE, "/home/a/project", "a");
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      expect(projectOfSession(key)).toBe("a");
+      expect(useAgentSessionsStore.getState().recent[0].projectId).toBe("a");
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Titled" });
+      expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+        title: "Titled",
+        projectId: "a",
+      });
+
+      await stopAllAgentSessions();
+      expect(useRunningAgentSessionsStore.getState().projectIds).toEqual({});
+      expect(projectOfSession(key)).toBe("a");
+      agent.on("session/load", () => ({}));
+      expect(reopenAgentSession(key)).toBeNull();
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      expect(projectOfSession(key)).toBe("a");
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Again" });
+      expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+        title: "Again",
+        projectId: "a",
+      });
+
+      expect(await retryAgentSession(key)).toBeNull();
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      expect(projectOfSession(key)).toBe("a");
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Retried" });
+      expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+        title: "Retried",
+        projectId: "a",
+      });
+    });
+
+    it("does not move a session started outside projects into one", async () => {
+      const key = await started();
+      expect(projectOfSession(key)).toBeNull();
+      useAgentSessionsStore.getState().upsert({
+        ...useAgentSessionsStore.getState().recent[0],
+        title: "x",
+      });
+      expect(projectOfSession(key)).toBeNull();
+      expect(projectOfSession("missing")).toBeNull();
+    });
   });
 
   it("leaves out stored entries that lack what one needs", () => {

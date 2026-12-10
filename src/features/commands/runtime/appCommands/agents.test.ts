@@ -33,6 +33,8 @@ import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
+import { makeProject } from "../../../projects/__fixtures__/projects";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../../agents/state/useStartAgentSessionStore";
 import { resetAskAgent, useAskAgentStore } from "../../../agents/state/useAskAgentStore";
 import { NOT_FOR_DIRECT, NOT_FOR_ENCRYPTED } from "../../../agents/runtime/askContext";
@@ -212,6 +214,32 @@ describe("agent commands", () => {
     it("opens the start dialog", async () => {
       await run("agents.start_session");
       expect(useStartAgentSessionStore.getState().open).toBe(true);
+      expect(useStartAgentSessionStore.getState().start).toBeNull();
+    });
+
+    describe("on a project's page", () => {
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      it("opens the start dialog for the project with its program and folder", async () => {
+        useProjectsStore.setState({
+          projects: [makeProject("a", "Relay", {}, { folder: "/home/a/relay", profileId: "p9" })],
+        });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.start_session");
+        expect(useStartAgentSessionStore.getState().open).toBe(true);
+        expect(useStartAgentSessionStore.getState().start).toEqual({
+          projectId: "a",
+          profileId: "p9",
+          folder: "/home/a/relay",
+        });
+      });
+
+      it("opens the plain dialog when the project is gone", async () => {
+        useShellStore.getState().setMainSurface({ kind: "project", id: "gone" });
+        await run("agents.start_session");
+        expect(useStartAgentSessionStore.getState().open).toBe(true);
+        expect(useStartAgentSessionStore.getState().start).toBeNull();
+      });
     });
 
     it("stops the session that is open when no turn is running", async () => {

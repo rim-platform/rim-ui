@@ -9,6 +9,7 @@ import { ADD_AGAIN } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
 import { startAgentSession } from "../../state/useAgentSessionsStore";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentFolderField } from "../AgentFolderField";
 import { isBareName, programState, useFound } from "../programLookup";
@@ -53,8 +54,12 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (unresolved) void resolveStoredPrograms();
   }, [unresolved]);
-  const [chosenId, setChosenId] = useState<string | null>(null);
-  const [folder, setFolder] = useState<string | null>(null);
+  const from = useStartAgentSessionStore((s) => s.start);
+  const projectName = useProjectsStore(
+    (s) => s.projects.find((item) => item.id === from?.projectId)?.about.name ?? null,
+  );
+  const [chosenId, setChosenId] = useState<string | null>(from?.profileId ?? null);
+  const [folder, setFolder] = useState<string | null>(from?.folder ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const baseId = useId();
 
@@ -69,7 +74,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
       setProblem(FOLDER_NEEDED);
       return;
     }
-    const key = startAgentSession(chosen, path);
+    const key = startAgentSession(chosen, path, from?.projectId ?? null);
     const { onStarted } = useStartAgentSessionStore.getState();
     onClose();
     openAgentSession(key);
@@ -77,7 +82,16 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog open title="Start an agent session" maxWidth="max-w-lg" onClose={onClose}>
+    <Dialog
+      open
+      title={
+        projectName !== null
+          ? `Start a session in ${showInvisibleCharacters(projectName)}`
+          : "Start an agent session"
+      }
+      maxWidth="max-w-lg"
+      onClose={onClose}
+    >
       {profiles.length === 0 ? (
         <div className="space-y-3">
           <p className="text-sm text-rim-text-muted">{ADD_PROGRAM_FIRST}</p>

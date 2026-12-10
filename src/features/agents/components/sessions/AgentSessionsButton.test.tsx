@@ -51,6 +51,7 @@ function recent(key: string, minutesAgo: number): RecentAgentSession {
     startedAt: at,
     lastActivityAt: at,
     canReopen: true,
+    projectId: null,
   };
 }
 

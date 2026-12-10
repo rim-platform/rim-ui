@@ -50,6 +50,7 @@ import {
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
 } from "./agentCommandIds";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { localCommand } from "./localCommand";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE, selectedMessageOf } from "./messageContext";
 
@@ -369,9 +370,23 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
     if (!canStartAgents()) return;
     useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
   },
+  // On a project's page the dialog opens for that project, with its program and folder.
   [START_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;
-    useStartAgentSessionStore.getState().show();
+    const surface = useShellStore.getState().mainSurface;
+    const project =
+      surface.kind === "project"
+        ? useProjectsStore.getState().projects.find((item) => item.id === surface.id)
+        : undefined;
+    if (project) {
+      useStartAgentSessionStore.getState().showFor({
+        projectId: project.id,
+        profileId: project.local.profileId,
+        folder: project.local.folder,
+      });
+    } else {
+      useStartAgentSessionStore.getState().show();
+    }
   },
   // Asks first while a turn is running, as the session's own Stop button does.
   [STOP_AGENT_SESSION]: () => {

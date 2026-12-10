@@ -190,6 +190,7 @@ describe("agent session screens", () => {
         startedAt: "2026-11-09T10:00:00.000Z",
         lastActivityAt: "2026-11-09T11:00:00.000Z",
         canReopen: true,
+        projectId: null,
       });
       const user = userEvent.setup();
       await startFromDialog(user);
@@ -996,6 +997,7 @@ describe("agent session screens", () => {
         startedAt: "2026-11-09T10:00:00.000Z",
         lastActivityAt: "2026-11-09T11:00:00.000Z",
         canReopen,
+        projectId: null,
       });
     }
 

@@ -41,9 +41,11 @@ export interface RecentAgentSession {
   lastActivityAt: string;
   /** Whether the agent offered to open earlier sessions again when this one ran. */
   canReopen: boolean;
+  /** The project the session belongs to, or `null` outside projects. */
+  projectId: string | null;
 }
 
-/** The most sessions the recent list keeps. */
+/** The most sessions the recent list keeps for each project, and for the ones outside projects. */
 export const RECENT_SESSIONS_LIMIT = 20;
 
 /** The longest title taken from the person's first prompt. */
@@ -75,9 +77,15 @@ function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
+/** The group an entry counts in for the limit: its project, or `""` outside projects. */
+function groupOf(entry: RecentAgentSession): string {
+  return entry.projectId ?? "";
+}
+
 /**
  * Brings a stored recent list up to the current shape, leaving out entries that lack what one
- * needs, and keeping at most {@link RECENT_SESSIONS_LIMIT}.
+ * needs, and keeping at most {@link RECENT_SESSIONS_LIMIT} for each project and for the ones
+ * outside projects.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every entry in the current shape.
@@ -100,9 +108,19 @@ export function migrateRecentSessions(persisted: unknown): { recent: RecentAgent
       startedAt: startedAt as string,
       lastActivityAt: isString(lastActivityAt) ? lastActivityAt : (startedAt as string),
       canReopen: item.canReopen === true,
+      projectId: isString(item.projectId) && item.projectId !== "" ? item.projectId : null,
     });
   }
-  return { recent: recent.slice(0, RECENT_SESSIONS_LIMIT) };
+  const counts = new Map<string, number>();
+  const kept = [...recent]
+    .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
+    .filter((entry) => {
+      const count = (counts.get(groupOf(entry)) ?? 0) + 1;
+      counts.set(groupOf(entry), count);
+      return count <= RECENT_SESSIONS_LIMIT;
+    });
+  const keptKeys = new Set(kept.map((entry) => entry.key));
+  return { recent: recent.filter((entry) => keptKeys.has(entry.key)) };
 }
 
 interface RecentSessionsState {
@@ -114,23 +132,20 @@ interface RecentSessionsState {
   remove: (key: string) => void;
 }
 
-/** The newest first, without the oldest past the limit that are not running now. */
+/**
+ * The newest first, without the oldest of each group past the limit that are not running now.
+ */
 function trimmed(recent: RecentAgentSession[]): RecentAgentSession[] {
   const sorted = [...recent].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
-  if (sorted.length <= RECENT_SESSIONS_LIMIT) return sorted;
   const running = useRunningAgentSessionsStore.getState().sessions;
-  const kept: RecentAgentSession[] = [];
-  let spare = sorted.length - RECENT_SESSIONS_LIMIT;
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const entry = sorted[i];
+  const counts = new Map<string, number>();
+  return sorted.filter((entry) => {
+    const group = groupOf(entry);
+    const count = (counts.get(group) ?? 0) + 1;
+    counts.set(group, count);
     const live = running[entry.key];
-    if (spare > 0 && !(live && isLiveStatus(live.status))) {
-      spare--;
-      continue;
-    }
-    kept.unshift(entry);
-  }
-  return kept;
+    return count <= RECENT_SESSIONS_LIMIT || (live !== undefined && isLiveStatus(live.status));
+  });
 }
 
 /** The recent agent sessions for this account on this device, sealed under the account vault. */
@@ -172,6 +187,8 @@ interface RunningSessionsState {
    * open, by key; never stored.
    */
   unseen: Record<string, true>;
+  /** The project of each session in memory that has one, by key; never stored. */
+  projectIds: Record<string, string>;
 }
 
 /** The agent sessions in memory while the app runs, with their transcripts. */
@@ -180,6 +197,7 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   stopConfirmKey: null,
   focusComposerKey: null,
   unseen: {},
+  projectIds: {},
 }));
 
 /** Marks the session with `key` as having something the person has not seen. */
@@ -255,6 +273,8 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
           lastActivityAt:
             entry && !isActivity(previous, after) ? entry.lastActivityAt : new Date().toISOString(),
           canReopen: after.agent?.agentCapabilities.loadSession ?? entry?.canReopen ?? false,
+          projectId:
+            entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null,
         });
       }
     }
@@ -276,11 +296,24 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
   });
 }
 
-/** Puts `session` in memory under `key`, replacing an ended one there, and follows it. */
-function hold(key: string, session: AgentSession, startedAt: string): void {
-  useRunningAgentSessionsStore.setState((state) => ({
-    sessions: { ...state.sessions, [key]: session },
-  }));
+/**
+ * Puts `session` in memory under `key`, replacing an ended one there, and follows it.
+ *
+ * @param projectId - The project the session belongs to, or `null`.
+ */
+function hold(
+  key: string,
+  session: AgentSession,
+  startedAt: string,
+  projectId: string | null,
+): void {
+  useRunningAgentSessionsStore.setState((state) => {
+    const { [key]: _before, ...others } = state.projectIds;
+    return {
+      sessions: { ...state.sessions, [key]: session },
+      projectIds: projectId === null ? others : { ...others, [key]: projectId },
+    };
+  });
   follow(key, session, startedAt);
 }
 
@@ -306,14 +339,18 @@ async function begin(
 }
 
 /**
- * Starts a session with `profile` in `cwd`.
+ * Starts a session with `profile` in `cwd`, in the project `projectId` when there is one.
  *
  * @returns The session's key, at once; the session reports its start in its own snapshot.
  */
-export function startAgentSession(profile: AgentProgramProfile, cwd: string): string {
+export function startAgentSession(
+  profile: AgentProgramProfile,
+  cwd: string,
+  projectId: string | null = null,
+): string {
   const key = crypto.randomUUID();
   const session = new AgentSession(sessionDeps);
-  hold(key, session, new Date().toISOString());
+  hold(key, session, new Date().toISOString(), projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   void begin(session, profile, cwd);
   return key;
@@ -338,7 +375,7 @@ export function reopenAgentSession(key: string): ReopenRefusal | null {
     .profiles.find((candidate) => candidate.id === entry.profileId);
   if (!profile) return "profile_gone";
   const session = new AgentSession(sessionDeps);
-  hold(key, session, entry.startedAt);
+  hold(key, session, entry.startedAt, entry.projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   void begin(session, profile, entry.cwd, entry.acpSessionId);
   return null;
@@ -369,7 +406,12 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
   });
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
   const session = new AgentSession(sessionDeps);
-  hold(key, session, entry?.startedAt ?? new Date().toISOString());
+  hold(
+    key,
+    session,
+    entry?.startedAt ?? new Date().toISOString(),
+    entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null,
+  );
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   void begin(session, profile, cwd).then(() => {
     if (retryPrompt === null || session.status !== "ready") return;
@@ -378,6 +420,15 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
     });
   });
   return null;
+}
+
+/** The project of the session with `key`: the one in memory first, then its recent entry. */
+export function projectOfSession(key: string): string | null {
+  return (
+    useRunningAgentSessionsStore.getState().projectIds[key] ??
+    useAgentSessionsStore.getState().recent.find((item) => item.key === key)?.projectId ??
+    null
+  );
 }
 
 /** The session in memory under `key`, if any. */
@@ -457,7 +508,8 @@ export function dismissAgentSession(key: string): void {
   useRunningAgentSessionsStore.setState((state) => {
     const { [key]: _gone, ...sessions } = state.sessions;
     const { [key]: _seen, ...unseen } = state.unseen;
-    return { sessions, unseen };
+    const { [key]: _project, ...projectIds } = state.projectIds;
+    return { sessions, unseen, projectIds };
   });
 }
 
@@ -475,6 +527,7 @@ export async function stopAllAgentSessions(): Promise<void> {
     stopConfirmKey: null,
     focusComposerKey: null,
     unseen: {},
+    projectIds: {},
   });
   await Promise.all(
     sessions.map((session) =>

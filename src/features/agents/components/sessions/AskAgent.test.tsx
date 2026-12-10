@@ -182,6 +182,7 @@ describe("Ask agent", () => {
         startedAt: "2026-11-10T10:00:00.000Z",
         lastActivityAt: "2026-11-10T10:00:00.000Z",
         canReopen: false,
+        projectId: null,
       });
       render(<Shell />);
       act(() => askAgent(CHANNEL));
