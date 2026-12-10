@@ -39,6 +39,22 @@ Beside it, or below it in a narrow window, are:
 new messages it has. **Projects** on the rail (`workspace.open_projects`) opens the project you had
 open last, or the list when there is none.
 
+## Sessions in a project
+
+**New session** on a project's page, or **Start Agent Session…** (`agents.start_session`) while a
+project's page is open, starts an agent session in that project. The dialog begins with the agent
+program and folder you chose in the project's settings; both can be changed before **Start**. The
+page's **Sessions** list shows the project's sessions, the running ones first and up to six, with
+**New session** and **All sessions**.
+
+A session keeps its project when you reopen it, or start it again after signing in, and **Agent
+sessions** names the project on each row, opening its page. A session's own page goes back to its
+project, and shows the project's name before its own. The recent list keeps 20 sessions for each
+project and 20 outside projects. Deleting a project leaves its sessions as they are; they show no
+project name.
+
+A session in a project reads with the agent's own permissions, the same as any other session.
+
 ## Switch projects
 
 A project's name, on its page and at the top of its settings, has a small arrow: choose it to open a

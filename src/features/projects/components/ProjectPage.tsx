@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 
 import { goUpTo } from "../../../shell/navigation/history";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { AgentSessionList } from "../../agents/components/sessions/AgentSessionList";
+import { useAgentSessionRows } from "../../agents/components/sessions/useAgentSessionRows";
+import { START_AGENT_SESSION } from "../../commands/runtime/appCommands/agentCommandIds";
+import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
+import { Button } from "../../../shared/ui/Button";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { showConversation } from "../../conversations/hooks/useOpenConversation";
 import { FailedWorkspaceLine, MentionRow } from "../../home/components/HomeSections";
@@ -63,21 +68,32 @@ function ProjectOverview({ project }: { project: Project }) {
                 {placesInWords(project.about.places, places.labelOf, places.titleOf)}
               </p>
             </div>
-            <button
-              type="button"
-              aria-label="Project settings"
-              title="Project settings"
-              onClick={() =>
-                useShellStore.getState().setMainSurface({ kind: "project", id, page: "settings" })
-              }
-              className="shrink-0 rounded-lg border border-rim-line-strong bg-rim-void p-2 text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rim-accent"
-            >
-              <Settings aria-hidden className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => void runCommandFromClick(START_AGENT_SESSION)}
+              >
+                New session
+              </Button>
+              <button
+                type="button"
+                aria-label="Project settings"
+                title="Project settings"
+                onClick={() =>
+                  useShellStore.getState().setMainSurface({ kind: "project", id, page: "settings" })
+                }
+                className="shrink-0 rounded-lg border border-rim-line-strong bg-rim-void p-2 text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rim-accent"
+              >
+                <Settings aria-hidden className="h-4 w-4" />
+              </button>
+            </div>
           </header>
           <div className="grid grid-cols-1 gap-x-12 gap-y-8 @min-[960px]:grid-cols-[minmax(0,1fr)_18rem]">
             <NewInChannels project={project} news={news} places={places} />
             <div className="min-w-0 space-y-8">
+              <SessionsSection project={project} />
               <PlacesSection project={project} places={places} />
               <section aria-labelledby="project-folder" className="space-y-2">
                 <h2 id="project-folder" className="text-sm font-semibold text-rim-text">
@@ -95,6 +111,26 @@ function ProjectOverview({ project }: { project: Project }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The project's sessions, the running ones first, with New session and All sessions. */
+function SessionsSection({ project }: { project: Project }) {
+  const { rows } = useAgentSessionRows({ projectId: project.id });
+  return (
+    <section aria-labelledby="project-sessions" className="space-y-2">
+      <h2 id="project-sessions" className="text-sm font-semibold text-rim-text">
+        Sessions
+      </h2>
+      <AgentSessionList
+        rows={rows}
+        project={{
+          id: project.id,
+          profileId: project.local.profileId,
+          folder: project.local.folder,
+        }}
+      />
+    </section>
   );
 }
 

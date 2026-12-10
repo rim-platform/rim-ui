@@ -41,11 +41,16 @@ export interface AgentSessionRows {
  * The agent sessions of this device, the running ones first, then the recent ones, the latest
  * activity first in each; none off the desktop app.
  *
- * @param limit - The most rows.
+ * @param options.limit - The most rows.
+ * @param options.projectId - When given, only the sessions of that project.
  */
-export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSessionRows {
+export function useAgentSessionRows(
+  options: { limit?: number; projectId?: string } = {},
+): AgentSessionRows {
+  const { limit = AGENT_SESSION_ROWS, projectId } = options;
   const sessions = useRunningAgentSessionsStore((s) => s.sessions);
   const unseen = useRunningAgentSessionsStore((s) => s.unseen);
+  const projectIds = useRunningAgentSessionsStore((s) => s.projectIds);
   const recent = useAgentSessionsStore((s) => s.recent);
   const statuses = useStatuses(sessions);
   const shares = useContextShares(sessions);
@@ -53,11 +58,14 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
 
   return useMemo(() => {
     if (!available) return { rows: [], waiting: 0, working: 0 };
+    const inProject = (key: string): boolean =>
+      projectId === undefined ||
+      (projectIds[key] ?? recent.find((item) => item.key === key)?.projectId ?? null) === projectId;
     const order = new Map(recent.map((entry, index) => [entry.key, index]));
     const running = Object.keys(sessions)
       .filter((key) => {
         const status = statuses[key];
-        return status !== undefined && isLiveStatus(status);
+        return status !== undefined && isLiveStatus(status) && inProject(key);
       })
       .sort((a, b) => (order.get(a) ?? -1) - (order.get(b) ?? -1));
     const runningKeys = new Set(running);
@@ -74,7 +82,7 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
       };
     });
     for (const entry of recent) {
-      if (runningKeys.has(entry.key)) continue;
+      if (runningKeys.has(entry.key) || !inProject(entry.key)) continue;
       rows.push({
         key: entry.key,
         agentName: entry.agentName,
@@ -88,5 +96,5 @@ export function useAgentSessionRows(limit: number = AGENT_SESSION_ROWS): AgentSe
     const waiting = running.filter((key) => statuses[key] === "waiting").length;
     const working = running.filter((key) => statuses[key] === "working").length;
     return { rows: rows.slice(0, limit), waiting, working };
-  }, [available, sessions, statuses, shares, recent, unseen, limit]);
+  }, [available, sessions, statuses, shares, recent, unseen, projectIds, limit, projectId]);
 }

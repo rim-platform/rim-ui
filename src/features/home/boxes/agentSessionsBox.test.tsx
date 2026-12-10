@@ -49,6 +49,7 @@ function recent(key: string, minutesAgo: number, fields: Partial<RecentAgentSess
     startedAt: at,
     lastActivityAt: at,
     canReopen: true,
+    projectId: null,
     ...fields,
   };
 }

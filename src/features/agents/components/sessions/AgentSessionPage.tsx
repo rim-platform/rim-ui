@@ -49,6 +49,7 @@ import {
   sandboxSentence,
   UNTITLED_SESSION,
 } from "./sessionText";
+import { useSessionProject } from "./useSessionProject";
 import { useSessionSnapshot } from "./useSessionSnapshot";
 
 /** How close to the bottom, in pixels, still counts as following the transcript. */
@@ -72,7 +73,7 @@ export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
   if (detectPlatform() !== "desktop") {
     return (
       <div className="flex h-full flex-col">
-        <SessionBar name="Agent session" />
+        <SessionBar sessionKey={sessionKey} name="Agent session" />
         <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
           <p className="text-sm text-rim-text-muted">{DESKTOP_ONLY_MESSAGE}.</p>
         </div>
@@ -85,19 +86,50 @@ export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
   );
 }
 
-function SessionBar({ name, children }: { name: string; children?: React.ReactNode }) {
+/**
+ * The session's top line: the way back, up to its project's page when it has one that exists, else
+ * to the agent sessions list, and the session's name after the project's.
+ */
+function SessionBar({
+  sessionKey,
+  name,
+  children,
+}: {
+  sessionKey: string;
+  name: string;
+  children?: React.ReactNode;
+}) {
+  const project = useSessionProject(sessionKey);
+  const projectName = project ? showInvisibleCharacters(project.name) : null;
+  const openProject = () => {
+    if (project) goUpTo({ kind: "project", id: project.id });
+  };
   return (
     <PageBar>
       <button
         type="button"
-        aria-label="Back to agent sessions"
-        onClick={backToList}
+        aria-label={projectName !== null ? `Back to ${projectName}` : "Back to agent sessions"}
+        onClick={project ? openProject : backToList}
         className="rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >
         <ArrowLeft className="h-4 w-4" />
       </button>
-      <h1 className="min-w-0 truncate text-sm font-medium text-rim-text">
-        {showInvisibleCharacters(name)}
+      <h1 className="flex min-w-0 items-center gap-1 text-sm font-medium text-rim-text">
+        {projectName !== null && (
+          <>
+            <button
+              type="button"
+              onClick={openProject}
+              className="max-w-48 shrink-0 truncate rounded text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+            >
+              {projectName}
+            </button>
+            <span aria-hidden className="text-rim-text-faint">
+              /
+            </span>
+          </>
+        )}
+        <span className="min-w-0 truncate">{showInvisibleCharacters(name)}</span>
       </h1>
       {children}
     </PageBar>
@@ -139,11 +171,20 @@ function NotRunning({
   const profileThere = useAgentProgramsStore((s) =>
     entry ? s.profiles.some((profile) => profile.id === entry.profileId) : false,
   );
-  const showStart = useStartAgentSessionStore((s) => s.show);
+  const project = useSessionProject(sessionKey);
+  // A new session in the same project starts with this one's program and folder.
+  const showStart = () => {
+    const start = useStartAgentSessionStore.getState();
+    if (project && entry) {
+      start.showFor({ projectId: project.id, profileId: entry.profileId, folder: entry.cwd });
+    } else {
+      start.show();
+    }
+  };
   if (!entry) {
     return (
       <div className="flex h-full flex-col">
-        <SessionBar name="Agent session" />
+        <SessionBar sessionKey={sessionKey} name="Agent session" />
         <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
           <p className="text-sm text-rim-text-muted">That agent session is no longer here.</p>
           <Button type="button" size="sm" variant="secondary" onClick={backToList}>
@@ -160,7 +201,7 @@ function NotRunning({
   };
   return (
     <div className="flex h-full flex-col">
-      <SessionBar name={entry.agentName}>
+      <SessionBar sessionKey={sessionKey} name={entry.agentName}>
         <SessionStatusChip status="ended" />
       </SessionBar>
       <div className="space-y-2 border-b border-rim-line px-4 py-2">
@@ -234,7 +275,7 @@ function LiveSession({
 
   return (
     <div className="flex h-full flex-col">
-      <SessionBar name={name}>
+      <SessionBar sessionKey={sessionKey} name={name}>
         <SessionStatusChip status={status} />
         <ContextUsage snapshot={snapshot} agentName={shownName} />
         <PlanLimits snapshot={snapshot} agentName={shownName} />

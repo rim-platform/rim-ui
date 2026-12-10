@@ -22,6 +22,7 @@ import {
 } from "../../state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { SessionStatusChip } from "./sessionParts";
+import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";
 import {
   ADD_PROGRAM_FIRST,
@@ -279,6 +280,8 @@ interface RowProps {
   unseen: boolean;
   onOpen: () => void;
   openLabel: string;
+  /** The session's project, when it has one that still exists. */
+  project: SessionProject | null;
   children?: React.ReactNode;
 }
 
@@ -291,6 +294,7 @@ function Row({
   unseen,
   onOpen,
   openLabel,
+  project,
   children,
 }: RowProps) {
   const shownName = showInvisibleCharacters(name);
@@ -315,6 +319,18 @@ function Row({
       </button>
       <span className="flex min-w-0 items-center gap-3">
         {cwd && <FolderName path={cwd} />}
+        {project && (
+          <button
+            type="button"
+            aria-label={`Open project ${showInvisibleCharacters(project.name)}`}
+            onClick={() =>
+              useShellStore.getState().setMainSurface({ kind: "project", id: project.id })
+            }
+            className="min-w-0 max-w-40 truncate rounded text-xs text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+          >
+            {showInvisibleCharacters(project.name)}
+          </button>
+        )}
         {lastActivityAt && (
           <time dateTime={lastActivityAt} className="shrink-0 text-xs text-rim-text-faint">
             {formatRelativeTime(lastActivityAt)}
@@ -339,8 +355,10 @@ function RunningRow({
 }) {
   const snapshot = session.getSnapshot();
   const unseen = useRunningAgentSessionsStore((s) => s.unseen[sessionKey] === true);
+  const project = useSessionProject(sessionKey);
   return (
     <Row
+      project={project}
       unseen={unseen}
       name={snapshot.name}
       title={entry?.title ?? null}
@@ -359,8 +377,10 @@ function RecentRow({ entry, inMemory }: { entry: RecentAgentSession; inMemory: b
   );
   const reopens = !inMemory && entry.canReopen && profileThere;
   const unseen = useRunningAgentSessionsStore((s) => s.unseen[entry.key] === true);
+  const project = useSessionProject(entry.key);
   return (
     <Row
+      project={project}
       unseen={unseen}
       name={entry.agentName}
       title={entry.title}
