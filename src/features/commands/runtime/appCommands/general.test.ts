@@ -220,13 +220,15 @@ describe("workspace commands", () => {
     useRelayStore.setState({ info: null });
   });
 
-  it("leaves Home, Unreads and the agent pages for the direct messages, and stays on other pages", () => {
+  it("leaves Home, Unreads, the agent pages and the projects for the direct messages, and stays on other pages", () => {
     useRelayStore.setState({ info: { directSpaceId: "direct-1" } as never });
     const pages = [
       { kind: "home" },
       { kind: "unreads" },
       { kind: "agent-sessions" },
       { kind: "agent-session", key: "k1" },
+      { kind: "projects" },
+      { kind: "project", id: "a" },
     ] as const;
     for (const page of pages) {
       useWorkspaceStore.setState({ workspaceId: "ws-1" });

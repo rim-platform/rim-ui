@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { House, MessagesSquare, Plus } from "lucide-react";
+import { FolderKanban, House, MessagesSquare, Plus } from "lucide-react";
 
+import { agentAvailable } from "../../features/agent/agentAvailability";
+import { OPEN_PROJECTS } from "../../features/commands/runtime/appCommands/projectCommandIds";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useMyServers } from "../../features/workspaces/api/useMyServers";
@@ -16,6 +18,7 @@ import { handleVerticalStripKeys } from "../../shared/ui/focusNavigation";
 import { useHomeMentionCount } from "../../features/home/api/useHomeMentions";
 import { useHoverContextStore } from "../state/useHoverContextStore";
 import { chooseWorkspace } from "../navigation/chooseWorkspace";
+import { spansWorkspaces } from "../navigation/spansWorkspaces";
 import { useShellStore } from "../state/useShellStore";
 import { firstLetter } from "../../shared/utils/initials";
 import { RailFooter } from "./RailFooter";
@@ -30,11 +33,6 @@ function UnreadBadge({ count }: { count: number }) {
       {count > 99 ? "99+" : count}
     </span>
   );
-}
-
-/** Whether a main surface spans all workspaces, so no workspace button is current on it. */
-function spansWorkspaces(kind: string): boolean {
-  return kind === "home" || kind === "unreads";
 }
 
 export function WorkspaceRail() {
@@ -71,6 +69,9 @@ export function WorkspaceRail() {
     unreadTotal(s.counts, s.spaceOf, (space) => directSpaceIds.includes(space)),
   );
   const homeSurface = useShellStore((s) => s.mainSurface.kind === "home");
+  const projectSurface = useShellStore(
+    (s) => s.mainSurface.kind === "projects" || s.mainSurface.kind === "project",
+  );
   const homeCount = useHomeMentionCount();
   const counts = useUnreadStore((s) => s.counts);
   const spaceOf = useUnreadStore((s) => s.spaceOf);
@@ -100,6 +101,24 @@ export function WorkspaceRail() {
           <House className="h-4 w-4" />
           {homeCount > 0 && <UnreadBadge count={homeCount} />}
         </button>
+
+        {agentAvailable() && (
+          <button
+            type="button"
+            title="Projects"
+            aria-label="Projects"
+            aria-current={projectSurface ? "page" : undefined}
+            onClick={() => void runCommandFromClick(OPEN_PROJECTS)}
+            className={cn(
+              "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
+              projectSurface
+                ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
+                : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
+            )}
+          >
+            <FolderKanban className="h-4 w-4" />
+          </button>
+        )}
 
         {directSpaceId && (
           <button

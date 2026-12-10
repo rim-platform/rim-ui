@@ -17,6 +17,7 @@ import { HoverTooltip } from "../../shared/ui/HoverTooltip";
 import { WindowControls } from "../../shared/ui/WindowControls";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { useCanGoBack, useCanGoForward } from "../navigation/history";
+import { spansWorkspaces } from "../navigation/spansWorkspaces";
 import { useShellStore } from "../state/useShellStore";
 import { NavMenuButton } from "./NavMenuButton";
 import { PluginPanelMenu } from "./PluginPanelMenu";
@@ -69,14 +70,12 @@ export function TopBar() {
 }
 
 /**
- * What the search box says it searches: everything on Home and Unreads, the direct messages in
- * the direct space, and otherwise the open workspace by name.
+ * What the search box says it searches: everything on a page that spans the workspaces, the
+ * direct messages in the direct space, and otherwise the open workspace by name.
  */
 function useSearchBoxText(): string {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const acrossWorkspaces = useShellStore(
-    (s) => s.mainSurface.kind === "home" || s.mainSurface.kind === "unreads",
-  );
+  const acrossWorkspaces = useShellStore((s) => spansWorkspaces(s.mainSurface.kind));
   const inDirectSpace = useIsDirectSpace(workspaceId);
   const name = useWorkspaceName(workspaceId);
   if (acrossWorkspaces) return "Search everything, or run a command";

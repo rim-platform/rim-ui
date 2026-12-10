@@ -1,0 +1,61 @@
+import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "../../../shared/ui/Button";
+import { goUpTo } from "../../../shell/navigation/history";
+import { useShellStore } from "../../../shell/state/useShellStore";
+import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
+import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
+import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
+import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import { ProjectForm } from "./ProjectForm";
+
+/** Changes or deletes a project. */
+export function ProjectSettings({ project }: { project: Project }) {
+  const [confirming, setConfirming] = useState(false);
+  const { id, about, local } = project;
+  const name = showInvisibleCharacters(about.name);
+  return (
+    <div className="flex h-full flex-col">
+      <PageBar>
+        <button
+          type="button"
+          onClick={() => goUpTo({ kind: "project", id })}
+          className="flex min-w-0 items-center gap-1.5 rounded p-1 text-sm text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+        >
+          <ArrowLeft aria-hidden className="h-4 w-4 shrink-0" />
+          <span className="truncate">Back to {name}</span>
+        </button>
+      </PageBar>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6">
+          <h1 className="text-2xl font-semibold text-rim-text">Project settings</h1>
+          <ProjectForm
+            changing
+            initial={{ name: about.name, places: about.places, ...local }}
+            submitLabel="Save changes"
+            onSubmit={(input) => useProjectsStore.getState().change(id, input)}
+          />
+          <div className="border-t border-rim-line pt-6">
+            <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
+              Delete project…
+            </Button>
+          </div>
+        </div>
+      </div>
+      {confirming && (
+        <ConfirmActionDialog
+          title={`Delete ${name}?`}
+          description="Its channels, folder and files stay as they are."
+          confirmLabel="Delete project"
+          danger
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            useProjectsStore.getState().remove(id);
+            useShellStore.getState().setMainSurface({ kind: "projects" });
+          }}
+        />
+      )}
+    </div>
+  );
+}

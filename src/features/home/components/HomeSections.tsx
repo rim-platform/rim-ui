@@ -69,7 +69,13 @@ export function WaitingBody({ rows }: { rows: readonly WaitingRow[] }) {
 }
 
 /** One mention or reply: the inbox row, opening its message and marking it read. */
-function MentionRow({ item, workspaceName }: { item: NotificationItem; workspaceName?: string }) {
+export function MentionRow({
+  item,
+  workspaceName,
+}: {
+  item: NotificationItem;
+  workspaceName?: string;
+}) {
   const qc = useQueryClient();
   const markRead = useMarkNotificationsRead();
   const memberLookup = useMemberLookup(item.serverId);
@@ -98,6 +104,22 @@ function MentionRow({ item, workspaceName }: { item: NotificationItem; workspace
       onOpen={open}
       workspaceName={workspaceName}
     />
+  );
+}
+
+/** Says that a workspace could not be read, with Retry. */
+export function FailedWorkspaceLine({ label, onRetry }: { label: string; onRetry: () => void }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-rim-text-muted">
+      <span>Couldn&apos;t load {label}.</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded px-1.5 py-0.5 text-rim-accent hover:bg-white/5"
+      >
+        Retry
+      </button>
+    </p>
   );
 }
 
@@ -157,16 +179,7 @@ export function MentionsBody({
         </button>
       )}
       {failed.map(({ workspace, retry }) => (
-        <p key={workspace.id} className="flex items-center gap-2 text-sm text-rim-text-muted">
-          <span>Couldn&apos;t load {workspace.label}.</span>
-          <button
-            type="button"
-            onClick={retry}
-            className="rounded px-1.5 py-0.5 text-rim-accent hover:bg-white/5"
-          >
-            Retry
-          </button>
-        </p>
+        <FailedWorkspaceLine key={workspace.id} label={workspace.label} onRetry={retry} />
       ))}
       {hasOthers && (
         <p className="text-xs text-rim-text-faint">Other workspaces update every minute.</p>

@@ -36,7 +36,7 @@ type CommandState = {
   /**
    * Opens the search box with search first, in `scope`.
    *
-   * @param scope - The open workspace, or everything from Home and Unreads.
+   * @param scope - The open workspace, or everything from a page that spans the workspaces.
    */
   openSearchBox: (scope: SearchBoxScope) => void;
   setMode: (mode: SearchBoxMode) => void;

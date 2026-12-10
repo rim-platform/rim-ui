@@ -35,7 +35,11 @@ export type MainSurface =
    */
   | { kind: "agent-sessions"; tab?: "local" | "cloud" }
   /** One agent session, by RIM's key for it. */
-  | { kind: "agent-session"; key: string };
+  | { kind: "agent-session"; key: string }
+  /** The projects on this device. */
+  | { kind: "projects" }
+  /** One project's page, or with `page` its settings. */
+  | { kind: "project"; id: string; page?: "settings" };
 
 /**
  * A direct message not created yet: with a workspace member, or with someone in a relay's
@@ -87,7 +91,9 @@ export function placeKey(place: Place): string {
           ? `dm-requests:${surface.workspaceId ?? ""}`
           : surface.kind === "agent-session"
             ? `agent-session:${surface.key}`
-            : surface.kind;
+            : surface.kind === "project"
+              ? `project:${surface.id}:${surface.page ?? ""}`
+              : surface.kind;
   const conversation = surface.kind === "conversation" ? (place.conversationId ?? "") : "";
   return `${place.workspaceId}|${page}|${conversation}`;
 }

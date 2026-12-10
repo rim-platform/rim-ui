@@ -5,6 +5,7 @@ import { CONVERSATION_COMMANDS } from "./appCommands/conversation";
 import { localCommand, PLUGIN_RUNNABLE } from "./appCommands/localCommand";
 import { GENERAL_COMMANDS } from "./appCommands/generalDefinitions";
 import { MANAGE_COMMANDS } from "./appCommands/manage";
+import { PROJECT_COMMANDS } from "./appCommands/projects";
 
 /**
  * Commands that exist only in this app. The server does not list them, so the palette and the
@@ -236,6 +237,7 @@ export const LOCAL_COMMANDS: readonly CommandDefinition[] = [
   ...CONVERSATION_COMMANDS,
   ...GENERAL_COMMANDS,
   ...AGENT_COMMANDS,
+  ...PROJECT_COMMANDS,
   ...MANAGE_COMMANDS,
 ];
 

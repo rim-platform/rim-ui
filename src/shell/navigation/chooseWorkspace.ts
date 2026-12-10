@@ -1,11 +1,11 @@
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useShellStore, type MainSurface } from "../state/useShellStore";
+import { spansWorkspaces } from "./spansWorkspaces";
 
-/** Whether `surface` belongs to no workspace: Home, Unreads and the agent session pages. */
+/** Whether `surface` belongs to no workspace: one that spans them all, or an agent session page. */
 function belongsToNoWorkspace(surface: MainSurface): boolean {
   return (
-    surface.kind === "home" ||
-    surface.kind === "unreads" ||
+    spansWorkspaces(surface.kind) ||
     surface.kind === "agent-sessions" ||
     surface.kind === "agent-session"
   );
