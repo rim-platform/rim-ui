@@ -13,6 +13,7 @@ import { useProjectNews, type LoadedProjectNews } from "../hooks/useProjectNews"
 import { counted, placesInWords, workspaceIdsOf } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { ProjectLinks } from "./ProjectLinks";
+import { ProjectNameButton } from "./ProjectNameButton";
 import { ProjectSettings } from "./ProjectSettings";
 import { ProjectsPage } from "./ProjectsPage";
 
@@ -55,8 +56,8 @@ function ProjectOverview({ project }: { project: Project }) {
         <div className="@container mx-auto max-w-5xl px-4 py-6 sm:px-6">
           <header className="mb-6 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="break-words text-2xl font-semibold text-rim-text">
-                {showInvisibleCharacters(project.about.name)}
+              <h1 className="text-2xl font-semibold text-rim-text">
+                <ProjectNameButton name={showInvisibleCharacters(project.about.name)} />
               </h1>
               <p className="mt-1 break-words text-sm text-rim-text-muted">
                 {placesInWords(project.about.places, places.labelOf, places.titleOf)}

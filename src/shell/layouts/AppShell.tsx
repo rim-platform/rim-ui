@@ -95,6 +95,7 @@ import { useCloudTaskPolling } from "../../features/agents/cloud/useCloudTaskPol
 import { StartAgentSessionDialogHost } from "../../features/agents/components/sessions/StartAgentSessionDialog";
 import { HomePage } from "../../features/home/components/HomePage";
 import { NewProjectDialogHost } from "../../features/projects/components/NewProjectDialog";
+import { ProjectMenuHost } from "../../features/projects/components/ProjectMenu";
 import { ProjectPage } from "../../features/projects/components/ProjectPage";
 import { ProjectsPage } from "../../features/projects/components/ProjectsPage";
 import { UnreadsPage } from "../../features/unreads/components/UnreadsPage";
@@ -717,6 +718,7 @@ function WorkspaceShell() {
           <CommandArgumentsDialog />
           <StartAgentSessionDialogHost />
           <NewProjectDialogHost />
+          <ProjectMenuHost />
           <AskAgentHost />
           <SendToCloudHost />
           <ConversationActionConfirmHost />

@@ -39,6 +39,17 @@ Beside it, or below it in a narrow window, are:
 new messages it has. **Projects** on the rail (`workspace.open_projects`) opens the project you had
 open last, or the list when there is none.
 
+## Switch projects
+
+A project's name, on its page and at the top of its settings, has a small arrow: choose it to open a
+menu of your projects. Type to narrow the list by name; the first match is ready, so **Enter** opens
+it, and the arrow keys, **Home** and **End** move through the list. The project that is open is
+ticked, and one with unread mentions says how many. At the bottom, whatever you typed, are **All
+projects** and **New project…**. **Escape** closes the menu and puts focus back where it was.
+
+**Ctrl+Shift+P** (`workspace.switch_project`, **Switch Project…**) opens the same menu from anywhere,
+and closes it when it is open.
+
 ## Change or delete a project
 
 The gear on the project's page opens **Project settings**, with the same fields as New project and

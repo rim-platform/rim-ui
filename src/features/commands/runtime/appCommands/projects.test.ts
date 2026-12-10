@@ -12,6 +12,7 @@ import { detectPlatform } from "../../../../core/runtime/runtime";
 import { toast } from "../../../../shared/toast";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { commandOfferedHere } from "../../../agent/agentAvailability";
+import { useProjectMenuStore } from "../../../projects/state/useProjectMenuStore";
 import { useNewProjectStore } from "../../../projects/state/useNewProjectStore";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { dispatchCommand, hasLocalHandler } from "../commandDispatcher";
@@ -32,6 +33,7 @@ describe("project commands", () => {
     vi.mocked(detectPlatform).mockReturnValue("desktop");
     useShellStore.getState().reset();
     useNewProjectStore.setState({ open: false });
+    useProjectMenuStore.setState({ open: false });
     useProjectsStore.setState({ projects: [], lastOpenedId: null });
   });
 
@@ -67,6 +69,25 @@ describe("project commands", () => {
     expect(useNewProjectStore.getState().open).toBe(true);
   });
 
+  it("open the menu that switches projects, and close it when run again", async () => {
+    await run("workspace.switch_project");
+    const state = useProjectMenuStore.getState();
+    expect(state.open && state.anchor === null).toBe(true);
+    await run("workspace.switch_project");
+    expect(useProjectMenuStore.getState().open).toBe(false);
+  });
+
+  it("hang the menu under the name button on a project's page", async () => {
+    const button = document.createElement("button");
+    button.setAttribute("data-project-menu-trigger", "");
+    document.body.append(button);
+    useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+    await run("workspace.switch_project");
+    const state = useProjectMenuStore.getState();
+    expect(state.open && state.anchor === button).toBe(true);
+    button.remove();
+  });
+
   it("say projects need the desktop app elsewhere", async () => {
     vi.mocked(detectPlatform).mockReturnValue("web");
     for (const id of PROJECT_COMMAND_IDS) {
@@ -76,5 +97,6 @@ describe("project commands", () => {
     }
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
     expect(useNewProjectStore.getState().open).toBe(false);
+    expect(useProjectMenuStore.getState().open).toBe(false);
   });
 });

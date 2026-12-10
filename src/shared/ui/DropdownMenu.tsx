@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight } from "lucide-react";
 import { cn } from "./cn";
+import { placePanel } from "./placePanel";
 import { Z } from "./zIndex";
 
 /** What every row of a {@link DropdownMenu} has, whether it runs an action or opens a submenu. */
@@ -73,29 +74,6 @@ interface DropdownMenuProps {
 }
 
 export type { DropdownMenuItem, DropdownMenuProps };
-
-/** Gap between the viewport edge and a menu pushed back inside it. */
-const VIEWPORT_MARGIN = 8;
-
-/**
- * Moves a menu panel to `x`, `y`, kept inside the viewport. `flipX`, for a submenu, is the
- * parent row's left edge: a panel that does not fit to the right opens to the left of it.
- */
-function placePanel(panel: HTMLElement, x: number, y: number, flipX?: number) {
-  const rect = panel.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-
-  if (x + rect.width > vw) {
-    x = flipX !== undefined ? flipX - rect.width : vw - rect.width - VIEWPORT_MARGIN;
-  }
-  if (y + rect.height > vh) y = vh - rect.height - VIEWPORT_MARGIN;
-  if (x < 0) x = VIEWPORT_MARGIN;
-  if (y < 0) y = VIEWPORT_MARGIN;
-
-  panel.style.left = `${x}px`;
-  panel.style.top = `${y}px`;
-}
 
 interface OpenSubmenu {
   index: number;

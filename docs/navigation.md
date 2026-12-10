@@ -72,6 +72,7 @@ gestures and no bottom bar.
 | Unreads | See all unread on Home; Unreads above the channels in the conversation list, while something is unread | `workspace.open_unreads` |
 | Projects, in the desktop app | Projects on the workspace rail, under Home, opens the project opened last, or the list; All projects on a project's page opens the list | `workspace.open_projects` |
 | New project, in the desktop app | New project on the list of projects | `workspace.new_project` |
+| Switching projects, in the desktop app | A project's name on its page or in its settings; Ctrl+Shift+P from anywhere | `workspace.switch_project` |
 | A project's settings | The gear on the project's page | none |
 | Audit log | Audit log at the foot of the workspace rail, while a workspace other than the direct space is open | `workspace.open_audit_log` |
 | Message requests | Requests row in the conversation list | `workspace.open_message_requests` |

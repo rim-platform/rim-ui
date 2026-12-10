@@ -29,6 +29,7 @@ import {
   serveProjects,
   type ServedWorkspaces,
 } from "../__fixtures__/projects";
+import { useProjectMenuStore } from "../state/useProjectMenuStore";
 import { PROJECT_LINKS_LIMIT, useProjectsStore } from "../state/useProjectsStore";
 import { WEB_ADDRESS_NEEDED } from "./ProjectLinks";
 import { ProjectPage } from "./ProjectPage";
@@ -70,11 +71,24 @@ describe("ProjectPage", () => {
     useWorkspaceStore.setState({ workspaceId: "w1" });
     useShellStore.getState().reset();
     useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+    useProjectMenuStore.setState({ open: false });
+  });
+
+  it("opens the menu that switches projects from the name, and again closes it", async () => {
+    const user = show();
+    const name = screen.getByRole("button", { name: /Relay/ });
+    expect(name).toHaveAttribute("aria-haspopup", "listbox");
+    await user.click(name);
+    const state = useProjectMenuStore.getState();
+    expect(state.open && state.anchor === name).toBe(true);
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    await user.click(name);
+    expect(useProjectMenuStore.getState().open).toBe(false);
   });
 
   it("names the project and its places, and remembers it was opened", async () => {
     show();
-    expect(screen.getByRole("heading", { level: 1, name: "Relay" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /Relay/ })).toBeInTheDocument();
     expect(
       await screen.findByText("#docs and #open in Alpha, and all of Beta"),
     ).toBeInTheDocument();

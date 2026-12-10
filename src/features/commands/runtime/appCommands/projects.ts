@@ -1,12 +1,18 @@
 import { detectPlatform } from "../../../../core/runtime/runtime";
 import { toast } from "../../../../shared/toast";
 import { useShellStore } from "../../../../shell/state/useShellStore";
+import { useProjectMenuStore } from "../../../projects/state/useProjectMenuStore";
 import { useNewProjectStore } from "../../../projects/state/useNewProjectStore";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import type { CommandDefinition } from "../../types";
 import type { LocalHandler } from "../commandDispatcher";
 import { localCommand } from "./localCommand";
-import { NEW_PROJECT, OPEN_PROJECTS } from "./projectCommandIds";
+import {
+  NEW_PROJECT,
+  OPEN_PROJECTS,
+  PROJECT_MENU_TRIGGER_ATTRIBUTE,
+  SWITCH_PROJECT,
+} from "./projectCommandIds";
 
 /** What the project commands say in an app without projects. */
 export const PROJECTS_DESKTOP_ONLY_MESSAGE = "Projects need the desktop app";
@@ -31,6 +37,7 @@ export const PROJECT_COMMANDS: CommandDefinition[] = [
     "New Project…",
     "Put the workspaces, channels and folder of one piece of work together",
   ),
+  localCommand(SWITCH_PROJECT, "Projects", "Switch Project…", "Find a project by name and open it"),
 ];
 
 export const PROJECT_HANDLERS: Record<string, LocalHandler> = {
@@ -44,5 +51,18 @@ export const PROJECT_HANDLERS: Record<string, LocalHandler> = {
   [NEW_PROJECT]: () => {
     if (!hasProjects()) return;
     useNewProjectStore.getState().show();
+  },
+  [SWITCH_PROJECT]: () => {
+    if (!hasProjects()) return;
+    const menu = useProjectMenuStore.getState();
+    if (menu.open) {
+      menu.close();
+      return;
+    }
+    const onProject = useShellStore.getState().mainSurface.kind === "project";
+    const trigger = onProject
+      ? document.querySelector<HTMLElement>(`[${PROJECT_MENU_TRIGGER_ATTRIBUTE}]`)
+      : null;
+    menu.show(trigger);
   },
 };
