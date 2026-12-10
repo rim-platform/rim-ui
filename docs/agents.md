@@ -650,6 +650,13 @@ A channel's header says "your agent can read this" when one of your agents may r
 
 Pick the agent in **Settings > Agents** and choose **Disconnect**. From then on it can't reach RIM.
 
+**Agents in projects.** An agent program has a separate identity in each project it ran in
+(`docs/projects.md`, "What agents can read in a project"). These are not listed with the others:
+**Agents that connect to RIM** groups them under **In projects**, one line per project, with the
+project's name, which opens its settings, and each program with **Disconnect**. Disconnecting one
+ends only that identity, and the program's next session in the project makes a new one. An
+identity whose project is gone is disconnected when RIM loads your account's data.
+
 Disconnecting can't take anything back. What the agent already read stays with it.
 
 Removing RIM from Claude Code, or the setup from any other tool, doesn't end its access, and neither does connecting it again: the

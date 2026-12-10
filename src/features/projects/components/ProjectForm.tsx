@@ -9,6 +9,7 @@ import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore"
 import { isEmptyPlaces, samePlaces } from "../state/projectPlaces";
 import { PROJECT_NAME_LENGTH, type ProjectInput } from "../state/useProjectsStore";
 import { PlacesPicker } from "./PlacesPicker";
+import { ProjectReadCheck } from "./ProjectReadCheck";
 
 const LABEL_CLASS = "mb-1 block text-xs font-medium uppercase tracking-wider text-rim-text-faint";
 const FIELD_CLASS =
@@ -33,6 +34,8 @@ interface Problems {
  * @param changing - Whether a saved project is being changed: saving waits for a change and then
  *   says "Saved" until the next one.
  * @param onCancel - Adds a Cancel button that runs it.
+ * @param readCheck - Whether the form has the checkbox that lets the project's agents read; without
+ *   it, the form keeps `initial`'s setting.
  */
 export function ProjectForm({
   initial,
@@ -40,12 +43,14 @@ export function ProjectForm({
   changing = false,
   onSubmit,
   onCancel,
+  readCheck = true,
 }: {
   initial: ProjectInput;
   submitLabel: string;
   changing?: boolean;
   onSubmit: (input: ProjectInput) => void;
   onCancel?: () => void;
+  readCheck?: boolean;
 }) {
   const baseId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -54,6 +59,7 @@ export function ProjectForm({
   const [places, setPlaces] = useState(initial.places);
   const [folder, setFolder] = useState(initial.folder ?? "");
   const [profileId, setProfileId] = useState(initial.profileId);
+  const [agentsRead, setAgentsRead] = useState(initial.agentsRead);
   const [problems, setProblems] = useState<Problems>({});
   const [saved, setSaved] = useState(false);
 
@@ -65,13 +71,14 @@ export function ProjectForm({
     places,
     folder: folder.trim() === "" ? null : folder.trim(),
     profileId: programOf(profileId),
-    agentsRead: initial.agentsRead,
+    agentsRead: readCheck ? agentsRead : initial.agentsRead,
   };
   const unchanged =
     input.name === initial.name &&
     samePlaces(input.places, initial.places) &&
     input.folder === initial.folder &&
-    input.profileId === programOf(initial.profileId);
+    input.profileId === programOf(initial.profileId) &&
+    input.agentsRead === initial.agentsRead;
 
   /** Notes a change to `field`, whose problem no longer stands. */
   const edited = (field?: keyof Problems) => {
@@ -178,6 +185,18 @@ export function ProjectForm({
           ))}
         </select>
       </div>
+      {readCheck && (
+        <div className="border-t border-rim-line pt-4">
+          <ProjectReadCheck
+            places={places}
+            checked={agentsRead}
+            onChange={(next) => {
+              setAgentsRead(next);
+              edited();
+            }}
+          />
+        </div>
+      )}
       <div className="flex items-center justify-end gap-2">
         {changing && (
           <span role="status" className="text-sm text-rim-text-muted">

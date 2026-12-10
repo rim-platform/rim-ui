@@ -15,9 +15,10 @@ how the app uses them.
    channels you join later too. Direct messages, groups and encrypted channels are not offered. A
    workspace on another server says that agents can't read it.
 4. **Folder** and **Agent** are optional: the folder the work is in, by its full path, and one of the
-   agent programs from Settings > Agents. The project only keeps them: it starts no agent and gives
-   none access to its channels.
-5. Choose **Create project**. Its page opens.
+   agent programs from Settings > Agents. The project only keeps them: it starts no agent.
+5. **Let this project's agents read these channels** is off at first. See "What agents can read in
+   a project" below.
+6. Choose **Create project**. Its page opens.
 
 You can have up to 100 projects.
 
@@ -53,7 +54,52 @@ project, and shows the project's name before its own. The recent list keeps 20 s
 project and 20 outside projects. Deleting a project leaves its sessions as they are; they show no
 project name.
 
-A session in a project reads with the agent's own permissions, the same as any other session.
+A session in a project works in its folder with the agent's own permissions, the same as any
+other session. What it can read in RIM is the project's, below.
+
+## What agents can read in a project
+
+Each agent program has an identity of its own in each project: its own connection to RIM, with its
+own token, its own grants and its own entries in what agents were given. RIM makes it when the
+program's first session in the project starts, and every session of that program in the project
+reads with it, also when you reopen the session or start it again after signing in. A session in a
+project never reads with the program's own identity from Settings > Agents, or with its identity in
+another project. RIM's tools are called `rim-project` in a project session, so they never share a
+name with a RIM server in the agent's own settings. When the project is deleted while a session
+starts, the session has no RIM tools at all.
+
+**Let this project's agents read these channels**, in New project and in the project's settings
+under **What agents can read**, is off at first. While it is on, the project's identities can read
+the project's channels and workspaces, and nothing else; while it is off, they can read nothing.
+A whole workspace in the project includes its private channels you're in and the channels you join
+later, and the checkbox says so. A workspace on another server stays in the project, but agents
+can't read it. Turning reading off, or taking a channel out of the project, applies to the agent's
+next request.
+
+When a session's agent asks for a channel its identity can't read, the offer to let it read says
+it is for the project: **Let the agents of** the project **read** the channel, which is added to the
+project. When reading was off, the offer says that the project's agents can read its channels from
+then on, and accepting turns reading on. A toast says the channel was added.
+
+**What agents can read** in the project's settings lists each program's identity in the project,
+with its last read, or "No reads yet", and **Disconnect**, which disconnects that identity only;
+the program's next session in the project makes a new one with the project's grants. Deleting the
+project, or removing the program from Settings > Agents, disconnects the identities made for it.
+
+**Claude Code's own connection to RIM.** Claude Code may also connect to RIM by its own settings,
+such as a `rim` server added with RIM's plugin. In a Claude Code session in a project, RIM looks in
+Claude Code's settings (`~/.claude.json`, and `.mcp.json` in the session's folder) for MCP servers
+whose address is RIM's bridge on this computer, reading only their names and addresses, and turns
+their tools off for that session. The project's settings then say that Claude Code also has its
+own connection to RIM, by name, and the project's page says so while such a session runs. This is
+not a hard boundary: an agent that runs commands on your computer could still use that connection
+some other way. When RIM can't read Claude Code's settings, the project's settings say that it
+can't tell. RIM recognises such a server only by its address, and turns it off only in Claude Code;
+other agents' settings are not read.
+
+**Other agents' own connections.** An agent connected to RIM by its own settings, as in Connect an
+agent, keeps the grants you gave it there in every session, and a project does not limit it. When
+Settings > Agents has one, the project's settings say so, with **See that connection**.
 
 ## Handoff notes
 
@@ -105,7 +151,7 @@ The gear on the project's page opens **Project settings**, with the same fields 
 it.
 
 **Delete project…** asks first. It deletes only the project: its channels, folder and files stay as
-they are.
+they are. The identities its agents read with are disconnected.
 
 ## Where projects are kept
 

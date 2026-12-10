@@ -55,6 +55,8 @@ import { usePendingPairingStore } from "../state/usePendingPairingStore";
 import { AgentsSettings } from "./AgentsSettings";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { makeProject } from "../../projects/__fixtures__/projects";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 
 function renderTab() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -331,6 +333,98 @@ describe("AgentsSettings", () => {
     expect(rows[1]).toHaveTextContent("<b>Other</b>");
     expect(screen.queryByText(NOTHING)).not.toBeInTheDocument();
     expect(screen.queryByText(OFF_LINE)).not.toBeInTheDocument();
+  });
+
+  describe("agents in projects", () => {
+    const PROGRAM = {
+      id: "p-claude",
+      name: "Claude Code",
+      program: "/usr/bin/claude",
+      resolvedProgram: "/usr/bin/claude",
+      args: [],
+      defaultFolder: null,
+      presetId: "claude-code",
+      agentId: "agent-1",
+      token: "rimagent_fake-own",
+      addedAt: "2026-12-10T10:00:00.000Z",
+    };
+
+    beforeEach(() => {
+      useAgentProgramsStore.setState({ profiles: [PROGRAM] });
+      useConnectedAgentsStore.setState({
+        agents: [
+          { ...AGENT, projectId: null },
+          { ...AGENT, id: "id-relay", name: "Claude Code in Relay", projectId: "relay" },
+          { ...AGENT, id: "id-site", name: "Claude Code in Site", projectId: "site" },
+        ],
+      });
+      useProjectsStore.setState({
+        projects: [
+          makeProject(
+            "relay",
+            "Relay",
+            {},
+            {
+              identities: { "p-claude": { agentId: "id-relay", token: "rimagent_fake-relay" } },
+            },
+          ),
+          makeProject(
+            "site",
+            "Site",
+            {},
+            {
+              identities: { "p-claude": { agentId: "id-site", token: "rimagent_fake-site" } },
+            },
+          ),
+        ],
+        lastOpenedId: null,
+      });
+      useShellStore.getState().reset();
+    });
+
+    afterEach(() => {
+      useProjectsStore.setState({ projects: [], lastOpenedId: null });
+    });
+
+    it("lists them apart, one line per project", async () => {
+      await renderedSwitch();
+      const own = within(screen.getAllByRole("list")[0]).getAllByRole("listitem");
+      expect(own).toHaveLength(1);
+      expect(own[0]).toHaveTextContent("Claude Code");
+      expect(screen.getByText("In projects")).toBeInTheDocument();
+      const lines = within(screen.getByRole("list", { name: "Agents in projects" })).getAllByRole(
+        "listitem",
+      );
+      expect(lines.map((line) => line.textContent)).toEqual([
+        "RelayClaude CodeDisconnect",
+        "SiteClaude CodeDisconnect",
+      ]);
+    });
+
+    it("opens a project's settings from its name", async () => {
+      await renderedSwitch();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Settings of Relay" }));
+      expect(useShellStore.getState().mainSurface).toEqual({
+        kind: "project",
+        id: "relay",
+        page: "settings",
+      });
+    });
+
+    it("disconnects one project's identity only", async () => {
+      await renderedSwitch();
+      await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Disconnect Claude Code in Relay" }));
+      await waitFor(() =>
+        expect(useConnectedAgentsStore.getState().agents.map((agent) => agent.id)).toEqual([
+          "agent-1",
+          "id-site",
+        ]),
+      );
+      expect(useProjectsStore.getState().projects[0].local.identities).toEqual({});
+      expect(useAgentProgramsStore.getState().profiles).toHaveLength(1);
+    });
   });
 
   it("says that connected programs cannot reach RIM while off", async () => {
