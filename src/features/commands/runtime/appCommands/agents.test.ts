@@ -52,6 +52,7 @@ import {
   keybindAnswersWaitingAgent,
   NO_PROJECT_SESSION_OPEN,
   NO_SESSION_OPEN,
+  PROJECT_READS,
 } from "./agents";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 
@@ -645,6 +646,13 @@ describe("agent commands", () => {
         kind: "choosePlugins",
         agentId: "agent-1",
       });
+    });
+
+    it("sends choosing reads of a project's identity to the project", async () => {
+      useConnectedAgentsStore.setState({ agents: [{ ...AGENT, projectId: "project-1" }] });
+      await run("agents.choose_reads", { agentId: "agent-1" });
+      expect(toast.info).toHaveBeenCalledWith(PROJECT_READS);
+      expect(useAgentsSettingsRequestStore.getState().request).toBeNull();
     });
 
     it("says so when the agent picked is gone", async () => {
