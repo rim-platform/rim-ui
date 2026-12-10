@@ -50,8 +50,10 @@ import {
   AGENT_COMMANDS,
   CONNECT_DESKTOP_ONLY_MESSAGE,
   keybindAnswersWaitingAgent,
+  NO_PROJECT_SESSION_OPEN,
   NO_SESSION_OPEN,
 } from "./agents";
+import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 
 const IDS = [
   "agents.approve_request",
@@ -68,6 +70,7 @@ const IDS = [
   "workspace.open_agent_sessions",
   "agents.start_session",
   "agents.stop_session",
+  "agents.wrap_up_project",
   "agents.ask_about_message",
   "agents.ask_about_conversation",
   "agents.send_message_to_cloud",
@@ -132,7 +135,10 @@ describe("agent commands", () => {
 
   it("defines each command in Agents, run on this device, keybindable, with a handler", () => {
     expect(AGENT_COMMANDS.map((c) => c.id)).toEqual(IDS);
-    expect([...AGENT_MANAGEMENT_COMMAND_IDS].sort()).toEqual([...IDS].sort());
+    // Brief me has no command of its own yet; its id is kept from plugins all the same.
+    expect([...AGENT_MANAGEMENT_COMMAND_IDS].sort()).toEqual(
+      [...IDS, "agents.brief_project"].sort(),
+    );
     for (const id of IDS) {
       const command = LOCAL_COMMANDS.find((c) => c.id === id);
       expect(command, id).toBeDefined();
@@ -183,6 +189,7 @@ describe("agent commands", () => {
       "workspace.open_agent_sessions",
       "agents.start_session",
       "agents.stop_session",
+      "agents.wrap_up_project",
       "agents.ask_about_message",
       "agents.ask_about_conversation",
     ];
@@ -201,6 +208,8 @@ describe("agent commands", () => {
         sessions: {},
         stopConfirmKey: null,
         focusComposerKey: null,
+        fillComposer: {},
+        projectIds: {},
       });
       useAgentSessionsStore.setState({ recent: [] });
       useStartAgentSessionStore.getState().close();
@@ -270,6 +279,54 @@ describe("agent commands", () => {
       await run("agents.stop_session");
       expect(toast.info).toHaveBeenCalledTimes(3);
       expect(stop).not.toHaveBeenCalled();
+    });
+
+    describe("wrap_up_project", () => {
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      /** A running session `s1` in the project `a`, open on the main surface. */
+      function projectSession(status: "ready" | "working" | "ended" = "ready") {
+        const held = heldSession("s1", status);
+        useRunningAgentSessionsStore.setState({ projectIds: { s1: "a" } });
+        useProjectsStore.setState({ projects: [makeProject("a", "Relay", {})] });
+        useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+        return held;
+      }
+
+      it("fills the composer with the request and focuses it, sending nothing", async () => {
+        const { session } = projectSession();
+        const prompt = vi.spyOn(session, "prompt");
+        await run("agents.wrap_up_project");
+        expect(useRunningAgentSessionsStore.getState()).toMatchObject({
+          fillComposer: { s1: WRAP_UP_PROMPT },
+          focusComposerKey: "s1",
+        });
+        expect(prompt).not.toHaveBeenCalled();
+        expect(toast.info).not.toHaveBeenCalled();
+      });
+
+      it("refuses outside a running session in a project", async () => {
+        projectSession();
+        useProjectsStore.setState({ projects: [] });
+        await run("agents.wrap_up_project");
+        expect(toast.info).toHaveBeenLastCalledWith(NO_PROJECT_SESSION_OPEN);
+        expect(NO_PROJECT_SESSION_OPEN).toBe("Open a session in a project to wrap it up");
+        useProjectsStore.setState({ projects: [makeProject("a", "Relay", {})] });
+        useRunningAgentSessionsStore.setState({ projectIds: {} });
+        await run("agents.wrap_up_project");
+        useRunningAgentSessionsStore.setState({ projectIds: { s1: "a" } });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.wrap_up_project");
+        expect(toast.info).toHaveBeenCalledTimes(3);
+        expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      });
+
+      it("refuses a session that has ended", async () => {
+        projectSession("ended");
+        await run("agents.wrap_up_project");
+        expect(toast.info).toHaveBeenLastCalledWith(NO_PROJECT_SESSION_OPEN);
+        expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      });
     });
 
     it("refuses each outside the desktop app", async () => {

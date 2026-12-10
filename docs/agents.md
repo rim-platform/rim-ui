@@ -349,6 +349,10 @@ asking while a turn is running; **Stop Agent Session** does the same for the ses
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
 
+**Wrap up.** In a session that belongs to a project, **Wrap up**, before **Stop**, asks the agent
+for a handoff note for the project and opens the draft beside the transcript; it waits while a
+turn runs. See [Projects](projects.md#handoff-notes).
+
 **Leave it.** Leaving a session's page keeps the session running. The arrow beside the agent's
 name goes to **Agent sessions**. **Back** in the top bar goes to where you were before: the list
 for a session opened from it, the channel for one opened with **Ask agent about**. Home, **Direct

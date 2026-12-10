@@ -55,6 +55,38 @@ project name.
 
 A session in a project reads with the agent's own permissions, the same as any other session.
 
+## Handoff notes
+
+A handoff note says where you stopped in a project: what is **Done**, what is still **Open** and
+what comes **Next**. Any of the three may be empty. The project's page shows the newest under
+**Where you stopped**, after **New in its channels**: "You stopped here", when it was saved, and
+the fields that have text. The list of projects shows its Next line, or else Open, or else Done,
+under each project's places.
+
+**Wrap up** in the bar of a running session in a project asks the agent for the note. It sends a
+prompt, as if you had written it, asking for three lines that start with "Done:", "Open:" and
+"Next:", and waits until the agent is ready, without cutting off a turn. The draft opens at the
+right of the transcript, or over it in a window narrower than 1100 px, where **Escape** closes it
+and **Wrap up** opens it again. While the agent answers, the draft says it is waiting. RIM fills
+the three fields from the agent's answer: each starts at a line that begins with its label, and an
+answer without labels goes whole into Done. When the agent gives no answer (the turn failed or was
+cancelled), the fields stay empty for you to write.
+
+Change anything before you save. **Save note** keeps it as the project's newest note, and with
+**Stop the session after saving** ticked, which it is at first, stops the session. **Discard**
+keeps nothing, and the note before stays. Nothing is kept before **Save note**; leaving the
+session's page keeps the draft until RIM closes.
+
+**Wrap Up This Session…** (`agents.wrap_up_project`) puts the same request in the composer of the
+session that's open, without sending it. Send it unchanged and the answer becomes a draft as with
+the button; change it and it is an ordinary prompt. Like every command that manages agents, no
+agent or plugin can run it.
+
+**Write a note** (on a project that has one, **Write a new note**) and **Edit note** open the three
+fields in a dialog, without an agent. An edited note keeps the time it was saved. **Earlier notes** lists the
+older ones, the newest first, to read. A project keeps its 30 newest notes, each field up to 2,000
+characters.
+
 ## Switch projects
 
 A project's name, on its page and at the top of its settings, has a small arrow: choose it to open a
@@ -78,5 +110,5 @@ they are.
 ## Where projects are kept
 
 On this device, sealed with your account's data key, like the rest of what the app keeps for your
-account. No server gets them, they are not on your other devices, and nobody else sees them. The
-built-in assistant is told that a project is open, never its name.
+account, handoff notes included. No server gets them, they are not on your other devices, and
+nobody else sees them. The built-in assistant is told that a project is open, never its name.

@@ -182,6 +182,8 @@ interface RunningSessionsState {
   stopConfirmKey: string | null;
   /** The session whose composer takes focus once it is ready, or `null`. */
   focusComposerKey: string | null;
+  /** Text to put in a session's composer, by key, taken once by the composer; never stored. */
+  fillComposer: Record<string, string>;
   /**
    * The sessions that finished a turn or started waiting since the person last had their page
    * open, by key; never stored.
@@ -196,6 +198,7 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   sessions: {},
   stopConfirmKey: null,
   focusComposerKey: null,
+  fillComposer: {},
   unseen: {},
   projectIds: {},
 }));
@@ -526,6 +529,7 @@ export async function stopAllAgentSessions(): Promise<void> {
     sessions: {},
     stopConfirmKey: null,
     focusComposerKey: null,
+    fillComposer: {},
     unseen: {},
     projectIds: {},
   });
