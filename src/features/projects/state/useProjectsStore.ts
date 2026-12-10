@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
-import type { AgentGrants } from "../../agents/runtime/grants";
+import { withChannelGrant, type AgentGrants } from "../../agents/runtime/grants";
 import { cleanNoteFields, isEmptyNote, type HandoffNoteFields } from "./handoffNote";
 
 /** What a project covers, by workspace: every channel the person can see, or the ones listed. */
@@ -30,6 +30,22 @@ export interface HandoffNote {
   sessionKey: string | null;
 }
 
+/** The identity an agent program reads RIM with in one project. */
+export interface ProjectIdentity {
+  /** Its connected agent. */
+  agentId: string;
+  /** Its plain token, handed to the program in the project's sessions. Never shown or logged. */
+  token: string;
+}
+
+/** What a Claude Code session of the project last found of Claude Code's own RIM connections. */
+export interface OwnRimConnections {
+  /** The names of its own servers that point at RIM, which the session turned off. */
+  names: string[];
+  /** Whether Claude Code's settings could be read. */
+  readable: boolean;
+}
+
 /** A person's own grouping of workspaces, channels, a folder and links. */
 export interface Project {
   id: string;
@@ -47,6 +63,10 @@ export interface Project {
     agentsRead: boolean;
     /** The handoff notes, the newest first. */
     notes: HandoffNote[];
+    /** The identity each agent program reads RIM with in this project, by profile id. */
+    identities: Record<string, ProjectIdentity>;
+    /** What the project's last Claude Code session found, by profile id. */
+    ownRimConnections: Record<string, OwnRimConnections>;
   };
 }
 
@@ -110,6 +130,17 @@ interface ProjectsState {
    * @returns Whether it changed: not when every field is empty or there is no such note.
    */
   editNote: (projectId: string, noteId: string, fields: HandoffNoteFields) => boolean;
+  /** Keeps the identity a program reads with in the project, or with `null` forgets it. */
+  setIdentity: (projectId: string, profileId: string, identity: ProjectIdentity | null) => void;
+  /**
+   * Adds one channel to the project's places, unless its whole workspace is already there, and
+   * lets the project's agents read.
+   *
+   * @returns Whether there is such a project.
+   */
+  addChannelForAgents: (projectId: string, workspaceId: string, channelId: string) => boolean;
+  /** Keeps what a Claude Code session of the project found of Claude Code's own connections. */
+  noteOwnRimConnections: (projectId: string, profileId: string, found: OwnRimConnections) => void;
 }
 
 /**
@@ -193,6 +224,28 @@ function readNotes(value: unknown): HandoffNote[] {
   return notes.sort((a, b) => b.savedAt.localeCompare(a.savedAt)).slice(0, PROJECT_NOTES_LIMIT);
 }
 
+/** The well-formed identities of a stored project: each with an agent id and a token. */
+function readIdentities(value: unknown): Record<string, ProjectIdentity> {
+  const identities: [string, ProjectIdentity][] = [];
+  for (const [profileId, stored] of Object.entries(fieldsOf(value))) {
+    const { agentId, token } = fieldsOf(stored);
+    if (!isString(agentId) || agentId === "" || !isString(token) || token === "") continue;
+    identities.push([profileId, { agentId, token }]);
+  }
+  return Object.fromEntries(identities);
+}
+
+/** The well-formed findings of a stored project's Claude Code sessions. */
+function readOwnRimConnections(value: unknown): Record<string, OwnRimConnections> {
+  const found: [string, OwnRimConnections][] = [];
+  for (const [profileId, stored] of Object.entries(fieldsOf(value))) {
+    const { names, readable } = fieldsOf(stored);
+    if (typeof readable !== "boolean" || !Array.isArray(names)) continue;
+    found.push([profileId, { names: names.filter(isString), readable }]);
+  }
+  return Object.fromEntries(found);
+}
+
 /**
  * Brings stored projects up to the current shape, leaving out any without an id, a time made or a
  * name.
@@ -224,6 +277,8 @@ export function migrateProjects(
         profileId: textOrNull(local.profileId),
         agentsRead: local.agentsRead === true,
         notes: readNotes(local.notes),
+        identities: readIdentities(local.identities),
+        ownRimConnections: readOwnRimConnections(local.ownRimConnections),
       },
     });
   }
@@ -247,7 +302,14 @@ export const useProjectsStore = create<ProjectsState>()(
           id: crypto.randomUUID(),
           createdAt: new Date().toISOString(),
           about: { name, places, links: [] },
-          local: { folder, profileId, agentsRead, notes: [] },
+          local: {
+            folder,
+            profileId,
+            agentsRead,
+            notes: [],
+            identities: {},
+            ownRimConnections: {},
+          },
         };
         set((state) => ({ projects: [...state.projects, project] }));
         return project.id;
@@ -314,6 +376,46 @@ export const useProjectsStore = create<ProjectsState>()(
         );
         return true;
       },
+      setIdentity: (projectId, profileId, identity) =>
+        set((state) =>
+          changed(state.projects, projectId, (project) => {
+            const { [profileId]: _before, ...others } = project.local.identities;
+            return {
+              ...project,
+              local: {
+                ...project.local,
+                identities: identity === null ? others : { ...others, [profileId]: identity },
+              },
+            };
+          }),
+        ),
+      addChannelForAgents: (projectId, workspaceId, channelId) => {
+        if (!get().projects.some((project) => project.id === projectId)) return false;
+        set((state) =>
+          changed(state.projects, projectId, (project) => ({
+            ...project,
+            about: {
+              ...project.about,
+              places: withChannelGrant(project.about.places, workspaceId, channelId),
+            },
+            local: { ...project.local, agentsRead: true },
+          })),
+        );
+        return true;
+      },
+      noteOwnRimConnections: (projectId, profileId, found) =>
+        set((state) =>
+          changed(state.projects, projectId, (project) => ({
+            ...project,
+            local: {
+              ...project.local,
+              ownRimConnections: {
+                ...project.local.ownRimConnections,
+                [profileId]: { names: [...found.names], readable: found.readable },
+              },
+            },
+          })),
+        ),
     }),
     {
       name: "rim-projects",

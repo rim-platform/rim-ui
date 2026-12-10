@@ -17,6 +17,8 @@ import {
   isViewingAgentSession,
   notifyAgentSession,
 } from "../runtime/agentSessionNotifications";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import { ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
 import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
 
 /**
@@ -322,12 +324,17 @@ function hold(
 
 /**
  * Starts `session`, first finding the full path of a stored profile that has none, so a session
- * started before Settings > Agents looked it up still starts the program that was allowed.
+ * started before Settings > Agents looked it up still starts the program that was allowed. A
+ * session in a project reads RIM with the program's identity in that project, and with none at
+ * all when the project is gone; never with the program's own.
+ *
+ * @param projectId - The project the session belongs to, or `null`.
  */
 async function begin(
   session: AgentSession,
   profile: AgentProgramProfile,
   cwd: string,
+  projectId: string | null,
   reopen?: string,
 ): Promise<void> {
   let current = profile;
@@ -338,7 +345,30 @@ async function begin(
     current =
       useAgentProgramsStore.getState().profiles.find((item) => item.id === profile.id) ?? profile;
   }
-  await session.start({ profile: current, cwd, reopen });
+  if (projectId === null) {
+    if (session.status !== "starting") return;
+    await session.start({ profile: current, cwd, reopen });
+    return;
+  }
+  const identity = await ensureProjectIdentity(projectId, current).catch(() => {
+    logger.warn("[RIM:agents] could not make the program's identity in the project");
+    return null;
+  });
+  if (session.status !== "starting") return;
+  await session.start({
+    profile: current,
+    cwd,
+    reopen,
+    identity: identity === null ? "none" : identity,
+    projectSession: true,
+  });
+  const { ownRimConnectionsOff, claudeSettingsReadable } = session.getSnapshot();
+  if (ownRimConnectionsOff !== null && claudeSettingsReadable !== null) {
+    useProjectsStore.getState().noteOwnRimConnections(projectId, current.id, {
+      names: ownRimConnectionsOff,
+      readable: claudeSettingsReadable,
+    });
+  }
 }
 
 /**
@@ -355,7 +385,7 @@ export function startAgentSession(
   const session = new AgentSession(sessionDeps);
   hold(key, session, new Date().toISOString(), projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, cwd);
+  void begin(session, profile, cwd, projectId);
   return key;
 }
 
@@ -380,7 +410,7 @@ export function reopenAgentSession(key: string): ReopenRefusal | null {
   const session = new AgentSession(sessionDeps);
   hold(key, session, entry.startedAt, entry.projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, entry.cwd, entry.acpSessionId);
+  void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId);
   return null;
 }
 
@@ -408,15 +438,12 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
     logger.warn("[RIM:agents] could not stop an agent session", error);
   });
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+  const projectId =
+    entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null;
   const session = new AgentSession(sessionDeps);
-  hold(
-    key,
-    session,
-    entry?.startedAt ?? new Date().toISOString(),
-    entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null,
-  );
+  hold(key, session, entry?.startedAt ?? new Date().toISOString(), projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, cwd).then(() => {
+  void begin(session, profile, cwd, projectId).then(() => {
     if (retryPrompt === null || session.status !== "ready") return;
     session.prompt(retryPrompt.text, retryPrompt.context).catch((error: unknown) => {
       logger.warn("[RIM:agents] could not send the prompt again", error);

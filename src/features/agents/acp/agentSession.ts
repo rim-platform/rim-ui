@@ -7,6 +7,7 @@
 
 import { logger } from "../../../core/logger";
 import { agentBridgeStatus, type AgentBridgeStatus } from "../api/agentBridge";
+import { claudeCodeRimServers, type ClaudeRimServers } from "./agentRunner";
 import type { AgentProgramProfile, PreferredModel } from "../state/useAgentProgramsStore";
 import {
   isGenericChip,
@@ -42,6 +43,7 @@ import {
   AcpRunEndedError,
   openAcpConnection,
   type AcpConnection,
+  type JsonValue,
 } from "./acpConnection";
 
 /** Where a session is. */
@@ -49,9 +51,34 @@ export type AgentSessionStatus = "starting" | "ready" | "working" | "waiting" | 
 
 /**
  * Whether the agent has RIM's tools in this session: `bridge_off` when agents may not connect
- * to RIM, `agent_cannot` when the agent cannot reach an MCP server over HTTP.
+ * to RIM, `agent_cannot` when the agent cannot reach an MCP server over HTTP, `no_identity` when
+ * the session's project is gone, so it has no identity to read RIM with.
  */
-export type RimToolsState = "available" | "bridge_off" | "agent_cannot";
+export type RimToolsState = "available" | "bridge_off" | "agent_cannot" | "no_identity";
+
+/** The name of RIM's MCP server in a session outside projects. */
+export const RIM_SERVER_NAME = "rim";
+
+/** The name of RIM's MCP server in a project session, apart from any server the agent has. */
+export const PROJECT_SERVER_NAME = "rim-project";
+
+/** The preset of Claude Code, whose own connections to RIM a project session turns off. */
+export const CLAUDE_CODE_PRESET = "claude-code";
+
+/**
+ * The rule that turns off every tool of one MCP server in Claude Code, as its permission rules
+ * match a whole server: `mcp__` and the server's name with each character other than a letter,
+ * digit, `_` or `-` written as `_`, up to the first `__`, which Claude Code reads as the end of
+ * the server's name.
+ *
+ * @param name - The server's name, as Claude Code's settings give it.
+ * @returns The rule, such as `mcp__rim-local`.
+ */
+export function serverToolsRule(name: string): string {
+  const normal = name.replace(/[^a-zA-Z0-9_-]/gu, "_");
+  const server = `mcp__${normal}__tool`.split("__")[1];
+  return `mcp__${server === "" ? normal : server}`;
+}
 
 /** One entry of a session's transcript, in the order things happened. */
 export type TranscriptItem =
@@ -121,6 +148,18 @@ export interface AgentSessionSnapshot {
   commands: readonly AgentCommand[];
   /** Whether RIM's tools are in the session, once it opened. */
   rimTools: RimToolsState | null;
+  /** The connected agent RIM's tools in this session read as, or `null` with none. */
+  rimAgentId: string | null;
+  /**
+   * The servers of Claude Code's own settings that point at RIM and that this session turned
+   * off, or `null` when none were looked for: outside projects, or for another agent.
+   */
+  ownRimConnectionsOff: string[] | null;
+  /**
+   * Whether Claude Code's settings could be read when they were looked at, or `null` when they
+   * were not.
+   */
+  claudeSettingsReadable: boolean | null;
   /** Why the session failed, as a sentence. */
   error: string | null;
   /**
@@ -159,6 +198,8 @@ export interface SessionUsage {
 export interface AgentSessionDeps {
   openConnection: typeof openAcpConnection;
   bridgeStatus: () => Promise<AgentBridgeStatus>;
+  /** The servers of Claude Code's own settings for a folder that point at RIM's bridge. */
+  claudeRimServers: (cwd: string, port: number) => Promise<ClaudeRimServers>;
 }
 
 /**
@@ -203,6 +244,13 @@ export interface StartAgentSession {
    * agent replays its history as updates. Only for an agent that offers `loadSession`.
    */
   reopen?: string;
+  /**
+   * The identity RIM's tools read as: a project's own, `none` for no RIM tools at all, or, when
+   * absent, the profile's.
+   */
+  identity?: { agentId: string; token: string } | "none";
+  /** Whether the session belongs to a project. */
+  projectSession?: boolean;
 }
 
 /**
@@ -217,6 +265,7 @@ export function cannotReopenSentence(name: string): string {
 const DEFAULT_DEPS: AgentSessionDeps = {
   openConnection: openAcpConnection,
   bridgeStatus: agentBridgeStatus,
+  claudeRimServers: (cwd, port) => claudeCodeRimServers(cwd, port),
 };
 
 const INITIAL: AgentSessionSnapshot = {
@@ -235,6 +284,9 @@ const INITIAL: AgentSessionSnapshot = {
   models: null,
   commands: [],
   rimTools: null,
+  rimAgentId: null,
+  ownRimConnectionsOff: null,
+  claudeSettingsReadable: null,
   error: null,
   needsSignIn: false,
   retryPrompt: null,
@@ -391,14 +443,32 @@ export class AgentSession {
    * session again instead, as the agent replays it. Resolves once the session is `ready`, or
    * `failed` with the reason in `error`; it does not reject.
    */
-  async start({ profile, cwd, reopen }: StartAgentSession): Promise<void> {
+  async start({
+    profile,
+    cwd,
+    reopen,
+    identity,
+    projectSession = false,
+  }: StartAgentSession): Promise<void> {
     if (this.started) throw new Error("This session has already started.");
     this.started = true;
-    this.change({ status: "starting", profileId: profile.id, name: profile.name, cwd });
-    const { token, resolvedProgram } = profile;
+    const reader =
+      identity === "none" ? null : (identity ?? { agentId: profile.agentId, token: profile.token });
+    this.change({
+      status: "starting",
+      profileId: profile.id,
+      name: profile.name,
+      cwd,
+      rimAgentId: reader?.agentId ?? null,
+    });
+    const { resolvedProgram } = profile;
     try {
       if (resolvedProgram === null) throw new Error(ADD_AGAIN);
       const bridge = await this.deps.bridgeStatus().catch(() => null);
+      const meta =
+        projectSession && profile.presetId === CLAUDE_CODE_PRESET
+          ? await this.turnOffOwnRimConnections(cwd, bridge)
+          : undefined;
       const connection = await this.deps.openConnection({
         program: resolvedProgram,
         args: profile.args,
@@ -418,29 +488,32 @@ export class AgentSession {
       const bridgeOn = bridge !== null && bridge.enabled && bridge.listening;
       const rimTools: RimToolsState = !canHttp
         ? "agent_cannot"
-        : bridgeOn
-          ? "available"
-          : "bridge_off";
+        : !bridgeOn
+          ? "bridge_off"
+          : reader === null
+            ? "no_identity"
+            : "available";
       const mcpServers: AcpHttpMcpServer[] =
-        rimTools === "available" && bridge
+        rimTools === "available" && bridge && reader
           ? [
               {
                 type: "http",
-                name: "rim",
+                name: projectSession ? PROJECT_SERVER_NAME : RIM_SERVER_NAME,
                 url: `http://127.0.0.1:${bridge.port}/mcp`,
-                headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+                headers: [{ name: "Authorization", value: `Bearer ${reader.token}` }],
               },
             ]
           : [];
+      const setup = meta === undefined ? { cwd, mcpServers } : { cwd, mcpServers, meta };
       let opened: OpenedSession;
       if (reopen === undefined) {
-        opened = await client.newSession({ cwd, mcpServers });
+        opened = await client.newSession(setup);
       } else {
         if (!hello.agentCapabilities.loadSession)
           throw new Error(cannotReopenSentence(profile.name));
         // The id goes in first, so the replayed updates are heard as this session's.
         this.change({ sessionId: reopen });
-        const settings = await client.loadSession(reopen, { cwd, mcpServers });
+        const settings = await client.loadSession(reopen, setup);
         opened = { sessionId: reopen, ...settings };
       }
       if (this.isOver()) return;
@@ -669,6 +742,31 @@ export class AgentSession {
     this.syncPending();
     if (this.connection) await this.connection.stop();
     if (!this.isOver()) this.change({ status: "ended", queued: [] });
+  }
+
+  /**
+   * Looks for Claude Code's own servers that point at RIM's bridge, notes them in the snapshot,
+   * and makes the options that turn their tools off in this session.
+   *
+   * @param bridge - The bridge's status, or `null` when it could not be read.
+   * @returns The session request's `_meta`, or `undefined` when there is nothing to turn off.
+   */
+  private async turnOffOwnRimConnections(
+    cwd: string,
+    bridge: AgentBridgeStatus | null,
+  ): Promise<{ [key: string]: JsonValue } | undefined> {
+    const found: ClaudeRimServers =
+      bridge === null
+        ? { names: [], readable: false }
+        : await this.deps.claudeRimServers(cwd, bridge.port).catch(() => ({
+            names: [],
+            readable: false,
+          }));
+    const names = [...new Set(found.names)];
+    this.change({ ownRimConnectionsOff: names, claudeSettingsReadable: found.readable });
+    if (names.length === 0) return undefined;
+    const rules = [...new Set(names.map(serverToolsRule))];
+    return { claudeCode: { options: { disallowedTools: rules } } };
   }
 
   private isOver(): boolean {

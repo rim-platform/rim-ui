@@ -1,0 +1,180 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../acp/agentRunner", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../acp/agentRunner")>()),
+  ...(await import("../../../test/fakeAcpAgent")).fakeAcpAgent.module(),
+  allowedAgentPrograms: vi.fn(() => Promise.resolve([])),
+  findAgentPrograms: vi.fn((names: string[]) => Promise.resolve(names.map(() => null))),
+}));
+vi.mock("../../notifications/runtime/desktopNotification", () => ({
+  showDesktopNotification: vi.fn(() => Promise.resolve()),
+}));
+
+import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
+import { makeProject } from "../../projects/__fixtures__/projects";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import type { ClaudeRimServers } from "../acp/agentRunner";
+import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
+import {
+  agentSessionOf,
+  reopenAgentSession,
+  retryAgentSession,
+  setAgentSessionDepsForTests,
+  startAgentSession,
+  stopAllAgentSessions,
+  useAgentSessionsStore,
+} from "./useAgentSessionsStore";
+import { useConnectedAgentsStore } from "./useConnectedAgentsStore";
+
+const PROGRAM_TOKEN = "rimagent_program-own-token-for-project-sessions-0123";
+
+const PROFILE: AgentProgramProfile = {
+  id: "p1",
+  name: "Fake Agent",
+  program: "fake-agent",
+  resolvedProgram: "/usr/bin/fake-agent",
+  args: [],
+  defaultFolder: "/home/a/project",
+  presetId: null,
+  agentId: "own-agent",
+  token: PROGRAM_TOKEN,
+  addedAt: "2026-12-10T10:00:00.000Z",
+};
+
+const CLAUDE: AgentProgramProfile = { ...PROFILE, id: "p-claude", presetId: "claude-code" };
+
+const found = vi.fn<(cwd: string, port: number) => Promise<ClaudeRimServers>>();
+
+/** The bearer token in the `mcpServers` of the `index`th request for `method`, or `null`. */
+function tokenSent(method: string, index = 0): string | null {
+  const params = agent.requests(method)[index]?.params as
+    { mcpServers: { name: string; headers: { value: string }[] }[] } | undefined;
+  const header = params?.mcpServers[0]?.headers[0]?.value;
+  return header === undefined ? null : header.replace(/^Bearer /u, "");
+}
+
+/** The token the project keeps for the profile's identity. */
+function identityToken(projectId: string, profileId = PROFILE.id): string | undefined {
+  return useProjectsStore.getState().projects.find((project) => project.id === projectId)?.local
+    .identities[profileId]?.token;
+}
+
+async function ready(key: string): Promise<void> {
+  await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+}
+
+describe("sessions in a project read with the project's identity", () => {
+  beforeEach(() => {
+    agent.reset();
+    agent
+      .on("initialize", () => helloAnswer())
+      .on("session/new", () => ({ sessionId: "sess_1" }))
+      .on("session/load", () => ({}))
+      .on("session/cancel", () => undefined);
+    found.mockReset().mockResolvedValue({ names: [], readable: true });
+    setAgentSessionDepsForTests({
+      bridgeStatus: () =>
+        Promise.resolve({ enabled: true, listening: true, error: null, port: 47821 }),
+      claudeRimServers: found,
+    });
+    useAgentProgramsStore.setState({ profiles: [PROFILE, CLAUDE] });
+    useConnectedAgentsStore.setState({ agents: [] });
+    useProjectsStore.setState({
+      projects: [
+        makeProject("relay", "Relay", { w1: { all: false, channelIds: ["c1"] } }),
+        makeProject("site", "Site", { w2: { all: true, channelIds: [] } }),
+      ],
+      lastOpenedId: null,
+    });
+  });
+
+  afterEach(async () => {
+    await stopAllAgentSessions();
+    useAgentSessionsStore.setState({ recent: [] });
+    useAgentProgramsStore.setState({ profiles: [] });
+    useConnectedAgentsStore.setState({ agents: [] });
+    useProjectsStore.setState({ projects: [], lastOpenedId: null });
+    setAgentSessionDepsForTests({});
+  });
+
+  it("starts a session with the project's identity", async () => {
+    const key = startAgentSession(PROFILE, "/home/a/project", "relay");
+    await ready(key);
+    const token = identityToken("relay");
+    expect(token).toBeDefined();
+    expect(tokenSent("session/new")).toBe(token);
+    expect(JSON.stringify(agent.received)).not.toContain(PROGRAM_TOKEN);
+    const identity = useConnectedAgentsStore.getState().agents[0];
+    expect(identity).toMatchObject({ projectId: "relay", name: "Fake Agent in Relay" });
+    expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.id);
+  });
+
+  it("reopens a session with the same identity", async () => {
+    const key = startAgentSession(PROFILE, "/home/a/project", "relay");
+    await ready(key);
+    const token = identityToken("relay");
+    await stopAllAgentSessions();
+    expect(reopenAgentSession(key)).toBeNull();
+    await ready(key);
+    expect(tokenSent("session/load")).toBe(token);
+    expect(JSON.stringify(agent.received)).not.toContain(PROGRAM_TOKEN);
+    expect(useConnectedAgentsStore.getState().agents).toHaveLength(1);
+  });
+
+  it("retries a session with the same identity", async () => {
+    const key = startAgentSession(PROFILE, "/home/a/project", "relay");
+    await ready(key);
+    const token = identityToken("relay");
+    expect(await retryAgentSession(key)).toBeNull();
+    await vi.waitFor(() => expect(agent.requests("session/new")).toHaveLength(2));
+    await ready(key);
+    expect(tokenSent("session/new", 1)).toBe(token);
+    expect(JSON.stringify(agent.received)).not.toContain(PROGRAM_TOKEN);
+  });
+
+  it("gives sessions in two projects their own tokens", async () => {
+    const relay = startAgentSession(PROFILE, "/home/a/project", "relay");
+    await ready(relay);
+    const site = startAgentSession(PROFILE, "/home/a/project", "site");
+    await ready(site);
+    const relayToken = identityToken("relay");
+    const siteToken = identityToken("site");
+    expect(relayToken).not.toBe(siteToken);
+    expect(tokenSent("session/new", 0)).toBe(relayToken);
+    expect(tokenSent("session/new", 1)).toBe(siteToken);
+    const projects = useConnectedAgentsStore
+      .getState()
+      .agents.map((item) => item.projectId)
+      .sort();
+    expect(projects).toEqual(["relay", "site"]);
+  });
+
+  it("hands over no RIM tools in a project that is gone, never the program's own token", async () => {
+    const key = startAgentSession(PROFILE, "/home/a/project", "gone");
+    await ready(key);
+    expect(tokenSent("session/new")).toBeNull();
+    expect(JSON.stringify(agent.received)).not.toContain(PROGRAM_TOKEN);
+    expect(agentSessionOf(key)?.rimTools).toBe("no_identity");
+    expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+  });
+
+  it("uses the program's own identity outside projects", async () => {
+    const key = startAgentSession(PROFILE, "/home/a/project");
+    await ready(key);
+    expect(tokenSent("session/new")).toBe(PROGRAM_TOKEN);
+    expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+  });
+
+  it("keeps what a Claude Code session found of Claude Code's own connections", async () => {
+    found.mockResolvedValue({ names: ["rim"], readable: true });
+    const key = startAgentSession(CLAUDE, "/home/a/project", "relay");
+    await ready(key);
+    expect(found).toHaveBeenCalledWith("/home/a/project", 47821);
+    await vi.waitFor(() =>
+      expect(useProjectsStore.getState().projects[0].local.ownRimConnections["p-claude"]).toEqual({
+        names: ["rim"],
+        readable: true,
+      }),
+    );
+  });
+});

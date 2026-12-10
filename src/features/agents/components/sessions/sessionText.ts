@@ -59,14 +59,19 @@ export function agentCannotSentence(agentName: string): string {
  */
 export function cannotReadRimSentence(
   agentName: string,
-  state: "bridge_off" | "agent_cannot",
+  state: "bridge_off" | "agent_cannot" | "no_identity",
 ): string {
   const reason =
     state === "bridge_off"
       ? "RIM's tools are off in Settings > Agents."
-      : "it can't use RIM's tools.";
+      : state === "agent_cannot"
+        ? "it can't use RIM's tools."
+        : NO_IDENTITY_REASON;
   return `${agentName} can't read RIM in this session: ${reason}`;
 }
+
+/** Why a project session has no RIM tools: its project was deleted. */
+export const NO_IDENTITY_REASON = "the project it belongs to was deleted.";
 
 /** What the session says when the program for it was removed. */
 export const PROFILE_GONE =

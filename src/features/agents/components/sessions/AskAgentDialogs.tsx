@@ -10,6 +10,7 @@ import {
   cancelAsk,
   useAskAgentStore,
   type GrantOffer,
+  type OfferProject,
 } from "../../state/useAskAgentStore";
 import {
   useAgentSessionsStore,
@@ -98,8 +99,12 @@ function ChooseSessionDialog() {
   );
 }
 
-/** Offers a read grant for one channel; only its button grants anything. */
+/**
+ * Offers a read grant for one channel, or for a project identity the channel for the project;
+ * only its button grants anything.
+ */
 function GrantOfferDialog({ offer }: { offer: GrantOffer }) {
+  if (offer.project) return <ProjectGrantOfferDialog offer={offer} project={offer.project} />;
   const agentName = showInvisibleCharacters(offer.agentName);
   const channel = `#${showInvisibleCharacters(offer.channelName)}`;
   return (
@@ -121,6 +126,45 @@ function GrantOfferDialog({ offer }: { offer: GrantOffer }) {
         </Button>
         <Button type="button" onClick={() => answerGrantOffer(true)}>
           Let it read {channel}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Offers a channel to a project's agents: accepting adds it to the project and lets the project's
+ * agents read its channels.
+ */
+function ProjectGrantOfferDialog({ offer, project }: { offer: GrantOffer; project: OfferProject }) {
+  const agentName = showInvisibleCharacters(offer.agentName);
+  const projectName = showInvisibleCharacters(project.name);
+  const channel = `#${showInvisibleCharacters(offer.channelName)}`;
+  const added = project.holdsChannel ? "" : " It is added to the project";
+  const turnsOn = project.readsOn
+    ? ""
+    : `${added === "" ? " The" : ", and the"} project's agents can read its channels from now on`;
+  const after = added + turnsOn;
+  return (
+    <Dialog
+      open
+      title={`${agentName} can't read ${channel} yet`}
+      maxWidth="max-w-md"
+      onClose={() => answerGrantOffer(false)}
+    >
+      <p className="text-sm text-rim-text">
+        Let the agents of {projectName} read {channel}?{after === "" ? "" : `${after}.`}
+      </p>
+      <p className="mt-2 text-xs text-rim-text-muted">
+        You can change this at any time in the project&apos;s settings.
+      </p>
+      <p className="mt-1 text-xs text-rim-text-muted">{GRANT_PROVIDER_NOTE}</p>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={() => answerGrantOffer(false)}>
+          Not now
+        </Button>
+        <Button type="button" onClick={() => answerGrantOffer(true)}>
+          Let them read {channel}
         </Button>
       </div>
     </Dialog>

@@ -6,6 +6,10 @@
  */
 
 import { logger } from "../../../core/logger";
+import {
+  disconnectProjectIdentity,
+  revokeProgramIdentities,
+} from "../../projects/runtime/projectIdentity";
 import { cleanName, mintAgent } from "../runtime/pairing";
 import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import {
@@ -307,8 +311,8 @@ export async function editAgentProgram(
 }
 
 /**
- * Removes a profile and disconnects its agent at once, then takes its program off the allowed
- * list.
+ * Removes a profile and disconnects its agent and its identities in every project at once, then
+ * takes its program off the allowed list.
  *
  * @returns Whether the program came off the allowed list; the profile and its agent are gone
  *   either way.
@@ -317,6 +321,7 @@ export async function removeAgentProgram(id: string): Promise<boolean> {
   const profile = useAgentProgramsStore.getState().profiles.find((p) => p.id === id);
   if (!profile) return true;
   useConnectedAgentsStore.getState().revoke(profile.agentId);
+  revokeProgramIdentities(id);
   useAgentProgramsStore.getState().remove(id);
   return forgetPair(allowedProgramOf(profile), profile.args, id);
 }
@@ -357,11 +362,13 @@ export function profileOfAgent(agentId: string): AgentProgramProfile | undefined
 }
 
 /**
- * Disconnects an agent, and removes the profile it was made for, if any.
+ * Disconnects an agent, and removes the profile it was made for, if any. A project identity is
+ * disconnected alone and forgotten in its project.
  *
  * @returns Whether the profile's program came off the allowed list, `true` when there was none.
  */
 export async function disconnectAgent(agentId: string): Promise<boolean> {
+  if (disconnectProjectIdentity(agentId)) return true;
   const profile = profileOfAgent(agentId);
   if (profile) return removeAgentProgram(profile.id);
   useConnectedAgentsStore.getState().revoke(agentId);

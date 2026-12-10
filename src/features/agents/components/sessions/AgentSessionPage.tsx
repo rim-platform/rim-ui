@@ -47,6 +47,7 @@ import { SessionSettings } from "./SessionSettings";
 import {
   agentCannotSentence,
   bridgeOffSentence,
+  cannotReadRimSentence,
   openAgentsSettings,
   PROFILE_GONE,
   sandboxSentence,
@@ -376,7 +377,7 @@ function LiveSession({
           {live && (
             <RefusalCards
               sessionKey={sessionKey}
-              profileId={snapshot.profileId}
+              agentId={snapshot.rimAgentId}
               agentName={shownName}
             />
           )}
@@ -492,6 +493,15 @@ function ToolsBanner({
     return (
       <div className="border-b border-rim-line bg-rim-panel px-4 py-2">
         <p className="text-xs text-rim-text-muted">{agentCannotSentence(agentName)}</p>
+      </div>
+    );
+  }
+  if (state === "no_identity") {
+    return (
+      <div className="border-b border-rim-line bg-rim-panel px-4 py-2">
+        <p className="text-xs text-rim-text-muted">
+          {cannotReadRimSentence(agentName, "no_identity")}
+        </p>
       </div>
     );
   }
