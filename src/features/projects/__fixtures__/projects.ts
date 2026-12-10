@@ -11,7 +11,7 @@ import {
 } from "../../conversations/__fixtures__/conversations";
 import type { ConversationSummary } from "../../conversations/types";
 import type { NotificationItem } from "../../notifications/api/useNotifications";
-import type { Project, ProjectPlaces } from "../state/useProjectsStore";
+import type { HandoffNote, Project, ProjectPlaces } from "../state/useProjectsStore";
 
 /** A project that covers `places`, with nothing else set. */
 export function makeProject(
@@ -24,7 +24,25 @@ export function makeProject(
     id,
     createdAt: "2026-12-10T08:00:00.000Z",
     about: { name, places, links: [] },
-    local: { folder: null, profileId: null, agentsRead: false, ...local },
+    local: { folder: null, profileId: null, agentsRead: false, notes: [], ...local },
+  };
+}
+
+/** A handoff note saved at `savedAt`, with the fields given and the rest empty. */
+export function makeNote(
+  id: string,
+  savedAt: string,
+  fields: Partial<Pick<HandoffNote, "done" | "open" | "next">>,
+): HandoffNote {
+  return {
+    id,
+    savedAt,
+    editedAt: null,
+    done: "",
+    open: "",
+    next: "",
+    ...fields,
+    sessionKey: null,
   };
 }
 

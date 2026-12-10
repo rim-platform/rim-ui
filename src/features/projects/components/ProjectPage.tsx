@@ -17,6 +17,7 @@ import { CHANNEL_GONE, WORKSPACE_GONE, type ProjectChannels } from "../hooks/use
 import { useProjectNews, type LoadedProjectNews } from "../hooks/useProjectNews";
 import { counted, placesInWords, workspaceIdsOf } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import { HandoffNoteView } from "./HandoffNoteView";
 import { ProjectLinks } from "./ProjectLinks";
 import { ProjectNameButton } from "./ProjectNameButton";
 import { ProjectSettings } from "./ProjectSettings";
@@ -91,7 +92,10 @@ function ProjectOverview({ project }: { project: Project }) {
             </div>
           </header>
           <div className="grid grid-cols-1 gap-x-12 gap-y-8 @min-[960px]:grid-cols-[minmax(0,1fr)_18rem]">
-            <NewInChannels project={project} news={news} places={places} />
+            <div className="min-w-0 space-y-8">
+              <NewInChannels project={project} news={news} places={places} />
+              <HandoffNoteView project={project} />
+            </div>
             <div className="min-w-0 space-y-8">
               <SessionsSection project={project} />
               <PlacesSection project={project} places={places} />

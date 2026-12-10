@@ -5,6 +5,7 @@ import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacter
 import { NEW_PROJECT } from "../../commands/runtime/appCommands/projectCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useProjectsNews, type LoadedProjectNews } from "../hooks/useProjectNews";
+import { noteHeadline } from "../state/handoffNote";
 import { counted, placesInWords } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 
@@ -39,6 +40,8 @@ function ProjectRow({
   news: LoadedProjectNews;
   places: string;
 }) {
+  const latest = project.local.notes[0];
+  const headline = latest ? noteHeadline(latest) : null;
   return (
     <li className="border-b border-rim-line first:border-t">
       <button
@@ -51,6 +54,12 @@ function ProjectRow({
             {showInvisibleCharacters(project.about.name)}
           </span>
           <span className="mt-1 block break-words text-xs text-rim-text-muted">{places}</span>
+          {headline && (
+            <span className="mt-1 block truncate text-sm text-rim-text">
+              <span className="font-semibold">{headline.label}:</span>{" "}
+              {showInvisibleCharacters(headline.text.replace(/\s+/gu, " ").trim())}
+            </span>
+          )}
         </span>
         <span className="w-40 shrink-0 text-sm">
           <NewsInWords news={news} />

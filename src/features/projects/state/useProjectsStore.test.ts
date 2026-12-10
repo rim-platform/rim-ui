@@ -5,10 +5,13 @@ import { lockVault } from "../../../core/accountVault/accountVault";
 import { flushSealedStorage, readSealedItem } from "../../../core/accountVault/sealedStorage";
 import { unlockTestVault } from "../../../test/accountVault";
 import { makeProject } from "../__fixtures__/projects";
+import { NOTE_FIELD_LENGTH } from "./handoffNote";
 import {
   migrateProjects,
+  PROJECT_NOTES_LIMIT,
   readWebAddress,
   useProjectsStore,
+  type HandoffNote,
   type ProjectInput,
 } from "./useProjectsStore";
 
@@ -35,7 +38,7 @@ describe("useProjectsStore", () => {
       id: first,
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
       about: { name: "RIM relay", places: INPUT.places, links: [] },
-      local: { folder: "/home/me/relay", profileId: "p1", agentsRead: false },
+      local: { folder: "/home/me/relay", profileId: "p1", agentsRead: false, notes: [] },
     });
   });
 
@@ -67,6 +70,75 @@ describe("useProjectsStore", () => {
     expect(store().lastOpenedId).toBe(first);
     store().remove(first);
     expect(store()).toMatchObject({ projects: [], lastOpenedId: null });
+  });
+
+  describe("handoff notes", () => {
+    const FIELDS = { done: "Fixed it", open: "", next: "Ship it" };
+
+    it("adds a note as the newest, trimmed, with its session", () => {
+      const id = store().add(INPUT);
+      const first = store().addNote(id, { ...FIELDS, done: "  Fixed it \n" }, "s1");
+      const second = store().addNote(id, { done: "", open: "Flaky test", next: "" }, null);
+      const notes = store().projects[0].local.notes;
+      expect(notes.map((note) => note.id)).toEqual([second, first]);
+      expect(notes[1]).toEqual({
+        id: first,
+        savedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
+        editedAt: null,
+        done: "Fixed it",
+        open: "",
+        next: "Ship it",
+        sessionKey: "s1",
+      });
+      expect(notes[0].sessionKey).toBeNull();
+    });
+
+    it("refuses an empty note, and one for a project that is not there", () => {
+      const id = store().add(INPUT);
+      expect(store().addNote(id, { done: " ", open: "\n", next: "" }, null)).toBeNull();
+      expect(store().addNote("gone", FIELDS, null)).toBeNull();
+      expect(store().projects[0].local.notes).toEqual([]);
+    });
+
+    it("keeps the newest notes up to the limit, each field cut to its length", () => {
+      const id = store().add(INPUT);
+      for (let i = 0; i < PROJECT_NOTES_LIMIT + 2; i++) {
+        store().addNote(id, { ...FIELDS, done: `Note ${i}` }, null);
+      }
+      store().addNote(id, { ...FIELDS, next: "x".repeat(NOTE_FIELD_LENGTH + 5) }, null);
+      const notes = store().projects[0].local.notes;
+      expect(notes).toHaveLength(PROJECT_NOTES_LIMIT);
+      expect(notes[0].next).toHaveLength(NOTE_FIELD_LENGTH);
+      expect(notes[1].done).toBe(`Note ${PROJECT_NOTES_LIMIT + 1}`);
+      expect(notes.at(-1)!.done).toBe("Note 3");
+    });
+
+    it("edits a note, keeping when it was saved", () => {
+      const id = store().add(INPUT);
+      const noteId = store().addNote(id, FIELDS, "s1")!;
+      const { savedAt } = store().projects[0].local.notes[0];
+      expect(store().editNote(id, noteId, { done: "Fixed it", open: "One more", next: "" })).toBe(
+        true,
+      );
+      expect(store().projects[0].local.notes[0]).toMatchObject({
+        id: noteId,
+        savedAt,
+        editedAt: expect.stringMatching(/^\d{4}-/u),
+        open: "One more",
+        next: "",
+        sessionKey: "s1",
+      });
+      expect(store().editNote(id, noteId, { done: "", open: "", next: " " })).toBe(false);
+      expect(store().editNote(id, "other", FIELDS)).toBe(false);
+      expect(store().projects[0].local.notes[0].open).toBe("One more");
+    });
+
+    it("keeps the notes when the form changes the project", () => {
+      const id = store().add(INPUT);
+      store().addNote(id, FIELDS, null);
+      store().change(id, { ...INPUT, name: "Renamed" });
+      expect(store().projects[0].local.notes).toHaveLength(1);
+    });
   });
 
   describe("sealed under the account vault", () => {
@@ -150,9 +222,66 @@ describe("migrateProjects", () => {
     const [project] = migrateProjects({ projects: [stored] }).projects;
     expect(project.about.places).toEqual({ good: { all: false, channelIds: ["c1"] } });
     expect(project.about.links.map((link) => link.id)).toEqual(["l1", "l2"]);
-    expect(project.local).toEqual({ folder: null, profileId: null, agentsRead: false });
+    expect(project.local).toEqual({
+      folder: null,
+      profileId: null,
+      agentsRead: false,
+      notes: [],
+    });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
+  });
+
+  it("reads the notes defensively, the newest first and no more than the limit", () => {
+    const note = (id: string, savedAt: string, fields: Record<string, unknown> = {}) => ({
+      id,
+      savedAt,
+      editedAt: null,
+      done: "Done",
+      open: "",
+      next: "",
+      sessionKey: null,
+      ...fields,
+    });
+    const stored = makeProject("a", "A", {});
+    const notes = [
+      note("old", "2026-12-01T10:00:00.000Z"),
+      note("new", "2026-12-09T10:00:00.000Z", {
+        sessionKey: "s1",
+        editedAt: "2026-12-10T10:00:00.000Z",
+      }),
+      note("odd", "2026-12-05T10:00:00.000Z", { done: 5, open: "Open", next: null, editedAt: 3 }),
+      note("empty", "2026-12-06T10:00:00.000Z", { done: " " }),
+      note("long", "2026-12-04T10:00:00.000Z", { done: "y".repeat(NOTE_FIELD_LENGTH + 1) }),
+      { savedAt: "2026-12-07T10:00:00.000Z", done: "No id" },
+      { id: "noTime", done: "No time" },
+      null,
+      "text",
+    ];
+    const [project] = migrateProjects({
+      projects: [{ ...stored, local: { ...stored.local, notes } }],
+    }).projects;
+    const read: HandoffNote[] = project.local.notes;
+    expect(read.map((item) => item.id)).toEqual(["new", "odd", "long", "old"]);
+    expect(read[0]).toMatchObject({ sessionKey: "s1", editedAt: "2026-12-10T10:00:00.000Z" });
+    expect(read[1]).toEqual(
+      note("odd", "2026-12-05T10:00:00.000Z", { done: "", open: "Open", next: "" }),
+    );
+    expect(read[2].done).toHaveLength(NOTE_FIELD_LENGTH);
+    const many = Array.from({ length: PROJECT_NOTES_LIMIT + 3 }, (_, i) =>
+      note(`n${i}`, `2026-11-${String(i + 1).padStart(2, "0")}T10:00:00.000Z`),
+    );
+    const [full] = migrateProjects({
+      projects: [{ ...stored, local: { ...stored.local, notes: many } }],
+    }).projects;
+    expect(full.local.notes).toHaveLength(PROJECT_NOTES_LIMIT);
+    expect(full.local.notes[0].id).toBe(`n${PROJECT_NOTES_LIMIT + 2}`);
+  });
+
+  it("gives a project saved without notes none", () => {
+    const { notes: _none, ...local } = makeProject("a", "A", {}).local;
+    const stored = { ...makeProject("a", "A", {}), local };
+    expect(migrateProjects({ projects: [stored] }).projects[0].local.notes).toEqual([]);
   });
 
   it("lets agents read only where that is exactly true", () => {

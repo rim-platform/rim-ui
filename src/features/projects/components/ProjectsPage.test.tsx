@@ -15,7 +15,13 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { renderWithProviders } from "../../../test/utils";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
 import { useRelayStore } from "../../relay/state/useRelayStore";
-import { makeChannel, makeMention, makeProject, serveProjects } from "../__fixtures__/projects";
+import {
+  makeChannel,
+  makeMention,
+  makeNote,
+  makeProject,
+  serveProjects,
+} from "../__fixtures__/projects";
 import { useNewProjectStore } from "../state/useNewProjectStore";
 import { useProjectsStore } from "../state/useProjectsStore";
 import { ProjectsPage } from "./ProjectsPage";
@@ -59,6 +65,38 @@ describe("ProjectsPage", () => {
     expect(rows[1]).toHaveTextContent("Relay");
     expect(within(rows[1]).getByText("1 mention")).toHaveClass("text-rim-warm");
     expect(rows[2]).toHaveTextContent("WebsiteAll of Beta1 new message");
+  });
+
+  it("shows the newest note's headline under the places, and nothing without a note", async () => {
+    serveProjects(requestMock, { channels: CHANNELS });
+    const notes = [
+      makeNote("n2", "2026-12-09T18:57:00.000Z", {
+        done: "Fixed it",
+        next: "Reproduce it\nwith two relays",
+      }),
+      makeNote("n1", "2026-12-01T10:00:00.000Z", { next: "Older" }),
+    ];
+    const [website, relay, quiet] = useProjectsStore.getState().projects;
+    useProjectsStore.setState({
+      projects: [
+        {
+          ...website,
+          local: {
+            ...website.local,
+            notes: [makeNote("w", "2026-12-02T10:00:00.000Z", { open: "Hero image" })],
+          },
+        },
+        { ...relay, local: { ...relay.local, notes } },
+        quiet,
+      ],
+    });
+    renderWithProviders(<ProjectsPage />);
+    const rows = within(screen.getByRole("list", { name: "Projects" })).getAllByRole("button");
+    expect(within(rows[1]).getByText("Reproduce it with two relays")).toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent("Next: Reproduce it with two relays");
+    expect(rows[1]).not.toHaveTextContent("Older");
+    expect(rows[2]).toHaveTextContent("Open: Hero image");
+    expect(rows[0]).not.toHaveTextContent(/Next:|Open:|Done:/u);
   });
 
   it("does not say nothing is new where a workspace did not load", async () => {
