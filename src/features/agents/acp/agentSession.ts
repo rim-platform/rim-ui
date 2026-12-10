@@ -43,7 +43,6 @@ import {
   AcpRunEndedError,
   openAcpConnection,
   type AcpConnection,
-  type JsonValue,
 } from "./acpConnection";
 
 /** Where a session is. */
@@ -61,6 +60,19 @@ export const RIM_SERVER_NAME = "rim";
 
 /** The name of RIM's MCP server in a project session, apart from any server the agent has. */
 export const PROJECT_SERVER_NAME = "rim-project";
+
+/**
+ * The name of RIM's MCP server in a project session: {@link PROJECT_SERVER_NAME}, or with a number
+ * after it when a rule that turns off one of Claude Code's own servers would also turn it off.
+ *
+ * @param turnedOff - The rules that turn off Claude Code's own servers in the session.
+ */
+export function projectServerName(turnedOff: readonly string[]): string {
+  const blocked = new Set(turnedOff);
+  let name = PROJECT_SERVER_NAME;
+  for (let n = 2; blocked.has(serverToolsRule(name)); n += 1) name = `${PROJECT_SERVER_NAME}-${n}`;
+  return name;
+}
 
 /** The preset of Claude Code, whose own connections to RIM a project session turns off. */
 export const CLAUDE_CODE_PRESET = "claude-code";
@@ -465,9 +477,13 @@ export class AgentSession {
     try {
       if (resolvedProgram === null) throw new Error(ADD_AGAIN);
       const bridge = await this.deps.bridgeStatus().catch(() => null);
-      const meta =
+      const turnedOff =
         projectSession && profile.presetId === CLAUDE_CODE_PRESET
           ? await this.turnOffOwnRimConnections(cwd, bridge)
+          : [];
+      const meta =
+        turnedOff.length > 0
+          ? { claudeCode: { options: { disallowedTools: [...turnedOff] } } }
           : undefined;
       const connection = await this.deps.openConnection({
         program: resolvedProgram,
@@ -498,7 +514,7 @@ export class AgentSession {
           ? [
               {
                 type: "http",
-                name: projectSession ? PROJECT_SERVER_NAME : RIM_SERVER_NAME,
+                name: projectSession ? projectServerName(turnedOff) : RIM_SERVER_NAME,
                 url: `http://127.0.0.1:${bridge.port}/mcp`,
                 headers: [{ name: "Authorization", value: `Bearer ${reader.token}` }],
               },
@@ -745,16 +761,16 @@ export class AgentSession {
   }
 
   /**
-   * Looks for Claude Code's own servers that point at RIM's bridge, notes them in the snapshot,
-   * and makes the options that turn their tools off in this session.
+   * Looks for Claude Code's own servers that point at RIM's bridge and notes them in the
+   * snapshot.
    *
    * @param bridge - The bridge's status, or `null` when it could not be read.
-   * @returns The session request's `_meta`, or `undefined` when there is nothing to turn off.
+   * @returns The rules that turn their tools off in this session; none when there are none.
    */
   private async turnOffOwnRimConnections(
     cwd: string,
     bridge: AgentBridgeStatus | null,
-  ): Promise<{ [key: string]: JsonValue } | undefined> {
+  ): Promise<string[]> {
     const found: ClaudeRimServers =
       bridge === null
         ? { names: [], readable: false }
@@ -764,9 +780,7 @@ export class AgentSession {
           }));
     const names = [...new Set(found.names)];
     this.change({ ownRimConnectionsOff: names, claudeSettingsReadable: found.readable });
-    if (names.length === 0) return undefined;
-    const rules = [...new Set(names.map(serverToolsRule))];
-    return { claudeCode: { options: { disallowedTools: rules } } };
+    return [...new Set(names.map(serverToolsRule))];
   }
 
   private isOver(): boolean {

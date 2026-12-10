@@ -8,7 +8,7 @@ import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import type { AgentBridgeStatus } from "../api/agentBridge";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
 import type { ClaudeRimServers } from "./agentRunner";
-import { AgentSession, serverToolsRule } from "./agentSession";
+import { AgentSession, projectServerName, serverToolsRule } from "./agentSession";
 
 const PROGRAM_TOKEN = "rimagent_program-own-token-0123456789abcdefghijklmn";
 const PROJECT_TOKEN = "rimagent_project-identity-token-0123456789abcdefgh";
@@ -156,6 +156,20 @@ describe("Claude Code's own connections to RIM", () => {
     });
   });
 
+  it("names its own server apart from one of Claude Code's that it turns off", async () => {
+    const { subject } = session({ names: ["rim-project", "rim-project-2__x"], readable: true });
+    await subject.start({ profile: CLAUDE, cwd: "/p", identity: IDENTITY, projectSession: true });
+    const params = agent.requests("session/new")[0].params as {
+      mcpServers: { name: string }[];
+      _meta: { claudeCode: { options: { disallowedTools: string[] } } };
+    };
+    expect(params._meta.claudeCode.options.disallowedTools).toEqual([
+      "mcp__rim-project",
+      "mcp__rim-project-2",
+    ]);
+    expect(params.mcpServers.map((server) => server.name)).toEqual(["rim-project-3"]);
+  });
+
   it("sends nothing extra when there are none, and notes what it found", async () => {
     const { subject } = session({ names: [], readable: true });
     await subject.start({ profile: CLAUDE, cwd: "/p", identity: IDENTITY, projectSession: true });
@@ -195,6 +209,14 @@ describe("Claude Code's own connections to RIM", () => {
     expect(other.claudeRimServers).not.toHaveBeenCalled();
     expect(agent.requests("session/new")[0].params).not.toHaveProperty("_meta");
     expect(other.subject.getSnapshot().ownRimConnectionsOff).toBeNull();
+  });
+});
+
+describe("projectServerName", () => {
+  it("keeps rim-project unless a rule would turn it off", () => {
+    expect(projectServerName([])).toBe("rim-project");
+    expect(projectServerName(["mcp__rim", "mcp__rim-local"])).toBe("rim-project");
+    expect(projectServerName(["mcp__rim-project"])).toBe("rim-project-2");
   });
 });
 
