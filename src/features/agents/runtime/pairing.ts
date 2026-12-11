@@ -143,6 +143,7 @@ export async function mintAgent(
       grants: {},
       pluginApprovals: {},
       commandApprovals: [],
+      projectId: null,
     },
   };
 }

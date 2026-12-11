@@ -5,6 +5,7 @@ import { goUpTo } from "../../../shell/navigation/history";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { AgentSessionList } from "../../agents/components/sessions/AgentSessionList";
 import { useAgentSessionRows } from "../../agents/components/sessions/useAgentSessionRows";
+import { useOwnRimConnectionsOff } from "../../agents/components/sessions/useSessionStatuses";
 import { START_AGENT_SESSION } from "../../commands/runtime/appCommands/agentCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
@@ -18,6 +19,7 @@ import { useProjectNews, type LoadedProjectNews } from "../hooks/useProjectNews"
 import { counted, placesInWords, workspaceIdsOf } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { HandoffNoteView } from "./HandoffNoteView";
+import { ReadWarningLine } from "./ProjectAgentsSection";
 import { ProjectLinks } from "./ProjectLinks";
 import { ProjectNameButton } from "./ProjectNameButton";
 import { ProjectSettings } from "./ProjectSettings";
@@ -68,6 +70,7 @@ function ProjectOverview({ project }: { project: Project }) {
               <p className="mt-1 break-words text-sm text-rim-text-muted">
                 {placesInWords(project.about.places, places.labelOf, places.titleOf)}
               </p>
+              <OwnConnectionsLine projectId={id} />
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Button
@@ -114,6 +117,17 @@ function ProjectOverview({ project }: { project: Project }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One line saying that a running session found Claude Code's own connections to RIM. */
+function OwnConnectionsLine({ projectId }: { projectId: string }) {
+  const names = useOwnRimConnectionsOff(projectId);
+  if (names.length === 0) return null;
+  return (
+    <div className="mt-1">
+      <ReadWarningLine warning={{ kind: "claude_own", names }} />
     </div>
   );
 }

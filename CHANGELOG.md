@@ -31,6 +31,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   its page, which lists them and opens them again in the same project. Leave a handoff note of
   what is done, what is open and what comes next: write it yourself, or choose Wrap up in a
   project session to have the agent draft it, and see it on the project's page when you come back.
+  Agents read only what you allow in each project: each program reads with a separate identity in
+  each project, which can read the project's channels only once you turn that on, and in Claude
+  Code sessions RIM turns off Claude Code's own connections to RIM.
 
 ### Changed
 

@@ -5,6 +5,7 @@
 //! script in the page can neither draw nor answer.
 
 mod allow_list;
+mod claude_settings;
 mod lookup;
 mod process;
 mod stderr_log;
@@ -31,6 +32,7 @@ use crate::desktop_shell::MAIN_WINDOW;
 pub(crate) use allow_list::write_private;
 use allow_list::AllowList;
 pub use allow_list::AllowedProgram;
+pub use claude_settings::ClaudeRimServers;
 use process::{StdoutEnd, StopGraces, WriteRequest};
 use stderr_log::StderrLog;
 pub use terminal::TerminalOutcome;
@@ -1050,4 +1052,23 @@ pub async fn agent_runner_open_terminal<R: Runtime>(
 ) -> Result<TerminalOutcome, String> {
     from_main_window(&webview)?;
     runner.open_terminal(&program, args, env).await
+}
+
+/// The MCP servers in Claude Code's settings for sessions in `cwd` that point at RIM's agent
+/// bridge on `port`, by name, and whether those settings could be read. Nothing else in them is
+/// read or returned.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window.
+#[tauri::command]
+pub async fn claude_code_rim_servers<R: Runtime>(
+    webview: Webview<R>,
+    cwd: String,
+    port: u16,
+) -> Result<ClaudeRimServers, String> {
+    from_main_window(&webview)?;
+    tauri::async_runtime::spawn_blocking(move || claude_settings::rim_servers(&cwd, port))
+        .await
+        .map_err(|_| "RIM couldn't read Claude Code's settings.".to_owned())
 }

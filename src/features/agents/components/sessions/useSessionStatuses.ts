@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
+import { isLiveStatus, useRunningAgentSessionsStore } from "../../state/useAgentSessionsStore";
 import { contextShare } from "./contextUse";
 
 /**
@@ -75,4 +76,33 @@ export function useContextShares(
     }
     return shares;
   }, [joined]);
+}
+
+/**
+ * The names of the servers of the agent's own settings pointing at RIM that the live sessions of
+ * a project turned off, kept current.
+ *
+ * @param projectId - The project.
+ * @returns The names, each once, in the order the sessions found them; empty when there are none.
+ */
+export function useOwnRimConnectionsOff(projectId: string): string[] {
+  const sessions = useRunningAgentSessionsStore((s) => s.sessions);
+  const projectIds = useRunningAgentSessionsStore((s) => s.projectIds);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = Object.values(sessions).map((session) => session.subscribe(listener));
+      return () => stops.forEach((stop) => stop());
+    },
+    [sessions],
+  );
+  const read = useCallback(() => {
+    const names = new Set<string>();
+    for (const [key, session] of Object.entries(sessions)) {
+      if (projectIds[key] !== projectId || !isLiveStatus(session.status)) continue;
+      for (const name of session.getSnapshot().ownRimConnectionsOff ?? []) names.add(name);
+    }
+    return JSON.stringify([...names]);
+  }, [sessions, projectIds, projectId]);
+  const joined = useSyncExternalStore(subscribe, read);
+  return useMemo(() => JSON.parse(joined) as string[], [joined]);
 }

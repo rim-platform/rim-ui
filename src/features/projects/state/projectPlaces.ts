@@ -90,3 +90,23 @@ export function placesInWords(
   const words = joinedParts(parts, ", and ");
   return picked.length === 0 && whole.length > 0 ? `A${words.slice(1)}` : words;
 }
+
+/** `names` as one phrase, such as "A, B and C". */
+function joinedNames(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The sentence for the whole workspaces a project holds, or `null` when it holds none.
+ *
+ * @param labelOf - The name to show for a workspace.
+ */
+export function wholeWorkspacesSentence(
+  places: ProjectPlaces,
+  labelOf: (workspaceId: string) => string,
+): string | null {
+  const whole = workspaceIdsOf(places).filter((id) => places[id].all);
+  if (whole.length === 0) return null;
+  return `In ${joinedNames(whole.map(labelOf))}, that includes private channels you're in and channels you join later.`;
+}

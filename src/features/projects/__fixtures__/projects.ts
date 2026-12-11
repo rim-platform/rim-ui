@@ -24,7 +24,15 @@ export function makeProject(
     id,
     createdAt: "2026-12-10T08:00:00.000Z",
     about: { name, places, links: [] },
-    local: { folder: null, profileId: null, agentsRead: false, notes: [], ...local },
+    local: {
+      folder: null,
+      profileId: null,
+      agentsRead: false,
+      notes: [],
+      identities: {},
+      ownRimConnections: {},
+      ...local,
+    },
   };
 }
 

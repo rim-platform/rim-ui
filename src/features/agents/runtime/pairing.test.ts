@@ -190,6 +190,7 @@ describe("createPairing", () => {
       grants: {},
       pluginApprovals: {},
       commandApprovals: [],
+      projectId: null,
     });
     expect(JSON.stringify(agents)).not.toContain(token);
     expect(JSON.stringify(agents)).not.toContain(token.slice("rimagent_".length));

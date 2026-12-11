@@ -29,6 +29,9 @@ import {
   serveProjects,
   type ServedWorkspaces,
 } from "../__fixtures__/projects";
+import { AgentSession } from "../../agents/acp/agentSession";
+import { useRunningAgentSessionsStore } from "../../agents/state/useAgentSessionsStore";
+import { claudeOwnSentence } from "../state/projectAgents";
 import { useProjectMenuStore } from "../state/useProjectMenuStore";
 import { PROJECT_LINKS_LIMIT, useProjectsStore } from "../state/useProjectsStore";
 import { WEB_ADDRESS_NEEDED } from "./ProjectLinks";
@@ -84,6 +87,33 @@ describe("ProjectPage", () => {
     expect(name).toHaveAttribute("aria-expanded", "true");
     await user.click(name);
     expect(useProjectMenuStore.getState().open).toBe(false);
+  });
+
+  it("warns in one line while a session of it turned off Claude Code's own connections", async () => {
+    const running = (ownRimConnectionsOff: string[] | null) => {
+      const session = new AgentSession();
+      vi.spyOn(session, "status", "get").mockReturnValue("ready");
+      vi.spyOn(session, "getSnapshot").mockReturnValue({
+        ...session.getSnapshot(),
+        status: "ready",
+        ownRimConnectionsOff,
+      });
+      return session;
+    };
+    useRunningAgentSessionsStore.setState({
+      sessions: { s1: running(["rim-local"]), s2: running(["rim"]), s3: running(["elsewhere"]) },
+      projectIds: { s1: "a", s2: "a", s3: "b" },
+    });
+    show();
+    expect(screen.getByText(/^Claude Code also has its own connection to RIM/u)).toHaveTextContent(
+      claudeOwnSentence(["rim-local", "rim"]),
+    );
+    useRunningAgentSessionsStore.setState({ sessions: {}, projectIds: {} });
+  });
+
+  it("does not warn without such a session", () => {
+    show();
+    expect(screen.queryByText(/Claude Code also has/u)).toBeNull();
   });
 
   it("names the project and its places, and remembers it was opened", async () => {

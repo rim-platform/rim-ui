@@ -13,7 +13,10 @@ import type { AgentSession } from "../acp/agentSession";
 import type { AskSubject } from "../runtime/askContext";
 import { listenForMissingGrants, type MissingGrant } from "../runtime/grantRefusals";
 import { grantMayCover, withChannelGrant } from "../runtime/grants";
-import { useAgentProgramsStore } from "./useAgentProgramsStore";
+import { toast } from "../../../shared/toast";
+import { placeCovers } from "../../projects/state/projectPlaces";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import {
   agentSessionOf,
   isLiveStatus,
@@ -22,11 +25,26 @@ import {
 import { useConnectedAgentsStore } from "./useConnectedAgentsStore";
 import { useStartAgentSessionStore } from "./useStartAgentSessionStore";
 
-/** A read grant for one channel, offered to the person for one agent. */
+/** The project whose identity asks, as a grant offer names it. */
+export interface OfferProject {
+  id: string;
+  name: string;
+  /** Whether the project's agents may read now. */
+  readsOn: boolean;
+  /** Whether the project's places already hold the channel. */
+  holdsChannel: boolean;
+}
+
+/**
+ * A read grant for one channel, offered to the person for one agent; for a project identity, the
+ * channel is offered for the project instead.
+ */
 export interface GrantOffer {
   agentId: string;
   /** What the person calls the agent. */
   agentName: string;
+  /** The project the agent's identity reads for, or `null` for one of its own. */
+  project: OfferProject | null;
   workspaceId: string;
   conversationId: string;
   /** The channel's name as RIM knows it, without the "#". */
@@ -131,7 +149,7 @@ function untilOpen(session: AgentSession): Promise<boolean> {
 async function continueAsk(key: string, subject: AskSubject): Promise<void> {
   const session = agentSessionOf(key);
   if (!session || !(await untilOpen(session))) return;
-  const agent = sessionAgent(key);
+  const agent = sessionAgent(key, subject);
   if (agent && !covers(agent.agentId, subject)) {
     await offerGrant({
       ...agent,
@@ -146,17 +164,37 @@ async function continueAsk(key: string, subject: AskSubject): Promise<void> {
   useShellStore.getState().setMainSurface({ kind: "agent-session", key });
 }
 
-/** The connected agent RIM made for the program of session `key`, with what the person calls it. */
-function sessionAgent(key: string): { agentId: string; agentName: string } | null {
+/**
+ * The connected agent session `key` reads RIM as, with what the person calls it and the project
+ * it reads for.
+ *
+ * @returns It, or `null` when the session reads as none, its agent is gone, or its project is.
+ */
+function sessionAgent(
+  key: string,
+  channel: RefusedChannel,
+): { agentId: string; agentName: string; project: OfferProject | null } | null {
   const snapshot = agentSessionOf(key)?.getSnapshot();
-  if (!snapshot) return null;
-  const profile = useAgentProgramsStore
+  if (!snapshot || snapshot.rimAgentId === null) return null;
+  const agent = useConnectedAgentsStore
     .getState()
-    .profiles.find((item) => item.id === snapshot.profileId);
-  const connected = useConnectedAgentsStore
-    .getState()
-    .agents.some((agent) => agent.id === profile?.agentId);
-  return profile && connected ? { agentId: profile.agentId, agentName: snapshot.name } : null;
+    .agents.find((item) => item.id === snapshot.rimAgentId);
+  if (!agent) return null;
+  if (typeof agent.projectId !== "string") {
+    return { agentId: agent.id, agentName: snapshot.name, project: null };
+  }
+  const project = useProjectsStore.getState().projects.find((item) => item.id === agent.projectId);
+  if (!project) return null;
+  return {
+    agentId: agent.id,
+    agentName: snapshot.name,
+    project: {
+      id: project.id,
+      name: project.about.name,
+      readsOn: project.local.agentsRead,
+      holdsChannel: placeCovers(project.about.places, channel.workspaceId, channel.conversationId),
+    },
+  };
 }
 
 /** Whether the agent's grants cover the channel now; it is known to be a plain channel. */
@@ -195,8 +233,25 @@ export function grantOneChannel(agentId: string, workspaceId: string, channelId:
 }
 
 /**
+ * Adds a channel to a project and lets its agents read, so the project's identities are granted
+ * its places; says so in a toast.
+ *
+ * @returns Whether the agent is still connected and its grants now cover the channel.
+ */
+function addChannelToProject(offer: GrantOffer, project: OfferProject): boolean {
+  const added = useProjectsStore
+    .getState()
+    .addChannelForAgents(project.id, offer.workspaceId, offer.conversationId);
+  if (!added) return false;
+  toast.success(
+    `Added #${showInvisibleCharacters(offer.channelName)} to ${showInvisibleCharacters(project.name)}`,
+  );
+  return covers(offer.agentId, offer);
+}
+
+/**
  * Answers the grant offer open now: with `grant`, the offered channel and nothing else is
- * granted; without, nothing is.
+ * granted, or for a project identity added to the project; without, nothing is.
  */
 export function answerGrantOffer(grant: boolean): void {
   const { offer } = useAskAgentStore.getState();
@@ -204,7 +259,11 @@ export function answerGrantOffer(grant: boolean): void {
   answerOffer = null;
   useAskAgentStore.setState({ offer: null });
   if (!offer) return;
-  const granted = grant && grantOneChannel(offer.agentId, offer.workspaceId, offer.conversationId);
+  const granted =
+    grant &&
+    (offer.project
+      ? addChannelToProject(offer, offer.project)
+      : grantOneChannel(offer.agentId, offer.workspaceId, offer.conversationId));
   resolve?.(granted);
 }
 
@@ -231,22 +290,19 @@ export function grantRefusedChannel(
   channel: RefusedChannel,
   channelName: string,
 ): void {
-  const agent = sessionAgent(key);
+  const agent = sessionAgent(key, channel);
   if (!agent) return;
   void offerGrant({ ...agent, ...channel, channelName }).then((granted) => {
     if (granted) dismissRefusal(key, channel);
   });
 }
 
-/** The live sessions whose program runs as `agentId`. */
+/** The live sessions that read RIM as `agentId`. */
 function sessionsOf(agentId: string): string[] {
-  const { profiles } = useAgentProgramsStore.getState();
   return Object.entries(useRunningAgentSessionsStore.getState().sessions)
-    .filter(([, session]) => {
-      if (!isLiveStatus(session.status)) return false;
-      const { profileId } = session.getSnapshot();
-      return profiles.find((profile) => profile.id === profileId)?.agentId === agentId;
-    })
+    .filter(
+      ([, session]) => isLiveStatus(session.status) && session.getSnapshot().rimAgentId === agentId,
+    )
     .map(([key]) => key);
 }
 

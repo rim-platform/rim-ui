@@ -38,8 +38,42 @@ describe("useProjectsStore", () => {
       id: first,
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
       about: { name: "RIM relay", places: INPUT.places, links: [] },
-      local: { folder: "/home/me/relay", profileId: "p1", agentsRead: false, notes: [] },
+      local: {
+        folder: "/home/me/relay",
+        profileId: "p1",
+        agentsRead: false,
+        notes: [],
+        identities: {},
+        ownRimConnections: {},
+      },
     });
+  });
+
+  it("keeps and forgets a program's identity, and keeps it through a change", () => {
+    const id = store().add(INPUT);
+    store().setIdentity(id, "p1", { agentId: "id-1", token: "rimagent_fake" });
+    store().addNote(id, { done: "Done", open: "", next: "" }, null);
+    store().change(id, { ...INPUT, agentsRead: true });
+    expect(store().projects[0].local.identities).toEqual({
+      p1: { agentId: "id-1", token: "rimagent_fake" },
+    });
+    expect(store().projects[0].local.notes).toHaveLength(1);
+    store().setIdentity(id, "p1", null);
+    expect(store().projects[0].local.identities).toEqual({});
+  });
+
+  it("adds a channel for the project's agents and lets them read", () => {
+    const id = store().add(INPUT);
+    expect(store().addChannelForAgents(id, "w1", "c2")).toBe(true);
+    expect(store().projects[0].about.places).toEqual({
+      w1: { all: false, channelIds: ["c1", "c2"] },
+    });
+    expect(store().projects[0].local.agentsRead).toBe(true);
+    expect(store().addChannelForAgents(id, "w1", "c2")).toBe(true);
+    expect(store().projects[0].about.places).toEqual({
+      w1: { all: false, channelIds: ["c1", "c2"] },
+    });
+    expect(store().addChannelForAgents("gone", "w1", "c3")).toBe(false);
   });
 
   it("changes what the form sets and keeps the links", () => {
@@ -227,9 +261,36 @@ describe("migrateProjects", () => {
       profileId: null,
       agentsRead: false,
       notes: [],
+      identities: {},
+      ownRimConnections: {},
     });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
+  });
+
+  it("reads the identities and Claude Code findings defensively", () => {
+    const stored = {
+      id: "a",
+      createdAt: "2026-12-10T08:00:00.000Z",
+      about: { name: "A", places: {}, links: [] },
+      local: {
+        identities: {
+          good: { agentId: "id-1", token: "rimagent_fake" },
+          noToken: { agentId: "id-2" },
+          emptyAgent: { agentId: "", token: "rimagent_fake" },
+          numberToken: { agentId: "id-3", token: 5 },
+          nothing: null,
+        },
+        ownRimConnections: {
+          good: { names: ["rim", 4], readable: true },
+          noReadable: { names: [] },
+          noNames: { readable: false },
+        },
+      },
+    };
+    const [project] = migrateProjects({ projects: [stored] }).projects;
+    expect(project.local.identities).toEqual({ good: { agentId: "id-1", token: "rimagent_fake" } });
+    expect(project.local.ownRimConnections).toEqual({ good: { names: ["rim"], readable: true } });
   });
 
   it("reads the notes defensively, the newest first and no more than the limit", () => {

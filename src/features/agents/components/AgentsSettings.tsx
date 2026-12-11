@@ -33,6 +33,8 @@ import { disconnectAgent } from "../acp/agentPrograms";
 import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
 import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
 import { CloudAgentsSection } from "../cloud/CloudAgentsSection";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import { useShellStore } from "../../../shell/state/useShellStore";
 
 /** One row of the agent session display settings: what it is, and its switch. */
 function DisplayRow({
@@ -92,9 +94,78 @@ function AgentSessionDisplaySection() {
   );
 }
 
+/**
+ * The identities agent programs read with in projects, one line per project: its name, which opens
+ * its settings, and each program with Disconnect.
+ */
+function ProjectIdentities({ agents }: { agents: readonly ConnectedAgent[] }) {
+  const projects = useProjectsStore((s) => s.projects);
+  const profiles = useAgentProgramsStore((s) => s.profiles);
+  const groups = projects
+    .map((project) => {
+      const programs = Object.entries(project.local.identities).flatMap(([profileId, identity]) => {
+        const agent = agents.find(
+          (item) => item.id === identity.agentId && item.projectId === project.id,
+        );
+        if (!agent) return [];
+        const name = profiles.find((profile) => profile.id === profileId)?.name ?? agent.name;
+        return [{ agentId: agent.id, name: showInvisibleCharacters(name) }];
+      });
+      return { project, programs };
+    })
+    .filter((group) => group.programs.length > 0);
+  if (groups.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <h4 className="text-xs font-medium uppercase tracking-wider text-rim-text-faint">
+        In projects
+      </h4>
+      <ul aria-label="Agents in projects" className="space-y-2">
+        {groups.map(({ project, programs }) => {
+          const projectName = showInvisibleCharacters(project.about.name);
+          return (
+            <li
+              key={project.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-rim-line bg-rim-panel px-4 py-2"
+            >
+              <button
+                type="button"
+                aria-label={`Settings of ${projectName}`}
+                onClick={() =>
+                  useShellStore
+                    .getState()
+                    .setMainSurface({ kind: "project", id: project.id, page: "settings" })
+                }
+                className="min-w-0 break-words rounded text-left text-sm font-medium text-rim-text hover:text-rim-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+              >
+                {projectName}
+              </button>
+              {programs.map((program) => (
+                <span key={program.agentId} className="flex items-center gap-2">
+                  <span className="text-sm text-rim-text-muted">{program.name}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`Disconnect ${program.name} in ${projectName}`}
+                    onClick={() => void disconnectAgent(program.agentId)}
+                  >
+                    Disconnect
+                  </Button>
+                </span>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** The Agents tab of the settings: whether agents may connect, and the ones that are. */
 export function AgentsSettings() {
-  const agents = useConnectedAgentsStore((s) => s.agents);
+  const allAgents = useConnectedAgentsStore((s) => s.agents);
+  const agents = allAgents.filter((agent) => typeof agent.projectId !== "string");
   const profiles = useAgentProgramsStore((s) => s.profiles);
   const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
   const [readFailed, setReadFailed] = useState(false);
@@ -111,7 +182,7 @@ export function AgentsSettings() {
   const hasRecord = entries.length > 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected =
-    agents.find((agent) => agent.id === selectedId) ?? (agents.length === 1 ? agents[0] : null);
+    allAgents.find((agent) => agent.id === selectedId) ?? (agents.length === 1 ? agents[0] : null);
   const saving = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -239,7 +310,7 @@ export function AgentsSettings() {
         )}
       </div>
 
-      {agents.length === 0 ? (
+      {agents.length === 0 && allAgents.length === 0 ? (
         <div className="space-y-1">
           <p className="text-sm text-rim-text-muted">Nothing is connected.</p>
           <p className="text-sm text-rim-text-muted">
@@ -255,7 +326,7 @@ export function AgentsSettings() {
               These stay connected, but cannot reach RIM while this is off.
             </p>
           )}
-          <ul className="space-y-2">
+          <ul className={cn("space-y-2", agents.length === 0 && "hidden")}>
             {agents.map((agent) => {
               const name = showInvisibleCharacters(agent.name);
               const runs = runCount(entries, agent.id);
@@ -284,6 +355,7 @@ export function AgentsSettings() {
               );
             })}
           </ul>
+          <ProjectIdentities agents={allAgents} />
         </div>
       )}
 

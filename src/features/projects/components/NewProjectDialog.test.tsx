@@ -16,7 +16,9 @@ import { makeProject, serveProjects } from "../__fixtures__/projects";
 import { useNewProjectStore } from "../state/useNewProjectStore";
 import { PROJECTS_LIMIT, useProjectsStore } from "../state/useProjectsStore";
 import { NewProjectDialogHost } from "./NewProjectDialog";
+import { GRANT_PROVIDER_NOTE } from "../../agents/components/AgentGrantsDialog";
 import { NAME_NEEDED, PLACE_NEEDED } from "./ProjectForm";
+import { READ_CHECK_LABEL } from "./ProjectReadCheck";
 
 const PROGRAM = {
   id: "p1",
@@ -92,10 +94,30 @@ describe("NewProjectDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("offers no switch for what agents read", async () => {
-    show();
+  it("offers the switch for what agents read, off at first, and saves it with the form", async () => {
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
+    await user.click(await screen.findByRole("checkbox", { name: "Alpha" }));
+    const read = screen.getByRole("checkbox", { name: READ_CHECK_LABEL });
+    expect(read).not.toBeChecked();
+    expect(read).toHaveAccessibleDescription(
+      `In Alpha, that includes private channels you're in and channels you join later. ${GRANT_PROVIDER_NOTE}`,
+    );
+    await user.click(read);
+    await user.click(create());
+    expect(projects()[0].local.agentsRead).toBe(true);
+  });
+
+  it("keeps reading off when the switch is left alone, and names no whole workspace", async () => {
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
     await screen.findByRole("checkbox", { name: "Alpha" });
-    expect(screen.queryByRole("checkbox", { name: /agents read/u })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: READ_CHECK_LABEL })).toHaveAccessibleDescription(
+      GRANT_PROVIDER_NOTE,
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Alpha" }));
+    await user.click(create());
+    expect(projects()[0].local.agentsRead).toBe(false);
   });
 
   it("makes nothing when it is cancelled", async () => {

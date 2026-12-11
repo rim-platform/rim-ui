@@ -124,8 +124,23 @@ function forPickedAgent(kind: "disconnect" | "chooseReads" | "choosePlugins"): L
   return (args) => {
     if (!onDesktop()) return;
     const agentId = agentIdArg(args);
-    if (stillConnected(agentId)) openInAgentsSettings({ kind, agentId });
+    if (!stillConnected(agentId)) return;
+    if (kind === "chooseReads" && readsForProject(agentId)) {
+      toast.info(PROJECT_READS);
+      return;
+    }
+    openInAgentsSettings({ kind, agentId });
   };
+}
+
+/** What choosing reads says for an agent that reads what its project allows. */
+export const PROJECT_READS =
+  "This agent reads what its project allows. Change that in the project's settings";
+
+/** Whether the connected agent `agentId` is a project's identity. */
+function readsForProject(agentId: string | undefined): boolean {
+  const agent = useConnectedAgentsStore.getState().agents.find((item) => item.id === agentId);
+  return typeof agent?.projectId === "string";
 }
 
 /**

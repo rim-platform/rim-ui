@@ -18,8 +18,17 @@ describe("useConnectedAgentsStore", () => {
 
   it("gives an agent stored before RIM commands could be approved none of them", () => {
     expect(migrateConnectedAgents({ agents: [STORED] })).toEqual({
-      agents: [{ ...STORED, commandApprovals: [] }],
+      agents: [{ ...STORED, commandApprovals: [], projectId: null }],
     });
+  });
+
+  it("reads the project an identity reads for as a non-empty string or null", () => {
+    const read = (projectId: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, projectId }] }).agents[0].projectId;
+    expect(read("project-1")).toBe("project-1");
+    expect(read("")).toBeNull();
+    expect(read(5)).toBeNull();
+    expect(read(undefined)).toBeNull();
   });
 
   it("keeps the RIM commands an agent was stored with", () => {

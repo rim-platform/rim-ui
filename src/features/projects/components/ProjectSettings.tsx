@@ -8,6 +8,8 @@ import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import { deleteProject } from "../runtime/projectIdentity";
+import { ProjectAgentsSection } from "./ProjectAgentsSection";
 import { ProjectForm } from "./ProjectForm";
 import { ProjectNameButton } from "./ProjectNameButton";
 
@@ -36,8 +38,10 @@ export function ProjectSettings({ project }: { project: Project }) {
             changing
             initial={{ name: about.name, places: about.places, ...local }}
             submitLabel="Save changes"
+            readCheck={false}
             onSubmit={(input) => useProjectsStore.getState().change(id, input)}
           />
+          <ProjectAgentsSection project={project} />
           <div className="border-t border-rim-line pt-6">
             <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
               Delete project…
@@ -48,12 +52,12 @@ export function ProjectSettings({ project }: { project: Project }) {
       {confirming && (
         <ConfirmActionDialog
           title={`Delete ${name}?`}
-          description="Its channels, folder and files stay as they are."
+          description="Its channels, folder and files stay as they are. The identities its agents read with are disconnected."
           confirmLabel="Delete project"
           danger
           onClose={() => setConfirming(false)}
           onConfirm={() => {
-            useProjectsStore.getState().remove(id);
+            deleteProject(id);
             useShellStore.getState().setMainSurface({ kind: "projects" });
           }}
         />

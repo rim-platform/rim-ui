@@ -206,3 +206,22 @@ export function onAgentRunLine(callback: (line: AgentRunLine) => void): () => vo
 export function onAgentRunExit(callback: (exit: AgentRunExit) => void): () => void {
   return subscribe(AGENT_RUN_EXIT_EVENT, callback);
 }
+
+/** The MCP servers in Claude Code's settings that point at RIM's bridge. */
+export interface ClaudeRimServers {
+  /** Their names, as Claude Code's settings give them. */
+  names: string[];
+  /** Whether every settings file that is there could be read. */
+  readable: boolean;
+}
+
+/**
+ * Finds the MCP servers in Claude Code's settings for sessions in `cwd` whose address is RIM's
+ * bridge on `port`. Nothing but their names is read back.
+ *
+ * @param cwd - The session's folder, a full path.
+ * @param port - The bridge's port.
+ */
+export function claudeCodeRimServers(cwd: string, port: number): Promise<ClaudeRimServers> {
+  return call("claude_code_rim_servers", { cwd, port });
+}

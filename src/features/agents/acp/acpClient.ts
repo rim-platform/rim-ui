@@ -307,6 +307,8 @@ export interface SessionSetup {
   /** The session's working folder, a full path. */
   cwd: string;
   mcpServers: AcpHttpMcpServer[];
+  /** Options for the agent itself, sent as the request's `_meta`; none when absent. */
+  meta?: { [key: string]: JsonValue };
 }
 
 /** What an opened session has. */
@@ -882,6 +884,11 @@ function mcpServersParam(servers: AcpHttpMcpServer[]): JsonValue {
   }));
 }
 
+/** The `_meta` of a session request, when the setup has one. */
+function metaParam(setup: SessionSetup): { _meta?: JsonValue } {
+  return setup.meta === undefined ? {} : { _meta: setup.meta };
+}
+
 /** An ACP client over one connection. */
 export class AcpClient {
   private hello: AgentHello | null = null;
@@ -970,7 +977,7 @@ export class AcpClient {
   async newSession(setup: SessionSetup): Promise<OpenedSession> {
     const result = await this.connection.request(
       "session/new",
-      { cwd: setup.cwd, mcpServers: mcpServersParam(setup.mcpServers) },
+      { cwd: setup.cwd, mcpServers: mcpServersParam(setup.mcpServers), ...metaParam(setup) },
       { timeoutMs: SETUP_TIMEOUT_MS },
     );
     const answer = isObject(result) ? result : {};
@@ -993,7 +1000,12 @@ export class AcpClient {
     }
     const result = await this.connection.request(
       "session/load",
-      { sessionId, cwd: setup.cwd, mcpServers: mcpServersParam(setup.mcpServers) },
+      {
+        sessionId,
+        cwd: setup.cwd,
+        mcpServers: mcpServersParam(setup.mcpServers),
+        ...metaParam(setup),
+      },
       { timeoutMs: SETUP_TIMEOUT_MS },
     );
     return parseSettings(result);
@@ -1010,7 +1022,12 @@ export class AcpClient {
     }
     const result = await this.connection.request(
       "session/resume",
-      { sessionId, cwd: setup.cwd, mcpServers: mcpServersParam(setup.mcpServers) },
+      {
+        sessionId,
+        cwd: setup.cwd,
+        mcpServers: mcpServersParam(setup.mcpServers),
+        ...metaParam(setup),
+      },
       { timeoutMs: SETUP_TIMEOUT_MS },
     );
     return parseSettings(result);

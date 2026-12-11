@@ -5,7 +5,6 @@ import { useConversation } from "../../../conversations/api/useConversation";
 import { askChipLabel } from "../../runtime/askContext";
 import { grantMayCover } from "../../runtime/grants";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
-import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import {
   dismissRefusal,
   grantRefusedChannel,
@@ -83,17 +82,15 @@ function RefusalCard({
 /** The channels RIM's tools refused this session's agent for want of a grant. */
 export function RefusalCards({
   sessionKey,
-  profileId,
+  agentId,
   agentName,
 }: {
   sessionKey: string;
-  profileId: string | null;
+  /** The connected agent the session reads RIM as, or `null`. */
+  agentId: string | null;
   agentName: string;
 }) {
   const refused = useAskAgentStore((s) => s.refused[sessionKey]);
-  const agentId = useAgentProgramsStore(
-    (s) => s.profiles.find((profile) => profile.id === profileId)?.agentId ?? null,
-  );
   if (!refused || refused.length === 0) return null;
   return (
     <div

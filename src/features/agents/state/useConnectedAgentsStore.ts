@@ -28,6 +28,8 @@ export interface ConnectedAgent {
   commandApprovals: string[];
   /** When its grants or approvals last changed, ISO 8601; a run does not span the change. */
   scopeChangedAt?: string;
+  /** The project this identity reads for, or `null` for one of its own. */
+  projectId: string | null;
 }
 
 interface ConnectedAgentsState {
@@ -48,7 +50,8 @@ const STORE_VERSION = 1;
 
 /**
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
- * existed gets none, and a missing `pluginApprovals` becomes none.
+ * existed gets none, a missing `pluginApprovals` becomes none, and a `projectId` that is not a
+ * non-empty string becomes `null`.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -63,6 +66,8 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
           ...agent,
           pluginApprovals: agent.pluginApprovals ?? {},
           commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
+          projectId:
+            typeof agent.projectId === "string" && agent.projectId !== "" ? agent.projectId : null,
         }) as ConnectedAgent,
     ),
   };
