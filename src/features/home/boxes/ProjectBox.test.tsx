@@ -104,6 +104,9 @@ describe("readProjectSettings", () => {
 
 describe("Project box", () => {
   beforeEach(() => {
+    // Midday, so an hour ago is still today on the local date.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0));
     requestMock.mockReset();
     available.agent = true;
     serveProjects(requestMock, {
@@ -121,6 +124,7 @@ describe("Project box", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     useRunningAgentSessionsStore.setState({ sessions: {}, projectIds: {}, unseen: {} });
   });
 
