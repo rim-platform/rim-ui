@@ -643,6 +643,11 @@ Two buttons show more:
 including ones you disconnected. Home can show the newest runs too, in the **Your agents' runs**
 box ([Home](home.md)).
 
+A project's **Brief me** reads the project's new messages as the project's identity, through the
+same checked reads, so each page it read is in the record as that identity's `rim_read_messages`
+before the brief's prompt is sent, with every message id on the page, also those older than the
+messages it handed over ([Projects](projects.md)).
+
 The record stays on this computer for 30 days. **Clear the whole record** empties it for every
 agent and leaves one line saying you did.
 

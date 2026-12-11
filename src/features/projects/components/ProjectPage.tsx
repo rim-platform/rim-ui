@@ -18,6 +18,7 @@ import { CHANNEL_GONE, WORKSPACE_GONE, type ProjectChannels } from "../hooks/use
 import { useProjectNews, type LoadedProjectNews } from "../hooks/useProjectNews";
 import { counted, placesInWords, workspaceIdsOf } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import { BriefCard, BriefMeButton, ReadsOffDialog } from "./BriefCard";
 import { HandoffNoteView } from "./HandoffNoteView";
 import { ReadWarningLine } from "./ProjectAgentsSection";
 import { ProjectLinks } from "./ProjectLinks";
@@ -73,6 +74,7 @@ function ProjectOverview({ project }: { project: Project }) {
               <OwnConnectionsLine projectId={id} />
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              <BriefMeButton project={project} />
               <Button
                 type="button"
                 size="sm"
@@ -96,6 +98,7 @@ function ProjectOverview({ project }: { project: Project }) {
           </header>
           <div className="grid grid-cols-1 gap-x-12 gap-y-8 @min-[960px]:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0 space-y-8">
+              <BriefCard project={project} />
               <NewInChannels project={project} news={news} places={places} />
               <HandoffNoteView project={project} />
             </div>
@@ -117,6 +120,7 @@ function ProjectOverview({ project }: { project: Project }) {
           </div>
         </div>
       </div>
+      <ReadsOffDialog projectId={id} />
     </div>
   );
 }

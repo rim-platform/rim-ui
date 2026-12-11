@@ -31,6 +31,8 @@ export function makeProject(
       notes: [],
       identities: {},
       ownRimConnections: {},
+      brief: null,
+      briefPrompt: null,
       ...local,
     },
   };

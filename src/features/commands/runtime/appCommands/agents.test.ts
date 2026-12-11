@@ -34,7 +34,7 @@ import {
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
 import { makeProject } from "../../../projects/__fixtures__/projects";
-import { useProjectsStore } from "../../../projects/state/useProjectsStore";
+import { DEFAULT_BRIEF_PROMPT, useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../../agents/state/useStartAgentSessionStore";
 import { resetAskAgent, useAskAgentStore } from "../../../agents/state/useAskAgentStore";
 import { NOT_FOR_DIRECT, NOT_FOR_ENCRYPTED } from "../../../agents/runtime/askContext";
@@ -55,6 +55,7 @@ import {
   PROJECT_READS,
 } from "./agents";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
+import { OPEN_A_PROJECT } from "../../../projects/runtime/briefMe";
 
 const IDS = [
   "agents.approve_request",
@@ -72,6 +73,7 @@ const IDS = [
   "agents.start_session",
   "agents.stop_session",
   "agents.wrap_up_project",
+  "agents.brief_project",
   "agents.ask_about_message",
   "agents.ask_about_conversation",
   "agents.send_message_to_cloud",
@@ -136,10 +138,7 @@ describe("agent commands", () => {
 
   it("defines each command in Agents, run on this device, keybindable, with a handler", () => {
     expect(AGENT_COMMANDS.map((c) => c.id)).toEqual(IDS);
-    // Brief me has no command of its own yet; its id is kept from plugins all the same.
-    expect([...AGENT_MANAGEMENT_COMMAND_IDS].sort()).toEqual(
-      [...IDS, "agents.brief_project"].sort(),
-    );
+    expect([...AGENT_MANAGEMENT_COMMAND_IDS].sort()).toEqual([...IDS].sort());
     for (const id of IDS) {
       const command = LOCAL_COMMANDS.find((c) => c.id === id);
       expect(command, id).toBeDefined();
@@ -191,6 +190,7 @@ describe("agent commands", () => {
       "agents.start_session",
       "agents.stop_session",
       "agents.wrap_up_project",
+      "agents.brief_project",
       "agents.ask_about_message",
       "agents.ask_about_conversation",
     ];
@@ -280,6 +280,50 @@ describe("agent commands", () => {
       await run("agents.stop_session");
       expect(toast.info).toHaveBeenCalledTimes(3);
       expect(stop).not.toHaveBeenCalled();
+    });
+
+    describe("brief_project", () => {
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      it("says to open a project off a project's page, and starts nothing", async () => {
+        await run("agents.brief_project");
+        expect(toast.info).toHaveBeenLastCalledWith(OPEN_A_PROJECT);
+        expect(OPEN_A_PROJECT).toBe("Open a project to brief you on it");
+        useShellStore.getState().setMainSurface({ kind: "project", id: "gone" });
+        await run("agents.brief_project");
+        expect(toast.info).toHaveBeenCalledTimes(2);
+        expect(useStartAgentSessionStore.getState().open).toBe(false);
+      });
+
+      it("opens the start dialog for a project without a program and fills the new composer", async () => {
+        useProjectsStore.setState({
+          projects: [
+            makeProject("a", "Relay", {}, { folder: "/home/a/relay", briefPrompt: "What now?" }),
+          ],
+        });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.brief_project");
+        const dialog = useStartAgentSessionStore.getState();
+        expect(dialog.start).toEqual({ projectId: "a", profileId: null, folder: "/home/a/relay" });
+        const { session } = heldSession("k1", "ready");
+        const prompt = vi.spyOn(session, "prompt");
+        dialog.onStarted?.("k1");
+        expect(useRunningAgentSessionsStore.getState()).toMatchObject({
+          fillComposer: { k1: "What now?" },
+          focusComposerKey: "k1",
+        });
+        expect(prompt).not.toHaveBeenCalled();
+      });
+
+      it("fills in the default prompt when the project has none of its own", async () => {
+        useProjectsStore.setState({ projects: [makeProject("a", "Relay", {})] });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.brief_project");
+        useStartAgentSessionStore.getState().onStarted?.("k1");
+        expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({
+          k1: DEFAULT_BRIEF_PROMPT,
+        });
+      });
     });
 
     describe("wrap_up_project", () => {

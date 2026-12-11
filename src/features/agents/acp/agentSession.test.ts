@@ -221,6 +221,20 @@ describe("AgentSession", () => {
     });
   });
 
+  it("keeps nothing to send again when the refused prompt was for one send only", async () => {
+    scriptAgent();
+    agent.on("session/prompt", (_params, id) => {
+      queueMicrotask(() => agent.fail(id, -32000, "Authentication required"));
+      return undefined;
+    });
+    const subject = session();
+    await subject.start({ profile: PROFILE, cwd: "/p" });
+    const context = { label: "Brief", blocks: [{ type: "text" as const, text: "[]" }], once: true };
+    expect(await subject.prompt("Brief me", context)).toBeNull();
+    expect(subject.getSnapshot().needsSignIn).toBe(true);
+    expect(subject.getSnapshot().retryPrompt).toBeNull();
+  });
+
   it("fails without starting anything when the profile's full path is not known", async () => {
     const subject = session();
     await subject.start({ profile: { ...PROFILE, resolvedProgram: null }, cwd: "/p" });

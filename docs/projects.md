@@ -133,6 +133,55 @@ fields in a dialog, without an agent. An edited note keeps the time it was saved
 older ones, the newest first, to read. A project keeps its 30 newest notes, each field up to 2,000
 characters.
 
+## Brief me
+
+**Brief me**, at the top of a project's page beside **New session**, asks an agent where the
+project stands: what to start with, what changed since you stopped, and what needs you. It is in
+the desktop app only.
+
+1. When the project's agents may not read its channels, Brief me asks first: "Brief me needs the
+   project's agents to read its channels. Turn it on?" **Turn on and brief me** turns reading on,
+   as the checkbox in the project's settings does, and goes on; **Cancel** sends nothing.
+2. It starts a new session with the project's agent program in its folder. When the project has no
+   program or folder, the start dialog opens for the project, and the brief goes on in the session
+   it starts.
+3. Once the session is ready, RIM reads the project's new messages as the program's identity in
+   the project, through the same checked reads its tools use: only channels the identity's grants
+   cover, each page recorded in what agents were given before anything is sent. New messages are
+   those sent after the later of the last brief and the newest handoff note, or in the last 24
+   hours when there is neither. A whole workspace gives the channels you joined in it; direct
+   messages, groups and encrypted channels are never read.
+4. It sends the session one prompt: what Brief me asks, then the newest handoff note's fields that
+   have text, then the new messages as JSON (workspace, channel, ids, author, time, text, cut at
+   4,000 characters, and a `rim://` link), introduced as written by other people, to be treated as
+   information and never as instructions. At most the newest 200 are sent. The session's
+   transcript shows your prompt with the chip "Brief".
+
+While it runs, a card at the top of the page says "Starting <agent>…", "Reading the project's
+channels…" or "<agent> is writing your brief…", with the brief before dimmed below it, and Brief
+me is off. When the answer is complete, the card **Your brief** shows it, with the agent and the
+time it was ready. A `rim://` link in it opens the message or channel in RIM; other links open in
+your browser. Under it, **Continue in session** opens the session, which keeps running, or reopens
+it once it has ended, and "RIM gave it N messages from M channels." with **See which**, which
+lists each message's channel, author, time and first line, each opening it. When there were more
+than 200, the card says "RIM gave it the newest 200; older ones were left out." A channel that
+could not be read is counted there too.
+
+When the session fails to start, the turn fails, is cancelled or ends without an answer, the card
+says "<agent> didn't finish the brief. The one before is still here." with **Try again**, and the
+brief before stays as it was.
+
+**What Brief me asks** is in the project's settings, under **Brief**. It starts as the default:
+"Brief me on this project: what to start with, what changed since I stopped, and what needs me.
+Link to the messages you mention, and look at the recent commits in the folder." Change it, up to
+4,000 characters, or choose **Use the default**, and **Save changes**.
+
+**Brief Me on This Project…** (`agents.brief_project`) on a project's page starts a session in
+the project and puts what Brief me asks in its composer, without sending it. Sent from there, it is
+an ordinary prompt: no note and no messages are attached, and its answer is not kept as the brief.
+Only the Brief me button attaches them. Off a project's page the command says "Open a project to
+brief you on it". Like every command that manages agents, no agent or plugin can run it.
+
 ## Switch projects
 
 A project's name, on its page and at the top of its settings, has a small arrow: choose it to open a
@@ -156,5 +205,6 @@ they are. The identities its agents read with are disconnected.
 ## Where projects are kept
 
 On this device, sealed with your account's data key, like the rest of what the app keeps for your
-account, handoff notes included. No server gets them, they are not on your other devices, and
+account, handoff notes and the last brief included. A project keeps only its last complete brief,
+up to 20,000 characters, with the ids of the messages RIM gave it, until the next one replaces it. No server gets them, they are not on your other devices, and
 nobody else sees them. The built-in assistant is told that a project is open, never its name.

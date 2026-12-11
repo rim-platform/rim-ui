@@ -216,7 +216,8 @@ export interface AgentSessionDeps {
 
 /**
  * What the person attached to a prompt besides their words: links and hints that name what it is
- * about, never content from RIM.
+ * about, or, for a project's brief, its last handoff note and the messages its identity read and
+ * recorded, framed as other people's writing.
  */
 export interface PromptContext {
   /** What the chip said, kept with the prompt in the transcript. */
@@ -225,6 +226,11 @@ export interface PromptContext {
   blocks: readonly ContentBlock[];
   /** The channel or message the chip was about, kept to put the chip back; never sent. */
   subject?: AskSubject;
+  /**
+   * Whether the prompt is sent once only: refused for want of signing in, it is not kept to be
+   * sent again, as for a prompt carrying messages that were recorded for this send.
+   */
+  once?: boolean;
 }
 
 /** A message the person wrote while the agent worked, waiting to be sent. */
@@ -615,7 +621,7 @@ export class AgentSession {
         this.change({
           status: "ready",
           needsSignIn: true,
-          retryPrompt: context ? { text, context } : { text },
+          retryPrompt: context?.once ? null : context ? { text, context } : { text },
         });
         return null;
       }

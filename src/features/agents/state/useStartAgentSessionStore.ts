@@ -17,8 +17,11 @@ interface StartAgentSessionState {
   /** The project and starting choice the dialog opened for, or `null`. */
   start: AgentSessionStart | null;
   show: () => void;
-  /** Opens the dialog for a session in a project, with `start` as its starting choice. */
-  showFor: (start: AgentSessionStart) => void;
+  /**
+   * Opens the dialog for a session in a project, with `start` as its starting choice, and runs
+   * `onStarted`, when given, with the key of the session it starts.
+   */
+  showFor: (start: AgentSessionStart, onStarted?: (key: string) => void) => void;
   /** Opens the dialog, and runs `onStarted` with the key of the session it starts. */
   showThen: (onStarted: (key: string) => void) => void;
   close: () => void;
@@ -30,7 +33,7 @@ export const useStartAgentSessionStore = create<StartAgentSessionState>((set) =>
   onStarted: null,
   start: null,
   show: () => set({ open: true, onStarted: null, start: null }),
-  showFor: (start) => set({ open: true, onStarted: null, start }),
+  showFor: (start, onStarted) => set({ open: true, onStarted: onStarted ?? null, start }),
   showThen: (onStarted) => set({ open: true, onStarted, start: null }),
   close: () => set({ open: false, onStarted: null, start: null }),
 }));

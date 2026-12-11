@@ -33,7 +33,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   project session to have the agent draft it, and see it on the project's page when you come back.
   Agents read only what you allow in each project: each program reads with a separate identity in
   each project, which can read the project's channels only once you turn that on, and in Claude
-  Code sessions RIM turns off Claude Code's own connections to RIM.
+  Code sessions RIM turns off Claude Code's own connections to RIM. Choose Brief me on a project's page to
+  have its agent tell you what to start with, what changed and what needs you, from your last
+  handoff note and the project's new messages, which RIM reads as the project's identity and
+  records first; the last brief stays on the page, with the messages it was given.
 
 ### Changed
 

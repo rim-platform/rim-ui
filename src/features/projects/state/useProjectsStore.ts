@@ -46,6 +46,35 @@ export interface OwnRimConnections {
   readable: boolean;
 }
 
+/** A message RIM gave an agent for a brief, by its ids. */
+export interface BriefMessageRef {
+  workspaceId: string;
+  channelId: string;
+  messageId: string;
+}
+
+/** The last answer an agent gave to Brief me in a project. */
+export interface ProjectBrief {
+  /** When RIM began reading for it, ISO 8601: the next brief's new messages start here. */
+  askedAt: string;
+  /** When the answer was complete, or `null` when there is none yet. */
+  readyAt: string | null;
+  /** The session that answered. */
+  sessionKey: string;
+  /** The agent program's name as it was shown. */
+  agentName: string;
+  /** The answer, markdown, at most {@link BRIEF_LENGTH} characters. */
+  text: string;
+  /** The messages RIM gave it, by their ids. */
+  given: BriefMessageRef[];
+  /** How many channels they came from. */
+  channels: number;
+  /** Whether the limit left older new messages out. */
+  cut: boolean;
+  /** How many of the project's channels could not be read for it. */
+  unreadable: number;
+}
+
 /** A person's own grouping of workspaces, channels, a folder and links. */
 export interface Project {
   id: string;
@@ -67,6 +96,10 @@ export interface Project {
     identities: Record<string, ProjectIdentity>;
     /** What the project's last Claude Code session found, by profile id. */
     ownRimConnections: Record<string, OwnRimConnections>;
+    /** The last brief an agent gave, or `null`. */
+    brief: ProjectBrief | null;
+    /** What Brief me asks, or `null` for {@link DEFAULT_BRIEF_PROMPT}. */
+    briefPrompt: string | null;
   };
 }
 
@@ -99,6 +132,16 @@ export const PROJECT_LINKS_LIMIT = 20;
 
 /** The most handoff notes a project keeps. */
 export const PROJECT_NOTES_LIMIT = 30;
+
+/** The longest brief kept, in characters. */
+export const BRIEF_LENGTH = 20_000;
+
+/** The longest prompt Brief me can ask, in characters. */
+export const BRIEF_PROMPT_LENGTH = 4000;
+
+/** What Brief me asks when the project has no prompt of its own. */
+export const DEFAULT_BRIEF_PROMPT =
+  "Brief me on this project: what to start with, what changed since I stopped, and what needs me. Link to the messages you mention, and look at the recent commits in the folder.";
 
 interface ProjectsState {
   /** The projects, in the order they were made. */
@@ -141,6 +184,14 @@ interface ProjectsState {
   addChannelForAgents: (projectId: string, workspaceId: string, channelId: string) => boolean;
   /** Keeps what a Claude Code session of the project found of Claude Code's own connections. */
   noteOwnRimConnections: (projectId: string, profileId: string, found: OwnRimConnections) => void;
+  /**
+   * Keeps `brief` as the project's last, replacing the one before. One without text is not kept.
+   *
+   * @returns Whether it was kept.
+   */
+  setBrief: (projectId: string, brief: ProjectBrief) => boolean;
+  /** Sets what Brief me asks; `null`, blank or the default text itself means the default. */
+  setBriefPrompt: (projectId: string, text: string | null) => void;
 }
 
 /**
@@ -246,6 +297,50 @@ function readOwnRimConnections(value: unknown): Record<string, OwnRimConnections
   return Object.fromEntries(found);
 }
 
+/** The well-formed message ids of a stored brief. */
+function readGiven(value: unknown): BriefMessageRef[] {
+  if (!Array.isArray(value)) return [];
+  const given: BriefMessageRef[] = [];
+  for (const item of value) {
+    const { workspaceId, channelId, messageId } = fieldsOf(item);
+    if (!isString(workspaceId) || !isString(channelId) || !isString(messageId)) continue;
+    given.push({ workspaceId, channelId, messageId });
+  }
+  return given;
+}
+
+/** A count stored as a whole number of zero or more, else 0. */
+function readCount(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
+}
+
+/** The stored brief, or `null` when it lacks its text, its times or its session. */
+function readBrief(value: unknown): ProjectBrief | null {
+  const { askedAt, readyAt, sessionKey, agentName, text, given, channels, cut, unreadable } =
+    fieldsOf(value);
+  if (!isString(askedAt) || !isString(sessionKey) || !isString(text) || text.trim() === "") {
+    return null;
+  }
+  return {
+    askedAt,
+    readyAt: textOrNull(readyAt),
+    sessionKey,
+    agentName: isString(agentName) ? agentName : "",
+    text: text.slice(0, BRIEF_LENGTH),
+    given: readGiven(given),
+    channels: readCount(channels),
+    cut: cut === true,
+    unreadable: readCount(unreadable),
+  };
+}
+
+/** What Brief me asks as kept: `null` for the default, else the text within its length. */
+function cleanBriefPrompt(value: unknown): string | null {
+  if (!isString(value) || value.trim() === "") return null;
+  const text = value.slice(0, BRIEF_PROMPT_LENGTH);
+  return text.trim() === DEFAULT_BRIEF_PROMPT ? null : text;
+}
+
 /**
  * Brings stored projects up to the current shape, leaving out any without an id, a time made or a
  * name.
@@ -279,6 +374,8 @@ export function migrateProjects(
         notes: readNotes(local.notes),
         identities: readIdentities(local.identities),
         ownRimConnections: readOwnRimConnections(local.ownRimConnections),
+        brief: readBrief(local.brief),
+        briefPrompt: cleanBriefPrompt(local.briefPrompt),
       },
     });
   }
@@ -309,6 +406,8 @@ export const useProjectsStore = create<ProjectsState>()(
             notes: [],
             identities: {},
             ownRimConnections: {},
+            brief: null,
+            briefPrompt: null,
           },
         };
         set((state) => ({ projects: [...state.projects, project] }));
@@ -414,6 +513,29 @@ export const useProjectsStore = create<ProjectsState>()(
                 [profileId]: { names: [...found.names], readable: found.readable },
               },
             },
+          })),
+        ),
+      setBrief: (projectId, brief) => {
+        if (brief.text.trim() === "") return false;
+        if (!get().projects.some((project) => project.id === projectId)) return false;
+        const kept: ProjectBrief = {
+          ...brief,
+          text: brief.text.slice(0, BRIEF_LENGTH),
+          given: brief.given.map((ref) => ({ ...ref })),
+        };
+        set((state) =>
+          changed(state.projects, projectId, (project) => ({
+            ...project,
+            local: { ...project.local, brief: kept },
+          })),
+        );
+        return true;
+      },
+      setBriefPrompt: (projectId, text) =>
+        set((state) =>
+          changed(state.projects, projectId, (project) => ({
+            ...project,
+            local: { ...project.local, briefPrompt: cleanBriefPrompt(text) },
           })),
         ),
     }),

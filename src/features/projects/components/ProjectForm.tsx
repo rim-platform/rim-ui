@@ -7,7 +7,12 @@ import { FOLDER_NEEDED } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
 import { isEmptyPlaces, samePlaces } from "../state/projectPlaces";
-import { PROJECT_NAME_LENGTH, type ProjectInput } from "../state/useProjectsStore";
+import {
+  BRIEF_PROMPT_LENGTH,
+  DEFAULT_BRIEF_PROMPT,
+  PROJECT_NAME_LENGTH,
+  type ProjectInput,
+} from "../state/useProjectsStore";
 import { PlacesPicker } from "./PlacesPicker";
 import { ProjectReadCheck } from "./ProjectReadCheck";
 
@@ -36,6 +41,8 @@ interface Problems {
  * @param onCancel - Adds a Cancel button that runs it.
  * @param readCheck - Whether the form has the checkbox that lets the project's agents read; without
  *   it, the form keeps `initial`'s setting.
+ * @param briefPrompt - What Brief me asks, `null` for the default: given, the form has a Brief
+ *   section that changes it, and `onSubmit` gets it as written, `null` for the default.
  */
 export function ProjectForm({
   initial,
@@ -44,13 +51,15 @@ export function ProjectForm({
   onSubmit,
   onCancel,
   readCheck = true,
+  briefPrompt,
 }: {
   initial: ProjectInput;
   submitLabel: string;
   changing?: boolean;
-  onSubmit: (input: ProjectInput) => void;
+  onSubmit: (input: ProjectInput, briefPrompt: string | null) => void;
   onCancel?: () => void;
   readCheck?: boolean;
+  briefPrompt?: string | null;
 }) {
   const baseId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -62,6 +71,7 @@ export function ProjectForm({
   const [agentsRead, setAgentsRead] = useState(initial.agentsRead);
   const [problems, setProblems] = useState<Problems>({});
   const [saved, setSaved] = useState(false);
+  const [prompt, setPrompt] = useState(briefPrompt ?? "");
 
   // A program removed since it was chosen reads as none.
   const programOf = (id: string | null) =>
@@ -73,7 +83,10 @@ export function ProjectForm({
     profileId: programOf(profileId),
     agentsRead: readCheck ? agentsRead : initial.agentsRead,
   };
+  const promptInput =
+    prompt.trim() === "" || prompt.trim() === DEFAULT_BRIEF_PROMPT ? null : prompt;
   const unchanged =
+    promptInput === (briefPrompt ?? null) &&
     input.name === initial.name &&
     samePlaces(input.places, initial.places) &&
     input.folder === initial.folder &&
@@ -95,7 +108,7 @@ export function ProjectForm({
     setProblems(found);
     if (found.name) nameRef.current?.focus();
     if (found.name || found.places || found.folder) return;
-    onSubmit(input);
+    onSubmit(input, promptInput);
     setSaved(true);
   };
 
@@ -196,6 +209,45 @@ export function ProjectForm({
             }}
           />
         </div>
+      )}
+      {briefPrompt !== undefined && (
+        <section
+          aria-labelledby={`${baseId}-brief`}
+          className="space-y-2 border-t border-rim-line pt-4"
+        >
+          <h2 id={`${baseId}-brief`} className="text-base font-semibold text-rim-text">
+            Brief
+          </h2>
+          <div>
+            <label htmlFor={`${baseId}-brief-prompt`} className={LABEL_CLASS}>
+              What Brief me asks
+            </label>
+            <textarea
+              id={`${baseId}-brief-prompt`}
+              rows={4}
+              maxLength={BRIEF_PROMPT_LENGTH}
+              value={prompt}
+              placeholder={DEFAULT_BRIEF_PROMPT}
+              onChange={(event) => {
+                setPrompt(event.target.value);
+                edited();
+              }}
+              className={FIELD_CLASS}
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={prompt === ""}
+            onClick={() => {
+              setPrompt("");
+              edited();
+            }}
+          >
+            Use the default
+          </Button>
+        </section>
       )}
       <div className="flex items-center justify-end gap-2">
         {changing && (
