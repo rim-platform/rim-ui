@@ -5,6 +5,7 @@ import { registerSealedStore, sealedStateStorage } from "../../../core/accountVa
 import { withChannelGrant, type AgentGrants } from "../../agents/runtime/grants";
 import type { PreferredModel } from "../../agents/state/useAgentProgramsStore";
 import { cleanNoteFields, isEmptyNote, type HandoffNoteFields } from "./handoffNote";
+import { samePlaces } from "./projectPlaces";
 
 /** What a project covers, by workspace: every channel the person can see, or the ones listed. */
 export type ProjectPlaces = AgentGrants;
@@ -83,8 +84,14 @@ export interface Project {
   id: string;
   /** When it was made, ISO 8601. */
   createdAt: string;
-  /** What could be shared with others. */
-  about: { name: string; places: ProjectPlaces; links: ProjectLink[] };
+  /** What syncs between the person's devices through their home server. */
+  about: {
+    name: string;
+    places: ProjectPlaces;
+    links: ProjectLink[];
+    /** When the person last changed any of it, ISO 8601: the newer of two copies wins. */
+    editedAt: string;
+  };
   /** What stays on this device. */
   local: {
     /** The folder the work is in, a full path. */
@@ -111,6 +118,21 @@ export interface Project {
     /** The `readyAt` of the brief the project page last showed, or `null` when none was shown. */
     lastSeenBriefAt: string | null;
   };
+}
+
+/** A change to a project not yet sent to the home server. */
+export interface PendingProjectChange {
+  kind: "save" | "delete";
+  /** When the person made it, ISO 8601. */
+  editedAt: string;
+}
+
+/** Where this device's projects stand with the home server. */
+export interface ProjectSync {
+  /** The changes not yet sent, by project id; the latest per project. A save sends the project as it is then. */
+  pending: Record<string, PendingProjectChange>;
+  /** The server's reason for each project it refused to save, by project id. Not sent again until it changes. */
+  refused: Record<string, string>;
 }
 
 /** What the project form sets. */
@@ -160,10 +182,12 @@ interface ProjectsState {
   projects: Project[];
   /** The project whose page was opened last, or `null`. */
   lastOpenedId: string | null;
+  sync: ProjectSync;
   /** Adds a project and returns its id. */
   add: (input: ProjectInput) => string;
   /** Changes what the form sets, leaving the links alone. */
   change: (id: string, input: ProjectInput) => void;
+  /** Removes a project and keeps its deletion to send. */
   remove: (id: string) => void;
   setLinks: (id: string, links: ProjectLink[]) => void;
   /** Notes that the project's page was opened. */
@@ -206,7 +230,28 @@ interface ProjectsState {
   setBriefPrompt: (projectId: string, text: string | null) => void;
   /** Notes that the project page showed the brief that became ready at `readyAt`. */
   noteBriefSeen: (projectId: string, readyAt: string) => void;
+  /**
+   * Takes a project as the home server holds it: replaces its synced part, or adds it with
+   * nothing on this device yet. Keeps nothing to send.
+   */
+  takeRemote: (id: string, about: Project["about"]) => void;
+  /** Removes a project the home server holds as deleted, keeping nothing to send. */
+  dropRemote: (id: string) => void;
+  /**
+   * Keeps a change of the project to send, the latest per project, and forgets the server's
+   * reason for refusing it before.
+   */
+  queueChange: (id: string, change: PendingProjectChange) => void;
+  /** Forgets the change kept for the project, while it is still the one made at `editedAt`. */
+  settleChange: (id: string, editedAt: string) => void;
+  /** Keeps the server's reason for refusing to save the project. */
+  refuse: (id: string, message: string) => void;
+  /** Sets when the project's synced part was changed, as the server stored it, without sending it again. */
+  setEditedAt: (id: string, editedAt: string) => void;
 }
+
+/** A sync with nothing to send and nothing refused. */
+export const EMPTY_SYNC: ProjectSync = { pending: {}, refused: {} };
 
 /**
  * Reads a web address.
@@ -237,8 +282,8 @@ function textOrNull(value: unknown): string | null {
   return isString(value) && value !== "" ? value : null;
 }
 
-/** The well-formed places of a stored project. */
-function readPlaces(value: unknown): ProjectPlaces {
+/** The well-formed places of a stored project, or of one the home server sent. */
+export function readPlaces(value: unknown): ProjectPlaces {
   const places: [string, ProjectPlaces[string]][] = [];
   for (const [workspaceId, stored] of Object.entries(fieldsOf(value))) {
     const { all, channelIds } = fieldsOf(stored);
@@ -328,6 +373,28 @@ function readCount(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+/** A stored time, or `null` when it is not one. */
+function readTime(value: unknown): string | null {
+  return isString(value) && !Number.isNaN(Date.parse(value)) ? value : null;
+}
+
+/** The well-formed sync state as stored. */
+function readSync(value: unknown): ProjectSync {
+  const { pending, refused } = fieldsOf(value);
+  const kept: [string, PendingProjectChange][] = [];
+  for (const [id, stored] of Object.entries(fieldsOf(pending))) {
+    const { kind, editedAt } = fieldsOf(stored);
+    const at = readTime(editedAt);
+    if ((kind === "save" || kind === "delete") && at !== null) {
+      kept.push([id, { kind, editedAt: at }]);
+    }
+  }
+  const reasons = Object.entries(fieldsOf(refused)).filter((entry): entry is [string, string] =>
+    isString(entry[1]),
+  );
+  return { pending: Object.fromEntries(kept), refused: Object.fromEntries(reasons) };
+}
+
 /** A stored model choice, or `null` when it is missing or not well formed. */
 function readModel(value: unknown): PreferredModel | null {
   const { configId, value: chosen } = fieldsOf(value);
@@ -383,7 +450,7 @@ function cleanBriefPrompt(value: unknown): string | null {
  */
 export function migrateProjects(
   persisted: unknown,
-): Pick<ProjectsState, "projects" | "lastOpenedId"> {
+): Pick<ProjectsState, "projects" | "lastOpenedId" | "sync"> {
   const state = fieldsOf(persisted);
   const projects: Project[] = [];
   for (const item of Array.isArray(state.projects) ? state.projects : []) {
@@ -399,6 +466,7 @@ export function migrateProjects(
         name: about.name,
         places: readPlaces(about.places),
         links: readLinks(about.links),
+        editedAt: readTime(about.editedAt) ?? createdAt,
       },
       local: {
         folder: textOrNull(local.folder),
@@ -415,12 +483,43 @@ export function migrateProjects(
     });
   }
   const lastOpenedId = projects.find((project) => project.id === state.lastOpenedId)?.id ?? null;
-  return { projects, lastOpenedId };
+  return { projects, lastOpenedId, sync: readSync(state.sync) };
 }
 
 /** `projects` with the one named `id` replaced by what `change` makes of it. */
 function changed(projects: Project[], id: string, change: (project: Project) => Project) {
   return { projects: projects.map((project) => (project.id === id ? change(project) : project)) };
+}
+
+/** `sync` with `change` kept for project `id` and its earlier refusal forgotten. */
+function queued(sync: ProjectSync, id: string, change: PendingProjectChange): ProjectSync {
+  const { [id]: _refused, ...refused } = sync.refused;
+  return { pending: { ...sync.pending, [id]: change }, refused };
+}
+
+/** The state after the synced part of project `id` became `about`, with its save kept to send. */
+function aboutChanged(state: ProjectsState, id: string, about: Omit<Project["about"], "editedAt">) {
+  const editedAt = new Date().toISOString();
+  return {
+    ...changed(state.projects, id, (project) => ({ ...project, about: { ...about, editedAt } })),
+    sync: queued(state.sync, id, { kind: "save", editedAt }),
+  };
+}
+
+/** What a project starts with on this device. */
+function emptyLocal(): Project["local"] {
+  return {
+    folder: null,
+    profileId: null,
+    model: null,
+    agentsRead: false,
+    notes: [],
+    identities: {},
+    ownRimConnections: {},
+    brief: null,
+    briefPrompt: null,
+    lastSeenBriefAt: null,
+  };
 }
 
 /** The projects of this account on this device, sealed under the account vault. */
@@ -429,47 +528,49 @@ export const useProjectsStore = create<ProjectsState>()(
     (set, get) => ({
       projects: [],
       lastOpenedId: null,
+      sync: EMPTY_SYNC,
       add: ({ name, places, folder, profileId, model, agentsRead }) => {
+        const now = new Date().toISOString();
         const project: Project = {
           id: crypto.randomUUID(),
-          createdAt: new Date().toISOString(),
-          about: { name, places, links: [] },
-          local: {
-            folder,
-            profileId,
-            model,
-            agentsRead,
-            notes: [],
-            identities: {},
-            ownRimConnections: {},
-            brief: null,
-            briefPrompt: null,
-            lastSeenBriefAt: null,
-          },
+          createdAt: now,
+          about: { name, places, links: [], editedAt: now },
+          local: { ...emptyLocal(), folder, profileId, model, agentsRead },
         };
-        set((state) => ({ projects: [...state.projects, project] }));
+        set((state) => ({
+          projects: [...state.projects, project],
+          sync: queued(state.sync, project.id, { kind: "save", editedAt: now }),
+        }));
         return project.id;
       },
       change: (id, { name, places, folder, profileId, model, agentsRead }) =>
-        set((state) =>
-          changed(state.projects, id, (project) => ({
-            ...project,
-            about: { ...project.about, name, places },
-            local: { ...project.local, folder, profileId, model, agentsRead },
-          })),
-        ),
+        set((state) => {
+          const project = state.projects.find((item) => item.id === id);
+          if (!project) return state;
+          const withLocal = changed(state.projects, id, (item) => ({
+            ...item,
+            local: { ...item.local, folder, profileId, model, agentsRead },
+          }));
+          if (name === project.about.name && samePlaces(places, project.about.places)) {
+            return withLocal;
+          }
+          return aboutChanged({ ...state, ...withLocal }, id, {
+            ...project.about,
+            name,
+            places,
+          });
+        }),
       remove: (id) =>
         set((state) => ({
           projects: state.projects.filter((project) => project.id !== id),
           lastOpenedId: state.lastOpenedId === id ? null : state.lastOpenedId,
+          sync: queued(state.sync, id, { kind: "delete", editedAt: new Date().toISOString() }),
         })),
       setLinks: (id, links) =>
-        set((state) =>
-          changed(state.projects, id, (project) => ({
-            ...project,
-            about: { ...project.about, links },
-          })),
-        ),
+        set((state) => {
+          const project = state.projects.find((item) => item.id === id);
+          return project ? aboutChanged(state, id, { ...project.about, links }) : state;
+        }),
       opened: (id) => set({ lastOpenedId: id }),
       addNote: (projectId, fields, sessionKey) => {
         const cleaned = cleanNoteFields(fields);
@@ -527,16 +628,17 @@ export const useProjectsStore = create<ProjectsState>()(
         ),
       addChannelForAgents: (projectId, workspaceId, channelId) => {
         if (!get().projects.some((project) => project.id === projectId)) return false;
-        set((state) =>
-          changed(state.projects, projectId, (project) => ({
-            ...project,
-            about: {
-              ...project.about,
-              places: withChannelGrant(project.about.places, workspaceId, channelId),
-            },
-            local: { ...project.local, agentsRead: true },
-          })),
-        );
+        set((state) => {
+          const project = state.projects.find((item) => item.id === projectId);
+          if (!project) return state;
+          const places = withChannelGrant(project.about.places, workspaceId, channelId);
+          const reading = changed(state.projects, projectId, (item) => ({
+            ...item,
+            local: { ...item.local, agentsRead: true },
+          }));
+          if (samePlaces(places, project.about.places)) return reading;
+          return aboutChanged({ ...state, ...reading }, projectId, { ...project.about, places });
+        });
         return true;
       },
       noteOwnRimConnections: (projectId, profileId, found) =>
@@ -586,13 +688,57 @@ export const useProjectsStore = create<ProjectsState>()(
               }))
             : state,
         ),
+      takeRemote: (id, about) =>
+        set((state) => {
+          const { [id]: _refused, ...refused } = state.sync.refused;
+          const sync = { ...state.sync, refused };
+          if (state.projects.some((project) => project.id === id)) {
+            return {
+              ...changed(state.projects, id, (project) => ({ ...project, about })),
+              sync,
+            };
+          }
+          const project: Project = { id, createdAt: about.editedAt, about, local: emptyLocal() };
+          return { projects: [...state.projects, project], sync };
+        }),
+      dropRemote: (id) =>
+        set((state) => {
+          const { [id]: _refused, ...refused } = state.sync.refused;
+          return {
+            projects: state.projects.filter((project) => project.id !== id),
+            lastOpenedId: state.lastOpenedId === id ? null : state.lastOpenedId,
+            sync: { ...state.sync, refused },
+          };
+        }),
+      queueChange: (id, change) => set((state) => ({ sync: queued(state.sync, id, change) })),
+      settleChange: (id, editedAt) =>
+        set((state) => {
+          if (state.sync.pending[id]?.editedAt !== editedAt) return state;
+          const { [id]: _settled, ...pending } = state.sync.pending;
+          return { sync: { ...state.sync, pending } };
+        }),
+      refuse: (id, message) =>
+        set((state) => ({
+          sync: { ...state.sync, refused: { ...state.sync.refused, [id]: message } },
+        })),
+      setEditedAt: (id, editedAt) =>
+        set((state) =>
+          changed(state.projects, id, (project) => ({
+            ...project,
+            about: { ...project.about, editedAt },
+          })),
+        ),
     }),
     {
       name: "rim-projects",
       storage: createJSONStorage(() => sealedStateStorage),
       skipHydration: true,
       version: 0,
-      partialize: (state) => ({ projects: state.projects, lastOpenedId: state.lastOpenedId }),
+      partialize: (state) => ({
+        projects: state.projects,
+        lastOpenedId: state.lastOpenedId,
+        sync: state.sync,
+      }),
       migrate: (persisted) => migrateProjects(persisted) as ProjectsState,
       merge: (persisted, current) => ({ ...current, ...migrateProjects(persisted) }),
     },

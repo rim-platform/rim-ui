@@ -13,17 +13,18 @@ import type { ConversationSummary } from "../../conversations/types";
 import type { NotificationItem } from "../../notifications/api/useNotifications";
 import type { HandoffNote, Project, ProjectPlaces } from "../state/useProjectsStore";
 
-/** A project that covers `places`, with nothing else set. */
+/** A project that covers `places`, with nothing else set, made and last edited at `at`. */
 export function makeProject(
   id: string,
   name: string,
   places: ProjectPlaces,
   local: Partial<Project["local"]> = {},
+  at = "2026-12-10T08:00:00.000Z",
 ): Project {
   return {
     id,
-    createdAt: "2026-12-10T08:00:00.000Z",
-    about: { name, places, links: [] },
+    createdAt: at,
+    about: { name, places, links: [], editedAt: at },
     local: {
       folder: null,
       profileId: null,
