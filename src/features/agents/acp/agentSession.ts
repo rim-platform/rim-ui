@@ -44,6 +44,7 @@ import {
   openAcpConnection,
   type AcpConnection,
 } from "./acpConnection";
+import { modelChoiceLabel } from "../components/sessions/modelChoice";
 
 /** Where a session is. */
 export type AgentSessionStatus = "starting" | "ready" | "working" | "waiting" | "ended" | "failed";
@@ -358,19 +359,21 @@ export function sessionModelName(
   if (option) {
     const choices = option.groups.flatMap((group) => group.choices);
     const current = choices.find((choice) => choice.value === option.currentValue);
-    return current ? current.name || current.value : null;
+    return current ? modelChoiceLabel(current) || current.value : null;
   }
   if (snapshot.configOptions.length > 0 || !snapshot.models) return null;
   const { currentModelId, availableModels } = snapshot.models;
   const current = availableModels.find((model) => model.modelId === currentModelId);
-  return current ? current.name || current.modelId : null;
+  return current
+    ? modelChoiceLabel({ ...current, value: current.modelId }) || current.modelId
+    : null;
 }
 
 /** The models an agent offers, as its session settings list them. */
 export interface OfferedModels {
   /** The id of the model config option, or `null` for the older model list. */
   configId: string | null;
-  options: { value: string; name: string }[];
+  options: { value: string; name: string; description: string | null }[];
   /** The value the agent reports as current. */
   current: string | null;
 }
@@ -389,7 +392,7 @@ export function offeredModels(
     const choices = option.groups.flatMap((group) => group.choices);
     return {
       configId: option.id,
-      options: choices.map(({ value, name }) => ({ value, name })),
+      options: choices.map(({ value, name, description }) => ({ value, name, description })),
       current: option.currentValue,
     };
   }
@@ -397,7 +400,11 @@ export function offeredModels(
   if (settings.configOptions.length > 0 || !models) return null;
   return {
     configId: null,
-    options: models.availableModels.map(({ modelId, name }) => ({ value: modelId, name })),
+    options: models.availableModels.map(({ modelId, name, description }) => ({
+      value: modelId,
+      name,
+      description,
+    })),
     current: models.currentModelId,
   };
 }

@@ -109,8 +109,8 @@ describe("NewProjectDialog", () => {
       seenAt,
       current,
       options: [
-        { value: "sonnet", name: "Sonnet" },
-        { value: "opus", name: "Opus" },
+        { value: "sonnet", name: "Sonnet", description: null },
+        { value: "opus", name: "Opus", description: null },
       ],
     });
     const OTHER = { ...PROGRAM, id: "p2", name: "Goose" };
@@ -185,6 +185,30 @@ describe("NewProjectDialog", () => {
       await user.selectOptions(model, "Opus");
       await user.click(create());
       expect(projects()[0].local.model).toEqual({ configId: "model", value: "opus" });
+    });
+
+    it("names the model the agent's default entry stands for, as a session does", async () => {
+      useAgentProgramsStore.setState({
+        profiles: [
+          {
+            ...PROGRAM,
+            knownModels: {
+              ...models("default"),
+              options: [
+                { value: "default", name: "Default (recommended)", description: "Opus 4.5" },
+                { value: "sonnet", name: "Sonnet", description: "Fast and capable" },
+              ],
+            },
+          },
+        ],
+      });
+      const user = show();
+      await chooseAgent(user);
+      const model = screen.getByRole("combobox", { name: "Model" });
+      expect(model).toHaveDisplayValue("Opus 4.5 · Default");
+      expect(screen.getByText("Follows Claude Code's default model.")).toBeVisible();
+      await user.selectOptions(model, "Sonnet");
+      expect(screen.getByText("Fast and capable")).toBeVisible();
     });
 
     it("saves the preselected model when the person leaves it alone", async () => {

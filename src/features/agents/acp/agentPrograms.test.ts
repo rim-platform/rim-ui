@@ -322,21 +322,33 @@ describe("migrateAgentPrograms", () => {
     const read = (knownModels: unknown) =>
       migrateAgentPrograms({ profiles: [{ ...base, knownModels }] }).profiles[0]?.knownModels;
     const seenAt = "2026-12-11T08:00:00.000Z";
-    const many = Array.from({ length: 60 }, (_, n) => ({ value: `m${n}`, name: "N".repeat(100) }));
+    const many = Array.from({ length: 60 }, (_, n) => ({
+      value: `m${n}`,
+      name: "N".repeat(100),
+      description: "D".repeat(300),
+    }));
     const kept = read({
       configId: "model",
       seenAt,
-      options: [{ value: "a", name: "A" }, { value: "a", name: "Again" }, { value: 3 }, null],
+      options: [
+        { value: "a", name: "A", description: "Opus 4.5" },
+        { value: "a", name: "Again", description: null },
+        { value: 3, description: null },
+        null,
+      ],
     });
     expect(kept).toEqual({
       configId: "model",
       seenAt,
       current: null,
-      options: [{ value: "a", name: "A" }],
+      options: [{ value: "a", name: "A", description: "Opus 4.5" }],
     });
+    // Models kept before descriptions were are read as none, so they are asked for again.
+    expect(read({ configId: "model", seenAt, options: [{ value: "a", name: "A" }] })).toBeNull();
     const cut = read({ configId: null, seenAt, options: many });
     expect(cut?.options).toHaveLength(50);
     expect(cut?.options[0].name).toHaveLength(80);
+    expect(cut?.options[0].description).toHaveLength(200);
     expect(read({ configId: 3, seenAt, options: many })).toBeNull();
     expect(read({ configId: null, seenAt, options: [] })).toBeNull();
     expect(read("x")).toBeNull();

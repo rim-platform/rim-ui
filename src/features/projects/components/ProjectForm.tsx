@@ -5,6 +5,10 @@ import { agentAvailable } from "../../agent/agentAvailability";
 import { knownModelsStale, probeAgentModels } from "../../agents/acp/agentModels";
 import { isFullPath } from "../../agents/acp/agentPrograms";
 import { AgentFolderField } from "../../agents/components/AgentFolderField";
+import {
+  modelChoiceExplanation,
+  modelChoiceLabel,
+} from "../../agents/components/sessions/modelChoice";
 import { FOLDER_NEEDED } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
@@ -93,7 +97,7 @@ export function ProjectForm({
   // A model the project kept stays choosable after the program stopped offering it.
   const offered =
     model !== null && !listed.some((item) => item.value === model.value)
-      ? [...listed, { value: model.value, name: model.value }]
+      ? [...listed, { value: model.value, name: model.value, description: null }]
       : listed;
   // Without a choice of its own, the project takes the model the agent starts with.
   const preselected =
@@ -104,6 +108,12 @@ export function ProjectForm({
     listed[0]?.value ??
     null;
   const shown = model?.value ?? preselected;
+  const explanation = chosenProfile
+    ? modelChoiceExplanation(
+        offered.find((item) => item.value === shown),
+        chosenProfile.name,
+      )
+    : null;
   const modelInput =
     model ??
     (preselected === null ? null : { configId: known?.configId ?? null, value: preselected });
@@ -276,11 +286,16 @@ export function ProjectForm({
             ) : (
               offered.map((item) => (
                 <option key={item.value} value={item.value}>
-                  {showInvisibleCharacters(item.name)}
+                  {showInvisibleCharacters(modelChoiceLabel(item))}
                 </option>
               ))
             )}
           </select>
+          {explanation && (
+            <p className="mt-1 text-sm text-rim-text-muted">
+              {showInvisibleCharacters(explanation)}
+            </p>
+          )}
         </div>
       )}
       {desktop && chosenProfile && !loading && offered.length === 0 && failure !== null && (

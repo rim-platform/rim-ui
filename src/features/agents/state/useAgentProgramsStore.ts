@@ -15,6 +15,15 @@ export interface PreferredModel {
 export interface KnownModel {
   value: string;
   name: string;
+  /** What the agent says of it; for its default entry, the model that entry stands for. */
+  description: string | null;
+}
+
+/** A model as an agent offers it, before it is kept. */
+export interface OfferedModel {
+  value: string;
+  name: string;
+  description?: string | null;
 }
 
 /** The models a program offered in its latest session. */
@@ -33,6 +42,9 @@ export const KNOWN_MODELS_LIMIT = 50;
 
 /** The longest model name kept, in characters. */
 export const KNOWN_MODEL_NAME_LENGTH = 80;
+
+/** The longest model description kept, in characters. */
+export const KNOWN_MODEL_DESCRIPTION_LENGTH = 200;
 
 /** An agent program the person added, which RIM may start. */
 export interface AgentProgramProfile {
@@ -111,16 +123,20 @@ function readPreferredModel(value: unknown): PreferredModel | null {
  */
 export function cleanKnownModels(
   configId: string | null,
-  options: readonly { value: string; name: string }[],
+  options: readonly OfferedModel[],
   seenAt: string,
   current: string | null = null,
 ): KnownModels | null {
   const seen = new Set<string>();
   const kept: KnownModel[] = [];
-  for (const { value, name } of options) {
+  for (const { value, name, description } of options) {
     if (value === "" || seen.has(value)) continue;
     seen.add(value);
-    kept.push({ value, name: (name === "" ? value : name).slice(0, KNOWN_MODEL_NAME_LENGTH) });
+    kept.push({
+      value,
+      name: (name === "" ? value : name).slice(0, KNOWN_MODEL_NAME_LENGTH),
+      description: description?.trim().slice(0, KNOWN_MODEL_DESCRIPTION_LENGTH) || null,
+    });
     if (kept.length === KNOWN_MODELS_LIMIT) break;
   }
   return kept.length === 0 ? null : { configId, options: kept, current, seenAt };
@@ -132,11 +148,15 @@ function readKnownModels(value: unknown): KnownModels | null {
   const { configId, options, seenAt, current } = value as Record<string, unknown>;
   if (configId !== null && !isString(configId)) return null;
   if (!Array.isArray(options)) return null;
-  const valid: { value: string; name: string }[] = [];
+  const valid: OfferedModel[] = [];
   for (const option of options) {
     if (typeof option !== "object" || option === null) continue;
-    const { value: chosen, name } = option as Record<string, unknown>;
-    if (isString(chosen) && isString(name)) valid.push({ value: chosen, name });
+    const { value: chosen, name, description } = option as Record<string, unknown>;
+    // Models kept before descriptions were are asked for again, so the default entry is named.
+    if (!("description" in option)) return null;
+    if (isString(chosen) && isString(name)) {
+      valid.push({ value: chosen, name, description: isString(description) ? description : null });
+    }
   }
   return cleanKnownModels(
     configId,
