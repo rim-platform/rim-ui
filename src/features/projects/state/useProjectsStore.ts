@@ -100,6 +100,8 @@ export interface Project {
     brief: ProjectBrief | null;
     /** What Brief me asks, or `null` for {@link DEFAULT_BRIEF_PROMPT}. */
     briefPrompt: string | null;
+    /** The `readyAt` of the brief the project page last showed, or `null` when none was shown. */
+    lastSeenBriefAt: string | null;
   };
 }
 
@@ -192,6 +194,8 @@ interface ProjectsState {
   setBrief: (projectId: string, brief: ProjectBrief) => boolean;
   /** Sets what Brief me asks; `null`, blank or the default text itself means the default. */
   setBriefPrompt: (projectId: string, text: string | null) => void;
+  /** Notes that the project page showed the brief that became ready at `readyAt`. */
+  noteBriefSeen: (projectId: string, readyAt: string) => void;
 }
 
 /**
@@ -376,6 +380,7 @@ export function migrateProjects(
         ownRimConnections: readOwnRimConnections(local.ownRimConnections),
         brief: readBrief(local.brief),
         briefPrompt: cleanBriefPrompt(local.briefPrompt),
+        lastSeenBriefAt: textOrNull(local.lastSeenBriefAt),
       },
     });
   }
@@ -408,6 +413,7 @@ export const useProjectsStore = create<ProjectsState>()(
             ownRimConnections: {},
             brief: null,
             briefPrompt: null,
+            lastSeenBriefAt: null,
           },
         };
         set((state) => ({ projects: [...state.projects, project] }));
@@ -537,6 +543,17 @@ export const useProjectsStore = create<ProjectsState>()(
             ...project,
             local: { ...project.local, briefPrompt: cleanBriefPrompt(text) },
           })),
+        ),
+      noteBriefSeen: (projectId, readyAt) =>
+        set((state) =>
+          state.projects.some(
+            (project) => project.id === projectId && project.local.lastSeenBriefAt !== readyAt,
+          )
+            ? changed(state.projects, projectId, (project) => ({
+                ...project,
+                local: { ...project.local, lastSeenBriefAt: readyAt },
+              }))
+            : state,
         ),
     }),
     {

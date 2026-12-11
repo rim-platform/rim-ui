@@ -4,6 +4,9 @@
  * the project starts and disconnected with the project or the program.
  */
 
+import { removeBox } from "../../home/layout/homeLayout";
+import { useHomeLayoutStore } from "../../home/state/useHomeLayoutStore";
+import { readProjectSettings } from "../../home/boxes/settings";
 import { mintAgent } from "../../agents/runtime/pairing";
 import {
   useAgentProgramsStore,
@@ -119,8 +122,28 @@ export function disconnectProjectIdentity(agentId: string): boolean {
   return true;
 }
 
-/** Deletes a project, disconnecting its identities first. */
+/** Takes every box of the project off the account's Home layout and saves it. */
+function removeProjectBoxes(projectId: string): void {
+  const { pending, copy } = useHomeLayoutStore.getState();
+  const layout = (pending ?? copy)?.layout;
+  if (!layout) return;
+  const boxes = layout.boxes.filter(
+    (box) => box.kind === "project" && readProjectSettings(box.settings)?.projectId === projectId,
+  );
+  if (boxes.length === 0) return;
+  const rest = boxes.reduce((current, box) => removeBox(current, box.id), layout);
+  // Loaded when needed: the layout's server calls reach far into the app.
+  void import("../../home/api/homeLayoutApi").then(({ saveHomeLayout }) =>
+    saveHomeLayout(rest, new Date().toISOString()),
+  );
+}
+
+/**
+ * Deletes a project, disconnecting its identities first, and takes its boxes off Home on every
+ * device.
+ */
 export function deleteProject(projectId: string): void {
   revokeProjectIdentities(projectId);
   useProjectsStore.getState().remove(projectId);
+  removeProjectBoxes(projectId);
 }

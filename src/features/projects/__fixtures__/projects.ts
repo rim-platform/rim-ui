@@ -33,6 +33,7 @@ export function makeProject(
       ownRimConnections: {},
       brief: null,
       briefPrompt: null,
+      lastSeenBriefAt: null,
       ...local,
     },
   };
