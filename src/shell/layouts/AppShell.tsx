@@ -92,6 +92,7 @@ import { AgentSessionsPage } from "../../features/agents/components/sessions/Age
 import { AskAgentHost } from "../../features/agents/components/sessions/AskAgentDialogs";
 import { SendToCloudHost } from "../../features/agents/cloud/SendToCloudDialog";
 import { useCloudTaskPolling } from "../../features/agents/cloud/useCloudTaskPolling";
+import { useProjectSync } from "../../features/projects/api/useProjectSync";
 import { StartAgentSessionDialogHost } from "../../features/agents/components/sessions/StartAgentSessionDialog";
 import { HomePage } from "../../features/home/components/HomePage";
 import { NewProjectDialogHost } from "../../features/projects/components/NewProjectDialog";
@@ -186,6 +187,7 @@ function UnlockedShell() {
   usePluginChatRelay();
   useWebPluginRuntime();
   useCloudTaskPolling();
+  useProjectSync();
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const zenMode = useShellStore((s) => s.zenMode);
   const { capabilities } = useRuntime();

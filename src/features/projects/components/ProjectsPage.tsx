@@ -4,6 +4,7 @@ import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { NEW_PROJECT } from "../../commands/runtime/appCommands/projectCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
+import { useSyncProjectsOnOpen } from "../api/useProjectSync";
 import { useProjectsNews, type LoadedProjectNews } from "../hooks/useProjectNews";
 import { noteHeadline } from "../state/handoffNote";
 import { counted, placesInWords } from "../state/projectPlaces";
@@ -81,6 +82,7 @@ function ProjectRow({
 
 /** Every project on this device by name, each with its places and what is new in them. */
 export function ProjectsPage() {
+  useSyncProjectsOnOpen();
   const projects = useProjectsStore((s) => s.projects);
   const { newsOf, places } = useProjectsNews(projects);
   const sorted = [...projects].sort((a, b) => a.about.name.localeCompare(b.about.name));

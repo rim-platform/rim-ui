@@ -16,6 +16,7 @@ import { FailedWorkspaceLine, MentionRow } from "../../home/components/HomeSecti
 import { openWorkspace } from "../../home/openWorkspace";
 import { CHANNEL_GONE, WORKSPACE_GONE, type ProjectChannels } from "../hooks/useProjectChannels";
 import { useProjectNews, type LoadedProjectNews } from "../hooks/useProjectNews";
+import { useSyncProjectsOnOpen } from "../api/useProjectSync";
 import { counted, placesInWords, workspaceIdsOf } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { BriefCard, BriefMeButton, ReadsOffDialog } from "./BriefCard";
@@ -34,6 +35,7 @@ const ROW_BUTTON =
 
 /** One project's page or its settings; the list of projects when there is no such project. */
 export function ProjectPage({ id, page }: { id: string; page?: "settings" }) {
+  useSyncProjectsOnOpen();
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === id));
   if (!project) return <ProjectsPage />;
   return page === "settings" ? (
