@@ -222,9 +222,11 @@ describe("WorkspaceRail", () => {
       );
     });
 
-    it("has no Projects on the web", () => {
+    it("has Projects under Home on the web", () => {
+      useRelayStore.setState({ info: dmInfo });
       renderWithQuery(<WorkspaceRail />);
-      expect(screen.queryByRole("button", { name: "Projects" })).not.toBeInTheDocument();
+      const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+      expect(names.slice(0, 3)).toEqual(["Home", "Projects", "Direct messages"]);
     });
 
     it("has Projects under Home in the desktop app, current on the list and on a project", async () => {

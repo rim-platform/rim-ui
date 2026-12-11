@@ -245,9 +245,9 @@ describe("useEffectiveKeybinds", () => {
     expect(commandFor(desktop.current, "Ctrl+Shift+A")).toBe("workspace.open_agent");
   });
 
-  it("binds Ctrl+Shift+P to switching projects in the desktop app only", () => {
+  it("binds Ctrl+Shift+P to switching projects on the web and in the desktop app", () => {
     const { result: web } = renderHook(() => useEffectiveKeybinds(true));
-    expect(commandFor(web.current, "Ctrl+Shift+P")).toBeNull();
+    expect(commandFor(web.current, "Ctrl+Shift+P")).toBe("workspace.switch_project");
 
     (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
     const { result: desktop } = renderHook(() => useEffectiveKeybinds(true));

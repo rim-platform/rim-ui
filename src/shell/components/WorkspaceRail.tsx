@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { FolderKanban, House, MessagesSquare, Plus } from "lucide-react";
 
-import { agentAvailable } from "../../features/agent/agentAvailability";
 import { OPEN_PROJECTS } from "../../features/commands/runtime/appCommands/projectCommandIds";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
@@ -102,23 +101,21 @@ export function WorkspaceRail() {
           {homeCount > 0 && <UnreadBadge count={homeCount} />}
         </button>
 
-        {agentAvailable() && (
-          <button
-            type="button"
-            title="Projects"
-            aria-label="Projects"
-            aria-current={projectSurface ? "page" : undefined}
-            onClick={() => void runCommandFromClick(OPEN_PROJECTS)}
-            className={cn(
-              "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
-              projectSurface
-                ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
-                : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
-            )}
-          >
-            <FolderKanban className="h-4 w-4" />
-          </button>
-        )}
+        <button
+          type="button"
+          title="Projects"
+          aria-label="Projects"
+          aria-current={projectSurface ? "page" : undefined}
+          onClick={() => void runCommandFromClick(OPEN_PROJECTS)}
+          className={cn(
+            "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
+            projectSurface
+              ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
+              : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
+          )}
+        >
+          <FolderKanban className="h-4 w-4" />
+        </button>
 
         {directSpaceId && (
           <button

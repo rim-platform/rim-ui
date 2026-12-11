@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../../shared/ui/Button";
+import { agentAvailable } from "../../agent/agentAvailability";
 import { goUpTo } from "../../../shell/navigation/history";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
@@ -13,7 +14,7 @@ import { ProjectAgentsSection } from "./ProjectAgentsSection";
 import { ProjectForm } from "./ProjectForm";
 import { ProjectNameButton } from "./ProjectNameButton";
 
-/** Changes or deletes a project. */
+/** Changes or deletes a project; without the agent, as on the web, it has no agents section. */
 export function ProjectSettings({ project }: { project: Project }) {
   const [confirming, setConfirming] = useState(false);
   const { id, about, local } = project;
@@ -45,7 +46,7 @@ export function ProjectSettings({ project }: { project: Project }) {
               useProjectsStore.getState().setBriefPrompt(id, briefPrompt);
             }}
           />
-          <ProjectAgentsSection project={project} />
+          {agentAvailable() && <ProjectAgentsSection project={project} />}
           <div className="border-t border-rim-line pt-6">
             <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
               Delete project…

@@ -69,6 +69,9 @@ interface Problems {
  *   it, the form keeps `initial`'s setting.
  * @param briefPrompt - What Brief me asks, `null` for the default: given, the form has a Brief
  *   section that changes it, and `onSubmit` gets it as written, `null` for the default.
+ *
+ * Without the agent, as on the web, the form has no folder, agent, model, read check or Brief
+ * section, starts no model probe, and keeps `initial`'s values of them.
  */
 export function ProjectForm({
   initial,
@@ -157,7 +160,7 @@ export function ProjectForm({
   // A program removed since it was chosen reads as none.
   const programOf = (id: string | null) =>
     profiles.some((profile) => profile.id === id) ? id : null;
-  const input: ProjectInput = {
+  const edits: ProjectInput = {
     name: name.trim(),
     places,
     folder: folder.trim() === "" ? null : folder.trim(),
@@ -165,14 +168,18 @@ export function ProjectForm({
     model: programOf(profileId) === null ? null : modelInput,
     agentsRead: readCheck ? agentsRead : initial.agentsRead,
   };
-  const promptInput =
-    prompt.trim() === "" || prompt.trim() === DEFAULT_BRIEF_PROMPT ? null : prompt;
+  const input: ProjectInput = desktop ? edits : { ...initial, name: edits.name, places };
+  const promptInput = !desktop
+    ? (briefPrompt ?? null)
+    : prompt.trim() === "" || prompt.trim() === DEFAULT_BRIEF_PROMPT
+      ? null
+      : prompt;
   const unchanged =
     promptInput === (briefPrompt ?? null) &&
     input.name === initial.name &&
     samePlaces(input.places, initial.places) &&
     input.folder === initial.folder &&
-    input.profileId === programOf(initial.profileId) &&
+    input.profileId === (desktop ? programOf(initial.profileId) : initial.profileId) &&
     model?.value === initial.model?.value &&
     model?.configId === initial.model?.configId &&
     input.agentsRead === initial.agentsRead;
@@ -247,42 +254,46 @@ export function ProjectForm({
         />
         {problemLine("places")}
       </div>
-      <div>
-        <AgentFolderField
-          label="Folder (optional)"
-          value={folder}
-          onChange={(next) => {
-            setFolder(next);
-            edited("folder");
-          }}
-          hint="The full path of the folder this work is in."
-          invalid={problems.folder !== undefined}
-          describedBy={problemId("folder")}
-        />
-        {problemLine("folder")}
-      </div>
-      <div>
-        <label htmlFor={`${baseId}-agent`} className={LABEL_CLASS}>
-          Agent (optional)
-        </label>
-        <select
-          id={`${baseId}-agent`}
-          value={input.profileId ?? ""}
-          onChange={(event) => {
-            setProfileId(event.target.value === "" ? null : event.target.value);
-            setModel(null);
-            edited();
-          }}
-          className={FIELD_CLASS}
-        >
-          <option value="">None</option>
-          {profiles.map((profile) => (
-            <option key={profile.id} value={profile.id}>
-              {showInvisibleCharacters(profile.name)}
-            </option>
-          ))}
-        </select>
-      </div>
+      {desktop && (
+        <div>
+          <AgentFolderField
+            label="Folder (optional)"
+            value={folder}
+            onChange={(next) => {
+              setFolder(next);
+              edited("folder");
+            }}
+            hint="The full path of the folder this work is in."
+            invalid={problems.folder !== undefined}
+            describedBy={problemId("folder")}
+          />
+          {problemLine("folder")}
+        </div>
+      )}
+      {desktop && (
+        <div>
+          <label htmlFor={`${baseId}-agent`} className={LABEL_CLASS}>
+            Agent (optional)
+          </label>
+          <select
+            id={`${baseId}-agent`}
+            value={input.profileId ?? ""}
+            onChange={(event) => {
+              setProfileId(event.target.value === "" ? null : event.target.value);
+              setModel(null);
+              edited();
+            }}
+            className={FIELD_CLASS}
+          >
+            <option value="">None</option>
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                {showInvisibleCharacters(profile.name)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {desktop && chosenProfile && (loading || offered.length > 0) && (
         <div>
           <label htmlFor={`${baseId}-model`} className={LABEL_CLASS}>
@@ -329,7 +340,7 @@ export function ProjectForm({
           </Button>
         </div>
       )}
-      {readCheck && (
+      {desktop && readCheck && (
         <div className="border-t border-rim-line pt-4">
           <ProjectReadCheck
             places={places}
@@ -341,7 +352,7 @@ export function ProjectForm({
           />
         </div>
       )}
-      {briefPrompt !== undefined && (
+      {desktop && briefPrompt !== undefined && (
         <section
           aria-labelledby={`${baseId}-brief`}
           className="space-y-2 border-t border-rim-line pt-4"

@@ -1,15 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../../shared/toast", () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
-}));
 vi.mock("../../../../core/runtime/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../core/runtime/runtime")>()),
   detectPlatform: vi.fn(() => "desktop"),
 }));
 
 import { detectPlatform } from "../../../../core/runtime/runtime";
-import { toast } from "../../../../shared/toast";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { commandOfferedHere } from "../../../agent/agentAvailability";
 import { useProjectMenuStore } from "../../../projects/state/useProjectMenuStore";
@@ -17,6 +13,7 @@ import { useNewProjectStore } from "../../../projects/state/useNewProjectStore";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { dispatchCommand, hasLocalHandler } from "../commandDispatcher";
 import { LOCAL_COMMANDS } from "../localCommands";
+import { BRIEF_PROJECT, WRAP_UP_PROJECT } from "./agentCommandIds";
 import { PROJECT_COMMAND_IDS } from "./projectCommandIds";
 import { PROJECT_COMMANDS } from "./projects";
 
@@ -50,10 +47,17 @@ describe("project commands", () => {
     }
   });
 
-  it("are offered only in the desktop app", () => {
+  it("are offered in the desktop app and on the web", () => {
     for (const id of PROJECT_COMMAND_IDS) expect(commandOfferedHere(id), id).toBe(true);
     vi.mocked(detectPlatform).mockReturnValue("web");
-    for (const id of PROJECT_COMMAND_IDS) expect(commandOfferedHere(id), id).toBe(false);
+    for (const id of PROJECT_COMMAND_IDS) expect(commandOfferedHere(id), id).toBe(true);
+  });
+
+  it("leave Wrap up and Brief me to the desktop app", () => {
+    vi.mocked(detectPlatform).mockReturnValue("web");
+    for (const id of [WRAP_UP_PROJECT, BRIEF_PROJECT]) {
+      expect(commandOfferedHere(id), id).toBe(false);
+    }
   });
 
   it("open the project opened last, else the list", async () => {
@@ -88,15 +92,13 @@ describe("project commands", () => {
     button.remove();
   });
 
-  it("say projects need the desktop app elsewhere", async () => {
+  it("run on the web", async () => {
     vi.mocked(detectPlatform).mockReturnValue("web");
-    for (const id of PROJECT_COMMAND_IDS) {
-      vi.mocked(toast.info).mockClear();
-      await run(id);
-      expect(toast.info, id).toHaveBeenCalledWith("Projects need the desktop app");
-    }
-    expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
-    expect(useNewProjectStore.getState().open).toBe(false);
-    expect(useProjectMenuStore.getState().open).toBe(false);
+    await run("workspace.new_project");
+    expect(useNewProjectStore.getState().open).toBe(true);
+    await run("workspace.open_projects");
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "projects" });
+    await run("workspace.switch_project");
+    expect(useProjectMenuStore.getState().open).toBe(true);
   });
 });

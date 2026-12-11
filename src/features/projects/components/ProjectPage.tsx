@@ -10,6 +10,7 @@ import { START_AGENT_SESSION } from "../../commands/runtime/appCommands/agentCom
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { PageBar } from "../../agents/components/sessions/AgentSessionsPage";
 import { Button } from "../../../shared/ui/Button";
+import { agentAvailable } from "../../agent/agentAvailability";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { showConversation } from "../../conversations/hooks/useOpenConversation";
 import { FailedWorkspaceLine, MentionRow } from "../../home/components/HomeSections";
@@ -25,6 +26,7 @@ import { ReadWarningLine } from "./ProjectAgentsSection";
 import { ProjectLinks } from "./ProjectLinks";
 import { ProjectNameButton } from "./ProjectNameButton";
 import { ProjectSettings } from "./ProjectSettings";
+import { AGENT_PARTS_DESKTOP_ONLY, notSyncedLine } from "./projectPageText";
 import { ProjectsPage } from "./ProjectsPage";
 
 /** The mentions shown at first, and added by each "Show more". */
@@ -45,10 +47,15 @@ export function ProjectPage({ id, page }: { id: string; page?: "settings" }) {
   );
 }
 
-/** What is new in the project's places, and the places, folder and links it keeps together. */
+/**
+ * What is new in the project's places, and the places, folder and links it keeps together.
+ * Without the agent, as on the web, it leaves out the brief, notes, sessions and folder.
+ */
 function ProjectOverview({ project }: { project: Project }) {
   const { id } = project;
   const { places, ...news } = useProjectNews(project);
+  const refused = useProjectsStore((s) => s.sync.refused[id]);
+  const agentParts = agentAvailable();
   useEffect(() => useProjectsStore.getState().opened(id), [id]);
 
   return (
@@ -73,18 +80,29 @@ function ProjectOverview({ project }: { project: Project }) {
               <p className="mt-1 break-words text-sm text-rim-text-muted">
                 {placesInWords(project.about.places, places.labelOf, places.titleOf)}
               </p>
-              <OwnConnectionsLine projectId={id} />
+              {refused !== undefined && (
+                <p className="mt-1 break-words text-sm text-rim-warm">{notSyncedLine(refused)}</p>
+              )}
+              {agentParts ? (
+                <OwnConnectionsLine projectId={id} />
+              ) : (
+                <p className="mt-1 text-sm text-rim-text-muted">{AGENT_PARTS_DESKTOP_ONLY}</p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <BriefMeButton project={project} />
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => void runCommandFromClick(START_AGENT_SESSION)}
-              >
-                New session
-              </Button>
+              {agentParts && (
+                <>
+                  <BriefMeButton project={project} />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void runCommandFromClick(START_AGENT_SESSION)}
+                  >
+                    New session
+                  </Button>
+                </>
+              )}
               <button
                 type="button"
                 aria-label="Project settings"
@@ -100,18 +118,18 @@ function ProjectOverview({ project }: { project: Project }) {
           </header>
           <div className="grid grid-cols-1 gap-x-12 gap-y-8 @min-[960px]:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0 space-y-8">
-              <BriefCard project={project} />
+              {agentParts && <BriefCard project={project} />}
               <NewInChannels project={project} news={news} places={places} />
-              <HandoffNoteView project={project} />
+              {agentParts && <HandoffNoteView project={project} />}
             </div>
             <div className="min-w-0 space-y-8">
-              <SessionsSection project={project} />
+              {agentParts && <SessionsSection project={project} />}
               <PlacesSection project={project} places={places} />
               <section aria-labelledby="project-folder" className="space-y-2">
                 <h2 id="project-folder" className="text-sm font-semibold text-rim-text">
-                  Folder and links
+                  {agentParts ? "Folder and links" : "Links"}
                 </h2>
-                {project.local.folder !== null && (
+                {agentParts && project.local.folder !== null && (
                   <p className="break-all font-mono text-xs text-rim-text">
                     {showInvisibleCharacters(project.local.folder)}
                   </p>
@@ -122,7 +140,7 @@ function ProjectOverview({ project }: { project: Project }) {
           </div>
         </div>
       </div>
-      <ReadsOffDialog projectId={id} />
+      {agentParts && <ReadsOffDialog projectId={id} />}
     </div>
   );
 }

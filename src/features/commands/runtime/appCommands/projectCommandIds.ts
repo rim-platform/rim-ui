@@ -6,7 +6,7 @@ export const NEW_PROJECT = "workspace.new_project";
 /** Opens the menu that finds a project by name and opens it. */
 export const SWITCH_PROJECT = "workspace.switch_project";
 
-/** The commands for projects, which the desktop app has. */
+/** The commands for projects. */
 export const PROJECT_COMMAND_IDS: readonly string[] = [OPEN_PROJECTS, NEW_PROJECT, SWITCH_PROJECT];
 
 /** The attribute of the name button on a project's page, which the menu hangs under. */
