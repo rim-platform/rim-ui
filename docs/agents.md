@@ -350,8 +350,8 @@ Quitting RIM stops every session. Closing the window to the tray keeps them runn
 out stops them.
 
 **Name it.** A session is listed by the title its agent gives it, or by your first prompt until
-it does. To give it a name of your own, choose the pencil beside the title in the session's
-header, **Rename** on its row in **Agent sessions**, or run **Rename Agent Session…** while its
+it does. To give it a name of your own, write it in **Name (optional)** when you start the
+session, or later choose the pencil beside the title in the session's header, **Rename** on its row in **Agent sessions**, or run **Rename Agent Session…** while its
 page is open. Write the name and press Enter, or click away, to keep it; Escape drops the change.
 The name is one line of at most 120 characters, and it is shown everywhere the title was: the
 lists, the page, notifications and the chooser of **Ask agent**. Saving an empty name brings back

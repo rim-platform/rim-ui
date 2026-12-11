@@ -348,7 +348,7 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
           cwd: after.cwd,
           acpSessionId: after.sessionId,
           title,
-          customTitle: entry?.customTitle ?? null,
+          customTitle: entry?.customTitle ?? startNames.get(key) ?? null,
           startedAt: entry?.startedAt ?? startedAt,
           lastActivityAt:
             entry && !isActivity(previous, after) ? entry.lastActivityAt : new Date().toISOString(),
@@ -356,6 +356,8 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
           projectId:
             entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null,
         });
+        // The entry now holds the start name; a later rename or clearing must not bring it back.
+        startNames.delete(key);
       }
     }
     const current = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
@@ -376,6 +378,9 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
     }
   });
 }
+
+/** Names given in the start dialog, by session key, until the session's entry is made. */
+const startNames = new Map<string, string>();
 
 /**
  * Puts `session` in memory under `key`, replacing an ended one there, and follows it.
@@ -454,14 +459,18 @@ async function begin(
 /**
  * Starts a session with `profile` in `cwd`, in the project `projectId` when there is one.
  *
+ * @param name - A name the person gave it, which its entry takes once the agent opens it.
  * @returns The session's key, at once; the session reports its start in its own snapshot.
  */
 export function startAgentSession(
   profile: AgentProgramProfile,
   cwd: string,
   projectId: string | null = null,
+  name = "",
 ): string {
   const key = crypto.randomUUID();
+  const cleaned = cleanCustomTitle(name);
+  if (cleaned !== null) startNames.set(key, cleaned);
   const session = newSession();
   hold(key, session, new Date().toISOString(), projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });

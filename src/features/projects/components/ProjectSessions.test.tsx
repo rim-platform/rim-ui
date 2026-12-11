@@ -32,6 +32,7 @@ import {
   type AgentProgramProfile,
 } from "../../agents/state/useAgentProgramsStore";
 import {
+  renameAgentSession,
   setAgentSessionDepsForTests,
   stopAllAgentSessions,
   useAgentSessionsStore,
@@ -184,6 +185,27 @@ describe("sessions in a project", () => {
       await user.click(within(dialog).getByRole("button", { name: "Start" }));
       await waitFor(() => expect(useAgentSessionsStore.getState().recent).toHaveLength(1));
       expect(useAgentSessionsStore.getState().recent[0].projectId).toBe("a");
+    });
+
+    it("names the session as written in the dialog, until the person renames it", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<Shell />);
+      act(() => useStartAgentSessionStore.getState().show());
+      const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
+      await user.type(
+        within(dialog).getByRole("textbox", { name: "Name (optional)" }),
+        "  Fix login  ",
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Start" }));
+      await waitFor(() => expect(useAgentSessionsStore.getState().recent).toHaveLength(1));
+      const [entry] = useAgentSessionsStore.getState().recent;
+      expect(entry.customTitle).toBe("Fix login");
+      act(() => renameAgentSession(entry.key, ""));
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Agent's title" });
+      expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+        customTitle: null,
+        title: "Agent's title",
+      });
     });
 
     it("starts outside any project when No project is chosen", async () => {

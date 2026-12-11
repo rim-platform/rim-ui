@@ -8,7 +8,7 @@ import { isFullPath, resolveStoredPrograms } from "../../acp/agentPrograms";
 import { ADD_AGAIN } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
-import { startAgentSession } from "../../state/useAgentSessionsStore";
+import { AGENT_TITLE_LENGTH, startAgentSession } from "../../state/useAgentSessionsStore";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentFolderField } from "../AgentFolderField";
@@ -65,6 +65,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   const projectName = project?.about.name ?? null;
   const [chosenId, setChosenId] = useState<string | null>(from?.profileId ?? null);
   const [folder, setFolder] = useState<string | null>(from?.folder ?? null);
+  const [sessionName, setSessionName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const baseId = useId();
 
@@ -81,7 +82,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
     }
     // A project removed while the dialog was open still keeps the session from reading as the
     // program's own identity.
-    const key = startAgentSession(chosen, path, projectId);
+    const key = startAgentSession(chosen, path, projectId, sessionName);
     const { onStarted } = useStartAgentSessionStore.getState();
     onClose();
     openAgentSession(key);
@@ -160,6 +161,20 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
               )}
             </div>
           )}
+          <div>
+            <label htmlFor={`${baseId}-name`} className={LABEL_CLASS}>
+              Name (optional)
+            </label>
+            <input
+              id={`${baseId}-name`}
+              type="text"
+              value={sessionName}
+              maxLength={AGENT_TITLE_LENGTH}
+              onChange={(event) => setSessionName(event.target.value)}
+              placeholder="The agent names it from your first message"
+              className="w-full rounded-lg border border-rim-line bg-rim-void px-3 py-2.5 text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40"
+            />
+          </div>
           <fieldset className="min-w-0 space-y-1">
             <legend className={LABEL_CLASS}>Agent</legend>
             {profiles.map((profile) => {
