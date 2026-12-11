@@ -64,6 +64,50 @@ describe("ProjectSettings", () => {
     expect(save()).toBeEnabled();
   });
 
+  it("changes the model and keeps it when the agents' reading is turned on", async () => {
+    useAgentProgramsStore.setState({
+      profiles: [
+        {
+          id: "claude",
+          name: "Claude Code",
+          program: "claude",
+          resolvedProgram: "/usr/bin/claude",
+          args: [],
+          defaultFolder: null,
+          presetId: null,
+          agentId: "a1",
+          token: "t",
+          addedAt: "2026-12-01T00:00:00Z",
+          knownModels: {
+            configId: "model",
+            seenAt: "2026-12-11T08:00:00Z",
+            options: [
+              { value: "sonnet", name: "Sonnet" },
+              { value: "opus", name: "Opus" },
+            ],
+          },
+        },
+      ],
+    });
+    useProjectsStore.getState().change("a", {
+      name: "Relay",
+      places: { w1: { all: false, channelIds: ["c1"] } },
+      folder: null,
+      profileId: "claude",
+      model: { configId: "model", value: "sonnet" },
+      agentsRead: false,
+    });
+    const user = show();
+    const model = screen.getByRole("combobox", { name: "Model" });
+    expect(model).toHaveDisplayValue("Sonnet");
+    await user.selectOptions(model, "Opus");
+    await user.click(save());
+    expect(project().local.model).toEqual({ configId: "model", value: "opus" });
+    await user.selectOptions(model, "As in your last session");
+    await user.click(save());
+    expect(project().local.model).toBeNull();
+  });
+
   it("changes the places", async () => {
     const user = show();
     await user.click(await screen.findByRole("checkbox", { name: "Beta" }));

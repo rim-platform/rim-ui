@@ -20,6 +20,9 @@ const LABEL_CLASS = "mb-1 block text-xs font-medium uppercase tracking-wider tex
 const FIELD_CLASS =
   "w-full rounded-lg border border-rim-line bg-rim-void px-3 py-2.5 text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40";
 
+/** The Model select's first choice: the program's remembered model. */
+export const MODEL_AS_LAST = "As in your last session";
+
 /** What the form says of a project without a name. */
 export const NAME_NEEDED = "Write a name for the project.";
 
@@ -68,10 +71,19 @@ export function ProjectForm({
   const [places, setPlaces] = useState(initial.places);
   const [folder, setFolder] = useState(initial.folder ?? "");
   const [profileId, setProfileId] = useState(initial.profileId);
+  const [model, setModel] = useState(initial.model);
   const [agentsRead, setAgentsRead] = useState(initial.agentsRead);
   const [problems, setProblems] = useState<Problems>({});
   const [saved, setSaved] = useState(false);
   const [prompt, setPrompt] = useState(briefPrompt ?? "");
+
+  const chosenProfile = profiles.find((profile) => profile.id === profileId) ?? null;
+  const known = chosenProfile?.knownModels?.options ?? [];
+  // A model the project kept stays choosable after the program stopped offering it.
+  const offered =
+    model !== null && !known.some((item) => item.value === model.value)
+      ? [...known, { value: model.value, name: model.value }]
+      : known;
 
   // A program removed since it was chosen reads as none.
   const programOf = (id: string | null) =>
@@ -81,6 +93,7 @@ export function ProjectForm({
     places,
     folder: folder.trim() === "" ? null : folder.trim(),
     profileId: programOf(profileId),
+    model: programOf(profileId) === null ? null : model,
     agentsRead: readCheck ? agentsRead : initial.agentsRead,
   };
   const promptInput =
@@ -91,6 +104,8 @@ export function ProjectForm({
     samePlaces(input.places, initial.places) &&
     input.folder === initial.folder &&
     input.profileId === programOf(initial.profileId) &&
+    input.model?.value === initial.model?.value &&
+    input.model?.configId === initial.model?.configId &&
     input.agentsRead === initial.agentsRead;
 
   /** Notes a change to `field`, whose problem no longer stands. */
@@ -186,6 +201,7 @@ export function ProjectForm({
           value={input.profileId ?? ""}
           onChange={(event) => {
             setProfileId(event.target.value === "" ? null : event.target.value);
+            setModel(null);
             edited();
           }}
           className={FIELD_CLASS}
@@ -198,6 +214,45 @@ export function ProjectForm({
           ))}
         </select>
       </div>
+      {chosenProfile && (
+        <div>
+          <label htmlFor={`${baseId}-model`} className={LABEL_CLASS}>
+            Model
+          </label>
+          <select
+            id={`${baseId}-model`}
+            value={
+              model !== null && offered.some((item) => item.value === model.value)
+                ? model.value
+                : ""
+            }
+            onChange={(event) => {
+              const picked = offered.find((item) => item.value === event.target.value);
+              setModel(
+                picked
+                  ? { configId: chosenProfile.knownModels?.configId ?? null, value: picked.value }
+                  : null,
+              );
+              edited();
+            }}
+            aria-describedby={offered.length === 0 ? `${baseId}-model-hint` : undefined}
+            className={FIELD_CLASS}
+          >
+            <option value="">{MODEL_AS_LAST}</option>
+            {offered.map((item) => (
+              <option key={item.value} value={item.value}>
+                {showInvisibleCharacters(item.name)}
+              </option>
+            ))}
+          </select>
+          {offered.length === 0 && (
+            <p id={`${baseId}-model-hint`} className="mt-1 text-sm text-rim-text-muted">
+              Start a session with {showInvisibleCharacters(chosenProfile.name)} once to choose its
+              model here.
+            </p>
+          )}
+        </div>
+      )}
       {readCheck && (
         <div className="border-t border-rim-line pt-4">
           <ProjectReadCheck

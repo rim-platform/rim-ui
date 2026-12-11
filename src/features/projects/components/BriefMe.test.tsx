@@ -255,6 +255,39 @@ describe("Brief me", () => {
     vi.restoreAllMocks();
   });
 
+  it("briefs with the project's model, names it on the card and leaves the program's", async () => {
+    const wire = (current: string) => ({
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: current,
+      options: [
+        { value: "sonnet", name: "Sonnet" },
+        { value: "opus", name: "Opus" },
+      ],
+    });
+    agent
+      .on("session/new", () => ({ sessionId: "sess_1", configOptions: [wire("sonnet")] }))
+      .on("session/set_config_option", (params) => ({
+        configOptions: [wire((params as { value: string }).value)],
+      }));
+    answer("Start with #384.");
+    useAgentProgramsStore.setState({
+      profiles: [{ ...PROFILE, preferredModel: { configId: "model", value: "sonnet" } }],
+    });
+    const user = show({ model: { configId: "model", value: "opus" } });
+    await user.click(screen.getByRole("button", { name: "Brief me" }));
+    await waitFor(() => expect(project().local.brief).not.toBeNull());
+    expect(agent.requests("session/set_config_option")[0].params).toMatchObject({ value: "opus" });
+    expect(project().local.brief?.modelName).toBe("Opus");
+    expect(useAgentProgramsStore.getState().profiles[0].preferredModel).toEqual({
+      configId: "model",
+      value: "sonnet",
+    });
+    expect(within(card()).getByText(/Fake Agent \(Opus\), ready since/u)).toBeVisible();
+  });
+
   it("reads as the project's identity, records it, then sends and keeps the answer", async () => {
     answer("**Start with #384.** See [the thread](rim://workspace/w1/conversation/c1/message/m1).");
     const user = show();

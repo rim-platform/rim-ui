@@ -109,6 +109,83 @@ describe("sessions in a project read with the project's identity", () => {
     expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.id);
   });
 
+  describe("models", () => {
+    const wire = (current: string) => ({
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: current,
+      options: [
+        { value: "sonnet", name: "Sonnet" },
+        { value: "opus", name: "Opus" },
+      ],
+    });
+
+    beforeEach(() => {
+      agent
+        .on("session/new", () => ({ sessionId: "sess_1", configOptions: [wire("sonnet")] }))
+        .on("session/set_config_option", (params) => ({
+          configOptions: [wire((params as { value: string }).value)],
+        }));
+    });
+
+    const withModel = (value: string) =>
+      useProjectsStore.setState({
+        projects: [
+          makeProject(
+            "relay",
+            "Relay",
+            { w1: { all: false, channelIds: ["c1"] } },
+            { profileId: PROFILE.id, model: { configId: "model", value } },
+          ),
+        ],
+      });
+    const profile = () => useAgentProgramsStore.getState().profiles[0];
+
+    it("keeps the models a session offered for the program", async () => {
+      await ready(startAgentSession(PROFILE, "/home/a/project", "relay"));
+      expect(profile().knownModels).toMatchObject({
+        configId: "model",
+        options: [
+          { value: "sonnet", name: "Sonnet" },
+          { value: "opus", name: "Opus" },
+        ],
+      });
+    });
+
+    it("uses the project's model and leaves the program's remembered one", async () => {
+      useAgentProgramsStore.setState({
+        profiles: [{ ...PROFILE, preferredModel: { configId: "model", value: "sonnet" } }, CLAUDE],
+      });
+      withModel("opus");
+      const key = startAgentSession(profile(), "/home/a/project", "relay");
+      await ready(key);
+      expect(agent.requests("session/set_config_option")[0].params).toMatchObject({
+        value: "opus",
+      });
+      expect(profile().preferredModel).toEqual({ configId: "model", value: "sonnet" });
+    });
+
+    it("does not apply it for another program than the project's", async () => {
+      withModel("opus");
+      await ready(startAgentSession(CLAUDE, "/home/a/project", "relay"));
+      expect(agent.requests("session/set_config_option")).toHaveLength(0);
+    });
+
+    it("says so in the transcript when the agent no longer offers it", async () => {
+      withModel("gpt-9");
+      const key = startAgentSession(PROFILE, "/home/a/project", "relay");
+      await ready(key);
+      expect(agentSessionOf(key)?.getSnapshot().transcript).toMatchObject([
+        {
+          kind: "notice",
+          text: "gpt-9 isn't offered any more, so the session uses Fake Agent's default.",
+        },
+      ]);
+    });
+  });
+
   it("reopens a session with the same identity", async () => {
     const key = startAgentSession(PROFILE, "/home/a/project", "relay");
     await ready(key);

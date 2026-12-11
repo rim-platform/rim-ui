@@ -27,6 +27,7 @@ export function makeProject(
     local: {
       folder: null,
       profileId: null,
+      model: null,
       agentsRead: false,
       notes: [],
       identities: {},

@@ -15,7 +15,12 @@ how the app uses them.
    channels you join later too. Direct messages, groups and encrypted channels are not offered. A
    workspace on another server says that agents can't read it.
 4. **Folder** and **Agent** are optional: the folder the work is in, by its full path, and one of the
-   agent programs from Settings > Agents. The project only keeps them: it starts no agent.
+   agent programs from Settings > Agents. The project only keeps them: it starts no agent. With an
+   agent chosen, a **Model** select follows: **As in your last session** (the model you last chose
+   in one of that agent's sessions, as before) or one of the models the agent offered in its latest
+   session. RIM learns an agent's models only from a session, so until you have started one with
+   it, the select says "Start a session with <agent> once to choose its model here." Choosing
+   another agent resets the model to **As in your last session**.
 5. **Let this project's agents read these channels** is off at first. See "What agents can read in
    a project" below.
 6. Choose **Create project**. Its page opens.
@@ -53,6 +58,12 @@ sessions** names the project on each row, opening its page. A session's own page
 project, and shows the project's name before its own. The recent list keeps 20 sessions for each
 project and 20 outside projects. Deleting a project leaves its sessions as they are; they show no
 project name.
+
+A new session in a project, and Brief me, uses the project's model when it has one, instead of the
+agent's remembered model, and does not change what the agent remembers. When the agent no longer
+offers that model, the session keeps the agent's default and its transcript says so. The model
+choice in a session's header works as everywhere: it changes that session and the agent's
+remembered model, never the project's. Reopening a session does not set a model.
 
 A session in a project works in its folder with the agent's own permissions, the same as any
 other session. What it can read in RIM is the project's, below.
@@ -203,6 +214,8 @@ it.
 they are. The identities its agents read with are disconnected.
 
 ## Where projects are kept
+
+The project's model belongs to the device, like its agent and folder.
 
 On this device, sealed with your account's data key, like the rest of what the app keeps for your
 account, handoff notes and the last brief included. A project keeps only its last complete brief,

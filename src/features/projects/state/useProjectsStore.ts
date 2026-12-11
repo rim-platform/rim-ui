@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
 import { withChannelGrant, type AgentGrants } from "../../agents/runtime/grants";
+import type { PreferredModel } from "../../agents/state/useAgentProgramsStore";
 import { cleanNoteFields, isEmptyNote, type HandoffNoteFields } from "./handoffNote";
 
 /** What a project covers, by workspace: every channel the person can see, or the ones listed. */
@@ -63,6 +64,8 @@ export interface ProjectBrief {
   sessionKey: string;
   /** The agent program's name as it was shown. */
   agentName: string;
+  /** The name of the model it was set to answer with, or absent when none was set. */
+  modelName?: string;
   /** The answer, markdown, at most {@link BRIEF_LENGTH} characters. */
   text: string;
   /** The messages RIM gave it, by their ids. */
@@ -88,6 +91,11 @@ export interface Project {
     folder: string | null;
     /** The agent program chosen for it. */
     profileId: string | null;
+    /**
+     * The model its sessions use, or `null` for the program's remembered model. It belongs to
+     * the chosen program.
+     */
+    model: PreferredModel | null;
     /** Whether the project's agents may read its channels. */
     agentsRead: boolean;
     /** The handoff notes, the newest first. */
@@ -111,6 +119,7 @@ export interface ProjectInput {
   places: ProjectPlaces;
   folder: string | null;
   profileId: string | null;
+  model: PreferredModel | null;
   agentsRead: boolean;
 }
 
@@ -120,6 +129,7 @@ export const EMPTY_PROJECT: ProjectInput = {
   places: {},
   folder: null,
   profileId: null,
+  model: null,
   agentsRead: false,
 };
 
@@ -318,10 +328,28 @@ function readCount(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+/** A stored model choice, or `null` when it is missing or not well formed. */
+function readModel(value: unknown): PreferredModel | null {
+  const { configId, value: chosen } = fieldsOf(value);
+  if (!isString(chosen) || chosen === "") return null;
+  if (configId !== null && !isString(configId)) return null;
+  return { configId, value: chosen };
+}
+
 /** The stored brief, or `null` when it lacks its text, its times or its session. */
 function readBrief(value: unknown): ProjectBrief | null {
-  const { askedAt, readyAt, sessionKey, agentName, text, given, channels, cut, unreadable } =
-    fieldsOf(value);
+  const {
+    askedAt,
+    readyAt,
+    sessionKey,
+    agentName,
+    modelName,
+    text,
+    given,
+    channels,
+    cut,
+    unreadable,
+  } = fieldsOf(value);
   if (!isString(askedAt) || !isString(sessionKey) || !isString(text) || text.trim() === "") {
     return null;
   }
@@ -330,6 +358,7 @@ function readBrief(value: unknown): ProjectBrief | null {
     readyAt: textOrNull(readyAt),
     sessionKey,
     agentName: isString(agentName) ? agentName : "",
+    ...(isString(modelName) && modelName !== "" ? { modelName } : {}),
     text: text.slice(0, BRIEF_LENGTH),
     given: readGiven(given),
     channels: readCount(channels),
@@ -374,6 +403,7 @@ export function migrateProjects(
       local: {
         folder: textOrNull(local.folder),
         profileId: textOrNull(local.profileId),
+        model: readModel(local.model),
         agentsRead: local.agentsRead === true,
         notes: readNotes(local.notes),
         identities: readIdentities(local.identities),
@@ -399,7 +429,7 @@ export const useProjectsStore = create<ProjectsState>()(
     (set, get) => ({
       projects: [],
       lastOpenedId: null,
-      add: ({ name, places, folder, profileId, agentsRead }) => {
+      add: ({ name, places, folder, profileId, model, agentsRead }) => {
         const project: Project = {
           id: crypto.randomUUID(),
           createdAt: new Date().toISOString(),
@@ -407,6 +437,7 @@ export const useProjectsStore = create<ProjectsState>()(
           local: {
             folder,
             profileId,
+            model,
             agentsRead,
             notes: [],
             identities: {},
@@ -419,12 +450,12 @@ export const useProjectsStore = create<ProjectsState>()(
         set((state) => ({ projects: [...state.projects, project] }));
         return project.id;
       },
-      change: (id, { name, places, folder, profileId, agentsRead }) =>
+      change: (id, { name, places, folder, profileId, model, agentsRead }) =>
         set((state) =>
           changed(state.projects, id, (project) => ({
             ...project,
             about: { ...project.about, name, places },
-            local: { ...project.local, folder, profileId, agentsRead },
+            local: { ...project.local, folder, profileId, model, agentsRead },
           })),
         ),
       remove: (id) =>

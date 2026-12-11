@@ -275,13 +275,14 @@ describe("migrateAgentPrograms", () => {
     const { resolvedProgram: _resolved, ...older } = good;
     expect(migrateAgentPrograms({ profiles: [good, older, { id: "p2" }, null, "x"] })).toEqual({
       profiles: [
-        { ...good, args: ["acp"], defaultFolder: null, preferredModel: null },
+        { ...good, args: ["acp"], defaultFolder: null, preferredModel: null, knownModels: null },
         {
           ...good,
           args: ["acp"],
           defaultFolder: null,
           resolvedProgram: null,
           preferredModel: null,
+          knownModels: null,
         },
       ],
     });
@@ -307,6 +308,33 @@ describe("migrateAgentPrograms", () => {
     expect(read({ configId: 3, value: "opus" })).toBeNull();
     expect(read({ configId: "model", value: "" })).toBeNull();
     expect(read("opus")).toBeNull();
+    expect(read(undefined)).toBeNull();
+  });
+
+  it("keeps the known models within their limits and drops ones not well formed", () => {
+    const base = {
+      id: "p1",
+      name: "Claude",
+      program: "claude-agent-acp",
+      agentId: "a1",
+      token: "rimagent_x",
+    };
+    const read = (knownModels: unknown) =>
+      migrateAgentPrograms({ profiles: [{ ...base, knownModels }] }).profiles[0]?.knownModels;
+    const seenAt = "2026-12-11T08:00:00.000Z";
+    const many = Array.from({ length: 60 }, (_, n) => ({ value: `m${n}`, name: "N".repeat(100) }));
+    const kept = read({
+      configId: "model",
+      seenAt,
+      options: [{ value: "a", name: "A" }, { value: "a", name: "Again" }, { value: 3 }, null],
+    });
+    expect(kept).toEqual({ configId: "model", seenAt, options: [{ value: "a", name: "A" }] });
+    const cut = read({ configId: null, seenAt, options: many });
+    expect(cut?.options).toHaveLength(50);
+    expect(cut?.options[0].name).toHaveLength(80);
+    expect(read({ configId: 3, seenAt, options: many })).toBeNull();
+    expect(read({ configId: null, seenAt, options: [] })).toBeNull();
+    expect(read("x")).toBeNull();
     expect(read(undefined)).toBeNull();
   });
 });

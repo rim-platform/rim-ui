@@ -212,6 +212,15 @@ export interface AgentSessionDeps {
   bridgeStatus: () => Promise<AgentBridgeStatus>;
   /** The servers of Claude Code's own settings for a folder that point at RIM's bridge. */
   claudeRimServers: (cwd: string, port: number) => Promise<ClaudeRimServers>;
+  /**
+   * Hears the models a program's session offered, to keep for the program. Absent in tests that
+   * do not look at it.
+   */
+  modelsOffered?: (
+    profileId: string,
+    configId: string | null,
+    options: { value: string; name: string }[],
+  ) => void;
 }
 
 /**
@@ -269,6 +278,11 @@ export interface StartAgentSession {
   identity?: { agentId: string; token: string } | "none";
   /** Whether the session belongs to a project. */
   projectSession?: boolean;
+  /**
+   * The model a project chose, which a new session switches to instead of the program's
+   * remembered one; the session says so when the agent no longer offers it.
+   */
+  model?: PreferredModel | null;
 }
 
 /**
@@ -330,6 +344,16 @@ function modelOption(
 ): SessionConfigOption | undefined {
   const models = options.filter((option) => option.category === MODEL_CATEGORY);
   return models.find((option) => option.id === configId) ?? models[0];
+}
+
+/**
+ * The notice for a project's model the agent no longer offers.
+ *
+ * @param model - The model's value as the project kept it.
+ * @param agent - What the person calls the agent.
+ */
+export function modelMissingSentence(model: string, agent: string): string {
+  return `${model} isn't offered any more, so the session uses ${agent}'s default.`;
 }
 
 /** Whether `option` offers `value`. */
@@ -467,6 +491,7 @@ export class AgentSession {
     reopen,
     identity,
     projectSession = false,
+    model = null,
   }: StartAgentSession): Promise<void> {
     if (this.started) throw new Error("This session has already started.");
     this.started = true;
@@ -540,8 +565,10 @@ export class AgentSession {
       }
       if (this.isOver()) return;
       this.change({ sessionId: opened.sessionId, rimTools, ...settingsOf(opened) });
-      if (reopen === undefined && profile.preferredModel) {
-        await this.applyPreferredModel(client, opened.sessionId, profile.preferredModel);
+      this.reportModels(profile.id);
+      if (reopen === undefined && (model ?? profile.preferredModel)) {
+        const wanted = (model ?? profile.preferredModel) as PreferredModel;
+        await this.applyPreferredModel(client, opened.sessionId, wanted, model !== null, profile);
         if (this.isOver()) return;
       }
       this.change({ status: "ready" });
@@ -834,22 +861,51 @@ export class AgentSession {
     return sentence(error, "The agent could not be started.");
   }
 
+  /** Tells the dependencies which models the opened session offers. */
+  private reportModels(profileId: string): void {
+    const { modelsOffered } = this.deps;
+    if (!modelsOffered) return;
+    const { configOptions, models } = this.snapshot;
+    const option = modelOption(configOptions, null);
+    if (option) {
+      const choices = option.groups.flatMap((group) => group.choices);
+      modelsOffered(
+        profileId,
+        option.id,
+        choices.map(({ value, name }) => ({ value, name })),
+      );
+    } else if (models) {
+      modelsOffered(
+        profileId,
+        null,
+        models.availableModels.map(({ modelId, name }) => ({ value: modelId, name })),
+      );
+    }
+  }
+
   /**
-   * Sets the model the person chose last for this agent, when the new session offers it. Says
-   * nothing when it does not, or when the agent refuses it: the agent's own default stays.
+   * Sets the model the person chose last for this agent, or the project's, when the new session
+   * offers it. When it does not, the agent's own default stays, and a project's model is said to
+   * be missing; the agent refusing it is only logged.
+   *
+   * @param ofProject - Whether `preferred` is the project's model.
    */
   private async applyPreferredModel(
     client: AcpClient,
     sessionId: string,
     preferred: PreferredModel,
+    ofProject: boolean,
+    profile: AgentProgramProfile,
   ): Promise<void> {
     const { configOptions, models } = this.snapshot;
+    const missing = () => {
+      if (ofProject) this.notice("info", modelMissingSentence(preferred.value, profile.name));
+    };
     try {
       const option = modelOption(configOptions, preferred.configId);
       if (option) {
-        if (option.currentValue === preferred.value || !offersValue(option, preferred.value)) {
-          return;
-        }
+        if (option.currentValue === preferred.value) return;
+        if (!offersValue(option, preferred.value)) return missing();
         const next = await client.setConfigOption(sessionId, option.id, preferred.value);
         if (this.isOver()) return;
         this.change({
@@ -857,9 +913,11 @@ export class AgentSession {
         });
         return;
       }
-      if (configOptions.length > 0 || !models) return;
+      if (configOptions.length > 0 || !models) return missing();
       if (models.currentModelId === preferred.value) return;
-      if (!models.availableModels.some((model) => model.modelId === preferred.value)) return;
+      if (!models.availableModels.some((model) => model.modelId === preferred.value)) {
+        return missing();
+      }
       await client.setModel(sessionId, preferred.value);
       if (this.isOver() || !this.snapshot.models) return;
       this.change({ models: { ...this.snapshot.models, currentModelId: preferred.value } });

@@ -324,6 +324,7 @@ describe("migrateProjects", () => {
     expect(project.local).toEqual({
       folder: null,
       profileId: null,
+      model: null,
       agentsRead: false,
       notes: [],
       identities: {},
@@ -334,6 +335,29 @@ describe("migrateProjects", () => {
     });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
+  });
+
+  it("reads a project's model defensively", () => {
+    const read = (model: unknown) =>
+      migrateProjects({
+        projects: [
+          {
+            id: "a",
+            createdAt: "2026-12-10T08:00:00.000Z",
+            about: { name: "A" },
+            local: { model },
+          },
+        ],
+      }).projects[0].local.model;
+    expect(read({ configId: "model", value: "opus" })).toEqual({
+      configId: "model",
+      value: "opus",
+    });
+    expect(read({ configId: null, value: "m2" })).toEqual({ configId: null, value: "m2" });
+    expect(read({ configId: 3, value: "opus" })).toBeNull();
+    expect(read({ configId: "model", value: "" })).toBeNull();
+    expect(read("opus")).toBeNull();
+    expect(read(undefined)).toBeNull();
   });
 
   it("reads the identities and Claude Code findings defensively", () => {

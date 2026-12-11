@@ -76,6 +76,15 @@ function projectOf(projectId: string): Project | undefined {
   return useProjectsStore.getState().projects.find((project) => project.id === projectId);
 }
 
+/** The name of the project's model as its program listed it, as a field for a brief; empty when none is set. */
+function modelNameOf(project: Project): { modelName?: string } {
+  const { model, profileId } = project.local;
+  if (model === null) return {};
+  const profile = useAgentProgramsStore.getState().profiles.find((item) => item.id === profileId);
+  const listed = profile?.knownModels?.options.find((item) => item.value === model.value);
+  return { modelName: listed?.name ?? model.value };
+}
+
 /** The project's agent program and folder, when both are set and usable. */
 function programAndFolder(project: Project) {
   const profile = useAgentProgramsStore
@@ -163,6 +172,7 @@ export function turnOnReadsAndBriefMe(projectId: string): void {
     places: about.places,
     folder: local.folder,
     profileId: local.profileId,
+    model: local.model,
     agentsRead: true,
   });
   briefMe(projectId);
@@ -245,6 +255,7 @@ async function runBrief(projectId: string, key: string, agentName: string): Prom
     readyAt: new Date().toISOString(),
     sessionKey: key,
     agentName: snapshot.name,
+    ...modelNameOf(current),
     text: answer.slice(0, BRIEF_LENGTH),
     given: gathered.messages.map(({ workspaceId, channelId, messageId }) => ({
       workspaceId,
