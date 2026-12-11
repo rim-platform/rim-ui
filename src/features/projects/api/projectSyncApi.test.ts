@@ -110,10 +110,11 @@ afterEach(() => {
 });
 
 describe("mapping to the server", () => {
-  it("sends a whole workspace without channels, and labels links by title or host", () => {
+  it("sends the workspaces held, a whole one without channels, and labels links by title or host", () => {
     const project = makeProject("p", "Relay", {
       w1: { all: true, channelIds: ["c1"] },
-      w2: { all: false, channelIds: ["c2", "c3"] },
+      w2: { all: false, channelIds: ["c2", "c3", "c2"] },
+      w3: { all: false, channelIds: [] },
     });
     project.about.links = [
       { id: "l1", title: "  Board  ", url: "https://example.org/board" },

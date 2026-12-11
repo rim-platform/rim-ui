@@ -164,6 +164,15 @@ export const PROJECTS_LIMIT = 100;
 /** The most links a project keeps. */
 export const PROJECT_LINKS_LIMIT = 20;
 
+/** The most workspaces a project holds. */
+export const PROJECT_WORKSPACES_LIMIT = 50;
+
+/** The most channels of one workspace a project holds. */
+export const PROJECT_CHANNELS_LIMIT = 200;
+
+/** The longest address a project's link can have. */
+export const PROJECT_LINK_URL_LENGTH = 2048;
+
 /** The most handoff notes a project keeps. */
 export const PROJECT_NOTES_LIMIT = 30;
 

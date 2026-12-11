@@ -12,12 +12,15 @@ import {
 import { FOLDER_NEEDED } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
-import { isEmptyPlaces, samePlaces } from "../state/projectPlaces";
+import { isEmptyPlaces, samePlaces, workspaceIdsOf } from "../state/projectPlaces";
 import {
   BRIEF_PROMPT_LENGTH,
   DEFAULT_BRIEF_PROMPT,
+  PROJECT_CHANNELS_LIMIT,
   PROJECT_NAME_LENGTH,
+  PROJECT_WORKSPACES_LIMIT,
   type ProjectInput,
+  type ProjectPlaces,
 } from "../state/useProjectsStore";
 import { PlacesPicker } from "./PlacesPicker";
 import { ProjectReadCheck } from "./ProjectReadCheck";
@@ -31,6 +34,23 @@ export const NAME_NEEDED = "Write a name for the project.";
 
 /** What the form says of a project that covers nothing. */
 export const PLACE_NEEDED = "Choose at least one workspace or channel.";
+
+/** What the form says of a project that holds too many workspaces. */
+export const TOO_MANY_WORKSPACES = `A project can hold at most ${PROJECT_WORKSPACES_LIMIT} workspaces.`;
+
+/** What the form says of a project that holds too many channels of one workspace. */
+export const TOO_MANY_CHANNELS = `A project can hold at most ${PROJECT_CHANNELS_LIMIT} channels of one workspace.`;
+
+/** What is wrong with `places`, or `undefined` when they can be saved. */
+function placesProblem(places: ProjectPlaces): string | undefined {
+  if (isEmptyPlaces(places)) return PLACE_NEEDED;
+  const held = workspaceIdsOf(places);
+  if (held.length > PROJECT_WORKSPACES_LIMIT) return TOO_MANY_WORKSPACES;
+  const tooMany = held.some(
+    (id) => !places[id].all && new Set(places[id].channelIds).size > PROJECT_CHANNELS_LIMIT,
+  );
+  return tooMany ? TOO_MANY_CHANNELS : undefined;
+}
 
 interface Problems {
   name?: string;
@@ -166,7 +186,7 @@ export function ProjectForm({
   const submit = () => {
     const found: Problems = {
       name: input.name === "" ? NAME_NEEDED : undefined,
-      places: isEmptyPlaces(input.places) ? PLACE_NEEDED : undefined,
+      places: placesProblem(input.places),
       folder: input.folder !== null && !isFullPath(input.folder) ? FOLDER_NEEDED : undefined,
     };
     setProblems(found);

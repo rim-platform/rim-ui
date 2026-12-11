@@ -33,8 +33,12 @@ import { AgentSession } from "../../agents/acp/agentSession";
 import { useRunningAgentSessionsStore } from "../../agents/state/useAgentSessionsStore";
 import { claudeOwnSentence } from "../state/projectAgents";
 import { useProjectMenuStore } from "../state/useProjectMenuStore";
-import { PROJECT_LINKS_LIMIT, useProjectsStore } from "../state/useProjectsStore";
-import { WEB_ADDRESS_NEEDED } from "./ProjectLinks";
+import {
+  PROJECT_LINK_URL_LENGTH,
+  PROJECT_LINKS_LIMIT,
+  useProjectsStore,
+} from "../state/useProjectsStore";
+import { WEB_ADDRESS_NEEDED, WEB_ADDRESS_TOO_LONG } from "./ProjectLinks";
 import { ProjectPage } from "./ProjectPage";
 
 const SERVED: ServedWorkspaces = {
@@ -224,6 +228,18 @@ describe("ProjectPage", () => {
     expect(openExternalUrl).toHaveBeenCalledWith("https://example.org/docs");
 
     await user.click(screen.getByRole("button", { name: "Remove Docs" }));
+    expect(links()).toEqual([]);
+  });
+
+  it("refuses an address longer than a link keeps", async () => {
+    const user = show();
+    await user.click(screen.getByRole("button", { name: "Add a link" }));
+    const long = `https://example.org/${"a".repeat(PROJECT_LINK_URL_LENGTH)}`;
+    const url = screen.getByRole("textbox", { name: "URL" });
+    await user.click(url);
+    await user.paste(long);
+    await user.click(screen.getByRole("button", { name: "Add link" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(WEB_ADDRESS_TOO_LONG);
     expect(links()).toEqual([]);
   });
 

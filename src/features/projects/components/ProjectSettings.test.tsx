@@ -19,7 +19,12 @@ import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore"
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import { makeChannel, makeProject, serveProjects } from "../__fixtures__/projects";
 import { useProjectMenuStore } from "../state/useProjectMenuStore";
-import { useProjectsStore } from "../state/useProjectsStore";
+import {
+  PROJECT_CHANNELS_LIMIT,
+  PROJECT_WORKSPACES_LIMIT,
+  useProjectsStore,
+} from "../state/useProjectsStore";
+import { TOO_MANY_CHANNELS, TOO_MANY_WORKSPACES } from "./ProjectForm";
 import { ProjectPage } from "./ProjectPage";
 
 const project = () => useProjectsStore.getState().projects[0];
@@ -121,6 +126,33 @@ describe("ProjectSettings", () => {
       w1: { all: false, channelIds: ["c1"] },
       w2: { all: true, channelIds: [] },
     });
+  });
+
+  it("refuses more workspaces than a project holds", async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: PROJECT_WORKSPACES_LIMIT + 1 }, (_, i) => [
+        `w${i + 10}`,
+        { all: true, channelIds: [] },
+      ]),
+    );
+    useProjectsStore.setState({ projects: [makeProject("a", "Relay", many)] });
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " two");
+    await user.click(save());
+    expect(screen.getByRole("alert")).toHaveTextContent(TOO_MANY_WORKSPACES);
+    expect(project().about.name).toBe("Relay");
+  });
+
+  it("refuses more channels of one workspace than a project holds", async () => {
+    const channelIds = Array.from({ length: PROJECT_CHANNELS_LIMIT + 1 }, (_, i) => `c${i}`);
+    useProjectsStore.setState({
+      projects: [makeProject("a", "Relay", { w1: { all: false, channelIds } })],
+    });
+    const user = show();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " two");
+    await user.click(save());
+    expect(screen.getByRole("alert")).toHaveTextContent(TOO_MANY_CHANNELS);
+    expect(project().about.name).toBe("Relay");
   });
 
   it("goes back to the project", async () => {

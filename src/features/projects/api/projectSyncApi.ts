@@ -103,15 +103,18 @@ function hostname(url: string): string {
 }
 
 /**
- * A project's synced part as the server takes it: places with no channels where a whole
- * workspace is held, links labelled by their title or else their host.
+ * A project's synced part as the server takes it: the workspaces it holds anything of, with no
+ * channels where it holds the whole workspace and each channel once, and links labelled by their
+ * title or else their host.
  */
 export function toServerProject(project: Pick<Project, "id" | "about">): ServerProjectInput {
   const places = Object.fromEntries(
-    Object.entries(project.about.places).map(([workspaceId, place]) => [
-      workspaceId,
-      { all: place.all, channelIds: place.all ? [] : [...place.channelIds] },
-    ]),
+    Object.entries(project.about.places)
+      .filter(([, place]) => place.all || place.channelIds.length > 0)
+      .map(([workspaceId, place]) => [
+        workspaceId,
+        { all: place.all, channelIds: place.all ? [] : [...new Set(place.channelIds)] },
+      ]),
   );
   return {
     id: project.id,
