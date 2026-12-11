@@ -232,7 +232,7 @@ async function runBrief(projectId: string, key: string, agentName: string): Prom
   const start = session.transcript.length;
   let reason: Awaited<ReturnType<AgentSession["prompt"]>>;
   try {
-    reason = await session.prompt(text, { label: BRIEF_LABEL, blocks });
+    reason = await session.prompt(text, { label: BRIEF_LABEL, blocks, once: true });
   } catch (error) {
     return fail(error instanceof Error ? error.message : null);
   }
