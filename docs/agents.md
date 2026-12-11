@@ -423,8 +423,10 @@ when the agent can: it shows the history it kept, with your earlier prompts as t
 them and the "About:" chip where you attached a channel or a message. When the agent kept only
 the channel's ids, RIM names the channel in the chip if you can see it, and otherwise says
 "About: a RIM channel" or "About: a message in a RIM channel". An agent that can't says
-"<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session off the
-list.
+"<agent> can't reopen past sessions. Start a new one." An agent keeps a session only once
+something was sent in it, so a session you never wrote in is not offered to reopen. When the agent
+has no record of a session, reopening says so and the session is no longer offered to reopen.
+**Remove** only takes a session off the list.
 
 ## Ask agent about a message or channel
 

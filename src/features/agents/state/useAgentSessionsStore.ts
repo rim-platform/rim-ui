@@ -247,6 +247,16 @@ function isActivity(before: AgentSessionSnapshot, after: AgentSessionSnapshot): 
 }
 
 /**
+ * Whether the session can be opened again later: the agent can load sessions, and something was
+ * sent in it, since an agent keeps a session only from its first prompt.
+ */
+function canReopenNow(after: AgentSessionSnapshot, entry: RecentAgentSession | undefined): boolean {
+  const loads = after.agent?.agentCapabilities.loadSession ?? entry?.canReopen ?? false;
+  const kept = entry?.canReopen === true || after.transcript.some((item) => item.kind === "user");
+  return loads && kept;
+}
+
+/**
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
  * notification when it starts waiting for the person or a turn ends.
  */
@@ -277,7 +287,7 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
           startedAt: entry?.startedAt ?? startedAt,
           lastActivityAt:
             entry && !isActivity(previous, after) ? entry.lastActivityAt : new Date().toISOString(),
-          canReopen: after.agent?.agentCapabilities.loadSession ?? entry?.canReopen ?? false,
+          canReopen: canReopenNow(after, entry),
           projectId:
             entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null,
         });
@@ -410,7 +420,13 @@ export function reopenAgentSession(key: string): ReopenRefusal | null {
   const session = new AgentSession(sessionDeps);
   hold(key, session, entry.startedAt, entry.projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId);
+  void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId).then(() => {
+    if (!session.wasGone()) return;
+    // The agent has no record of it, so it is no longer offered to reopen.
+    const store = useAgentSessionsStore.getState();
+    const now = store.recent.find((item) => item.key === key);
+    if (now) store.upsert({ ...now, canReopen: false });
+  });
   return null;
 }
 
