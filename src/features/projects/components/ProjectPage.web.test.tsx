@@ -135,6 +135,10 @@ describe("projects on the web", () => {
   it("deletes the project from settings", async () => {
     const user = show("settings");
     await user.click(screen.getByRole("button", { name: "Delete project…" }));
+    expect(screen.getByRole("dialog", { name: "Delete Relay?" })).toHaveTextContent(
+      /^Delete Relay\?Its channels stay as they are\./u,
+    );
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/folder|identities/u);
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Delete project" }),
     );

@@ -17,6 +17,7 @@ import { ProjectNameButton } from "./ProjectNameButton";
 /** Changes or deletes a project; without the agent, as on the web, it has no agents section. */
 export function ProjectSettings({ project }: { project: Project }) {
   const [confirming, setConfirming] = useState(false);
+  const desktop = agentAvailable();
   const { id, about, local } = project;
   const name = showInvisibleCharacters(about.name);
   return (
@@ -46,7 +47,7 @@ export function ProjectSettings({ project }: { project: Project }) {
               useProjectsStore.getState().setBriefPrompt(id, briefPrompt);
             }}
           />
-          {agentAvailable() && <ProjectAgentsSection project={project} />}
+          {desktop && <ProjectAgentsSection project={project} />}
           <div className="border-t border-rim-line pt-6">
             <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
               Delete project…
@@ -57,7 +58,11 @@ export function ProjectSettings({ project }: { project: Project }) {
       {confirming && (
         <ConfirmActionDialog
           title={`Delete ${name}?`}
-          description="Its channels, folder and files stay as they are. The identities its agents read with are disconnected."
+          description={
+            desktop
+              ? "Its channels, folder and files stay as they are. The identities its agents read with are disconnected."
+              : "Its channels stay as they are."
+          }
           confirmLabel="Delete project"
           danger
           onClose={() => setConfirming(false)}

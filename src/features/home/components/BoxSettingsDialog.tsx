@@ -238,7 +238,7 @@ function ProjectForm({
   if (projects.length === 0) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-rim-text-muted">You have no projects on this device.</p>
+        <p className="text-sm text-rim-text-muted">You have no projects yet.</p>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onCancel}>
             Cancel
