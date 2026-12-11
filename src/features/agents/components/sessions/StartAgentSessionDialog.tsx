@@ -55,9 +55,14 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
     if (unresolved) void resolveStoredPrograms();
   }, [unresolved]);
   const from = useStartAgentSessionStore((s) => s.start);
-  const projectName = useProjectsStore(
-    (s) => s.projects.find((item) => item.id === from?.projectId)?.about.name ?? null,
+  const projects = useProjectsStore((s) => s.projects);
+  const sortedProjects = useMemo(
+    () => [...projects].sort((a, b) => a.about.name.localeCompare(b.about.name)),
+    [projects],
   );
+  const [projectId, setProjectId] = useState<string | null>(from?.projectId ?? null);
+  const project = projects.find((item) => item.id === projectId) ?? null;
+  const projectName = project?.about.name ?? null;
   const [chosenId, setChosenId] = useState<string | null>(from?.profileId ?? null);
   const [folder, setFolder] = useState<string | null>(from?.folder ?? null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -74,7 +79,9 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
       setProblem(FOLDER_NEEDED);
       return;
     }
-    const key = startAgentSession(chosen, path, from?.projectId ?? null);
+    // A project removed while the dialog was open still keeps the session from reading as the
+    // program's own identity.
+    const key = startAgentSession(chosen, path, projectId);
     const { onStarted } = useStartAgentSessionStore.getState();
     onClose();
     openAgentSession(key);
@@ -118,6 +125,41 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
             start();
           }}
         >
+          {sortedProjects.length > 0 && (
+            <div>
+              <label htmlFor={`${baseId}-project`} className={LABEL_CLASS}>
+                Project
+              </label>
+              <select
+                id={`${baseId}-project`}
+                value={project?.id ?? ""}
+                onChange={(event) => {
+                  const picked = projects.find((item) => item.id === event.target.value) ?? null;
+                  setProjectId(picked?.id ?? null);
+                  // A project brings its own agent and folder; no project keeps what is chosen.
+                  if (picked) {
+                    if (picked.local.profileId !== null) setChosenId(picked.local.profileId);
+                    setFolder(picked.local.folder);
+                  }
+                  setProblem(null);
+                }}
+                className="w-full rounded-lg border border-rim-line bg-rim-void px-3 py-2.5 text-sm text-rim-text outline-none transition focus:border-rim-accent/40"
+              >
+                <option value="">No project</option>
+                {sortedProjects.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {showInvisibleCharacters(item.about.name)}
+                  </option>
+                ))}
+              </select>
+              {project && (
+                <p className="mt-1 text-xs text-rim-text-muted">
+                  The session reads in RIM only what {showInvisibleCharacters(project.about.name)}{" "}
+                  allows.
+                </p>
+              )}
+            </div>
+          )}
           <fieldset className="min-w-0 space-y-1">
             <legend className={LABEL_CLASS}>Agent</legend>
             {profiles.map((profile) => {

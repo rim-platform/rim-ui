@@ -54,7 +54,10 @@ open last, or the list when there is none.
 
 **New session** on a project's page, or **Start Agent Session…** (`agents.start_session`) while a
 project's page is open, starts an agent session in that project. The dialog begins with the agent
-program and folder you chose in the project's settings; both can be changed before **Start**. The
+program and folder you chose in the project's settings; both can be changed before **Start**.
+Opened anywhere else, the dialog's **Project** select starts at **No project**: choosing a project
+there takes its agent program and folder and starts the session in it, and choosing **No project**
+starts it outside any project. The
 page's **Sessions** list shows the project's sessions, the running ones first and up to six, with
 **New session** and **All sessions**.
 
