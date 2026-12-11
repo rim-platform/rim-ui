@@ -66,13 +66,13 @@ async function run(profile: AgentProgramProfile, cwd: string | null): Promise<Kn
       onUpdate: () => {},
       onPermission: () => Promise.resolve({ outcome: "cancelled" }),
     });
-    const opened = await Promise.race([
-      (async () => {
-        await client.initialize();
-        return client.newSession({ cwd: folder, mcpServers: [] });
-      })(),
-      timedOut,
-    ]);
+    const opening = (async () => {
+      await client.initialize();
+      return client.newSession({ cwd: folder, mcpServers: [] });
+    })();
+    // Once the time is up, stopping the program fails the opening too; nobody waits for it then.
+    opening.catch(() => {});
+    const opened = await Promise.race([opening, timedOut]);
     const offered = offeredModels({
       configOptions: opened.configOptions ?? [],
       models: opened.models,
