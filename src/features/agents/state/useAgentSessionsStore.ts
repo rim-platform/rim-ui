@@ -242,10 +242,11 @@ function keepModels(
   profileId: string,
   configId: string | null,
   options: { value: string; name: string }[],
+  current: string | null,
 ): void {
   const programs = useAgentProgramsStore.getState();
   if (!programs.profiles.some((profile) => profile.id === profileId)) return;
-  const known = cleanKnownModels(configId, options, new Date().toISOString());
+  const known = cleanKnownModels(configId, options, new Date().toISOString(), current);
   if (known !== null) programs.update(profileId, { knownModels: known });
 }
 

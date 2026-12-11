@@ -953,10 +953,15 @@ describe("AgentSession", () => {
       const offered = vi.fn();
       const first = session(BRIDGE_ON, { modelsOffered: offered });
       await first.start({ profile: PROFILE, cwd: "/p" });
-      expect(offered).toHaveBeenCalledWith(PROFILE.id, "model", [
-        { value: "sonnet", name: "SONNET" },
-        { value: "opus", name: "OPUS" },
-      ]);
+      expect(offered).toHaveBeenCalledWith(
+        PROFILE.id,
+        "model",
+        [
+          { value: "sonnet", name: "SONNET" },
+          { value: "opus", name: "OPUS" },
+        ],
+        "sonnet",
+      );
 
       agent.reset();
       agent
@@ -971,7 +976,7 @@ describe("AgentSession", () => {
       offered.mockClear();
       const second = session(BRIDGE_ON, { modelsOffered: offered });
       await second.start({ profile: PROFILE, cwd: "/p" });
-      expect(offered).toHaveBeenCalledWith(PROFILE.id, null, [{ value: "m1", name: "One" }]);
+      expect(offered).toHaveBeenCalledWith(PROFILE.id, null, [{ value: "m1", name: "One" }], "m1");
     });
 
     it("uses the older model list of an agent without config options", async () => {

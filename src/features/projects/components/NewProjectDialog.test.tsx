@@ -1,10 +1,18 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requestMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
+}));
+
+const available = vi.hoisted(() => ({ value: true }));
+vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => available.value }));
+const probeMock = vi.hoisted(() => vi.fn());
+vi.mock("../../agents/acp/agentModels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/acp/agentModels")>()),
+  probeAgentModels: (...args: unknown[]) => probeMock(...args),
 }));
 
 import { useShellStore } from "../../../shell/state/useShellStore";
@@ -44,6 +52,7 @@ const projects = () => useProjectsStore.getState().projects;
 
 describe("NewProjectDialog", () => {
   beforeEach(() => {
+    available.value = false;
     requestMock.mockReset();
     serveProjects(requestMock);
     useRelayStore.setState({ info: null, spaces: {}, origins: {}, forked: [] });
@@ -95,69 +104,140 @@ describe("NewProjectDialog", () => {
   });
 
   describe("model", () => {
-    const models = (configId: string | null) => ({
-      configId,
-      seenAt: "2026-12-11T08:00:00Z",
+    const models = (current: string | null, seenAt = new Date().toISOString()) => ({
+      configId: "model",
+      seenAt,
+      current,
       options: [
         { value: "sonnet", name: "Sonnet" },
         { value: "opus", name: "Opus" },
       ],
     });
     const OTHER = { ...PROGRAM, id: "p2", name: "Goose" };
+    const chooseAgent = async (user: ReturnType<typeof show>, name = "Claude Code") =>
+      user.selectOptions(screen.getByRole("combobox", { name: "Agent (optional)" }), name);
 
-    it("has no model to choose until a program is chosen", () => {
-      show();
-      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+    beforeEach(() => {
+      available.value = true;
+      probeMock.mockReset().mockReturnValue(new Promise(() => {}));
     });
 
-    it("says to start a session once when the program's models are not known", async () => {
+    it("has no model to choose until a program is chosen, and none on the web", async () => {
       const user = show();
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: "Agent (optional)" }),
-        "Claude Code",
-      );
-      const model = screen.getByRole("combobox", { name: "Model" });
-      expect(model).toHaveDisplayValue("As in your last session");
-      expect(within(model).getAllByRole("option")).toHaveLength(1);
-      expect(model).toHaveAccessibleDescription(
-        "Start a session with Claude Code once to choose its model here.",
-      );
+      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+      available.value = false;
+      await chooseAgent(user);
+      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+      expect(probeMock).not.toHaveBeenCalled();
     });
 
-    it("saves the model chosen from the program's known models", async () => {
-      useAgentProgramsStore.setState({
-        profiles: [{ ...PROGRAM, knownModels: models("model") }],
+    it("waits for the program's models, then preselects the one it starts with", async () => {
+      let finish: (value: unknown) => void = () => {};
+      probeMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const user = show();
+      await chooseAgent(user);
+      const model = screen.getByRole("combobox", { name: "Model" });
+      expect(model).toBeDisabled();
+      expect(model).toHaveDisplayValue("Loading Claude Code's models…");
+      expect(probeMock).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), null);
+      act(() => {
+        useAgentProgramsStore.getState().update("p1", { knownModels: models("opus") });
+        finish(models("opus"));
       });
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Model" })).toBeEnabled());
+      expect(screen.getByRole("combobox", { name: "Model" })).toHaveDisplayValue("Opus");
+    });
+
+    it("says why the models could not be listed and tries again", async () => {
+      probeMock.mockRejectedValueOnce(new Error("Claude Code did not answer in time."));
       const user = show();
       await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
       await user.click(await screen.findByRole("checkbox", { name: "Alpha" }));
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: "Agent (optional)" }),
-        "Claude Code",
+      await chooseAgent(user);
+      expect(await screen.findByText(/Couldn't list Claude Code's models:/u)).toHaveTextContent(
+        "Couldn't list Claude Code's models: Claude Code did not answer in time.",
       );
+      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+      // Saving still works, with the agent's own default.
+      await user.click(create());
+      expect(projects()[0].local.model).toBeNull();
+    });
+
+    it("tries again after a failure", async () => {
+      probeMock.mockRejectedValueOnce(new Error("No."));
+      const user = show();
+      await chooseAgent(user);
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      expect(probeMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("combobox", { name: "Model" })).toBeDisabled();
+    });
+
+    it("shows models it already knows at once, without asking again", async () => {
+      useAgentProgramsStore.setState({ profiles: [{ ...PROGRAM, knownModels: models("sonnet") }] });
+      const user = show();
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
+      await user.click(await screen.findByRole("checkbox", { name: "Alpha" }));
+      await chooseAgent(user);
       const model = screen.getByRole("combobox", { name: "Model" });
-      expect(within(model).getAllByRole("option")).toHaveLength(3);
+      expect(model).toBeEnabled();
+      expect(model).toHaveDisplayValue("Sonnet");
+      expect(probeMock).not.toHaveBeenCalled();
       await user.selectOptions(model, "Opus");
       await user.click(create());
       expect(projects()[0].local.model).toEqual({ configId: "model", value: "opus" });
     });
 
-    it("goes back to the last session's model when the program changes", async () => {
+    it("saves the preselected model when the person leaves it alone", async () => {
+      useAgentProgramsStore.setState({ profiles: [{ ...PROGRAM, knownModels: models("opus") }] });
+      const user = show();
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Relay");
+      await user.click(await screen.findByRole("checkbox", { name: "Alpha" }));
+      await chooseAgent(user);
+      await user.click(create());
+      expect(projects()[0].local.model).toEqual({ configId: "model", value: "opus" });
+    });
+
+    it("preselects the remembered model when the agent reports no current one", async () => {
       useAgentProgramsStore.setState({
-        profiles: [{ ...PROGRAM, knownModels: models(null) }, OTHER],
+        profiles: [
+          {
+            ...PROGRAM,
+            preferredModel: { configId: "model", value: "opus" },
+            knownModels: models(null),
+          },
+        ],
       });
       const user = show();
-      const agent = screen.getByRole("combobox", { name: "Agent (optional)" });
-      await user.selectOptions(agent, "Claude Code");
-      await user.selectOptions(screen.getByRole("combobox", { name: "Model" }), "Sonnet");
-      await user.selectOptions(agent, "Goose");
-      expect(screen.getByRole("combobox", { name: "Model" })).toHaveDisplayValue(
-        "As in your last session",
-      );
-      await user.selectOptions(agent, "Claude Code");
-      expect(screen.getByRole("combobox", { name: "Model" })).toHaveDisplayValue(
-        "As in your last session",
-      );
+      await chooseAgent(user);
+      expect(screen.getByRole("combobox", { name: "Model" })).toHaveDisplayValue("Opus");
+    });
+
+    it("asks again for models older than a day, showing the old ones meanwhile", async () => {
+      const old = new Date(Date.now() - 25 * 3_600_000).toISOString();
+      useAgentProgramsStore.setState({
+        profiles: [{ ...PROGRAM, knownModels: models("sonnet", old) }],
+      });
+      probeMock.mockReturnValue(new Promise(() => {}));
+      const user = show();
+      await chooseAgent(user);
+      expect(screen.getByRole("combobox", { name: "Model" })).toBeEnabled();
+      expect(probeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes back to the new agent's preselection when the agent changes", async () => {
+      useAgentProgramsStore.setState({
+        profiles: [
+          { ...PROGRAM, knownModels: models("sonnet") },
+          { ...OTHER, knownModels: models("opus") },
+        ],
+      });
+      const user = show();
+      await chooseAgent(user);
+      await user.selectOptions(screen.getByRole("combobox", { name: "Model" }), "Opus");
+      await chooseAgent(user, "Goose");
+      expect(screen.getByRole("combobox", { name: "Model" })).toHaveDisplayValue("Opus");
+      await chooseAgent(user);
+      expect(screen.getByRole("combobox", { name: "Model" })).toHaveDisplayValue("Sonnet");
     });
   });
 

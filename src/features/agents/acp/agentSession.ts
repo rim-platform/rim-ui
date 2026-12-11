@@ -220,6 +220,7 @@ export interface AgentSessionDeps {
     profileId: string,
     configId: string | null,
     options: { value: string; name: string }[],
+    current: string | null,
   ) => void;
 }
 
@@ -365,6 +366,42 @@ export function sessionModelName(
   return current ? current.name || current.modelId : null;
 }
 
+/** The models an agent offers, as its session settings list them. */
+export interface OfferedModels {
+  /** The id of the model config option, or `null` for the older model list. */
+  configId: string | null;
+  options: { value: string; name: string }[];
+  /** The value the agent reports as current. */
+  current: string | null;
+}
+
+/**
+ * The models a session's settings offer, from its model config option or else the older model
+ * list.
+ *
+ * @returns The models, or `null` when the agent offers none.
+ */
+export function offeredModels(
+  settings: Pick<AgentSessionSnapshot, "configOptions" | "models">,
+): OfferedModels | null {
+  const option = modelOption(settings.configOptions, null);
+  if (option) {
+    const choices = option.groups.flatMap((group) => group.choices);
+    return {
+      configId: option.id,
+      options: choices.map(({ value, name }) => ({ value, name })),
+      current: option.currentValue,
+    };
+  }
+  const { models } = settings;
+  if (settings.configOptions.length > 0 || !models) return null;
+  return {
+    configId: null,
+    options: models.availableModels.map(({ modelId, name }) => ({ value: modelId, name })),
+    current: models.currentModelId,
+  };
+}
+
 /**
  * The notice for a project's model the agent no longer offers.
  *
@@ -423,7 +460,7 @@ export function combineQueued(entries: readonly QueuedPrompt[]): PromptParts {
   return { text, context: subject ? { label, blocks, subject } : { label, blocks } };
 }
 
-function isAuthRequired(error: unknown): boolean {
+export function isAuthRequired(error: unknown): boolean {
   return error instanceof AcpRemoteError && error.code === AUTH_REQUIRED;
 }
 
@@ -884,22 +921,8 @@ export class AgentSession {
   private reportModels(profileId: string): void {
     const { modelsOffered } = this.deps;
     if (!modelsOffered) return;
-    const { configOptions, models } = this.snapshot;
-    const option = modelOption(configOptions, null);
-    if (option) {
-      const choices = option.groups.flatMap((group) => group.choices);
-      modelsOffered(
-        profileId,
-        option.id,
-        choices.map(({ value, name }) => ({ value, name })),
-      );
-    } else if (models) {
-      modelsOffered(
-        profileId,
-        null,
-        models.availableModels.map(({ modelId, name }) => ({ value: modelId, name })),
-      );
-    }
+    const offered = offeredModels(this.snapshot);
+    if (offered) modelsOffered(profileId, offered.configId, offered.options, offered.current);
   }
 
   /**

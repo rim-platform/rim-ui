@@ -7,6 +7,12 @@ vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
 
+vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => true }));
+vi.mock("../../agents/acp/agentModels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/acp/agentModels")>()),
+  probeAgentModels: () => new Promise(() => {}),
+}));
+
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { renderWithProviders } from "../../../test/utils";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
@@ -64,7 +70,7 @@ describe("ProjectSettings", () => {
     expect(save()).toBeEnabled();
   });
 
-  it("changes the model and keeps it when the agents' reading is turned on", async () => {
+  it("changes the model, keeping the saved one selected", async () => {
     useAgentProgramsStore.setState({
       profiles: [
         {
@@ -80,7 +86,8 @@ describe("ProjectSettings", () => {
           addedAt: "2026-12-01T00:00:00Z",
           knownModels: {
             configId: "model",
-            seenAt: "2026-12-11T08:00:00Z",
+            current: "sonnet",
+            seenAt: new Date().toISOString(),
             options: [
               { value: "sonnet", name: "Sonnet" },
               { value: "opus", name: "Opus" },
@@ -103,9 +110,7 @@ describe("ProjectSettings", () => {
     await user.selectOptions(model, "Opus");
     await user.click(save());
     expect(project().local.model).toEqual({ configId: "model", value: "opus" });
-    await user.selectOptions(model, "As in your last session");
-    await user.click(save());
-    expect(project().local.model).toBeNull();
+    expect(save()).toBeDisabled();
   });
 
   it("changes the places", async () => {

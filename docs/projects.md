@@ -15,12 +15,13 @@ how the app uses them.
    channels you join later too. Direct messages, groups and encrypted channels are not offered. A
    workspace on another server says that agents can't read it.
 4. **Folder** and **Agent** are optional: the folder the work is in, by its full path, and one of the
-   agent programs from Settings > Agents. The project only keeps them: it starts no agent. With an
-   agent chosen, a **Model** select follows: **As in your last session** (the model you last chose
-   in one of that agent's sessions, as before) or one of the models the agent offered in its latest
-   session. RIM learns an agent's models only from a session, so until you have started one with
-   it, the select says "Start a session with <agent> once to choose its model here." Choosing
-   another agent resets the model to **As in your last session**.
+   agent programs from Settings > Agents. The project only keeps them: it starts no session. With an
+   agent chosen, a **Model** select follows, in the desktop app. When you choose an agent, the
+   app starts it briefly in the background to ask which models it offers; nothing is sent to it,
+   no session is kept, and the list is remembered for a day. The model the agent starts with is
+   preselected, and the project keeps the one you leave selected. If the agent can't be started,
+   the form says why and offers **Try again**; saving still works, and the project then uses the
+   agent's own default. Choosing another agent preselects that agent's model.
 5. **Let this project's agents read these channels** is off at first. See "What agents can read in
    a project" below.
 6. Choose **Create project**. Its page opens.

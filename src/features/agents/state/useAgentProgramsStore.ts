@@ -22,6 +22,8 @@ export interface KnownModels {
   /** The id of the model config option they came from, or `null` for the older model list. */
   configId: string | null;
   options: KnownModel[];
+  /** The value the agent reported as current, or `null` when it reported none. */
+  current: string | null;
   /** When the session offered them, ISO 8601. */
   seenAt: string;
 }
@@ -111,6 +113,7 @@ export function cleanKnownModels(
   configId: string | null,
   options: readonly { value: string; name: string }[],
   seenAt: string,
+  current: string | null = null,
 ): KnownModels | null {
   const seen = new Set<string>();
   const kept: KnownModel[] = [];
@@ -120,13 +123,13 @@ export function cleanKnownModels(
     kept.push({ value, name: (name === "" ? value : name).slice(0, KNOWN_MODEL_NAME_LENGTH) });
     if (kept.length === KNOWN_MODELS_LIMIT) break;
   }
-  return kept.length === 0 ? null : { configId, options: kept, seenAt };
+  return kept.length === 0 ? null : { configId, options: kept, current, seenAt };
 }
 
 /** Reads stored known models, or `null` when they are missing or not well formed. */
 function readKnownModels(value: unknown): KnownModels | null {
   if (typeof value !== "object" || value === null) return null;
-  const { configId, options, seenAt } = value as Record<string, unknown>;
+  const { configId, options, seenAt, current } = value as Record<string, unknown>;
   if (configId !== null && !isString(configId)) return null;
   if (!Array.isArray(options)) return null;
   const valid: { value: string; name: string }[] = [];
@@ -135,7 +138,12 @@ function readKnownModels(value: unknown): KnownModels | null {
     const { value: chosen, name } = option as Record<string, unknown>;
     if (isString(chosen) && isString(name)) valid.push({ value: chosen, name });
   }
-  return cleanKnownModels(configId, valid, isString(seenAt) ? seenAt : new Date(0).toISOString());
+  return cleanKnownModels(
+    configId,
+    valid,
+    isString(seenAt) ? seenAt : new Date(0).toISOString(),
+    isString(current) ? current : null,
+  );
 }
 
 /**

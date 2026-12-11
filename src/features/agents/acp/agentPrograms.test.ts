@@ -328,7 +328,12 @@ describe("migrateAgentPrograms", () => {
       seenAt,
       options: [{ value: "a", name: "A" }, { value: "a", name: "Again" }, { value: 3 }, null],
     });
-    expect(kept).toEqual({ configId: "model", seenAt, options: [{ value: "a", name: "A" }] });
+    expect(kept).toEqual({
+      configId: "model",
+      seenAt,
+      current: null,
+      options: [{ value: "a", name: "A" }],
+    });
     const cut = read({ configId: null, seenAt, options: many });
     expect(cut?.options).toHaveLength(50);
     expect(cut?.options[0].name).toHaveLength(80);
