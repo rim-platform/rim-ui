@@ -1977,6 +1977,12 @@ export type Mutation = {
    * workspace; anyone else gets `FORBIDDEN`.
    */
   deletePipeline: Scalars['Boolean']['output'];
+  /**
+   * Delete one of the signed-in person's projects, deleted at `editedAt` on their device, by
+   * the same rule as `saveProject`: the deletion is kept until an edit made later replaces
+   * it. `FORBIDDEN` for a person from another server.
+   */
+  deleteProject: SaveProjectAnswer;
   deleteUserCommand: Scalars['Boolean']['output'];
   /**
    * Delete the workspace for good: its members, channels and conversations with their
@@ -2321,6 +2327,14 @@ export type Mutation = {
    * layout fails; `FORBIDDEN` for a person from another server.
    */
   saveHomeLayout: HomeLayoutSaved;
+  /**
+   * Save one of the signed-in person's projects, edited at `editedAt` on their device. The
+   * stored project is kept instead when its `editedAt` is later, a deleted one included, an
+   * `editedAt` later than the server's clock counting as the clock; `stored` says which.
+   * `VALIDATION` names the check a project fails, and refuses a save past the limits;
+   * `FORBIDDEN` for a person from another server.
+   */
+  saveProject: SaveProjectAnswer;
   /**
    * The old device's sealed answer, carrying the new device's certificate. The link then
    * lives another 10 minutes.
@@ -2764,6 +2778,12 @@ export type MutationDeletePipelineArgs = {
 };
 
 
+export type MutationDeleteProjectArgs = {
+  editedAt: Scalars['DateTime']['input'];
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteUserCommandArgs = {
   input: DeleteUserCommandInput;
 };
@@ -3105,6 +3125,12 @@ export type MutationRotateIdentityKeyArgs = {
 export type MutationSaveHomeLayoutArgs = {
   editedAt: Scalars['DateTime']['input'];
   layout: Scalars['JSON']['input'];
+};
+
+
+export type MutationSaveProjectArgs = {
+  editedAt: Scalars['DateTime']['input'];
+  project: ProjectInput;
 };
 
 
@@ -3721,6 +3747,69 @@ export type ProfileCard = {
 };
 
 /**
+ * One of the signed-in person's projects, kept on their home server so it syncs between their
+ * devices. A deleted one keeps its id and `editedAt` with no name, places or links, so a device
+ * removes it.
+ */
+export type Project = {
+  /** Whether it was deleted. */
+  deleted: Scalars['Boolean']['output'];
+  /**
+   * When the person made the edit or deleted it, never later than the server's clock when it
+   * was stored.
+   */
+  editedAt: Scalars['DateTime']['output'];
+  /** The project's id, a UUID the client made. */
+  id: Scalars['ID']['output'];
+  /** Its links; null when it was deleted. */
+  links?: Maybe<Array<ProjectLink>>;
+  /** The project's name, 1 to 80 characters; null when it was deleted. */
+  name?: Maybe<Scalars['String']['output']>;
+  /**
+   * The workspaces it holds, keyed by workspace id: `{ "<id>": { "all": Boolean,
+   * "channelIds": [ID] } }`; null when it was deleted.
+   */
+  places?: Maybe<Scalars['JSON']['output']>;
+};
+
+/** A project to save: its id, name, places and links. */
+export type ProjectInput = {
+  /** The project's id, a UUID the client made. */
+  id: Scalars['ID']['input'];
+  /** Its links, at most 20. */
+  links: Array<ProjectLinkInput>;
+  /** The project's name, 1 to 80 characters after trimming, with no control characters. */
+  name: Scalars['String']['input'];
+  /**
+   * The workspaces it holds, at most 50, keyed by workspace id: `{ "<id>": { "all": Boolean,
+   * "channelIds": [ID] } }`, at most 200 channels each and none when `all` is true.
+   */
+  places: Scalars['JSON']['input'];
+};
+
+/** A link kept with a project. */
+export type ProjectLink = {
+  /** What the link is called, 1 to 80 characters. */
+  label: Scalars['String']['output'];
+  /** An absolute `http` or `https` URL. */
+  url: Scalars['String']['output'];
+};
+
+/** A link to keep with a project. */
+export type ProjectLinkInput = {
+  /** What the link is called, 1 to 80 characters after trimming, with no control characters. */
+  label: Scalars['String']['input'];
+  /** An absolute `http` or `https` URL of at most 2048 characters. */
+  url: Scalars['String']['input'];
+};
+
+/** The answer to `projects`. */
+export type ProjectsAnswer = {
+  /** Every project stored for the person, deleted ones included. */
+  projects: Array<Project>;
+};
+
+/**
  * A workspace's public link as its Owner sees it: the settings, the link itself, which the
  * Owner can copy again at any time, and how it is used.
  */
@@ -4002,6 +4091,11 @@ export type Query = {
    * space included); an empty list for any other principal. At most 100 ids.
    */
   principalDevices: Array<PrincipalDevices>;
+  /**
+   * The signed-in person's projects, deleted ones included so a device removes them.
+   * `FORBIDDEN` for a person from another server, whose projects live at their own server.
+   */
+  projects: ProjectsAnswer;
   /**
    * The workspace's public link, its settings and how it is used, for its Owner (`FORBIDDEN`
    * for anyone else; `VALIDATION` for the direct space and the server's default workspace).
@@ -4698,6 +4792,17 @@ export type RotateIdentityKeyInput = {
   /** Device certificate under the new identity key. Required for a recovery rotation. */
   device?: InputMaybe<SignedStatementInput>;
   entry: SignedStatementInput;
+};
+
+/** The answer to `saveProject` and `deleteProject`. */
+export type SaveProjectAnswer = {
+  /** The project just stored, or the stored one that was kept. */
+  project: Project;
+  /**
+   * True when the change sent was stored; false when the stored project had a later
+   * `editedAt` and is returned instead.
+   */
+  stored: Scalars['Boolean']['output'];
 };
 
 /** A sealed message exactly as it was sent. */
