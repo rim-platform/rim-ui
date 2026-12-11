@@ -29,7 +29,7 @@ import { queryKeys } from "../../../core/query/keys";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import { useNotificationSettingsStore } from "../../notifications/state/useNotificationSettingsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { ADD_AGAIN } from "../acp/agentSession";
+import { ADD_AGAIN, sessionGoneSentence } from "../acp/agentSession";
 import { inQuietHours } from "../runtime/agentSessionNotifications";
 import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
 import {
@@ -142,16 +142,38 @@ describe("agent sessions store", () => {
       cwd: "/home/a/project",
       acpSessionId: "sess_1",
       title: null,
-      canReopen: true,
+      // An agent keeps a session only from its first prompt.
+      canReopen: false,
     });
     const long = `Check what is in #incidents ${"and then some more ".repeat(10)}`;
     await agentSessionOf(key)!.prompt(long);
+    expect(useAgentSessionsStore.getState().recent[0].canReopen).toBe(true);
     const title = useAgentSessionsStore.getState().recent[0].title!;
     expect(title).toHaveLength(80);
     expect(title.startsWith("Check what is in #incidents and then")).toBe(true);
     expect(title.endsWith("…")).toBe(true);
     agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Incident summary" });
     expect(useAgentSessionsStore.getState().recent[0].title).toBe("Incident summary");
+  });
+
+  it("offers no reopening of a session nothing was sent in, nor of one the agent lost", async () => {
+    const key = await started();
+    await stopAllAgentSessions();
+    expect(reopenAgentSession(key)).toBe("cannot_reopen");
+
+    // An entry kept as reopenable whose session the agent has no record of.
+    const store = useAgentSessionsStore.getState();
+    store.upsert({ ...store.recent[0], canReopen: true });
+    agent.on("session/load", (_params, id) => {
+      queueMicrotask(() => agent.fail(id, -32002, "Resource not found"));
+      return undefined;
+    });
+    expect(reopenAgentSession(key)).toBeNull();
+    await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("failed"));
+    expect(agentSessionOf(key)?.getSnapshot().error).toBe(sessionGoneSentence("Fake Agent"));
+    await vi.waitFor(() =>
+      expect(useAgentSessionsStore.getState().recent[0].canReopen).toBe(false),
+    );
   });
 
   it("finds a stored profile's allowed path before starting it", async () => {
@@ -286,6 +308,8 @@ describe("agent sessions store", () => {
         title: "Titled",
         projectId: "a",
       });
+      agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+      await agentSessionOf(key)!.prompt("Hello");
 
       await stopAllAgentSessions();
       expect(useRunningAgentSessionsStore.getState().projectIds).toEqual({});

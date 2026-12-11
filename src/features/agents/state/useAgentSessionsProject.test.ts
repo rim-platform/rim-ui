@@ -189,6 +189,8 @@ describe("sessions in a project read with the project's identity", () => {
   it("reopens a session with the same identity", async () => {
     const key = startAgentSession(PROFILE, "/home/a/project", "relay");
     await ready(key);
+    agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+    await agentSessionOf(key)!.prompt("Hello");
     const token = identityToken("relay");
     await stopAllAgentSessions();
     expect(reopenAgentSession(key)).toBeNull();
