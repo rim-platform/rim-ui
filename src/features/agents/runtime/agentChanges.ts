@@ -264,7 +264,7 @@ export function createAgentChanges(deps: AgentChangesDeps): AgentChanges {
           ? null
           : await grantedWorkspace(agent, workspaceId, channelId);
       if (workspaceId === null || channelId === null || workspace === null) {
-        return ended(entry(call, "refused"), denied());
+        return ended(entry(call, "refused"), denied(agent));
       }
 
       if (deps.busy()) return BUSY;

@@ -74,7 +74,9 @@ the project's channels and workspaces, and nothing else; while it is off, they c
 A whole workspace in the project includes its private channels you're in and the channels you join
 later, and the checkbox says so. A workspace on another server stays in the project, but agents
 can't read it. Turning reading off, or taking a channel out of the project, applies to the agent's
-next request.
+next request. An identity that may read nothing, or asks for a channel outside its grants, is
+told to ask you to change it in the project's settings under **What agents can read**, never in
+Settings > Agents.
 
 When a session's agent asks for a channel its identity can't read, the offer to let it read says
 it is for the project: **Let the agents of** the project **read** the channel, which is added to the

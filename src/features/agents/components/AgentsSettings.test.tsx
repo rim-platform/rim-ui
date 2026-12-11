@@ -424,6 +424,9 @@ describe("AgentsSettings", () => {
       );
       expect(useProjectsStore.getState().projects[0].local.identities).toEqual({});
       expect(useAgentProgramsStore.getState().profiles).toHaveLength(1);
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith("Disconnected Claude Code in Relay"),
+      );
     });
   });
 
