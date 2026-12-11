@@ -262,6 +262,19 @@ interface ProjectsState {
 /** A sync with nothing to send and nothing refused. */
 export const EMPTY_SYNC: ProjectSync = { pending: {}, refused: {} };
 
+/** A control character, such as a tab, which a project's name or a link's title may not hold. */
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/** Whether `text` holds a control character, such as a tab. */
+export function hasControlCharacter(text: string): boolean {
+  return CONTROL_CHARACTER.test(text);
+}
+
+/** `text` without its control characters. */
+export function withoutControlCharacters(text: string): string {
+  return text.replace(/\p{Cc}/gu, "");
+}
+
 /**
  * Reads a web address.
  *

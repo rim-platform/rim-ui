@@ -110,15 +110,16 @@ afterEach(() => {
 });
 
 describe("mapping to the server", () => {
-  it("sends the workspaces held, a whole one without channels, and labels links by title or host", () => {
-    const project = makeProject("p", "Relay", {
+  it("sends the workspaces held, a whole one without channels, and labels links by title or host, without control characters", () => {
+    const project = makeProject("p", "Re\tlay", {
       w1: { all: true, channelIds: ["c1"] },
       w2: { all: false, channelIds: ["c2", "c3", "c2"] },
       w3: { all: false, channelIds: [] },
     });
     project.about.links = [
       { id: "l1", title: "  Board  ", url: "https://example.org/board" },
-      { id: "l2", title: " ", url: "https://docs.example.org/a" },
+      { id: "l2", title: " \u0007", url: "https://docs.example.org/a" },
+      { id: "l4", title: "Pasted\ttitle", url: "https://example.org/pasted" },
       { id: "l3", title: "x".repeat(100), url: "https://example.org/" },
     ];
     expect(toServerProject(project)).toEqual({
@@ -131,6 +132,7 @@ describe("mapping to the server", () => {
       links: [
         { label: "Board", url: "https://example.org/board" },
         { label: "docs.example.org", url: "https://docs.example.org/a" },
+        { label: "Pastedtitle", url: "https://example.org/pasted" },
         { label: "x".repeat(80), url: "https://example.org/" },
       ],
     });

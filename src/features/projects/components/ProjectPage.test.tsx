@@ -38,7 +38,7 @@ import {
   PROJECT_LINKS_LIMIT,
   useProjectsStore,
 } from "../state/useProjectsStore";
-import { WEB_ADDRESS_NEEDED, WEB_ADDRESS_TOO_LONG } from "./ProjectLinks";
+import { TITLE_CONTROL_CHARACTER, WEB_ADDRESS_NEEDED, WEB_ADDRESS_TOO_LONG } from "./ProjectLinks";
 import { ProjectPage } from "./ProjectPage";
 
 const SERVED: ServedWorkspaces = {
@@ -228,6 +228,18 @@ describe("ProjectPage", () => {
     expect(openExternalUrl).toHaveBeenCalledWith("https://example.org/docs");
 
     await user.click(screen.getByRole("button", { name: "Remove Docs" }));
+    expect(links()).toEqual([]);
+  });
+
+  it("refuses a title holding a control character", async () => {
+    const user = show();
+    await user.click(screen.getByRole("button", { name: "Add a link" }));
+    await user.click(screen.getByRole("textbox", { name: "Title" }));
+    await user.paste("Board\there");
+    await user.type(screen.getByRole("textbox", { name: "URL" }), "https://example.org/");
+    await user.click(screen.getByRole("button", { name: "Add link" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(TITLE_CONTROL_CHARACTER);
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveAttribute("aria-invalid", "true");
     expect(links()).toEqual([]);
   });
 

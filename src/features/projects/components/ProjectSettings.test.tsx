@@ -27,7 +27,7 @@ import {
   PROJECT_WORKSPACES_LIMIT,
   useProjectsStore,
 } from "../state/useProjectsStore";
-import { TOO_MANY_CHANNELS, TOO_MANY_WORKSPACES } from "./ProjectForm";
+import { NAME_CONTROL_CHARACTER, TOO_MANY_CHANNELS, TOO_MANY_WORKSPACES } from "./ProjectForm";
 import { ProjectPage } from "./ProjectPage";
 
 const project = () => useProjectsStore.getState().projects[0];
@@ -129,6 +129,16 @@ describe("ProjectSettings", () => {
       w1: { all: false, channelIds: ["c1"] },
       w2: { all: true, channelIds: [] },
     });
+  });
+
+  it("refuses a name holding a control character", async () => {
+    const user = show();
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.click(name);
+    await user.paste("\tnext");
+    await user.click(save());
+    expect(screen.getByRole("alert")).toHaveTextContent(NAME_CONTROL_CHARACTER);
+    expect(project().about.name).toBe("Relay");
   });
 
   it("refuses more workspaces than a project holds", async () => {

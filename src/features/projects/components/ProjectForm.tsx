@@ -16,6 +16,7 @@ import { isEmptyPlaces, samePlaces, workspaceIdsOf } from "../state/projectPlace
 import {
   BRIEF_PROMPT_LENGTH,
   DEFAULT_BRIEF_PROMPT,
+  hasControlCharacter,
   PROJECT_CHANNELS_LIMIT,
   PROJECT_NAME_LENGTH,
   PROJECT_WORKSPACES_LIMIT,
@@ -31,6 +32,9 @@ const FIELD_CLASS =
 
 /** What the form says of a project without a name. */
 export const NAME_NEEDED = "Write a name for the project.";
+
+/** What the form says of a name that holds a control character, such as a tab. */
+export const NAME_CONTROL_CHARACTER = "Leave tabs and other control characters out of the name.";
 
 /** What the form says of a project that covers nothing. */
 export const PLACE_NEEDED = "Choose at least one workspace or channel.";
@@ -192,7 +196,12 @@ export function ProjectForm({
 
   const submit = () => {
     const found: Problems = {
-      name: input.name === "" ? NAME_NEEDED : undefined,
+      name:
+        input.name === ""
+          ? NAME_NEEDED
+          : hasControlCharacter(input.name)
+            ? NAME_CONTROL_CHARACTER
+            : undefined,
       places: placesProblem(input.places),
       folder: input.folder !== null && !isFullPath(input.folder) ? FOLDER_NEEDED : undefined,
     };

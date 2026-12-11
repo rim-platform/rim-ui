@@ -34,6 +34,7 @@ import {
   readPlaces,
   readWebAddress,
   useProjectsStore,
+  withoutControlCharacters,
   type Project,
   type ProjectLink,
 } from "../state/useProjectsStore";
@@ -103,9 +104,9 @@ function hostname(url: string): string {
 }
 
 /**
- * A project's synced part as the server takes it: the workspaces it holds anything of, with no
- * channels where it holds the whole workspace and each channel once, and links labelled by their
- * title or else their host.
+ * A project's synced part as the server takes it: the name without control characters, the
+ * workspaces it holds anything of, with no channels where it holds the whole workspace and each
+ * channel once, and links labelled by their title, without control characters, or else their host.
  */
 export function toServerProject(project: Pick<Project, "id" | "about">): ServerProjectInput {
   const places = Object.fromEntries(
@@ -118,10 +119,12 @@ export function toServerProject(project: Pick<Project, "id" | "about">): ServerP
   );
   return {
     id: project.id,
-    name: project.about.name,
+    name: withoutControlCharacters(project.about.name),
     places,
     links: project.about.links.map((link) => ({
-      label: link.title.trim().slice(0, LABEL_LENGTH) || hostname(link.url).slice(0, LABEL_LENGTH),
+      label:
+        withoutControlCharacters(link.title).trim().slice(0, LABEL_LENGTH) ||
+        hostname(link.url).slice(0, LABEL_LENGTH),
       url: link.url,
     })),
   };
