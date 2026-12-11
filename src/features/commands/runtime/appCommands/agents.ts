@@ -42,6 +42,7 @@ import {
   ASK_AGENT_ABOUT_MESSAGE,
   APPROVE_AGENT_PAIRING,
   APPROVE_AGENT_REQUEST,
+  BRIEF_PROJECT,
   CONNECT_AGENT,
   NEW_CLOUD_TASK,
   OPEN_AGENT_SESSIONS,
@@ -53,6 +54,7 @@ import {
   STOP_AGENT_SESSION,
   WRAP_UP_PROJECT,
 } from "./agentCommandIds";
+import { fillBriefPrompt } from "../../../projects/runtime/briefMe";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { localCommand } from "./localCommand";
@@ -306,6 +308,12 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "Fill in the request for a handoff note in this project session",
   ),
   localCommand(
+    BRIEF_PROJECT,
+    "Agents",
+    "Brief Me on This Project…",
+    "Fill in the brief prompt in a new project session",
+  ),
+  localCommand(
     ASK_AGENT_ABOUT_MESSAGE,
     "Agents",
     "Ask Agent About Message…",
@@ -450,6 +458,11 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       fillComposer: { ...state.fillComposer, [key]: WRAP_UP_PROMPT },
       focusComposerKey: key,
     }));
+  },
+  // Only fills the composer: the project's Brief me button is what attaches its messages.
+  [BRIEF_PROJECT]: () => {
+    if (!canStartAgents()) return;
+    fillBriefPrompt();
   },
   [ASK_AGENT_ABOUT_MESSAGE]: askAbout(true),
   [ASK_AGENT_ABOUT_CONVERSATION]: askAbout(false),

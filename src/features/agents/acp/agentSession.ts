@@ -216,7 +216,8 @@ export interface AgentSessionDeps {
 
 /**
  * What the person attached to a prompt besides their words: links and hints that name what it is
- * about, never content from RIM.
+ * about, or, for a project's brief, its last handoff note and the messages its identity read and
+ * recorded, framed as other people's writing.
  */
 export interface PromptContext {
   /** What the chip said, kept with the prompt in the transcript. */

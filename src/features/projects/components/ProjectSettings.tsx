@@ -39,7 +39,11 @@ export function ProjectSettings({ project }: { project: Project }) {
             initial={{ name: about.name, places: about.places, ...local }}
             submitLabel="Save changes"
             readCheck={false}
-            onSubmit={(input) => useProjectsStore.getState().change(id, input)}
+            briefPrompt={local.briefPrompt}
+            onSubmit={(input, briefPrompt) => {
+              useProjectsStore.getState().change(id, input);
+              useProjectsStore.getState().setBriefPrompt(id, briefPrompt);
+            }}
           />
           <ProjectAgentsSection project={project} />
           <div className="border-t border-rim-line pt-6">
