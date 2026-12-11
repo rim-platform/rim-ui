@@ -380,6 +380,23 @@ export function combineQueued(entries: readonly QueuedPrompt[]): PromptParts {
   return { text, context: subject ? { label, blocks, subject } : { label, blocks } };
 }
 
+/** The JSON-RPC code an agent answers `session/load` with when it has no such session. */
+export const RESOURCE_NOT_FOUND = -32002;
+
+/**
+ * The sentence for a session the agent no longer has, or never kept.
+ *
+ * @param name - What the person calls the agent.
+ */
+export function sessionGoneSentence(name: string): string {
+  return `${name} has no record of this session: an agent keeps a session only once something was sent in it. Start a new session instead.`;
+}
+
+/** Whether the agent answered that it has no such session. */
+export function isSessionGone(error: unknown): boolean {
+  return error instanceof AcpRemoteError && error.code === RESOURCE_NOT_FOUND;
+}
+
 function isAuthRequired(error: unknown): boolean {
   return error instanceof AcpRemoteError && error.code === AUTH_REQUIRED;
 }
@@ -404,6 +421,13 @@ export class AgentSession {
   private connection: AcpConnection | null = null;
   private client: AcpClient | null = null;
   private stopping = false;
+  /** Set when the agent had no record of the session asked to reopen. */
+  private gone = false;
+
+  /** Whether reopening failed because the agent had no record of the session. */
+  wasGone(): boolean {
+    return this.gone;
+  }
   private started = false;
   private nextItem = 0;
   private nextPermission = 0;
@@ -548,7 +572,12 @@ export class AgentSession {
     } catch (error) {
       if (this.isOver()) return;
       if (isAuthRequired(error)) this.change({ needsSignIn: true });
-      this.fail(this.startFailure(error, profile));
+      if (reopen !== undefined && isSessionGone(error)) {
+        this.gone = true;
+        this.fail(sessionGoneSentence(profile.name));
+      } else {
+        this.fail(this.startFailure(error, profile));
+      }
       await this.connection?.stop().catch(() => {});
     }
   }
