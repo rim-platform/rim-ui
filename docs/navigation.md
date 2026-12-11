@@ -16,10 +16,9 @@ choices, such as the hidden conversation list and zen mode, are never changed by
 | medium | 760 to 1099 px | The side panel stays. A thread, the pinned messages and a plugin panel in the tool panel slot open over the right of the main area, up to 420 px wide, full height. Escape closes the one in front, and focus returns to where it was. |
 | narrow | under 760 px | The workspace rail and tool panel are hidden. The top bar stays, 48 px high: the menu button at its left opens them as a drawer over the main area, then the search field, Plugins and Notifications. Below 400 px the search field says only "Search" and its accessible name stays "Search or run a command". Back and Forward are hidden. A press outside the drawer, Escape, or choosing a conversation, a page or a plugin panel closes it. A thread, the pinned messages and a plugin panel fill the main area. Settings lists its sections in one menu above the content. |
 
-The drawer holds the same workspace rail (Home, Projects in the desktop app, direct messages, the
-workspaces, audit log, settings, account menu) and conversation list as the wide layout. When a
-member list or a new-message or new-channel dialog is asked for in a narrow window, the drawer
-opens to show it.
+The drawer holds the same workspace rail (Home, Projects, direct messages, the workspaces, audit
+log, settings, account menu) and conversation list as the wide layout. When a member list or a
+new-message or new-channel dialog is asked for in a narrow window, the drawer opens to show it.
 The notification inbox opens under the top bar at every width.
 
 ## The top bar
@@ -70,9 +69,9 @@ gestures and no bottom bar.
 | Home | Home at the top of the workspace rail | `workspace.open_home` |
 | Editing Home | Edit Home on Home, where the server keeps Home layouts | `workspace.edit_home`, from the command palette only |
 | Unreads | See all unread on Home; Unreads above the channels in the conversation list, while something is unread | `workspace.open_unreads` |
-| Projects, in the desktop app | Projects on the workspace rail, under Home, opens the project opened last, or the list; All projects on a project's page opens the list | `workspace.open_projects` |
-| New project, in the desktop app | New project on the list of projects | `workspace.new_project` |
-| Switching projects, in the desktop app | A project's name on its page or in its settings; Ctrl+Shift+P from anywhere | `workspace.switch_project` |
+| Projects | Projects on the workspace rail, under Home, opens the project opened last, or the list; All projects on a project's page opens the list | `workspace.open_projects` |
+| New project | New project on the list of projects | `workspace.new_project` |
+| Switching projects | A project's name on its page or in its settings; Ctrl+Shift+P from anywhere | `workspace.switch_project` |
 | A project's settings | The gear on the project's page | none |
 | Audit log | Audit log at the foot of the workspace rail, while a workspace other than the direct space is open | `workspace.open_audit_log` |
 | Message requests | Requests row in the conversation list | `workspace.open_message_requests` |

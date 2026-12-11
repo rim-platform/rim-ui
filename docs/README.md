@@ -26,8 +26,9 @@ them.
   pane.
 - `home.md`: making Home your own, Home's boxes, editing them, what each device keeps, and two
   devices editing at once.
-- `projects.md`: keeping the workspaces, channels, folder and links of one piece of work together
-  in the desktop app: making a project, its page, its settings and where it is kept.
+- `projects.md`: keeping the workspaces, channels, folder and links of one piece of work together:
+  making a project, its page, its settings, how it syncs between your devices, the web, and where
+  it is kept.
 - `navigation.md`: the window width classes, the navigation drawer, and every way into each page
   and panel.
 - `keyboard.md`: how a key is resolved, keybind profiles and the Vim layer.

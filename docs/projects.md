@@ -1,9 +1,10 @@
 # Projects
 
 A project keeps the workspaces, channels, folder and links of one piece of work together, so that
-what is new in it is in one place. Projects are yours alone and are in the desktop app only. The
-rules they follow are in rim-server's `docs/specs/agent-data-flow-v1.md`, "Projects"; this page is
-how the app uses them.
+what is new in it is in one place. Projects are yours alone, and your devices share them through
+your home server. The web app has them too, without their agent parts (see "On the web"). The
+rules they follow are in rim-server's `docs/specs/agent-data-flow-v1.md`, "Projects", and what the
+home server keeps is in rim-server's `docs/projects.md`; this page is how the app uses them.
 
 ## Make a project
 
@@ -13,7 +14,8 @@ how the app uses them.
 3. Under **Workspaces and channels**, tick a whole workspace, or open it with the arrow beside its
    name and tick single channels. A project needs at least one. A whole workspace covers the
    channels you join later too. Direct messages, groups and encrypted channels are not offered. A
-   workspace on another server says that agents can't read it.
+   workspace on another server says that agents can't read it. A project holds at most 50
+   workspaces and at most 200 channels of one workspace.
 4. **Folder** and **Agent** are optional: the folder the work is in, by its full path, and one of the
    agent programs from Settings > Agents. The project only keeps them: it starts no session. With an
    agent chosen, a **Model** select follows, in the desktop app. When you choose an agent, the
@@ -26,7 +28,8 @@ how the app uses them.
    a project" below.
 6. Choose **Create project**. Its page opens.
 
-You can have up to 100 projects.
+You can have up to 100 projects. On the web the form has only the name and the places (see "On
+the web").
 
 ## The project's page
 
@@ -40,7 +43,8 @@ Beside it, or below it in a narrow window, are:
 
 - **Channels**: the project's channels and workspaces, each opening when you choose it.
 - **Folder and links**: the project's folder, and up to 20 links to web pages, which open in your
-  browser. **Add a link** takes a title and an `http://` or `https://` address.
+  browser. **Add a link** takes a title and an `http://` or `https://` address of at most 2,048
+  characters.
 
 **All projects** opens the list: every project by name, with its places and how many mentions and
 new messages it has. **Projects** on the rail (`workspace.open_projects`) opens the project you had
@@ -214,11 +218,48 @@ it.
 **Delete project…** asks first. It deletes only the project: its channels, folder and files stay as
 they are. The identities its agents read with are disconnected.
 
+## Your other devices
+
+A project's name, its workspaces and channels, and its links are kept on your home server, so each
+of your devices shows the same projects. Make, change or delete a project on one device, and the
+others show it the next time they read the list: when you sign in or unlock RIM, when the
+connection to the server comes back, when you open Projects or a project's page, and when RIM's
+window comes to the front, at most once a minute.
+
+What stays on each device: the project's folder, its agent and model, whether its agents may read,
+its handoff notes, its last brief, what Brief me asks, and the identities its agents read with. A
+project made on another device starts on this one with none of them; set them in its settings.
+Deleting a project on any device deletes it on all of them, and each device disconnects the
+identities it made for it and takes its boxes off Home.
+
+**Newest edit wins.** Each change carries the time you made it. A change made while the server
+could not be reached waits on the device, and is sent with that time once it can be. When two
+devices changed the same project, the later change is kept and the other device shows it; a
+project changed after it was deleted elsewhere comes back with that change.
+
+**Older servers.** A server that doesn't keep projects is never asked: projects stay on the device
+they were made on, as before, and changes wait until the server is updated. Signed in at a server
+other than your home server, projects stay on that device.
+
+**When the server refuses a project.** The server keeps at most 100 projects, and checks each one
+as rim-server's `docs/projects.md` says; the app checks the same before saving where it can. When
+the server still refuses a project, its page says "Not synced to your other devices:" with the
+server's reason. The project stays on this device and is sent again after its next change.
+
+## On the web
+
+The web app shows your projects, their pages and settings, and makes, changes and deletes them. It
+has no sessions, handoff notes, Brief me or Wrap up, and no folder, agent, model or read setting:
+a project's page says "Sessions, notes, Brief me and Wrap up are in the desktop app." Saving a
+project on the web keeps those desktop settings as they are.
+
 ## Where projects are kept
 
-The project's model belongs to the device, like its agent and folder.
+On each device, sealed with your account's data key, like the rest of what the app keeps for your
+account, with the changes not yet sent. The project's model belongs to the device, like its agent
+and folder.
 
-On this device, sealed with your account's data key, like the rest of what the app keeps for your
-account, handoff notes and the last brief included. A project keeps only its last complete brief,
-up to 20,000 characters, with the ids of the messages RIM gave it, until the next one replaces it. No server gets them, they are not on your other devices, and
-nobody else sees them. The built-in assistant is told that a project is open, never its name.
+Handoff notes and the last brief stay on the device. A project keeps only its last complete brief,
+up to 20,000 characters, with the ids of the messages RIM gave it, until the next one replaces it.
+No server gets them, they are not on your other devices, and nobody else sees them. The built-in
+assistant is told that a project is open, never its name.

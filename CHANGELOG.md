@@ -24,11 +24,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
-- Projects in the desktop app: keep the workspaces, channels, folder and links of one piece of
-  work together, and see what is new in all of them on one page. Open Projects from the workspace
-  rail, under Home. A project stays on your device and reaches no server. Switch between
-  projects from the project's name, or with Ctrl+Shift+P. Start agent sessions in a project from
-  its page, which lists them and opens them again in the same project. Leave a handoff note of
+- Projects: keep the workspaces, channels, folder and links of one piece of work together, and
+  see what is new in all of them on one page. Open Projects from the workspace rail, under Home.
+  Switch between projects from the project's name, or with Ctrl+Shift+P. Start agent sessions in
+  a project from its page, which lists them and opens them again in the same project. Leave a handoff note of
   what is done, what is open and what comes next: write it yourself, or choose Wrap up in a
   project session to have the agent draft it, and see it on the project's page when you come back.
   Agents read only what you allow in each project: each program reads with a separate identity in
@@ -38,6 +37,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   handoff note and the project's new messages, which RIM reads as the project's identity and
   records first; the last brief stays on the page, with the messages it was given. Add a Project
   box to Home to see a project's brief or note, what is new in it and whether it needs you.
+- Projects sync between your devices through your home server, newest edit winning, and are on
+  the web too, without their agent parts: sessions, notes, Brief me, Wrap up, the folder, the agent
+  and its model stay in the desktop app and on the device. A server without projects keeps them
+  on the device they were made on until it is updated.
 
 ### Changed
 
