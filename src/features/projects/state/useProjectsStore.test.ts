@@ -7,13 +7,29 @@ import { unlockTestVault } from "../../../test/accountVault";
 import { makeProject } from "../__fixtures__/projects";
 import { NOTE_FIELD_LENGTH } from "./handoffNote";
 import {
+  BRIEF_LENGTH,
+  BRIEF_PROMPT_LENGTH,
+  DEFAULT_BRIEF_PROMPT,
   migrateProjects,
   PROJECT_NOTES_LIMIT,
   readWebAddress,
   useProjectsStore,
   type HandoffNote,
+  type ProjectBrief,
   type ProjectInput,
 } from "./useProjectsStore";
+
+const BRIEF: ProjectBrief = {
+  askedAt: "2026-12-11T07:40:00.000Z",
+  readyAt: "2026-12-11T07:47:00.000Z",
+  sessionKey: "s1",
+  agentName: "Claude Code",
+  text: "**Start with #384.**",
+  given: [{ workspaceId: "w1", channelId: "c1", messageId: "m1" }],
+  channels: 1,
+  cut: false,
+  unreadable: 0,
+};
 
 const INPUT: ProjectInput = {
   name: "RIM relay",
@@ -45,6 +61,8 @@ describe("useProjectsStore", () => {
         notes: [],
         identities: {},
         ownRimConnections: {},
+        brief: null,
+        briefPrompt: null,
       },
     });
   });
@@ -175,6 +193,43 @@ describe("useProjectsStore", () => {
     });
   });
 
+  describe("briefs", () => {
+    it("keeps the last brief, replacing the one before, through a change", () => {
+      const id = store().add(INPUT);
+      expect(store().setBrief(id, BRIEF)).toBe(true);
+      const next = { ...BRIEF, sessionKey: "s2", text: "Newer", given: [] };
+      expect(store().setBrief(id, next)).toBe(true);
+      store().change(id, { ...INPUT, agentsRead: true });
+      expect(store().projects[0].local.brief).toEqual(next);
+    });
+
+    it("never replaces the kept brief with an empty one", () => {
+      const id = store().add(INPUT);
+      store().setBrief(id, BRIEF);
+      expect(store().setBrief(id, { ...BRIEF, text: "  \n " })).toBe(false);
+      expect(store().setBrief("nowhere", BRIEF)).toBe(false);
+      expect(store().projects[0].local.brief).toEqual(BRIEF);
+    });
+
+    it("cuts a long brief to its length", () => {
+      const id = store().add(INPUT);
+      store().setBrief(id, { ...BRIEF, text: "x".repeat(BRIEF_LENGTH + 10) });
+      expect(store().projects[0].local.brief?.text).toHaveLength(BRIEF_LENGTH);
+    });
+
+    it("keeps the brief prompt, with blank or the default text as the default", () => {
+      const id = store().add(INPUT);
+      store().setBriefPrompt(id, "What changed?");
+      expect(store().projects[0].local.briefPrompt).toBe("What changed?");
+      store().setBriefPrompt(id, "   ");
+      expect(store().projects[0].local.briefPrompt).toBeNull();
+      store().setBriefPrompt(id, ` ${DEFAULT_BRIEF_PROMPT}\n`);
+      expect(store().projects[0].local.briefPrompt).toBeNull();
+      store().setBriefPrompt(id, "y".repeat(BRIEF_PROMPT_LENGTH + 5));
+      expect(store().projects[0].local.briefPrompt).toHaveLength(BRIEF_PROMPT_LENGTH);
+    });
+  });
+
   describe("sealed under the account vault", () => {
     afterEach(() => lockVault());
 
@@ -263,6 +318,8 @@ describe("migrateProjects", () => {
       notes: [],
       identities: {},
       ownRimConnections: {},
+      brief: null,
+      briefPrompt: null,
     });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
@@ -337,6 +394,49 @@ describe("migrateProjects", () => {
     }).projects;
     expect(full.local.notes).toHaveLength(PROJECT_NOTES_LIMIT);
     expect(full.local.notes[0].id).toBe(`n${PROJECT_NOTES_LIMIT + 2}`);
+  });
+
+  it("reads the brief and its prompt defensively", () => {
+    const stored = makeProject("a", "A", {});
+    const read = (local: Record<string, unknown>) =>
+      migrateProjects({ projects: [{ ...stored, local: { ...stored.local, ...local } }] })
+        .projects[0].local;
+    expect(read({ brief: BRIEF, briefPrompt: "Mine" })).toMatchObject({
+      brief: BRIEF,
+      briefPrompt: "Mine",
+    });
+    const odd = read({
+      brief: {
+        ...BRIEF,
+        readyAt: 5,
+        agentName: null,
+        given: [BRIEF.given[0], { workspaceId: "w1", channelId: "c1" }, null],
+        channels: -1,
+        cut: "true",
+        unreadable: 1.5,
+      },
+      briefPrompt: 7,
+    });
+    expect(odd.brief).toEqual({
+      ...BRIEF,
+      readyAt: null,
+      agentName: "",
+      channels: 0,
+      unreadable: 0,
+    });
+    expect(odd.briefPrompt).toBeNull();
+    for (const brief of [
+      { ...BRIEF, text: " " },
+      { ...BRIEF, askedAt: undefined },
+      { ...BRIEF, sessionKey: 3 },
+      "brief",
+    ]) {
+      expect(read({ brief }).brief).toBeNull();
+    }
+    expect(read({ brief: undefined, briefPrompt: undefined })).toMatchObject({
+      brief: null,
+      briefPrompt: null,
+    });
   });
 
   it("gives a project saved without notes none", () => {
