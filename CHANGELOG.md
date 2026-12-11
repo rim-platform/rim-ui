@@ -42,6 +42,13 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   and its model stay in the desktop app and on the device. A server without projects keeps them
   on the device they were made on until it is updated.
 
+- Agent sessions: give a session a name of your own from the pencil in its header, **Rename** in
+  the Agent sessions list, or **Rename Agent Session…**. It shows in place of the agent's title,
+  and an empty name brings the agent's title back. Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS`
+  lists `agents.rename_session`.
+- The short Agent sessions lists, Home's box and the top bar's menu, show the project each
+  session belongs to.
+
 ### Changed
 
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and

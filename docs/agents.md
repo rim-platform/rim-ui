@@ -349,6 +349,19 @@ asking while a turn is running; **Stop Agent Session** does the same for the ses
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
 
+**Name it.** A session is listed by the title its agent gives it, or by your first prompt until
+it does. To give it a name of your own, choose the pencil beside the title in the session's
+header, **Rename** on its row in **Agent sessions**, or run **Rename Agent Session…** while its
+page is open. Write the name and press Enter, or click away, to keep it; Escape drops the change.
+The name is one line of at most 120 characters, and it is shown everywhere the title was: the
+lists, the page, notifications and the chooser of **Ask agent**. Saving an empty name brings back
+the agent's title. It is kept on this device with the session's entry in the recent list, and the
+agent never sees it.
+
+**Projects in the lists.** In the short lists, Home's **Agent sessions** box and the top bar's
+menu, a session of a project shows the project's name beside the agent's. A project's own page
+leaves it out, since every session there belongs to it.
+
 **Wrap up.** In a session that belongs to a project, **Wrap up**, before **Stop**, asks the agent
 for a handoff note for the project and opens the draft beside the transcript; it waits while a
 turn runs. See [Projects](projects.md#handoff-notes).
