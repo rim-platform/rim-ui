@@ -63,6 +63,7 @@ describe("useProjectsStore", () => {
         ownRimConnections: {},
         brief: null,
         briefPrompt: null,
+        lastSeenBriefAt: null,
       },
     });
   });
@@ -228,6 +229,15 @@ describe("useProjectsStore", () => {
       store().setBriefPrompt(id, "y".repeat(BRIEF_PROMPT_LENGTH + 5));
       expect(store().projects[0].local.briefPrompt).toHaveLength(BRIEF_PROMPT_LENGTH);
     });
+
+    it("keeps which brief the project page last showed, and ignores an unknown project", () => {
+      const id = store().add(INPUT);
+      store().noteBriefSeen(id, "2026-12-10T08:00:00.000Z");
+      expect(store().projects[0].local.lastSeenBriefAt).toBe("2026-12-10T08:00:00.000Z");
+      store().noteBriefSeen("nope", "2026-12-11T08:00:00.000Z");
+      expect(store().projects).toHaveLength(1);
+      expect(store().projects[0].local.lastSeenBriefAt).toBe("2026-12-10T08:00:00.000Z");
+    });
   });
 
   describe("sealed under the account vault", () => {
@@ -320,6 +330,7 @@ describe("migrateProjects", () => {
       ownRimConnections: {},
       brief: null,
       briefPrompt: null,
+      lastSeenBriefAt: null,
     });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
@@ -436,6 +447,7 @@ describe("migrateProjects", () => {
     expect(read({ brief: undefined, briefPrompt: undefined })).toMatchObject({
       brief: null,
       briefPrompt: null,
+      lastSeenBriefAt: null,
     });
   });
 

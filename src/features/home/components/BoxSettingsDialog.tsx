@@ -16,6 +16,9 @@ import {
 } from "../../commands/runtime/argumentValues";
 import { NEEDS_ARGUMENTS_NOTE, takesPresetFields } from "../../commands/runtime/commandRunnable";
 import type { CommandDefinition } from "../../commands/types";
+import { NEW_PROJECT } from "../../commands/runtime/appCommands/projectCommandIds";
+import { runCommandFromClick } from "../../commands/runtime/runFromClick";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useChannels } from "../../conversations/api/useChannels";
 import { useHomeWorkspaces } from "../api/useHomeWorkspaces";
@@ -212,6 +215,79 @@ function DirectForm({
     >
       <CountChoice legend="Conversations shown" value={count} onChange={setCount} />
       <FormButtons saveLabel={saveLabel} canSave onCancel={onCancel} />
+    </form>
+  );
+}
+
+/** One of the projects on this device; with none, a way to make the first. */
+function ProjectForm({
+  initial,
+  saveLabel,
+  onSave,
+  onCancel,
+}: {
+  initial: Settings;
+  saveLabel: string;
+  onSave: (settings: Settings) => void;
+  onCancel: () => void;
+}) {
+  const projects = useProjectsStore((s) => s.projects);
+  const [projectId, setProjectId] = useState(asString(initial.projectId));
+  const field = useId();
+  const chosen = projects.some((project) => project.id === projectId);
+  if (projects.length === 0) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-rim-text-muted">You have no projects on this device.</p>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              onCancel();
+              void runCommandFromClick(NEW_PROJECT);
+            }}
+          >
+            New project…
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (chosen) onSave({ projectId });
+      }}
+    >
+      <div className="space-y-1">
+        <label htmlFor={field} className="text-xs text-rim-text-muted">
+          Project
+        </label>
+        <select
+          id={field}
+          value={chosen ? projectId : ""}
+          onChange={(e) => setProjectId(e.target.value)}
+          className={INPUT_CLASS}
+        >
+          <option value="">Choose a project</option>
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {showInvisibleCharacters(project.about.name)}
+            </option>
+          ))}
+        </select>
+        {projectId && !chosen && (
+          <p className="text-xs text-rim-warm">
+            The project this box showed isn&apos;t on this device. Choose another.
+          </p>
+        )}
+      </div>
+      <FormButtons saveLabel={saveLabel} canSave={chosen} onCancel={onCancel} />
     </form>
   );
 }
@@ -476,7 +552,7 @@ function QuickForm({
  * The settings of one box, or of a box about to be added, in a dialog: Save keeps them, and
  * Cancel or Escape leaves everything as it was.
  *
- * @param kind - The kind whose settings these are: `channel`, `direct` or `quick`.
+ * @param kind - The kind whose settings these are: `channel`, `direct`, `project` or `quick`.
  * @param initial - The settings to start from; settings this app cannot read start blank.
  * @param adding - Whether saving adds a new box rather than changing one.
  */
@@ -505,6 +581,7 @@ export function BoxSettingsDialog({
   let form: ReactNode = null;
   if (kind === "channel") form = <ChannelForm {...props} />;
   else if (kind === "direct") form = <DirectForm {...props} />;
+  else if (kind === "project") form = <ProjectForm {...props} />;
   else if (kind === "quick") form = <QuickForm {...props} />;
   return (
     <Dialog open title={title} onClose={onClose} maxWidth="max-w-md">

@@ -40,6 +40,14 @@ export interface QuickAction {
   presetArgs?: Record<string, unknown>;
 }
 
+/** A Project box: the project it shows, by id only. */
+export interface ProjectSettings {
+  projectId: string;
+}
+
+/** The longest project id a Project box holds. */
+export const MAX_PROJECT_ID_LENGTH = 128;
+
 /** A Quick actions box: 1 to 6 actions. */
 export interface QuickSettings {
   actions: QuickAction[];
@@ -71,6 +79,13 @@ export function readDirectSettings(settings: unknown): DirectSettings | null {
   if (!isRecord(settings)) return null;
   const count = readCount(settings.count);
   return count === null ? null : { count };
+}
+
+/** A Project box's settings, or `null` when they are missing or of the wrong shape. */
+export function readProjectSettings(settings: unknown): ProjectSettings | null {
+  if (!isRecord(settings) || !isId(settings.projectId)) return null;
+  if (settings.projectId.length > MAX_PROJECT_ID_LENGTH) return null;
+  return { projectId: settings.projectId };
 }
 
 /**

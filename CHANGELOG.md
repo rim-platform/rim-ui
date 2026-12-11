@@ -36,7 +36,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   Code sessions RIM turns off Claude Code's own connections to RIM. Choose Brief me on a project's page to
   have its agent tell you what to start with, what changed and what needs you, from your last
   handoff note and the project's new messages, which RIM reads as the project's identity and
-  records first; the last brief stays on the page, with the messages it was given.
+  records first; the last brief stays on the page, with the messages it was given. Add a Project
+  box to Home to see a project's brief or note, what is new in it and whether it needs you.
 
 ### Changed
 

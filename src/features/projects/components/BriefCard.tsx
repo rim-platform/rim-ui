@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
@@ -26,7 +26,7 @@ import {
 } from "../runtime/givenMessages";
 import { counted } from "../state/projectPlaces";
 import { useBriefStore, type RunningBrief } from "../state/useBriefStore";
-import type { Project, ProjectBrief } from "../state/useProjectsStore";
+import { useProjectsStore, type Project, type ProjectBrief } from "../state/useProjectsStore";
 
 /** A button that looks like a link. */
 const LINK_BUTTON =
@@ -126,6 +126,11 @@ export function BriefCard({ project }: { project: Project }) {
   const running = useBriefStore((s) => s.briefs[project.id]);
   const [seeWhich, setSeeWhich] = useState(false);
   const brief = project.local.brief;
+  const readyAt = brief?.readyAt ?? null;
+  // Showing the card is what makes a brief seen.
+  useEffect(() => {
+    if (readyAt !== null) useProjectsStore.getState().noteBriefSeen(project.id, readyAt);
+  }, [project.id, readyAt]);
   if (!brief && !running) return null;
   const failed = running?.state === "failed";
   const busy = running !== undefined && !failed;

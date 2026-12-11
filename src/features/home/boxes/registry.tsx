@@ -13,14 +13,17 @@ import type { HomeBox } from "../layout/homeLayout";
 import { ChannelBoxBody } from "./ChannelBox";
 import { GettingStartedBody } from "./GettingStartedBox";
 import { DirectBoxBody } from "./DirectBox";
+import { ProjectBoxBody, ProjectBoxChip } from "./ProjectBox";
 import { QuickBoxBody } from "./QuickBox";
 import {
   DEFAULT_COUNT,
   readChannelSettings,
   readDirectSettings,
+  readProjectSettings,
   readQuickSettings,
   type ChannelSettings,
   type DirectSettings,
+  type ProjectSettings,
   type QuickSettings,
 } from "./settings";
 
@@ -67,6 +70,8 @@ export interface BoxKind {
   settingsReadable?: (settings: unknown) => boolean;
   /** The settings a new box starts with; a kind with settings but none of these asks for them first. */
   defaultSettings?: () => Record<string, unknown>;
+  /** What sits in the box's header beside its title, such as a status. */
+  headerExtra?: (box: HomeBox) => ReactNode;
   /** The box's content; a box with settings is shown only once they can be read. */
   render: (data: HomeBoxData, box: HomeBox) => ReactNode;
 }
@@ -178,6 +183,23 @@ export const BOX_KINDS: readonly BoxKind[] = [
       <ChannelBoxBody
         boxId={box.id}
         settings={readChannelSettings(box.settings) as ChannelSettings}
+      />
+    ),
+  },
+  {
+    kind: "project",
+    name: "Project",
+    description: "One project: its brief or note, and what is new",
+    unavailableReason: () => null,
+    fromServer: false,
+    count: () => null,
+    multiple: true,
+    settingsReadable: (settings) => readProjectSettings(settings) !== null,
+    headerExtra: (box) => <ProjectBoxChip settings={readProjectSettings(box.settings)} />,
+    render: (_data, box) => (
+      <ProjectBoxBody
+        settings={readProjectSettings(box.settings) as ProjectSettings}
+        full={box.width === "full"}
       />
     ),
   },

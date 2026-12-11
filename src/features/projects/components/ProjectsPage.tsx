@@ -9,23 +9,33 @@ import { noteHeadline } from "../state/handoffNote";
 import { counted, placesInWords } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 
-/** What is new in a project, in words: its mentions and messages, or that there is nothing. */
-function NewsInWords({ news }: { news: LoadedProjectNews }) {
+/**
+ * What is new in a project, in words: its mentions and messages, or that there is nothing.
+ *
+ * @param inline - Whether the parts run on one line, "2 mentions, 22 new messages", rather than
+ *   one to a line.
+ */
+export function NewsInWords({ news, inline }: { news: LoadedProjectNews; inline?: boolean }) {
   const { mentionCount, messageCount, failed, isPending } = news;
   if (mentionCount === 0 && messageCount === 0) {
     if (isPending) return <span className="text-rim-text-faint">Loading…</span>;
     if (failed.length === 0) return <span className="text-rim-text-muted">Nothing new</span>;
   }
+  const part = inline ? "" : "block ";
   return (
     <>
       {mentionCount > 0 && (
-        <span className="block text-rim-warm">{counted(mentionCount, "mention")}</span>
+        <span className={`${part}text-rim-warm`}>{counted(mentionCount, "mention")}</span>
       )}
+      {inline && mentionCount > 0 && messageCount > 0 && <span className="text-rim-text">, </span>}
       {messageCount > 0 && (
-        <span className="block text-rim-text">{counted(messageCount, "new message")}</span>
+        <span className={`${part}text-rim-text`}>{counted(messageCount, "new message")}</span>
       )}
       {failed.length > 0 && (
-        <span className="block text-rim-text-muted">Couldn&apos;t load everything</span>
+        <span className={`${part}text-rim-text-muted`}>
+          {inline && (mentionCount > 0 || messageCount > 0) ? ". " : ""}Couldn&apos;t load
+          everything
+        </span>
       )}
     </>
   );
