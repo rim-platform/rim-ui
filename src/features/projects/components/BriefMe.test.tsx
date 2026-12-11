@@ -288,6 +288,28 @@ describe("Brief me", () => {
     expect(within(card()).getByText(/Fake Agent \(Opus\), ready since/u)).toBeVisible();
   });
 
+  it("names the model the brief used when the project's is no longer offered", async () => {
+    agent.on("session/new", () => ({
+      sessionId: "sess_1",
+      configOptions: [
+        {
+          id: "model",
+          name: "Model",
+          category: "model",
+          type: "select",
+          currentValue: "sonnet",
+          options: [{ value: "sonnet", name: "Sonnet" }],
+        },
+      ],
+    }));
+    answer("Start with #384.");
+    const user = show({ model: { configId: "model", value: "opus" } });
+    await user.click(screen.getByRole("button", { name: "Brief me" }));
+    await waitFor(() => expect(project().local.brief).not.toBeNull());
+    expect(agent.requests("session/set_config_option")).toHaveLength(0);
+    expect(project().local.brief?.modelName).toBe("Sonnet");
+  });
+
   it("reads as the project's identity, records it, then sends and keeps the answer", async () => {
     answer("**Start with #384.** See [the thread](rim://workspace/w1/conversation/c1/message/m1).");
     const user = show();

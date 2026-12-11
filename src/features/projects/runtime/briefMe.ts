@@ -10,7 +10,11 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { toast } from "../../../shared/toast";
 import { isFullPath } from "../../agents/acp/agentPrograms";
 import { DESKTOP_ONLY_MESSAGE } from "../../agents/acp/agentRunner";
-import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";
+import {
+  sessionModelName,
+  type AgentSession,
+  type AgentSessionStatus,
+} from "../../agents/acp/agentSession";
 import {
   agentSessionOf,
   startAgentSession,
@@ -76,13 +80,10 @@ function projectOf(projectId: string): Project | undefined {
   return useProjectsStore.getState().projects.find((project) => project.id === projectId);
 }
 
-/** The name of the project's model as its program listed it, as a field for a brief; empty when none is set. */
-function modelNameOf(project: Project): { modelName?: string } {
-  const { model, profileId } = project.local;
-  if (model === null) return {};
-  const profile = useAgentProgramsStore.getState().profiles.find((item) => item.id === profileId);
-  const listed = profile?.knownModels?.options.find((item) => item.value === model.value);
-  return { modelName: listed?.name ?? model.value };
+/** The model the session answered with, as a field for a brief; empty when it reports none. */
+function modelNameOf(session: AgentSession): { modelName?: string } {
+  const name = sessionModelName(session.getSnapshot());
+  return name === null || name === "" ? {} : { modelName: name };
 }
 
 /** The project's agent program and folder, when both are set and usable. */
@@ -255,7 +256,7 @@ async function runBrief(projectId: string, key: string, agentName: string): Prom
     readyAt: new Date().toISOString(),
     sessionKey: key,
     agentName: snapshot.name,
-    ...modelNameOf(current),
+    ...modelNameOf(session),
     text: answer.slice(0, BRIEF_LENGTH),
     given: gathered.messages.map(({ workspaceId, channelId, messageId }) => ({
       workspaceId,

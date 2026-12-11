@@ -347,6 +347,25 @@ function modelOption(
 }
 
 /**
+ * The name of the model a session is set to now, as the agent lists it, from its model option or
+ * the older model list; `null` when it reports none.
+ */
+export function sessionModelName(
+  snapshot: Pick<AgentSessionSnapshot, "configOptions" | "models">,
+): string | null {
+  const option = modelOption(snapshot.configOptions, null);
+  if (option) {
+    const choices = option.groups.flatMap((group) => group.choices);
+    const current = choices.find((choice) => choice.value === option.currentValue);
+    return current ? current.name || current.value : null;
+  }
+  if (snapshot.configOptions.length > 0 || !snapshot.models) return null;
+  const { currentModelId, availableModels } = snapshot.models;
+  const current = availableModels.find((model) => model.modelId === currentModelId);
+  return current ? current.name || current.modelId : null;
+}
+
+/**
  * The notice for a project's model the agent no longer offers.
  *
  * @param model - The model's value as the project kept it.

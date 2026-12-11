@@ -64,7 +64,7 @@ export interface ProjectBrief {
   sessionKey: string;
   /** The agent program's name as it was shown. */
   agentName: string;
-  /** The name of the model it was set to answer with, or absent when none was set. */
+  /** The name of the model it answered with, as the agent listed it; absent when it reported none. */
   modelName?: string;
   /** The answer, markdown, at most {@link BRIEF_LENGTH} characters. */
   text: string;
