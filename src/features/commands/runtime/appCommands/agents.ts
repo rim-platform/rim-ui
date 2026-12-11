@@ -19,7 +19,9 @@ import {
   agentSessionOf,
   isLiveStatus,
   projectOfSession,
+  requestRenameAgentSession,
   requestStopAgentSession,
+  useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
 import { askAgent } from "../../../agents/state/useAskAgentStore";
@@ -51,6 +53,7 @@ import {
   SEND_CONVERSATION_TO_CLOUD,
   SEND_MESSAGE_TO_CLOUD,
   START_AGENT_SESSION,
+  RENAME_AGENT_SESSION,
   STOP_AGENT_SESSION,
   WRAP_UP_PROJECT,
 } from "./agentCommandIds";
@@ -302,6 +305,12 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "End the agent program of the session that is open",
   ),
   localCommand(
+    RENAME_AGENT_SESSION,
+    "Agents",
+    "Rename Agent Session…",
+    "Give the session that is open a name of your own",
+  ),
+  localCommand(
     WRAP_UP_PROJECT,
     "Agents",
     "Wrap Up This Session…",
@@ -434,6 +443,18 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       return;
     }
     requestStopAgentSession(surface.key);
+  },
+  [RENAME_AGENT_SESSION]: () => {
+    if (!canStartAgents()) return;
+    const surface = useShellStore.getState().mainSurface;
+    const known =
+      surface.kind === "agent-session" &&
+      useAgentSessionsStore.getState().recent.some((item) => item.key === surface.key);
+    if (surface.kind !== "agent-session" || !known) {
+      toast.info(NO_SESSION_OPEN);
+      return;
+    }
+    requestRenameAgentSession(surface.key);
   },
   // Only fills the composer: sending the request stays the person's own act.
   [WRAP_UP_PROJECT]: () => {

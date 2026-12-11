@@ -221,8 +221,8 @@ without listing them. Install refuses, with `INVALID_RUNS_COMMANDS` and ``invali
   `agents.refuse_request`, `agents.approve_pairing`, `agents.refuse_pairing`,
   `agents.disconnect`, `agents.choose_reads`, `agents.choose_plugin_commands`,
   `agents.open_runs`, `agents.open_record`, `agents.clear_record`, `agents.connect_agent`,
-  `agents.start_session`, `agents.stop_session`, `agents.ask_about_message`,
-  `agents.ask_about_conversation`, `workspace.open_agent_sessions`,
+  `agents.start_session`, `agents.stop_session`, `agents.rename_session`,
+  `agents.ask_about_message`, `agents.ask_about_conversation`, `workspace.open_agent_sessions`,
   `agents.send_message_to_cloud`, `agents.send_conversation_to_cloud`,
   `agents.new_cloud_task`, `agents.brief_project` and `agents.wrap_up_project`.
 

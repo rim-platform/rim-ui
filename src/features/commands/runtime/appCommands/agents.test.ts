@@ -72,6 +72,7 @@ const IDS = [
   "workspace.open_agent_sessions",
   "agents.start_session",
   "agents.stop_session",
+  "agents.rename_session",
   "agents.wrap_up_project",
   "agents.brief_project",
   "agents.ask_about_message",
@@ -189,6 +190,7 @@ describe("agent commands", () => {
       "workspace.open_agent_sessions",
       "agents.start_session",
       "agents.stop_session",
+      "agents.rename_session",
       "agents.wrap_up_project",
       "agents.brief_project",
       "agents.ask_about_message",
@@ -211,6 +213,7 @@ describe("agent commands", () => {
         focusComposerKey: null,
         fillComposer: {},
         projectIds: {},
+        renameKey: null,
       });
       useAgentSessionsStore.setState({ recent: [] });
       useStartAgentSessionStore.getState().close();
@@ -280,6 +283,40 @@ describe("agent commands", () => {
       await run("agents.stop_session");
       expect(toast.info).toHaveBeenCalledTimes(3);
       expect(stop).not.toHaveBeenCalled();
+    });
+
+    describe("rename_session", () => {
+      const ENTRY = {
+        key: "s1",
+        profileId: "p1",
+        agentName: "Agent",
+        cwd: "/p",
+        acpSessionId: "acp-s1",
+        title: "Agent title",
+        customTitle: null,
+        startedAt: "2026-12-01T10:00:00.000Z",
+        lastActivityAt: "2026-12-01T10:00:00.000Z",
+        canReopen: true,
+        projectId: null,
+      };
+
+      it("asks the open session's page for its rename field, running or not", async () => {
+        useAgentSessionsStore.setState({ recent: [ENTRY] });
+        useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+        await run("agents.rename_session");
+        expect(useRunningAgentSessionsStore.getState().renameKey).toBe("s1");
+        expect(toast.info).not.toHaveBeenCalled();
+      });
+
+      it("says no session is open when none is, or the open one is not in the list", async () => {
+        await run("agents.rename_session");
+        expect(toast.info).toHaveBeenCalledTimes(1);
+        useShellStore.getState().setMainSurface({ kind: "agent-session", key: "gone" });
+        await run("agents.rename_session");
+        expect(toast.info).toHaveBeenLastCalledWith(NO_SESSION_OPEN);
+        expect(toast.info).toHaveBeenCalledTimes(2);
+        expect(useRunningAgentSessionsStore.getState().renameKey).toBeNull();
+      });
     });
 
     describe("brief_project", () => {

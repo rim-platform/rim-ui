@@ -16,6 +16,8 @@ export const OPEN_AGENT_SESSIONS = "workspace.open_agent_sessions";
 export const START_AGENT_SESSION = "agents.start_session";
 /** Stops the agent session that is open. */
 export const STOP_AGENT_SESSION = "agents.stop_session";
+/** Opens the rename field of the agent session that is open. */
+export const RENAME_AGENT_SESSION = "agents.rename_session";
 /** Fills the open project session's composer with the request for a handoff note. */
 export const WRAP_UP_PROJECT = "agents.wrap_up_project";
 /** Asks an agent session for a briefing on a project. */
@@ -56,6 +58,7 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   CONNECT_AGENT,
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
+  RENAME_AGENT_SESSION,
   ASK_AGENT_ABOUT_MESSAGE,
   ASK_AGENT_ABOUT_CONVERSATION,
   OPEN_AGENT_SESSIONS,
