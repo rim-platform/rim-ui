@@ -41,6 +41,8 @@ export interface RecentAgentSession {
   acpSessionId: string;
   /** The agent's title for it, else the person's first prompt shortened, or `null` before either. */
   title: string | null;
+  /** The name the person gave it, which is shown in place of `title`, or `null` for none. */
+  customTitle: string | null;
   /** When it started, ISO 8601. */
   startedAt: string;
   /** When it last started or ended a turn, waited, or ended, ISO 8601. */
@@ -57,8 +59,8 @@ export const RECENT_SESSIONS_LIMIT = 20;
 /** The longest title taken from the person's first prompt. */
 export const PROMPT_TITLE_LENGTH = 80;
 
-/** The longest title taken from the agent. */
-const AGENT_TITLE_LENGTH = 120;
+/** The longest title taken from the agent, and the longest name the person gives a session. */
+export const AGENT_TITLE_LENGTH = 120;
 
 /** The statuses of a session whose program is still running. */
 const LIVE_STATUSES: ReadonlySet<AgentSessionStatus> = new Set([
@@ -83,9 +85,39 @@ function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
+/** The title shown for a session: the name the person gave it, else its own title, else `null`. */
+export function shownTitle(
+  entry: Pick<RecentAgentSession, "title" | "customTitle">,
+): string | null {
+  return entry.customTitle ?? entry.title;
+}
+
+/**
+ * A name the person typed, cleaned for storing.
+ *
+ * @returns The name on one line, without control characters and cut to {@link AGENT_TITLE_LENGTH}
+ *   characters, or `null` when nothing is left.
+ */
+function cleanCustomTitle(text: string): string | null {
+  const clean = text
+    .replace(/\s+/gu, " ")
+    .replace(/\p{Cc}/gu, "")
+    .trim()
+    .slice(0, AGENT_TITLE_LENGTH)
+    .trim();
+  return clean === "" ? null : clean;
+}
+
 /** The group an entry counts in for the limit: its project, or `""` outside projects. */
 function groupOf(entry: RecentAgentSession): string {
   return entry.projectId ?? "";
+}
+
+/** A stored custom name when it is a trimmed, non-empty string within the limit, else `null`. */
+function storedCustomTitle(value: unknown): string | null {
+  if (!isString(value)) return null;
+  const trimmed = value.trim();
+  return trimmed !== "" && trimmed.length <= AGENT_TITLE_LENGTH ? trimmed : null;
 }
 
 /**
@@ -111,6 +143,7 @@ export function migrateRecentSessions(persisted: unknown): { recent: RecentAgent
       cwd: cwd as string,
       acpSessionId: acpSessionId as string,
       title: isString(title) && title !== "" ? title : null,
+      customTitle: storedCustomTitle(item.customTitle),
       startedAt: startedAt as string,
       lastActivityAt: isString(lastActivityAt) ? lastActivityAt : (startedAt as string),
       canReopen: item.canReopen === true,
@@ -134,6 +167,8 @@ interface RecentSessionsState {
   recent: RecentAgentSession[];
   /** Adds the entry, or changes the one with its key, and keeps the list within the limit. */
   upsert: (entry: RecentAgentSession) => void;
+  /** Sets the custom name of the entry with `key`, or clears it with `null`. */
+  setCustomTitle: (key: string, name: string | null) => void;
   /** Drops the entry with `key`. */
   remove: (key: string) => void;
 }
@@ -162,6 +197,10 @@ export const useAgentSessionsStore = create<RecentSessionsState>()(
       upsert: (entry) =>
         set((state) => ({
           recent: trimmed([...state.recent.filter((item) => item.key !== entry.key), entry]),
+        })),
+      setCustomTitle: (key, customTitle) =>
+        set((state) => ({
+          recent: state.recent.map((item) => (item.key === key ? { ...item, customTitle } : item)),
         })),
       remove: (key) =>
         set((state) => ({ recent: state.recent.filter((item) => item.key !== key) })),
@@ -197,6 +236,8 @@ interface RunningSessionsState {
   unseen: Record<string, true>;
   /** The project of each session in memory that has one, by key; never stored. */
   projectIds: Record<string, string>;
+  /** The session whose page shows its rename field, or `null`; never stored. */
+  renameKey: string | null;
 }
 
 /** The agent sessions in memory while the app runs, with their transcripts. */
@@ -207,6 +248,7 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   fillComposer: {},
   unseen: {},
   projectIds: {},
+  renameKey: null,
 }));
 
 /** Marks the session with `key` as having something the person has not seen. */
@@ -306,6 +348,7 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
           cwd: after.cwd,
           acpSessionId: after.sessionId,
           title,
+          customTitle: entry?.customTitle ?? null,
           startedAt: entry?.startedAt ?? startedAt,
           lastActivityAt:
             entry && !isActivity(previous, after) ? entry.lastActivityAt : new Date().toISOString(),
@@ -315,7 +358,8 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
         });
       }
     }
-    const title = useAgentSessionsStore.getState().recent.find((item) => item.key === key)?.title;
+    const current = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+    const title = current ? shownTitle(current) : null;
     if (previous.status !== "waiting" && after.status === "waiting") {
       markUnseen(key);
       notifyAgentSession({ kind: "waiting", key, agentName: after.name, title: title ?? null });
@@ -573,6 +617,25 @@ export function requestStopAgentSession(key: string): boolean {
   return true;
 }
 
+/**
+ * Gives the session with `key` a name of the person's own, shown in place of the agent's title.
+ * The name is cut to one line without control characters; an empty one restores the agent's title.
+ * It changes the recent entry only, so it works for running and stopped sessions alike.
+ */
+export function renameAgentSession(key: string, name: string): void {
+  useAgentSessionsStore.getState().setCustomTitle(key, cleanCustomTitle(name));
+}
+
+/** Asks the page of the session with `key` to show its rename field. */
+export function requestRenameAgentSession(key: string): void {
+  useRunningAgentSessionsStore.setState({ renameKey: key });
+}
+
+/** Hides the rename field of the session page. */
+export function endRenameAgentSession(): void {
+  useRunningAgentSessionsStore.setState({ renameKey: null });
+}
+
 /** Forgets a session that is no longer running, with its transcript; its recent entry stays. */
 export function dismissAgentSession(key: string): void {
   const session = agentSessionOf(key);
@@ -601,6 +664,7 @@ export async function stopAllAgentSessions(): Promise<void> {
     fillComposer: {},
     unseen: {},
     projectIds: {},
+    renameKey: null,
   });
   await Promise.all(
     sessions.map((session) =>

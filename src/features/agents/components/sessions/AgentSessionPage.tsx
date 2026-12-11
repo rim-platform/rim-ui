@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
 
 import { detectPlatform } from "../../../../core/runtime/runtime";
 import { goUpTo } from "../../../../shell/navigation/history";
@@ -22,11 +22,15 @@ import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import {
   dismissAgentSession,
+  endRenameAgentSession,
   isLiveStatus,
   markAgentSessionSeen,
+  renameAgentSession,
   reopenAgentSession,
+  requestRenameAgentSession,
   requestStopAgentSession,
   retryAgentSession,
+  shownTitle,
   stopAgentSession,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
@@ -43,6 +47,7 @@ import { ContextUsage } from "./ContextUsage";
 import { PlanLimits } from "./PlanLimits";
 import { QueuedList } from "./QueuedList";
 import { SessionStatusChip } from "./sessionParts";
+import { SessionRenameField } from "./SessionRename";
 import { SessionSettings } from "./SessionSettings";
 import {
   agentCannotSentence,
@@ -92,17 +97,22 @@ export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
 
 /**
  * The session's top line: the way back, up to its project's page when it has one that exists, else
- * to the agent sessions list, and the session's name after the project's.
+ * to the agent sessions list, and the session's name after the project's, then its title with a
+ * button that renames it, once the session has a recent entry.
  */
 function SessionBar({
   sessionKey,
   name,
+  entry,
   children,
 }: {
   sessionKey: string;
   name: string;
+  entry?: RecentAgentSession;
   children?: React.ReactNode;
 }) {
+  const renaming = useRunningAgentSessionsStore((s) => s.renameKey === sessionKey) && !!entry;
+  const title = entry ? shownTitle(entry) : null;
   const project = useSessionProject(sessionKey);
   const projectName = project ? showInvisibleCharacters(project.name) : null;
   const openProject = () => {
@@ -133,8 +143,40 @@ function SessionBar({
             </span>
           </>
         )}
-        <span className="min-w-0 truncate">{showInvisibleCharacters(name)}</span>
+        <span className="min-w-0 shrink-0 truncate">{showInvisibleCharacters(name)}</span>
+        {entry && (
+          <>
+            <span aria-hidden className="text-rim-text-faint">
+              /
+            </span>
+            {renaming ? (
+              <SessionRenameField
+                value={title ?? ""}
+                onSave={(text) => {
+                  renameAgentSession(sessionKey, text);
+                  endRenameAgentSession();
+                }}
+                onCancel={endRenameAgentSession}
+              />
+            ) : (
+              <span className="min-w-0 truncate font-normal text-rim-text-muted">
+                {title ? showInvisibleCharacters(title) : UNTITLED_SESSION}
+              </span>
+            )}
+          </>
+        )}
       </h1>
+      {entry && !renaming && (
+        <button
+          type="button"
+          aria-label="Rename session"
+          title="Rename session"
+          onClick={() => requestRenameAgentSession(sessionKey)}
+          className="shrink-0 rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+        >
+          <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+        </button>
+      )}
       {children}
     </PageBar>
   );
@@ -205,7 +247,7 @@ function NotRunning({
   };
   return (
     <div className="flex h-full flex-col">
-      <SessionBar sessionKey={sessionKey} name={entry.agentName}>
+      <SessionBar sessionKey={sessionKey} name={entry.agentName} entry={entry}>
         <SessionStatusChip status="ended" />
       </SessionBar>
       <div className="space-y-2 border-b border-rim-line px-4 py-2">
@@ -214,7 +256,7 @@ function NotRunning({
       </div>
       <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
         <p className="text-sm font-medium text-rim-text">
-          {entry.title ? showInvisibleCharacters(entry.title) : UNTITLED_SESSION}
+          {shownTitle(entry) ? showInvisibleCharacters(shownTitle(entry) ?? "") : UNTITLED_SESSION}
         </p>
         {!profileThere ? (
           <p className="text-sm text-rim-text-muted">{PROFILE_GONE}</p>
@@ -289,7 +331,7 @@ function LiveSession({
 
   return (
     <div className="flex h-full flex-col">
-      <SessionBar sessionKey={sessionKey} name={name}>
+      <SessionBar sessionKey={sessionKey} name={name} entry={entry}>
         <SessionStatusChip status={status} />
         <ContextUsage snapshot={snapshot} agentName={shownName} />
         <PlanLimits snapshot={snapshot} agentName={shownName} />

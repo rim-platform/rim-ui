@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { detectPlatform } from "../../../../core/runtime/runtime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
@@ -16,12 +16,15 @@ import {
   isLiveStatus,
   reopenAgentSession,
   removeRecentAgentSession,
+  renameAgentSession,
+  shownTitle,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
   type RecentAgentSession,
 } from "../../state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { SessionStatusChip } from "./sessionParts";
+import { SessionRenameField } from "./SessionRename";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";
 import {
@@ -271,6 +274,10 @@ export function FolderName({ path }: { path: string }) {
 }
 
 interface RowProps {
+  /** The session's key, which its rename acts on. */
+  sessionKey: string;
+  /** Whether the session has a recent entry, which a name is kept in. */
+  renamable: boolean;
   name: string;
   title: string | null;
   cwd: string | null;
@@ -286,6 +293,8 @@ interface RowProps {
 }
 
 function Row({
+  sessionKey,
+  renamable,
   name,
   title,
   cwd,
@@ -298,25 +307,45 @@ function Row({
   children,
 }: RowProps) {
   const shownName = showInvisibleCharacters(name);
+  const [renaming, setRenaming] = useState(false);
+  const openButton = (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${openLabel} ${shownName}: ${title ?? UNTITLED_SESSION}${unseen ? ", new" : ""}`}
+      className="min-w-0 flex-[1_1_14rem] rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rim-accent"
+    >
+      <span className="flex flex-wrap items-center gap-2">
+        {unseen && (
+          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-rim-accent" />
+        )}
+        <span className="text-sm font-medium text-rim-text">{shownName}</span>
+        {status && <SessionStatusChip status={status} />}
+      </span>
+      <span className="mt-0.5 block truncate text-sm text-rim-text-muted">
+        {title ? showInvisibleCharacters(title) : UNTITLED_SESSION}
+      </span>
+    </button>
+  );
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rim-line bg-rim-panel px-4 py-3">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`${openLabel} ${shownName}: ${title ?? UNTITLED_SESSION}${unseen ? ", new" : ""}`}
-        className="min-w-0 flex-[1_1_14rem] rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rim-accent"
-      >
-        <span className="flex flex-wrap items-center gap-2">
-          {unseen && (
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-rim-accent" />
-          )}
-          <span className="text-sm font-medium text-rim-text">{shownName}</span>
-          {status && <SessionStatusChip status={status} />}
-        </span>
-        <span className="mt-0.5 block truncate text-sm text-rim-text-muted">
-          {title ? showInvisibleCharacters(title) : UNTITLED_SESSION}
-        </span>
-      </button>
+      {renaming ? (
+        <div className="min-w-0 flex-[1_1_14rem]">
+          <span className="block text-sm font-medium text-rim-text">{shownName}</span>
+          <div className="mt-0.5 flex">
+            <SessionRenameField
+              value={title ?? ""}
+              onSave={(text) => {
+                renameAgentSession(sessionKey, text);
+                setRenaming(false);
+              }}
+              onCancel={() => setRenaming(false)}
+            />
+          </div>
+        </div>
+      ) : (
+        openButton
+      )}
       <span className="flex min-w-0 items-center gap-3">
         {cwd && <FolderName path={cwd} />}
         {project && (
@@ -335,6 +364,17 @@ function Row({
           <time dateTime={lastActivityAt} className="shrink-0 text-xs text-rim-text-faint">
             {formatRelativeTime(lastActivityAt)}
           </time>
+        )}
+        {renamable && !renaming && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={`Rename ${shownName}: ${title ?? UNTITLED_SESSION}`}
+            onClick={() => setRenaming(true)}
+          >
+            Rename
+          </Button>
         )}
         {children}
       </span>
@@ -358,10 +398,12 @@ function RunningRow({
   const project = useSessionProject(sessionKey);
   return (
     <Row
+      sessionKey={sessionKey}
+      renamable={entry !== undefined}
       project={project}
       unseen={unseen}
       name={snapshot.name}
-      title={entry?.title ?? null}
+      title={entry ? shownTitle(entry) : null}
       cwd={snapshot.cwd}
       lastActivityAt={entry?.lastActivityAt ?? null}
       status={status}
@@ -380,10 +422,12 @@ function RecentRow({ entry, inMemory }: { entry: RecentAgentSession; inMemory: b
   const project = useSessionProject(entry.key);
   return (
     <Row
+      sessionKey={entry.key}
+      renamable
       project={project}
       unseen={unseen}
       name={entry.agentName}
-      title={entry.title}
+      title={shownTitle(entry)}
       cwd={entry.cwd}
       lastActivityAt={entry.lastActivityAt}
       openLabel={reopens ? "Reopen" : "Open"}
@@ -396,7 +440,7 @@ function RecentRow({ entry, inMemory }: { entry: RecentAgentSession; inMemory: b
         type="button"
         size="sm"
         variant="ghost"
-        aria-label={`Remove ${showInvisibleCharacters(entry.agentName)}: ${entry.title ?? UNTITLED_SESSION} from the list`}
+        aria-label={`Remove ${showInvisibleCharacters(entry.agentName)}: ${shownTitle(entry) ?? UNTITLED_SESSION} from the list`}
         onClick={() => removeRecentAgentSession(entry.key)}
       >
         Remove

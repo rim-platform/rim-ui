@@ -4,6 +4,7 @@ import { agentAvailable } from "../../../agent/agentAvailability";
 import type { AgentSessionStatus } from "../../acp/agentSession";
 import {
   isLiveStatus,
+  shownTitle,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../state/useAgentSessionsStore";
@@ -74,7 +75,7 @@ export function useAgentSessionRows(
       return {
         key,
         agentName: sessions[key].getSnapshot().name,
-        title: entry?.title ?? null,
+        title: entry ? shownTitle(entry) : null,
         status: statuses[key],
         contextShare: shares[key] ?? null,
         lastActivityAt: entry?.lastActivityAt ?? null,
@@ -86,7 +87,7 @@ export function useAgentSessionRows(
       rows.push({
         key: entry.key,
         agentName: entry.agentName,
-        title: entry.title,
+        title: shownTitle(entry),
         status: null,
         contextShare: null,
         lastActivityAt: entry.lastActivityAt,
