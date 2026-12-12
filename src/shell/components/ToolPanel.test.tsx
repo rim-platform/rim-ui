@@ -32,9 +32,10 @@ vi.mock("../../features/conversations/components/ConversationMembersPanel", () =
   ),
 }));
 
-const roleGate = { isGuest: false };
+const roleGate = { isGuest: false, isOwner: false };
 vi.mock("../../features/workspaces/api/useMyServerRole", () => ({
   useIsGuest: () => roleGate.isGuest,
+  useIsOwner: () => roleGate.isOwner,
 }));
 
 vi.mock("../../features/workspaces/components/WorkspaceMemberDirectory", () => ({
@@ -70,6 +71,7 @@ import { useNotificationsPanelStore } from "../../features/notifications/state/u
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
+import { useConversationDialogStore } from "../../features/conversations/state/useConversationDialogStore";
 import { ToolPanel } from "./ToolPanel";
 import userEvent from "@testing-library/user-event";
 import { expectReachableByKeyboard } from "../../test/keyboard";
@@ -82,7 +84,25 @@ describe("ToolPanel", () => {
     useNotificationsPanelStore.setState({ open: false });
     useWorkspaceStore.setState({ workspaceId: null });
     roleGate.isGuest = false;
+    roleGate.isOwner = false;
+    useConversationDialogStore.setState({ inviteTo: null });
     vi.mocked(runCommandFromClick).mockClear();
+  });
+
+  it("gives an owner an Invite people button that opens the invite dialog", async () => {
+    roleGate.isOwner = true;
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    useShellStore.setState({ activePanel: "inbox" });
+    render(<ToolPanel />);
+    await userEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    expect(useConversationDialogStore.getState().inviteTo).toBe("ws-1");
+  });
+
+  it("gives a member no Invite people button", () => {
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    useShellStore.setState({ activePanel: "inbox" });
+    render(<ToolPanel />);
+    expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeInTheDocument();
   });
 
   it("keeps the members panel while the notification inbox is open under the top bar", () => {

@@ -47,6 +47,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- After you create a workspace RIM opens its first channel, and owners can invite people from
+  the conversation list and from an empty channel.
 - Choosing what an agent reads starts with nothing ticked and marks channels that sound like engineering work as Suggested; the window says plainly that reads go to the agent's model provider and that posting always asks you first. Reconnecting an agent can replace the unused one it left behind.
 - The sign-in page says "Sign in to RIM" and tells people without an account to ask the
   workspace's owner for an invite.
