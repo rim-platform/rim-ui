@@ -57,6 +57,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { makeProject } from "../../projects/__fixtures__/projects";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 function renderTab() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -328,7 +329,7 @@ describe("AgentsSettings", () => {
     const rows = within(screen.getAllByRole("list")[0]).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Claude Code");
-    expect(rows[0]).toHaveTextContent(`Connected ${new Date(AGENT.pairedAt).toLocaleString()}`);
+    expect(rows[0]).toHaveTextContent(`Connected ${formatDateTime(AGENT.pairedAt)}`);
     expect(rows[0]).toHaveTextContent("Can't read anything yet");
     expect(rows[1]).toHaveTextContent("<b>Other</b>");
     expect(screen.queryByText(NOTHING)).not.toBeInTheDocument();

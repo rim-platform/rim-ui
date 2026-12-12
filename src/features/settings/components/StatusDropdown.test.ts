@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { saveStatusExpiry, getStatusExpiry, clearStatusExpiry } from "./StatusDropdown";
+import { DURATION_OPTIONS, STATUS_PRESETS } from "./statusPresets";
 
 describe("StatusDropdown utility functions", () => {
   beforeEach(() => {
@@ -43,5 +44,26 @@ describe("StatusDropdown utility functions", () => {
       clearStatusExpiry();
       expect(localStorage.getItem("rim_status_expires_at")).toBeNull();
     });
+  });
+});
+
+describe("status menu wording", () => {
+  it("lists the four ready-made statuses with stable ids", () => {
+    expect(STATUS_PRESETS.map((p) => [p.id, p.text])).toEqual([
+      ["lunch", "Out for lunch"],
+      ["dnd", "Do not disturb"],
+      ["meeting", "In a meeting"],
+      ["home", "Working from home"],
+    ]);
+  });
+
+  it("labels the five durations in English", () => {
+    expect(DURATION_OPTIONS.map((d) => d.label)).toEqual([
+      "30 minutes",
+      "1 hour",
+      "4 hours",
+      "Today",
+      "Never",
+    ]);
   });
 });

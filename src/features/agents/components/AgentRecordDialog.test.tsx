@@ -23,6 +23,7 @@ import { CLEARED_TOOL, useAgentRecordStore, type RecordEntry } from "../state/us
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { AgentRecordDialog } from "./AgentRecordDialog";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const AGENT: ConnectedAgent = {
   id: "agent-1",
@@ -34,7 +35,7 @@ const AGENT: ConnectedAgent = {
 };
 
 const AT = "2026-11-06T10:00:00.000Z";
-const TIME = new Date(AT).toLocaleString();
+const TIME = formatDateTime(AT);
 
 function entry(fields: Partial<RecordEntry> = {}): RecordEntry {
   return {

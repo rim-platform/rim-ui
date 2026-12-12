@@ -17,6 +17,7 @@ import { useNotificationsPanelStore } from "../../notifications/state/useNotific
 import { useCommandStore } from "../state/useCommandStore";
 import { useKeybindProfileStore } from "../state/useKeybindProfileStore";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
+import { useSettingsSearchStore } from "../../settings/state/useSettingsSearchStore";
 import {
   dispatchCommand,
   hasLocalHandler,
@@ -570,5 +571,34 @@ describe("the dialogs of a workspace a control names", () => {
 
     expect(useConversationDialogStore.getState().inviteTo).toBe("ws-1");
     expect(useShellStore.getState().showInviteDialog).toBe(false);
+  });
+});
+
+describe("Ctrl+F in Settings", () => {
+  beforeEach(() => {
+    useShellStore.getState().reset();
+    useSearchOverlayStore.getState().close();
+  });
+
+  it("goes to the Settings search field and does not open the search overlay", () => {
+    useShellStore.getState().setMainSurface({ kind: "settings", tab: "account" });
+    const before = useSettingsSearchStore.getState().focusRequest;
+    runDesktopLocalCommand("workspace.search_in_channel");
+    expect(useSettingsSearchStore.getState().focusRequest).toBe(before + 1);
+    expect(useSearchOverlayStore.getState().isOpen).toBe(false);
+  });
+
+  it("searches messages elsewhere", () => {
+    const before = useSettingsSearchStore.getState().focusRequest;
+    runDesktopLocalCommand("workspace.search_in_channel");
+    expect(useSettingsSearchStore.getState().focusRequest).toBe(before);
+    expect(useSearchOverlayStore.getState().isOpen).toBe(true);
+  });
+
+  it("opens Settings with the field focused for Find a setting", () => {
+    const before = useSettingsSearchStore.getState().focusRequest;
+    runDesktopLocalCommand("settings.find");
+    expect(useShellStore.getState().mainSurface.kind).toBe("settings");
+    expect(useSettingsSearchStore.getState().focusRequest).toBe(before + 1);
   });
 });

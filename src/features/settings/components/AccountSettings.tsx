@@ -56,21 +56,16 @@ export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps)
 
       {/* Session */}
       <section>
-        <h3 className="text-sm font-medium text-rim-text mb-2">Session</h3>
+        <h3
+          data-settings-anchor="account.session"
+          className="text-sm font-medium text-rim-text mb-2"
+        >
+          Session
+        </h3>
         <div className="space-y-1 text-sm text-rim-text-muted">
           <p>
             Logged in as:{" "}
             <span className="text-rim-text font-medium">{user?.username ?? "Unknown"}</span>
-          </p>
-          <p>
-            Session started:{" "}
-            <span className="text-rim-text">
-              {new Date().toLocaleDateString([], {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
-            </span>
           </p>
         </div>
         <div className="mt-4">
@@ -82,7 +77,12 @@ export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps)
 
       {/* Sign out */}
       <section>
-        <h3 className="text-sm font-medium text-rim-text mb-2">Sign out</h3>
+        <h3
+          data-settings-anchor="account.sign-out"
+          className="text-sm font-medium text-rim-text mb-2"
+        >
+          Sign out
+        </h3>
         <button
           type="button"
           onClick={() => void runCommandFromClick("app.sign_out")}
