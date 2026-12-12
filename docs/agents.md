@@ -122,6 +122,9 @@ inside RIM. Claude Code can too, if you'd rather not use the plugin.
    - the token, hidden until you choose **Show**, with **Copy**;
    - a tab for each tool, the one you picked open, with the setup to paste, the token already in
      it, and where it goes.
+
+   For Claude Code, the desktop app can write that setup for you:
+   [Let RIM add itself to Claude Code](#let-rim-add-itself-to-claude-code).
 5. **Access:** tick the channels it may read. **Continue** stays off until something is ticked;
    **Skip for now** goes on with nothing granted.
 6. **Done** sums up what you set up and says "Waiting for … to connect…" until the agent first
@@ -135,6 +138,47 @@ Closing the window before the Connect step adds nothing. Closing it after the to
 keeps that one agent, listed as **Setup not finished** with **Finish setup**, which opens the
 window again at Connect with a new token. Adding the same tool again offers **Use the unfinished
 one** instead of a second entry.
+
+### Let RIM add itself to Claude Code
+
+On the desktop app, when you pick Claude Code and **I run it myself**, the Connect step looks for
+Claude Code first and says what it found, such as "Found Claude Code's command line and its
+settings, ~/.claude.json." Then it offers one of these:
+
+- **Add it to Claude Code for me**, when Claude Code has no server called `rim` yet.
+- **Update it**, when it has one: it shows that server's address, and updating gives it the new
+  token under the same name.
+- Nothing to press, when RIM can't read the settings file (it isn't JSON, it's a link to another
+  file, or it's very large): RIM says so and leaves the file alone.
+- Nothing to press, when RIM finds no Claude Code. If you use Claude Code inside the Claude app,
+  choose **RIM starts it** instead.
+
+**Do it by hand**, below the offer, always has the setup from the table further down.
+
+Before it changes anything, RIM asks in a system dialog that names the file, for example "RIM
+will add a server called rim to ~/.claude.json, so Claude Code can reach RIM on this computer. A
+copy of the file is kept as ~/.claude.json.rim-backup." Choose **Add** (or **Update**) to go on;
+anything else leaves the file as it was and the step says "You said no, so nothing was changed."
+
+What RIM writes:
+
+- the file Claude Code reads for your user: `~/.claude.json`, or `.claude.json` in
+  `CLAUDE_CONFIG_DIR` when that is set;
+- only `mcpServers.rim`, with `"type": "http"`, the address and an `Authorization: Bearer`
+  header. Every other setting and server keeps its value; the top-level keys may come back in a
+  different order;
+- first a copy of the old file next to it, `.claude.json.rim-backup`, readable only by you. The
+  next change replaces that copy, so keep your own if you want an older one;
+- the new file readable only by you, put in place in one step, so Claude Code never reads half
+  of it.
+
+Then start or restart Claude Code; a session that's already open won't see the change. The step
+shows "Waiting for Claude Code…" with a timer and moves on to **Access** when Claude Code first
+reaches RIM. After two minutes it says "Claude Code hasn't connected yet", with **Check again**
+and the steps to do it by hand.
+
+To undo it, remove `rim` from `mcpServers` in `~/.claude.json` (or put the `.rim-backup` copy
+back while Claude Code is closed), then disconnect the agent in RIM.
 
 The setup each tab gives, with your token in place of `TOKEN`:
 
