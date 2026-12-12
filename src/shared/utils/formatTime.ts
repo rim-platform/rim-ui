@@ -7,6 +7,10 @@ function toDate(value: Date | string | number): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
+function two(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
 /** The date alone, written as the device's date format says; "—" when unreadable. */
 export function formatDate(value: Date | string | number): string {
   return formatDateAs(value, useDateFormatStore.getState().dateFormat);
@@ -19,7 +23,6 @@ export function formatDateAs(value: Date | string | number, dateFormat: DateForm
   const year = String(date.getFullYear());
   const month = date.getMonth() + 1;
   const day = date.getDate();
-  const two = (n: number) => String(n).padStart(2, "0");
   switch (dateFormat) {
     case "D. M. YYYY":
       return `${day}. ${month}. ${year}`;
@@ -37,6 +40,32 @@ export function formatDateAs(value: Date | string | number, dateFormat: DateForm
         month: "numeric",
         day: "numeric",
       });
+  }
+}
+
+/**
+ * The date without its year when it falls in the current year, in the device's date format, else
+ * the full date; "—" when unreadable.
+ */
+export function formatShortDate(value: Date | string | number): string {
+  const date = toDate(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  if (date.getFullYear() !== new Date().getFullYear()) return formatDate(date);
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  switch (useDateFormatStore.getState().dateFormat) {
+    case "D. M. YYYY":
+      return `${day}. ${month}.`;
+    case "DD/MM/YYYY":
+      return `${two(day)}/${two(month)}`;
+    case "MM/DD/YYYY":
+      return `${two(month)}/${two(day)}`;
+    case "YYYY-MM-DD":
+      return `${two(month)}-${two(day)}`;
+    case "MMM D, YYYY":
+      return `${MONTHS[month - 1]} ${day}`;
+    default:
+      return date.toLocaleDateString([], { month: "short", day: "numeric" });
   }
 }
 
@@ -76,11 +105,7 @@ export function formatTime(iso: string): string {
   if (isToday) {
     return date.toLocaleTimeString([], timeOfDayOptions());
   }
-  return (
-    date.toLocaleDateString([], { month: "short", day: "numeric" }) +
-    " " +
-    date.toLocaleTimeString([], timeOfDayOptions())
-  );
+  return `${formatShortDate(date)} ${formatTimeOfDay(date)}`;
 }
 
 /** Human-friendly relative time string (e.g. "3m ago", "2d ago"). */
@@ -99,7 +124,7 @@ export function formatRelativeTime(sentAt: string): string {
   return formatDate(sentAt);
 }
 
-/** A full date and time for a tooltip, e.g. "27. 10. 2026 2:05 PM"; "—" when unreadable. */
+/** A full date and time for a tooltip, in the device's date format and clock; "—" when unreadable. */
 export function formatEditedAt(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";

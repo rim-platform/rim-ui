@@ -7,6 +7,7 @@ import {
   formatDate,
   formatDateTime,
   formatEditedAt,
+  formatShortDate,
   formatTime,
   formatTimeOfDay,
   hourCycleOptions,
@@ -114,7 +115,7 @@ describe("formatTime with a clock choice", () => {
 
   it("applies the choice to the time of an earlier day", () => {
     useClockFormatStore.getState().setClockFormat("24h");
-    expect(formatTime(new Date(2020, 0, 5, 21, 5).toISOString())).toBe("Jan 5 21:05");
+    expect(formatTime(new Date(2020, 0, 5, 21, 5).toISOString())).toBe("1/5/2020 21:05");
   });
 });
 
@@ -181,5 +182,41 @@ describe("date and time helpers", () => {
     useDateFormatStore.setState({ dateFormat: "DD/MM/YYYY" });
     useClockFormatStore.setState({ clockFormat: "24h" });
     expect(formatDateTime(march31)).toBe("31/03/2026 14:05");
+  });
+
+  describe("short dates", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const shortCases: [DateFormat, string][] = [
+      ["D. M. YYYY", "31. 3."],
+      ["DD/MM/YYYY", "31/03"],
+      ["MM/DD/YYYY", "03/31"],
+      ["YYYY-MM-DD", "03-31"],
+      ["MMM D, YYYY", "Mar 31"],
+    ];
+
+    it.each(shortCases)("leaves out this year's year as %s", (format, expected) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 5, 1, 12, 0));
+      useDateFormatStore.setState({ dateFormat: format });
+      expect(formatShortDate(march31)).toBe(expected);
+    });
+
+    it("keeps the year of another year", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2027, 5, 1, 12, 0));
+      useDateFormatStore.setState({ dateFormat: "DD/MM/YYYY" });
+      expect(formatShortDate(march31)).toBe("31/03/2026");
+    });
+
+    it("writes an older message's time with the short date and the clock", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 5, 1, 12, 0));
+      useDateFormatStore.setState({ dateFormat: "D. M. YYYY" });
+      useClockFormatStore.setState({ clockFormat: "24h" });
+      expect(formatTime(march31.toISOString())).toBe("31. 3. 14:05");
+    });
   });
 });
