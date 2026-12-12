@@ -156,7 +156,9 @@ export function EmojiManagement({ serverId }: EmojiManagementProps) {
       </p>
 
       <div className="mt-4 rounded-lg border border-rim-line bg-rim-panel-soft p-4">
-        <h3 className="text-sm font-medium text-rim-text">Upload Emoji</h3>
+        <h3 data-settings-anchor="emoji.upload" className="text-sm font-medium text-rim-text">
+          Upload Emoji
+        </h3>
         <div className="mt-3 flex items-end gap-3">
           <div className="flex-1">
             <label className="block text-xs text-rim-text-muted" htmlFor="emoji-name">

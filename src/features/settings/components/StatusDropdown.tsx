@@ -7,31 +7,9 @@ import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { EmojiPicker } from "../../../shared/ui/EmojiPicker";
 import { cn } from "../../../shared/ui/cn";
 import { Z } from "../../../shared/ui/zIndex";
+import { DURATION_OPTIONS, STATUS_PRESETS, type StatusPreset } from "./statusPresets";
 
 const STATUS_EXPIRY_KEY = "rim_status_expires_at";
-
-interface StatusPreset {
-  emoji: string;
-  text: string;
-  durationMinutes: number | null;
-}
-
-const STATUS_PRESETS: StatusPreset[] = [
-  { emoji: "\u{1F355}", text: "Na ob\u011bd\u011b", durationMinutes: 30 },
-  { emoji: "\u{1F507}", text: "Neru\u0161it", durationMinutes: 240 },
-  { emoji: "\u{1F4C5}", text: "V meetingu", durationMinutes: 60 },
-  { emoji: "\u{1F3E0}", text: "Pracuji z domu", durationMinutes: null },
-];
-
-type DurationOption = { label: string; minutes: number | null };
-
-const DURATION_OPTIONS: DurationOption[] = [
-  { label: "30 minut", minutes: 30 },
-  { label: "1 hodina", minutes: 60 },
-  { label: "4 hodiny", minutes: 240 },
-  { label: "Dnes", minutes: -1 }, // special: until midnight
-  { label: "Nikdy", minutes: null },
-];
 
 function computeExpiresAt(minutes: number | null): string | null {
   if (minutes === null) return null;
@@ -177,7 +155,7 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
           <div className="py-1">
             {STATUS_PRESETS.map((preset) => (
               <button
-                key={preset.text}
+                key={preset.id}
                 type="button"
                 onClick={() => handlePresetClick(preset)}
                 className="flex w-full items-center gap-2 px-3 py-2 text-sm text-rim-text transition hover:bg-white/5 cursor-pointer"

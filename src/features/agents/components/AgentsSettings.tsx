@@ -145,10 +145,21 @@ function ConnectionDetails({
 }
 
 /** One part of More, under its heading. */
-function MoreSection({ title, children }: { title: string; children: React.ReactNode }) {
+function MoreSection({
+  title,
+  children,
+  "data-settings-anchor": anchor,
+}: {
+  title: string;
+  children: React.ReactNode;
+  /** The Settings search anchor on its heading. */
+  "data-settings-anchor"?: string;
+}) {
   return (
     <section aria-label={title} className="space-y-3">
-      <h3 className="text-base font-semibold text-rim-text">{title}</h3>
+      <h3 data-settings-anchor={anchor} className="text-base font-semibold text-rim-text">
+        {title}
+      </h3>
       {children}
     </section>
   );
@@ -331,7 +342,12 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
     <div ref={rootRef} className="space-y-4">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h2 className="text-base font-semibold text-rim-text">Agents</h2>
+          <h2
+            data-settings-anchor="agents.your-agents"
+            className="text-base font-semibold text-rim-text"
+          >
+            Agents
+          </h2>
           {desktop && (
             <div className="flex items-center gap-3">
               <span className="text-sm text-rim-text">{BRIDGE_SWITCH_LABEL}</span>
@@ -418,18 +434,18 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
         </summary>
         <div className="space-y-6 border-t border-rim-line px-4 py-4">
           {facts && (
-            <MoreSection title="Supported agents">
+            <MoreSection title="Supported agents" data-settings-anchor="agents.supported">
               <AgentProgramsSection facts={facts} />
             </MoreSection>
           )}
           <CloudAgentsSection />
           {desktop && (
-            <MoreSection title="Agent session display">
+            <MoreSection title="Agent session display" data-settings-anchor="agents.agent-sessions">
               <AgentSessionDisplaySection />
             </MoreSection>
           )}
           {desktop && (
-            <MoreSection title="Connection details">
+            <MoreSection title="Connection details" data-settings-anchor="agents.connection">
               <ConnectionDetails status={status} readFailed={readFailed} />
             </MoreSection>
           )}

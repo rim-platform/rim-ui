@@ -11,6 +11,7 @@ import { groupRuns, plural } from "../runtime/runs";
 import { useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { channelLabel } from "./AgentRecordDialog";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 /** Most places the list of what an agent was given shows. */
 const MAX_PLACES = 8;
@@ -133,9 +134,7 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="break-words text-base font-semibold text-rim-agent">{name}</h3>
-          <p className="text-xs text-rim-text-muted">
-            Connected {new Date(agent.pairedAt).toLocaleString()}
-          </p>
+          <p className="text-xs text-rim-text-muted">Connected {formatDateTime(agent.pairedAt)}</p>
         </div>
         <Button
           type="button"
@@ -293,7 +292,7 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
                     </td>
                     <td className="block py-0.5 text-xs text-rim-text-muted sm:table-cell sm:text-sm">
                       <span className="sm:hidden">Last read </span>
-                      {new Date(place.lastAt).toLocaleString()}
+                      {formatDateTime(place.lastAt)}
                     </td>
                   </tr>
                 ))}
