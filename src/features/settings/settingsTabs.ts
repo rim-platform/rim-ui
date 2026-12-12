@@ -235,7 +235,7 @@ export interface SettingsSectionTab {
 export const SETTINGS_SECTION_TABS: readonly SettingsSectionTab[] = [
   {
     key: "plugin-ai",
-    label: "Assistant's Plugin Commands",
+    label: "Assistant's plugin commands",
     description: "Open Settings > Assistant at the plugin commands it may run",
     shownIn: "agent",
   },

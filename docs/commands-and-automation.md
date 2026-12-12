@@ -273,7 +273,7 @@ profile** and **Import profile**, under **More**, share one ([Keybind
 profiles](keyboard.md#keybind-profiles)).
 
 **Vim mode.** The **Vim mode** switch under **More** in Settings → Keyboard & shortcuts, or the
-"Toggle Vim Mode" command, adds a modal layer: <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>
+"Toggle Vim mode" command, adds a modal layer: <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>
 move in normal mode, and a text field is insert mode ([Vim mode](keyboard.md#vim-mode)).
 
 **The shortcuts panel.** <kbd>?</kbd> outside a text field, <kbd>Ctrl+/</kbd>, or **Show shortcuts**
@@ -381,14 +381,14 @@ A pipeline runs commands on the server when something happens in the workspace: 
 to five filters that must all match, and up to ten actions, each a command with arguments. It
 runs them as the person who created it.
 
-- **Triggers**: New Message, Message Updated, Message Deleted, Reactions Updated, Member Joined
-  and Workspace State Changed. "Scope to conversation ID (optional)" limits the first four to
+- **Triggers**: New message, Message updated, Message deleted, Reactions updated, Member joined
+  and Workspace state changed. "Scope to conversation ID (optional)" limits the first four to
   one conversation.
 - **Filters**: "Message contains pattern", a case-sensitive text match; "Message from user", by
   user id; "In conversation", by conversation id. A text filter never matches a message in an
   end-to-end encrypted DM or group, which the server cannot read.
 - **Actions** get the workspace as context, and the conversation for message and reaction
-  triggers. Each action runs even when an earlier one failed. On the Member Joined trigger, an
+  triggers. Each action runs even when an earlier one failed. On the Member joined trigger, an
   action can also post as a bot: see "Post as bot" below.
 
 **Where.** Settings → Pipelines, which is not shown in Direct messages. **New Pipeline** opens
@@ -428,7 +428,7 @@ fires more than 10 times in 60 seconds is switched off, with "Pipeline "\<name\>
 the power button turns it back on. You can create 50 pipelines per workspace, and the page shows
 the server's own cap when it sets one.
 
-**Post as bot.** With the Member Joined trigger, an Owner or Moderator on a server that has it
+**Post as bot.** With the Member joined trigger, an Owner or Moderator on a server that has it
 sees **Post as bot** beside **Add action**: a bot (active bots only), a channel (only that bot's;
 "This bot is in no channels yet. Add it to one in Settings > Bots & webhooks." otherwise) and a text. It says
 plainly above them: "Posted by the bot, without asking anyone, each time someone joins." The text
@@ -446,7 +446,7 @@ a rush of people joining can switch the pipeline off. The list then shows it as 
 other, since the server keeps no reason, and only the creator's "suspended" notice, if they had the
 workspace open, says why. The power button turns it back on.
 
-**Example.** "Deploy failed": trigger New Message, scoped to the id of #deploys, with the filter
+**Example.** "Deploy failed": trigger New message, scoped to the id of #deploys, with the filter
 "Message contains pattern" `FAILED`, a cooldown of 300 and the action `chat.search_messages`
 with `{"query": "FAILED"}` (the Query field). Each failure posted to #deploys shows the pipeline's creator the
 firing, at most once in five minutes. The action's result is not shown anywhere, and an action

@@ -41,14 +41,14 @@ describe("offeredInSituation", () => {
     expect(offeredInSituation("workspace.navigate_to_dm", direct)).toBe(true);
   });
 
-  it("hides Close Panel when no panel is open", () => {
+  it("hides Close panel when no panel is open", () => {
     expect(offeredInSituation("workspace.close_panel", { ...NORMAL, panelOpen: false })).toBe(
       false,
     );
     expect(offeredInSituation("workspace.close_panel", NORMAL)).toBe(true);
   });
 
-  it("hides Back to Workspace without an origin", () => {
+  it("hides Back to workspace without an origin", () => {
     const none = { ...NORMAL, hasDirectOrigin: false };
     expect(offeredInSituation("workspace.back_to_workspace", none)).toBe(false);
     expect(offeredInSituation("workspace.back_to_workspace", NORMAL)).toBe(true);

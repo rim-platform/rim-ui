@@ -35,7 +35,7 @@ import { KeybindSettings } from "./KeybindSettings";
 
 const OPEN_SEARCH: CommandDefinition = {
   id: "workspace.open_search",
-  title: "Open Search",
+  title: "Open search",
   description: "",
   category: "Workspace",
   sourceKind: "BUILT_IN",

@@ -72,7 +72,7 @@ const challenge = { token: "tok-1", argsHash: "hash-1", expiresAt: "2999-01-01T0
 const deleteContext = { workspaceId: "ws-1", conversationId: "conv-1", selectedMessageId: "msg-1" };
 
 const DELETE = backendCommand("chat.delete_message", {
-  title: "Delete Message",
+  title: "Delete message",
   requiredContext: ["workspace", "conversation", "selected_message"],
   dangerous: true,
   sensitivity: CommandSensitivity.RESTRICTED,
@@ -81,9 +81,9 @@ const REPORT = backendCommand("chat.report_message", {
   title: "Report Message",
   requiredContext: ["workspace", "conversation", "selected_message"],
 });
-const TOGGLE_REACTION = backendCommand("chat.toggle_reaction", { title: "Toggle Reaction" });
-const PIN = backendCommand("chat.pin_message", { title: "Pin Message" });
-const UNPIN = backendCommand("chat.unpin_message", { title: "Unpin Message" });
+const TOGGLE_REACTION = backendCommand("chat.toggle_reaction", { title: "Toggle reaction" });
+const PIN = backendCommand("chat.pin_message", { title: "Pin message" });
+const UNPIN = backendCommand("chat.unpin_message", { title: "Unpin message" });
 
 /** The `executeCommand` inputs sent so far. */
 function executed(): Record<string, unknown>[] {
@@ -385,7 +385,7 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.MODERATOR, false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete Message" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete message" });
     expect(within(dialog).getByText(/as a moderator/)).toBeInTheDocument();
     expect(within(dialog).queryByTestId("initiator-chip")).not.toBeInTheDocument();
     const confirm = within(dialog).getByTestId("confirm-button");
@@ -416,12 +416,12 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.OWNER, false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete Message" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete message" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(useConfirmationModalStore.getState().request).toBeNull());
     expect(
-      screen.queryByRole("dialog", { name: "Confirm: Delete Message" }),
+      screen.queryByRole("dialog", { name: "Confirm: Delete message" }),
     ).not.toBeInTheDocument();
     expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(1);
     expect(toast.success).not.toHaveBeenCalled();
@@ -437,7 +437,7 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.OWNER, false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Delete Message: not found"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Delete message: not found"));
     expect(toast.success).not.toHaveBeenCalled();
   });
 
@@ -450,7 +450,7 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.MEMBER, true);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete Message" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete message" });
     expect(within(dialog).queryByText(/as a moderator/)).not.toBeInTheDocument();
     expect(within(dialog).queryByTestId("verb-input")).not.toBeInTheDocument();
     const confirm = within(dialog).getByTestId("confirm-button");

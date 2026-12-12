@@ -144,7 +144,7 @@ describe("KeybindProvider with a plugin command bound on this device", () => {
 
   it("shows what a local command says when its key runs it", async () => {
     vi.mocked(useCommands).mockReturnValueOnce({
-      data: [{ id: "chat.mark_all_as_read", title: "Mark All as Read" }],
+      data: [{ id: "chat.mark_all_as_read", title: "Mark all as read" }],
     } as never);
     useDeviceKeybindStore
       .getState()
@@ -165,7 +165,7 @@ describe("KeybindProvider with a plugin command bound on this device", () => {
     );
     await vi.waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        "Mark All as Read: All conversations marked as read.",
+        "Mark all as read: All conversations marked as read.",
       ),
     );
   });

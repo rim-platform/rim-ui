@@ -111,7 +111,7 @@ describe("Composer in an encrypted conversation", () => {
         commands: [
           {
             id: "chat.list_members",
-            title: "List Members",
+            title: "List members",
             description: "List all members.",
             category: "Chat",
             sourceKind: "BUILT_IN",
@@ -135,7 +135,7 @@ describe("Composer in an encrypted conversation", () => {
     const textbox = await screen.findByRole("textbox");
     await new Promise((resolve) => setTimeout(resolve, 300));
     fireEvent.change(textbox, { target: { value: "/list members" } });
-    await screen.findByRole("option", { name: /List Members/ });
+    await screen.findByRole("option", { name: /List members/ });
     fireEvent.keyDown(textbox, { key: "Escape" });
     fireEvent.keyDown(textbox, { key: "Enter" });
 

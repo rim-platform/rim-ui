@@ -95,8 +95,8 @@ const WORKSPACE = { name: "server_id", type: "WORKSPACE_ID" };
 const CONVERSATION = { name: "conversation_id", type: "CONVERSATION_ID" };
 
 const commands = [
-  definition("chat.list_members", "List Members", [WORKSPACE]),
-  definition("state.set", "Set State", [
+  definition("chat.list_members", "List members", [WORKSPACE]),
+  definition("state.set", "Set state", [
     WORKSPACE,
     { name: "key", type: "STRING", title: "Key" },
     { name: "value", type: "STRING", title: "Value" },
@@ -124,7 +124,7 @@ const commands = [
     { name: "until", type: "STRING", required: false },
     { name: "minutes", type: "INTEGER", required: false },
   ]),
-  definition("chat.toggle_reaction", "Toggle Reaction", [
+  definition("chat.toggle_reaction", "Toggle reaction", [
     WORKSPACE,
     CONVERSATION,
     { name: "message_id", type: "MESSAGE_ID" },
@@ -135,7 +135,7 @@ const commands = [
     { ...CONVERSATION, title: "Channel" },
     { name: "seconds", type: "INTEGER", title: "Seconds" },
   ]),
-  definition("chat.post_message", "Post Message", [
+  definition("chat.post_message", "Post message", [
     WORKSPACE,
     CONVERSATION,
     { name: "text", type: "STRING", title: "Text" },
@@ -234,9 +234,9 @@ describe("Composer — a picked command's argument form", () => {
   it("opens the palette's form for a command picked without arguments", async () => {
     const user = userEvent.setup();
     const box = await renderBox();
-    await pick(box, "/state.set", /Set State/);
+    await pick(box, "/state.set", /Set state/);
 
-    const dialog = await form("Set State");
+    const dialog = await form("Set state");
     const request = useCommandArgumentsStore.getState().request;
     expect(request?.commandId).toBe("state.set");
     expect(request?.arguments.map((a) => a.name)).toEqual(["key", "value"]);
@@ -261,7 +261,7 @@ describe("Composer — a picked command's argument form", () => {
 
   it("runs a command that needs no arguments at once", async () => {
     const box = await renderBox();
-    await pick(box, "/chat.list_members", /List Members/);
+    await pick(box, "/chat.list_members", /List members/);
 
     await waitFor(() => expect(executed()).toHaveLength(1));
     expect(useCommandArgumentsStore.getState().request).toBeNull();
@@ -269,7 +269,7 @@ describe("Composer — a picked command's argument form", () => {
 
   it("runs with typed arguments that are complete, asking nothing", async () => {
     const box = await renderBox();
-    await pick(box, "/state.set key=counter value=7", /Set State/);
+    await pick(box, "/state.set key=counter value=7", /Set state/);
 
     await waitFor(() => expect(executed()).toHaveLength(1));
     expect(executed()[0]).toMatchObject({
@@ -281,9 +281,9 @@ describe("Composer — a picked command's argument form", () => {
   it("opens the form with what was typed when a required argument is left out", async () => {
     const user = userEvent.setup();
     const box = await renderBox();
-    await pick(box, "/state.set key=counter", /Set State/);
+    await pick(box, "/state.set key=counter", /Set state/);
 
-    const dialog = await form("Set State");
+    const dialog = await form("Set state");
     expect(dialog.getByLabelText("Key")).toHaveValue("counter");
     // The typed key gives the value field its current value.
     await waitFor(() =>
@@ -321,8 +321,8 @@ describe("Composer — a picked command's argument form", () => {
   it("runs nothing when the form is cancelled", async () => {
     const user = userEvent.setup();
     const box = await renderBox();
-    await pick(box, "/state.set", /Set State/);
-    const dialog = await form("Set State");
+    await pick(box, "/state.set", /Set state/);
+    const dialog = await form("Set state");
     await user.click(dialog.getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(useCommandArgumentsStore.getState().request).toBeNull());
@@ -403,9 +403,9 @@ describe("Composer — a picked command's argument form", () => {
   it("asks for an emoji with the emoji picker", async () => {
     const user = userEvent.setup();
     const box = await renderBox();
-    await pick(box, "/chat.toggle_reaction message_id=m-9", /Toggle Reaction/);
+    await pick(box, "/chat.toggle_reaction message_id=m-9", /Toggle reaction/);
 
-    const dialog = await form("Toggle Reaction");
+    const dialog = await form("Toggle reaction");
     await user.click(dialog.getByRole("button", { name: "Choose an emoji" }));
     await user.click(await screen.findByRole("button", { name: "Tada" }));
     await user.click(dialog.getByRole("button", { name: "Run" }));
@@ -418,9 +418,9 @@ describe("Composer — a picked command's argument form", () => {
 
   it("opens the form in a thread, in the thread's conversation", async () => {
     const box = await renderBox({ thread: true });
-    await pick(box, "/state.set", /Set State/);
+    await pick(box, "/state.set", /Set state/);
 
-    await form("Set State");
+    await form("Set state");
     expect(useCommandArgumentsStore.getState().request?.conversationId).toBe("conv-1");
     expect(callsTo(requestMock, "mutation ReplyToMessage")).toHaveLength(0);
   });
@@ -438,11 +438,11 @@ describe("Composer — a picked command's argument form", () => {
   it("asks nothing for a command that would send text to an encrypted conversation", async () => {
     const spy = vi.spyOn(toast, "error");
     const box = await renderBox({ encrypted: true });
-    await pick(box, "/chat.post_message", /Post Message/);
+    await pick(box, "/chat.post_message", /Post message/);
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith(
-        expect.stringContaining("Post Message would send your text"),
+        expect.stringContaining("Post message would send your text"),
       ),
     );
     expect(useCommandArgumentsStore.getState().request).toBeNull();

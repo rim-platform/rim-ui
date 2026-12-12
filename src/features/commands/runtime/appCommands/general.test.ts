@@ -105,25 +105,25 @@ describe("the general app commands", () => {
   it("names the commands and categories the plan lists", () => {
     const byId = new Map(GENERAL_COMMANDS.map((c) => [c.id, c]));
     const expected: [string, string, string][] = [
-      ["plugins.open_settings", "Open Plugin Settings", "Plugins"],
-      ["workspace.open_direct_messages", "Open Direct Messages", "Navigation"],
-      ["workspace.add", "Add a Workspace…", "Workspace"],
-      ["workspace.open_workspace_settings", "Open Workspace Settings", "Workspace"],
-      ["workspace.open_join_requests", "Open Join Requests", "Workspace"],
-      ["people.set_status", "Set Status…", "People"],
-      ["people.view_profile", "View Profile…", "People"],
-      ["people.message", "Message Someone…", "People"],
-      ["app.sign_out", "Sign Out…", "App"],
-      ["app.check_for_updates", "Check for Updates", "App"],
-      ["app.restart_to_update", "Restart to Update", "App"],
-      ["app.open_log_folder", "Open Log Folder", "App"],
-      ["app.minimize_window", "Minimize Window", "App"],
-      ["app.toggle_maximize_window", "Maximize or Restore Window", "App"],
-      ["app.close_window", "Close Window", "App"],
-      ["settings.assign_keybind", "Assign Keybind…", "App"],
-      ["settings.back_up_history", "Back Up History Now", "App"],
-      ["app.run_macro", "Run Macro…", "App"],
-      ["app.toggle_pipeline", "Turn Pipeline On or Off…", "App"],
+      ["plugins.open_settings", "Open plugin settings", "Plugins"],
+      ["workspace.open_direct_messages", "Open direct messages", "Navigation"],
+      ["workspace.add", "Add a workspace…", "Workspace"],
+      ["workspace.open_workspace_settings", "Open workspace settings", "Workspace"],
+      ["workspace.open_join_requests", "Open join requests", "Workspace"],
+      ["people.set_status", "Set status…", "People"],
+      ["people.view_profile", "View profile…", "People"],
+      ["people.message", "Message someone…", "People"],
+      ["app.sign_out", "Sign out…", "App"],
+      ["app.check_for_updates", "Check for updates", "App"],
+      ["app.restart_to_update", "Restart to update", "App"],
+      ["app.open_log_folder", "Open log folder", "App"],
+      ["app.minimize_window", "Minimize window", "App"],
+      ["app.toggle_maximize_window", "Maximize or restore window", "App"],
+      ["app.close_window", "Close window", "App"],
+      ["settings.assign_keybind", "Assign keybind…", "App"],
+      ["settings.back_up_history", "Back up history now", "App"],
+      ["app.run_macro", "Run macro…", "App"],
+      ["app.toggle_pipeline", "Turn pipeline on or off…", "App"],
     ];
     for (const [id, title, category] of expected) {
       expect(byId.get(id)).toMatchObject({ title, category });
@@ -147,7 +147,7 @@ describe("the general app commands", () => {
   it("keeps the command for the assistant's plugin commands, which are a section of Assistant", () => {
     expect(SETTINGS_TABS.map((tab) => tab.key)).not.toContain("plugin-ai");
     expect(GENERAL_COMMANDS.find((c) => c.id === "settings.open.plugin_ai")).toMatchObject({
-      title: "Settings: Assistant's Plugin Commands",
+      title: "Settings: Assistant's plugin commands",
       category: "App",
     });
     expect(GENERAL_COMMANDS.find((c) => c.id === "settings.open.agent")).toMatchObject({
@@ -325,13 +325,13 @@ describe("people and account commands", () => {
 });
 
 describe("update commands", () => {
-  it("offers Check for Updates only where the app updates itself", () => {
+  it("offers Check for updates only where the app updates itself", () => {
     expect(commandOfferedHere("app.check_for_updates")).toBe(false);
     mocks.platform = "desktop";
     expect(commandOfferedHere("app.check_for_updates")).toBe(true);
   });
 
-  it("offers Restart to Update only while an update is ready", () => {
+  it("offers Restart to update only while an update is ready", () => {
     mocks.platform = "desktop";
     expect(offeredInSituation("app.restart_to_update", SITUATION)).toBe(false);
     useUpdaterStore.setState({ activity: "ready" });

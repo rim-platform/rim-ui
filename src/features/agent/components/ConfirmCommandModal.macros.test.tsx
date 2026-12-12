@@ -33,7 +33,7 @@ const WRAP_UP: AccountMacro = {
 
 const POST_MESSAGE = {
   id: "chat.post_message",
-  title: "Post Message",
+  title: "Post message",
   description: "",
   category: "Chat",
   sourceKind: "BUILT_IN",
@@ -88,10 +88,10 @@ describe("ConfirmCommandModal for one of the person's macros", () => {
 
     const steps = screen.getAllByTestId("macro-step");
     expect(steps).toHaveLength(2);
-    expect(within(steps[0]).getByText("1. Post Message")).toBeInTheDocument();
+    expect(within(steps[0]).getByText("1. Post message")).toBeInTheDocument();
     expect(within(steps[0]).getByText("Done for today")).toBeInTheDocument();
     expect(within(steps[0]).queryByText("s3cret")).not.toBeInTheDocument();
-    expect(within(steps[1]).getByText("2. Mark All as Read", { exact: false })).toBeInTheDocument();
+    expect(within(steps[1]).getByText("2. Mark all as read", { exact: false })).toBeInTheDocument();
   });
 
   it("lists them on an agent's card too", () => {

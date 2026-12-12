@@ -71,11 +71,11 @@ const ON_SELECTED_MESSAGE = ["workspace", "conversation", "selected_message"];
 
 /** The server's keybind-capable commands on the selected message, as the registry declares them. */
 const MESSAGE_COMMANDS = [
-  definition("chat.delete_message", "Delete Message", {
+  definition("chat.delete_message", "Delete message", {
     requiredContext: ON_SELECTED_MESSAGE,
     dangerous: true,
   }),
-  definition("chat.edit_message", "Edit Message", {
+  definition("chat.edit_message", "Edit message", {
     requiredContext: ON_SELECTED_MESSAGE,
     arguments: [{ name: "text", argumentType: "STRING" as never, required: true }],
   }),
@@ -83,7 +83,7 @@ const MESSAGE_COMMANDS = [
     requiredContext: ON_SELECTED_MESSAGE,
     arguments: [{ name: "reason", argumentType: "STRING" as never, required: true }],
   }),
-  definition("chat.reply_to_selected_message", "Reply To Selected Message", {
+  definition("chat.reply_to_selected_message", "Reply to selected message", {
     requiredContext: ON_SELECTED_MESSAGE,
     visibleInPalette: true,
     arguments: [{ name: "text", argumentType: "STRING" as never, required: true }],
@@ -135,10 +135,10 @@ afterEach(() => {
 });
 
 describe("keybindCommand", () => {
-  const keybindOnly = definition("chat.scroll_to_top", "Scroll to Top", {
+  const keybindOnly = definition("chat.scroll_to_top", "Scroll to top", {
     executionTarget: "DESKTOP_LOCAL",
   });
-  const paletteOnly = definition("chat.list_channels", "List Channels", { keybindCapable: false });
+  const paletteOnly = definition("chat.list_channels", "List channels", { keybindCapable: false });
 
   it("looks in the keybind list, then the palette list, then this app's own commands", () => {
     expect(keybindCommand("chat.scroll_to_top", [keybindOnly], [])).toBe(keybindOnly);
@@ -155,8 +155,8 @@ describe("keybindCommand", () => {
   });
 
   it("shows this app's title for a server command", () => {
-    const createGroup = definition("chat.create_group", "Create Group");
-    expect(keybindCommand("chat.create_group", [createGroup], [])?.title).toBe("New Message");
+    const createGroup = definition("chat.create_group", "Create group");
+    expect(keybindCommand("chat.create_group", [createGroup], [])?.title).toBe("New message");
   });
 
   it("stands in for a command while either list is loading, its target taken from the namespace", () => {
@@ -239,7 +239,7 @@ describe("KeybindProvider with keybinds to commands on the selected message", ()
     press();
 
     await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Delete Message: Select a message first"),
+      expect(toast.error).toHaveBeenCalledWith("Delete message: Select a message first"),
     );
     expect(execute).not.toHaveBeenCalled();
   });

@@ -31,9 +31,9 @@ function command(id: string, title: string, extra: Partial<CommandDefinition> = 
 }
 
 const COMMANDS = [
-  command("workspace.navigate_to_channel", "Navigate to Channel"),
+  command("workspace.navigate_to_channel", "Navigate to channel"),
   command("workspace.navigate_to_dm", "Navigate to DM"),
-  command("workspace.switch_workspace", "Switch Workspace"),
+  command("workspace.switch_workspace", "Switch workspace"),
   command("chat.join_channel", "Join Channel", {
     arguments: [
       {
@@ -225,13 +225,13 @@ describe("the command palette's target picker", () => {
   });
 
   it("lists the channels, groups and DMs of the open workspace, not archived ones", async () => {
-    await pick("Navigate to Channel", "Go to channel");
+    await pick("Navigate to channel", "Go to channel");
 
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["#general", "Trio"]);
   });
 
   it("goes to the picked channel on Enter and closes", async () => {
-    const input = await pick("Navigate to Channel", "Go to channel");
+    const input = await pick("Navigate to channel", "Go to channel");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
@@ -243,14 +243,14 @@ describe("the command palette's target picker", () => {
   });
 
   it("filters the targets by what is typed", async () => {
-    const input = await pick("Navigate to Channel", "Go to channel");
+    const input = await pick("Navigate to channel", "Go to channel");
     fireEvent.change(input, { target: { value: "tri" } });
 
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Trio"]);
   });
 
   it("returns to the command list on Escape", async () => {
-    const input = await pick("Navigate to Channel", "Go to channel");
+    const input = await pick("Navigate to channel", "Go to channel");
     fireEvent.keyDown(input, { key: "Escape" });
 
     expect(useCommandStore.getState().isCommandPaletteOpen).toBe(true);
@@ -274,7 +274,7 @@ describe("the command palette's target picker", () => {
   it("switches to the picked workspace, listing neither the open one nor the direct space", async () => {
     served.servers.push({ id: "direct-1", name: "Direct", owner: null });
     useRelayStore.setState({ info: { directSpaceId: "direct-1" } as RelayInfo });
-    await pick("Switch Workspace", "Switch workspace");
+    await pick("Switch workspace", "Switch workspace");
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Work"]);
 
     await act(async () => {
@@ -321,7 +321,7 @@ describe("the command palette's target picker", () => {
 
   it("says when there is no other workspace", async () => {
     served.servers = [{ id: "ws-1", name: "Home", owner: null }];
-    await pick("Switch Workspace", "Switch workspace");
+    await pick("Switch workspace", "Switch workspace");
 
     expect(screen.getByText("No other workspaces")).toBeTruthy();
   });

@@ -36,7 +36,7 @@ function result(patch: Partial<CommandResult>): CommandResult {
   return { status: "SUCCESS", message: "", payload: null, followUpCommands: [], ...patch };
 }
 
-const listMembers = command("chat.list_members", "List Members");
+const listMembers = command("chat.list_members", "List members");
 
 describe("showCommandOutcome", () => {
   beforeEach(() => {
@@ -59,26 +59,26 @@ describe("showCommandOutcome", () => {
     );
     expect(shown).toBe(true);
     const view = useCommandResultStore.getState().view;
-    expect(view?.title).toBe("List Members (2)");
+    expect(view?.title).toBe("List members (2)");
     expect(view?.rows.map((r) => r.primary)).toEqual(["ada", "bob"]);
     expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("toasts the title and message of a command that is not a read command", async () => {
     await showCommandOutcome(
-      command("chat.mark_all_as_read", "Mark All as Read"),
+      command("chat.mark_all_as_read", "Mark all as read"),
       result({ message: "Done" }),
     );
-    expect(toast.success).toHaveBeenCalledWith("Mark All as Read: Done.");
+    expect(toast.success).toHaveBeenCalledWith("Mark all as read: Done.");
   });
 
   it("toasts a failure with the command's title", async () => {
     expect(await showCommandOutcome(listMembers, result({ status: "ERROR", message: "No" }))).toBe(
       false,
     );
-    expect(toast.error).toHaveBeenCalledWith("List Members: No");
+    expect(toast.error).toHaveBeenCalledWith("List members: No");
     await showCommandOutcome(listMembers, null);
-    expect(toast.error).toHaveBeenCalledWith("List Members: Command failed");
+    expect(toast.error).toHaveBeenCalledWith("List members: Command failed");
   });
 
   it("says nothing for a declined confirmation or a command that shows what it did", async () => {

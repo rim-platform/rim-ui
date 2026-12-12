@@ -236,7 +236,7 @@ describe("Post as bot in the list", () => {
 });
 
 describe("Post as bot in the editor", () => {
-  it("is offered to an Owner or Moderator on Member Joined only", async () => {
+  it("is offered to an Owner or Moderator on Member joined only", async () => {
     renderPage(ServerMemberRoleGql.MODERATOR);
     fireEvent.click(await screen.findByRole("button", { name: /New Pipeline/ }));
     expect(screen.queryByRole("button", { name: "Post as bot" })).not.toBeInTheDocument();
@@ -375,7 +375,7 @@ describe("Post as bot in the editor", () => {
     fireEvent.change(screen.getAllByRole("combobox")[0], {
       target: { value: PipelineTriggerKindGql.NEW_MESSAGE },
     });
-    expect(await screen.findByText("This only runs on the Member Joined trigger.")).toBeVisible();
+    expect(await screen.findByText("This only runs on the Member joined trigger.")).toBeVisible();
   });
 
   it("is reachable by keyboard", async () => {

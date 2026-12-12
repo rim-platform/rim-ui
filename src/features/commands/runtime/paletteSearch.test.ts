@@ -23,31 +23,31 @@ function categories(results: { item: Item }[]): string[] {
 describe("createPaletteSearch", () => {
   it("ranks a title prefix above scattered matches in another category", () => {
     const search = createPaletteSearch([
-      item("Invite Member", "Send an invitation to a new member", "Admin"),
+      item("Invite member", "Send an invitation to a new member", "Admin"),
       item("Reset Password", "Set a new password for a member", "Admin"),
-      item("Search Messages", "Search workspace messages by text content.", "Chat"),
+      item("Search messages", "Search workspace messages by text content.", "Chat"),
     ]);
 
     const results = search("sea");
 
-    expect(titles(results)[0]).toBe("Search Messages");
+    expect(titles(results)[0]).toBe("Search messages");
     expect(results[0].titleRanges).toEqual([[0, 2]]);
     expect(categories(results)).toEqual(["Chat", "Admin"]);
   });
 
   it("orders groups by their best match and items within a group by match quality", () => {
     const search = createPaletteSearch([
-      item("Invite Member", "Invite someone to the workspace", "Admin"),
+      item("Invite member", "Invite someone to the workspace", "Admin"),
       item("Archive Member", "Move a member to the archive", "Chat"),
       item("Member List", "Show who is in the conversation", "Chat"),
     ]);
 
-    expect(titles(search("mem"))).toEqual(["Member List", "Archive Member", "Invite Member"]);
+    expect(titles(search("mem"))).toEqual(["Member List", "Archive Member", "Invite member"]);
   });
 
   it("drops letters scattered through a description", () => {
     const search = createPaletteSearch([
-      item("Invite Member", "Send an invitation to a new member", "Admin"),
+      item("Invite member", "Send an invitation to a new member", "Admin"),
       item("Export Data", "For researchers and auditors", "Admin"),
     ]);
 
@@ -58,12 +58,12 @@ describe("createPaletteSearch", () => {
     const search = createPaletteSearch([
       item("Show Saved", "List the pinned messages", "Chat"),
       item("Purge Inbox", "Empty the inbox", "Admin"),
-      item("Pin Message", "Pin the selected message", "Pins"),
+      item("Pin message", "Pin the selected message", "Pins"),
     ]);
 
     const results = search("pin");
 
-    expect(titles(results)).toEqual(["Pin Message", "Purge Inbox", "Show Saved"]);
+    expect(titles(results)).toEqual(["Pin message", "Purge Inbox", "Show Saved"]);
     expect(results.map((result) => result.tier)).toEqual([0, 0, 1]);
     expect(results[2].titleRanges).toBeNull();
     expect(results[2].descriptionRanges).toEqual([[9, 11]]);
@@ -71,62 +71,62 @@ describe("createPaletteSearch", () => {
 
   it("orders titles alphabetically inside a category for an empty query", () => {
     const search = createPaletteSearch([
-      item("Create Channel", "Create a channel", "Messages"),
-      item("Toggle Zen Mode", "Hide everything but the timeline", "View"),
-      item("New Message", "Start a conversation", "Messages"),
-      item("Cycle Layout Preset", "Switch to the next saved layout", "View"),
-      item("Get Recent Messages", "Read the latest messages", "Messages"),
+      item("Create channel", "Create a channel", "Messages"),
+      item("Toggle zen mode", "Hide everything but the timeline", "View"),
+      item("New message", "Start a conversation", "Messages"),
+      item("Cycle layout preset", "Switch to the next saved layout", "View"),
+      item("Get recent messages", "Read the latest messages", "Messages"),
     ]);
 
     expect(titles(search(""))).toEqual([
-      "Create Channel",
-      "Get Recent Messages",
-      "New Message",
-      "Cycle Layout Preset",
-      "Toggle Zen Mode",
+      "Create channel",
+      "Get recent messages",
+      "New message",
+      "Cycle layout preset",
+      "Toggle zen mode",
     ]);
   });
 
   it("ranks focus plumbing last within Navigation for an empty query", () => {
     const search = createPaletteSearch([
-      item("Cycle Recent Activity", "Step through recent activity", "Navigation"),
-      item("Focus Composer", "Move focus to the composer", "Navigation"),
+      item("Cycle recent activity", "Step through recent activity", "Navigation"),
+      item("Focus composer", "Move focus to the composer", "Navigation"),
       item("Next Channel", "Go to the next channel", "Navigation"),
-      item("Focus the Pane to the Left", "Move focus left", "Navigation"),
-      item("Go Back", "Open the place you were before", "Navigation"),
+      item("Focus the pane to the left", "Move focus left", "Navigation"),
+      item("Go back", "Open the place you were before", "Navigation"),
       item("Focus Notes", "Not navigation", "Messages"),
     ]);
 
     expect(titles(search(""))).toEqual([
-      "Go Back",
+      "Go back",
       "Next Channel",
-      "Cycle Recent Activity",
-      "Focus Composer",
-      "Focus the Pane to the Left",
+      "Cycle recent activity",
+      "Focus composer",
+      "Focus the pane to the left",
       "Focus Notes",
     ]);
   });
 
   it("groups by the built-in category order, then other categories alphabetically, for an empty query", () => {
     const search = createPaletteSearch([
-      item("Search Messages", "Search workspace messages", "Chat"),
-      item("Invite Member", "Invite someone", "Admin"),
+      item("Search messages", "Search workspace messages", "Chat"),
+      item("Invite member", "Invite someone", "Admin"),
       item("Toggle Zen mode", "Hide everything but the timeline", "View"),
       item("Refresh Pods", "Read the pods again", "Kubernetes Pods"),
-      item("Rename Workspace…", "Give the open workspace a new name", "Workspace"),
-      item("Go Back", "Open the place you were before this one", "Navigation"),
+      item("Rename workspace…", "Give the open workspace a new name", "Workspace"),
+      item("Go back", "Open the place you were before this one", "Navigation"),
       item("Member List", "Show who is here", "Admin"),
     ]);
 
     for (const query of ["", "  "]) {
       const results = search(query);
       expect(titles(results)).toEqual([
-        "Go Back",
-        "Rename Workspace…",
+        "Go back",
+        "Rename workspace…",
         "Toggle Zen mode",
-        "Invite Member",
+        "Invite member",
         "Member List",
-        "Search Messages",
+        "Search messages",
         "Refresh Pods",
       ]);
       expect(
@@ -154,15 +154,15 @@ describe("fuzzySearchFactory", () => {
 });
 
 describe("highlight ranges", () => {
-  it("are sorted and free of overlaps for Focus the Pane to the Left", () => {
+  it("are sorted and free of overlaps for Focus the pane to the left", () => {
     const search = createPaletteSearch([
       item(
-        "Focus the Pane to the Left",
+        "Focus the pane to the left",
         "Move keyboard focus to the pane on the left",
         "Workspace",
       ),
     ]);
-    const [match] = search("Focus the Pane to the Left");
+    const [match] = search("Focus the pane to the left");
     for (const ranges of [match.titleRanges, match.descriptionRanges]) {
       let last = -1;
       for (const [start, end] of ranges ?? []) {

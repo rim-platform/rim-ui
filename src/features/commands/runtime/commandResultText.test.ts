@@ -9,8 +9,8 @@ function result(message: string, payload: unknown): CommandResult {
 
 describe("commandSuccessText", () => {
   it("shows the result's message, never the payload", () => {
-    const text = commandSuccessText("List Channels", result("3 channels found", { channels: [] }));
-    expect(text).toBe("List Channels: 3 channels found.");
+    const text = commandSuccessText("List channels", result("3 channels found", { channels: [] }));
+    expect(text).toBe("List channels: 3 channels found.");
     expect(text).not.toContain("[object Object]");
   });
 

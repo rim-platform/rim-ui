@@ -79,7 +79,7 @@ const BAN = command("admin.ban", {
 });
 
 const PIN = command("chat.pin_message", {
-  title: "Pin Message",
+  title: "Pin message",
   arguments: [
     argument("server_id", CommandArgumentType.WORKSPACE_ID),
     argument("message_id", CommandArgumentType.MESSAGE_ID),

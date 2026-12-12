@@ -346,11 +346,11 @@ describe("executeSelected — toast surfacing (CommandPalette dispatch logic)", 
     );
     const { executeSelected } = setup();
     await act(async () => {
-      await executeSelected(makeCommand({ title: "Mark All as Read" }));
+      await executeSelected(makeCommand({ title: "Mark all as read" }));
     });
 
     expect(toast.success).toHaveBeenCalledWith(
-      "Mark All as Read: All conversations marked as read.",
+      "Mark all as read: All conversations marked as read.",
     );
   });
 });

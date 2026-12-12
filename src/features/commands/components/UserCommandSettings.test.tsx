@@ -268,12 +268,12 @@ describe("UserCommandSettings list", () => {
 describe("UserCommandSettings creating a command", () => {
   const postMessage = makeCommand({
     id: "chat.post_message",
-    title: "Post Message",
+    title: "Post message",
     arguments: [{ name: "text", argumentType: CommandArgumentType.STRING, required: true }],
   });
   const markAsRead = makeCommand({
     id: "chat.mark_as_read",
-    title: "Mark as Read",
+    title: "Mark as read",
     arguments: [
       { name: "server_id", argumentType: CommandArgumentType.WORKSPACE_ID, required: true },
       {
@@ -285,7 +285,7 @@ describe("UserCommandSettings creating a command", () => {
   });
   const createGroup = makeCommand({
     id: "chat.create_group",
-    title: "Create Group",
+    title: "Create group",
     arguments: [{ name: "name", argumentType: CommandArgumentType.STRING, required: false }],
   });
 
@@ -347,16 +347,16 @@ describe("UserCommandSettings creating a command", () => {
     openCreate();
     const options = stepOptions();
 
-    expect(options).toContain("Mark as Read");
-    expect(options).not.toContain("Post Message");
+    expect(options).toContain("Mark as read");
+    expect(options).not.toContain("Post message");
   });
 
-  it("names chat.create_group as New Message", () => {
+  it("names chat.create_group as New message", () => {
     openCreate();
     const options = stepOptions();
 
-    expect(options).toContain("New Message");
-    expect(options).not.toContain("Create Group");
+    expect(options).toContain("New message");
+    expect(options).not.toContain("Create group");
   });
 
   it("uses command wording in the placeholders", () => {

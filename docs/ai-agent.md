@@ -118,7 +118,7 @@ workspace may run:
   commands?** (**Grant Access**). **Revoke all grants** takes back every plugin's approvals, after
   **Revoke all the assistant's plugin approvals?**. The assistant calls an approved command
   without asking each time, except a dangerous one, which it can only propose: it tells you, and
-  you run it yourself in RIM. The command **Settings: Assistant's Plugin Commands** opens this
+  you run it yourself in RIM. The command **Settings: Assistant's plugin commands** opens this
   section.
   [Using a plugin](plugins.md#using-a-plugin) has the rest.
 

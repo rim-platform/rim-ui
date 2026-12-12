@@ -34,7 +34,7 @@ vi.mock("../api/useCommands", () => ({
   useCommands: vi.fn(() => ({
     data: [
       command("chat.release_notes", "Post Release Notes"),
-      command("chat.list_channels", "List Channels"),
+      command("chat.list_channels", "List channels"),
     ],
     isLoading: false,
   })),

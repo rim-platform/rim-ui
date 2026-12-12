@@ -9,7 +9,7 @@ const mutateAsync = vi.fn();
 
 const SEARCH_MESSAGES: CommandDefinition = {
   id: "chat.search_messages",
-  title: "Search Messages",
+  title: "Search messages",
   description: "Search workspace messages by text content.",
   category: "Chat",
   sourceKind: "BUILT_IN",
@@ -75,7 +75,7 @@ function openPalette() {
   return screen.getByPlaceholderText("Type a command...");
 }
 
-describe("Search Messages in the command palette", () => {
+describe("Search messages in the command palette", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mutateAsync.mockResolvedValue({ executeCommand: FOUND });
@@ -88,7 +88,7 @@ describe("Search Messages in the command palette", () => {
     useWorkspaceStore.getState().clearWorkspaceId();
   });
 
-  it("opens the search overlay for Search Messages without a query", async () => {
+  it("opens the search overlay for Search messages without a query", async () => {
     const input = openPalette();
     fireEvent.change(input, { target: { value: "sea" } });
     await act(async () => {
@@ -108,7 +108,7 @@ describe("Search Messages in the command palette", () => {
     const input = openPalette();
     fireEvent.change(input, { target: { value: "chat.list_channels |" } });
     await act(async () => {
-      fireEvent.click(screen.getByText("Search Messages"));
+      fireEvent.click(screen.getByText("Search messages"));
     });
 
     expect(mutateAsync).toHaveBeenCalledTimes(1);

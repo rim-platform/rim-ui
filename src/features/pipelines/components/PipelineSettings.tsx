@@ -42,12 +42,12 @@ import { PostAsBotFields, PostAsBotSummary, usePostAsBotNames } from "./PostAsBo
 import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const TRIGGER_OPTIONS: { value: PipelineTriggerKindGql; label: string }[] = [
-  { value: PipelineTriggerKindGql.NEW_MESSAGE, label: "New Message" },
-  { value: PipelineTriggerKindGql.MESSAGE_UPDATED, label: "Message Updated" },
-  { value: PipelineTriggerKindGql.MESSAGE_DELETED, label: "Message Deleted" },
-  { value: PipelineTriggerKindGql.REACTIONS_UPDATED, label: "Reactions Updated" },
-  { value: PipelineTriggerKindGql.MEMBER_JOINED, label: "Member Joined" },
-  { value: PipelineTriggerKindGql.WORKSPACE_STATE_CHANGED, label: "Workspace State Changed" },
+  { value: PipelineTriggerKindGql.NEW_MESSAGE, label: "New message" },
+  { value: PipelineTriggerKindGql.MESSAGE_UPDATED, label: "Message updated" },
+  { value: PipelineTriggerKindGql.MESSAGE_DELETED, label: "Message deleted" },
+  { value: PipelineTriggerKindGql.REACTIONS_UPDATED, label: "Reactions updated" },
+  { value: PipelineTriggerKindGql.MEMBER_JOINED, label: "Member joined" },
+  { value: PipelineTriggerKindGql.WORKSPACE_STATE_CHANGED, label: "Workspace state changed" },
 ];
 
 /** Shown under a text condition: the server cannot read encrypted messages. */

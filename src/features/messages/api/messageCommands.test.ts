@@ -80,7 +80,7 @@ describe("runReactionCommand", () => {
 
   it("says why the server refused the reaction", async () => {
     serveHostCommands("ws-1", [
-      backendCommand("chat.toggle_reaction", { title: "Toggle Reaction" }),
+      backendCommand("chat.toggle_reaction", { title: "Toggle reaction" }),
     ]);
     request.mockRejectedValue(
       graphqlError("VALIDATION", "at most 10 reactions per user on one message"),
@@ -90,7 +90,7 @@ describe("runReactionCommand", () => {
 
     expect(outcome).toMatchObject({ ok: false, cancelled: false });
     expect(toast.error).toHaveBeenCalledWith(
-      "Toggle Reaction: at most 10 reactions per user on one message",
+      "Toggle reaction: at most 10 reactions per user on one message",
     );
   });
 });
