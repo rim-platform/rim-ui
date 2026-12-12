@@ -1,9 +1,12 @@
 /** Looking agent programs up on this computer, and what a profile's program is found as. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { ACP_PRESETS, findPreset } from "../acp/acpPresets";
+import { resolveStoredPrograms, startsPair } from "../acp/agentPrograms";
 import { findAgentPrograms } from "../acp/agentRunner";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
+import { useAgentInstaller, type AgentInstallerState } from "./useAgentInstaller";
 
 /** Whether `program` is a bare name, which can be looked up. */
 export function isBareName(program: string): boolean {
@@ -52,4 +55,48 @@ export function programState(
   if (profile.resolvedProgram === null) return "add_again";
   if (!isBareName(profile.program) || !found.has(profile.program)) return "unknown";
   return found.get(profile.program) === profile.resolvedProgram ? "found" : "not_found";
+}
+
+/** What the page knows of the agent programs on this computer: the installer and the lookup. */
+export interface ProgramFacts {
+  installer: AgentInstallerState;
+  /** Each bare program name and the full path it was found at, or `null`. */
+  found: Map<string, string | null>;
+}
+
+/**
+ * Loads the installer's catalog, looks the presets' and the profiles' programs up, and finds
+ * the full path of each stored profile that has none. Desktop only.
+ *
+ * @param profiles - The profiles RIM starts.
+ * @returns The installer and what the lookup found.
+ */
+export function useProgramFacts(profiles: readonly AgentProgramProfile[]): ProgramFacts {
+  const installer = useAgentInstaller();
+  const names = useMemo(() => {
+    const all = [...ACP_PRESETS.map((preset) => preset.program), ...profiles.map((p) => p.program)];
+    return [...new Set(all.filter(isBareName))].sort();
+  }, [profiles]);
+  const found = useFound(names);
+  const unresolved = profiles.some((profile) => profile.resolvedProgram === null);
+
+  useEffect(() => {
+    if (unresolved) void resolveStoredPrograms();
+  }, [unresolved]);
+
+  return { installer, found };
+}
+
+/**
+ * Whether a profile's program can be signed in to: it comes from a preset, and RIM installed it
+ * or the lookup finds it where it was allowed.
+ */
+export function canSignIn(profile: AgentProgramProfile, facts: ProgramFacts): boolean {
+  if (findPreset(profile.presetId) === undefined) return false;
+  const installed =
+    profile.resolvedProgram !== null &&
+    (facts.installer.catalog?.agents ?? []).some(
+      (entry) => !!entry.installed && startsPair(profile, entry.installed),
+    );
+  return installed || programState(profile, facts.found) === "found";
 }

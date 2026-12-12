@@ -254,7 +254,7 @@ which is off by default. It is optional, and RIM works the same without it. The 
   nobody answers expires after two minutes. After a refusal or an expiry, a new request is turned
   away for ten seconds. An account has to be unlocked for any of this, and locking it closes the
   dialog.
-- **Connecting from the app.** **Connect an agent** in the tab, or the **Connect an Agent…**
+- **Connecting from the app.** **Add an agent** in the tab, or the **Connect an Agent…**
   command, connects a program without a code: you name it, RIM adds it with nothing granted, and
   shows the address, its token behind **Show**, and the setup for Claude Code, Codex, opencode,
   Gemini CLI, GitHub Copilot, Cursor, VS Code or any other MCP client, once. **Done** closes it and
@@ -348,7 +348,7 @@ confirming that one change, unless a plugin says a command you approved only rea
 - **The record.** **What it was given** lists what RIM handed to that program, what it asked to send
   or run and what it refused: when, which tool, which channel, how many messages and their ids, how a
   request to send ended, with the message's id if it went out, and which RIM or plugin command was run,
-  asked for or suggested. It never holds a command's arguments or what it returned. **What agents were given** lists it
+  asked for or suggested. It never holds a command's arguments or what it returned. The **What Agents Were Given** command lists it
   for every program, including those since disconnected. It holds no message text and no search
   text. It stays on this device for 30 days. Each program has its own limits for each kind of
   entry: 2,000 that handed over messages, 1,000 requests that were asked, ran or were answered, 500

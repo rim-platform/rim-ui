@@ -45,6 +45,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
+- Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
+  reads, when it was last used, and its actions. Installers, cloud agents and connection details
+  are under More.
 
 ### Fixed
 
