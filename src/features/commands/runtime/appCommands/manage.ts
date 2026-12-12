@@ -174,7 +174,7 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   ),
   localCommand(
     "plugins.revoke_ai_access",
-    "Plugins",
+    "Assistant",
     "Revoke a Plugin's Assistant Access…",
     "Choose a plugin and take back the commands the assistant may run",
   ),

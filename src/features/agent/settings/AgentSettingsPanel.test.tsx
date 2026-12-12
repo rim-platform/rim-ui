@@ -198,6 +198,9 @@ describe("AgentSettingsPanel", () => {
 
   it("opens the Agents tab from its intro", () => {
     setup();
+    expect(
+      screen.getByText(/Looking for Claude Code or Codex\? They're under/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Agents" }));
     expect(runCommandFromClick).toHaveBeenCalledWith("settings.open.agents");
   });

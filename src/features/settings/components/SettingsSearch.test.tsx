@@ -25,7 +25,7 @@ describe("SettingsSearch", () => {
     render(<SettingsSearch visibleTabs={SETTINGS_TABS} />);
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "sign out");
     const option = screen.getByRole("option", { name: /Sign out/ });
-    expect(option).toHaveTextContent("Account");
+    expect(option).toHaveTextContent("Account & devices");
   });
 
   it("opens the chosen tab with Down and Enter", async () => {

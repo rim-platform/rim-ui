@@ -63,6 +63,8 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { makeConversation } from "../../conversations/__fixtures__/conversations";
 import { useNotificationSettingsStore } from "../state/useNotificationSettingsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { clearStatusDnd, markStatusDnd } from "../../settings/state/statusDnd";
+import { saveStatusExpiry } from "../../settings/state/statusExpiry";
 import { announceNotificationDue } from "../state/notificationEvents";
 import { seenRecently, useNotificationEventHandler } from "./useNotificationEventHandler";
 
@@ -222,6 +224,39 @@ describe("NotificationDue rendering", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(sendNotification).not.toHaveBeenCalled();
     expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  describe("Do not disturb from the status", () => {
+    afterEach(() => localStorage.clear());
+
+    function setDnd(qc: QueryClient, expiresAt: string | null = null) {
+      markStatusDnd("\u{1F507} Do not disturb");
+      saveStatusExpiry(expiresAt);
+      qc.setQueryData(queryKeys.me, { statusText: "\u{1F507} Do not disturb" });
+    }
+
+    it("announces nothing while it is active", async () => {
+      const qc = setup();
+      setDnd(qc);
+      emit(notificationDue());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(sendNotification).not.toHaveBeenCalled();
+    });
+
+    it("announces again once the mark is cleared", async () => {
+      const qc = setup();
+      setDnd(qc);
+      clearStatusDnd();
+      emit(notificationDue());
+      await waitFor(() => expect(sendNotification).toHaveBeenCalled());
+    });
+
+    it("announces again once the expiry has passed", async () => {
+      const qc = setup();
+      setDnd(qc, new Date(Date.now() - 1000).toISOString());
+      emit(notificationDue());
+      await waitFor(() => expect(sendNotification).toHaveBeenCalled());
+    });
   });
 
   describe("the conversation that is open", () => {

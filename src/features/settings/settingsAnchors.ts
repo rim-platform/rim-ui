@@ -14,6 +14,12 @@ export interface SettingsAnchor {
 export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
   { id: "account.session", label: "Session", tab: "account", keywords: ["signed in", "device"] },
   {
+    id: "account.devices",
+    label: "Devices",
+    tab: "account",
+    keywords: ["device", "computer", "phone", "remove", "revoke"],
+  },
+  {
     id: "account.sign-out",
     label: "Sign out",
     tab: "account",
@@ -81,16 +87,28 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["install", "git url", "extension"],
   },
   {
-    id: "agents.agent-sessions",
-    label: "Agent sessions",
+    id: "agents.your-agents",
+    label: "Your agents",
     tab: "agents",
-    keywords: ["cost", "context", "plan limits", "claude", "codex"],
+    keywords: ["claude", "codex", "mcp", "pair", "token", "connect", "add"],
   },
   {
-    id: "agents.connect-to-rim",
-    label: "Agents that connect to RIM",
+    id: "agents.supported",
+    label: "Supported agents",
     tab: "agents",
-    keywords: ["claude", "codex", "mcp", "pair", "token"],
+    keywords: ["install", "sign in", "program", "acp", "gemini"],
+  },
+  {
+    id: "agents.agent-sessions",
+    label: "Agent session display",
+    tab: "agents",
+    keywords: ["cost", "context", "plan limits"],
+  },
+  {
+    id: "agents.connection",
+    label: "Connection details",
+    tab: "agents",
+    keywords: ["bridge", "address", "port", "model provider"],
   },
   {
     id: "agent.plugin-commands",

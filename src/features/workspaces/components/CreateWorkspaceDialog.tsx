@@ -5,6 +5,7 @@ import { Dialog } from "../../../shared/ui/Dialog";
 import { Button } from "../../../shared/ui/Button";
 import { LimitNote } from "../../limits/components/LimitNote";
 import { useCreateServerMutation } from "../api/useCreateServer";
+import { openFirstChannel } from "../api/openFirstChannel";
 import {
   useWorkspaceCreationLimit,
   type WorkspaceCreationLimit,
@@ -26,6 +27,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       {
         onSuccess: (data) => {
           setWorkspaceId(data.createServer.id);
+          void openFirstChannel(data.createServer.id);
           onClose();
         },
       },

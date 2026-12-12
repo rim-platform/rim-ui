@@ -39,7 +39,7 @@ describe("settings tabs", () => {
   it("lists the tabs in order, each in its group", () => {
     expect(SETTINGS_TABS.map(({ key, label, group }) => `${group} / ${label} (${key})`)).toEqual([
       "You / Profile (profile)",
-      "You / Account (account)",
+      "You / Account & devices (account)",
       "You / Language & time (language)",
       "You / Security (security)",
       "You / Desktop (desktop)",

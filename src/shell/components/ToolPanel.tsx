@@ -1,4 +1,4 @@
-import { Plus, Users } from "lucide-react";
+import { Plus, UserPlus, Users } from "lucide-react";
 
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { ConversationList } from "../../features/conversations/components/ConversationList";
@@ -6,10 +6,12 @@ import { ConversationMembersPanel } from "../../features/conversations/component
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
-import { useIsGuest } from "../../features/workspaces/api/useMyServerRole";
+import { useIsGuest, useIsOwner } from "../../features/workspaces/api/useMyServerRole";
 import { WorkspaceMemberDirectory } from "../../features/workspaces/components/WorkspaceMemberDirectory";
 import { NewChannelDialog } from "../../features/conversations/components/NewChannelDialog";
 import { NewMessagePicker } from "../../features/conversations/components/NewMessagePicker";
+import { useConversationDialogStore } from "../../features/conversations/state/useConversationDialogStore";
+import { useIsDirectSpace } from "../../features/relay/state/useRelayStore";
 import { useShellStore } from "../state/useShellStore";
 
 export function ToolPanel() {
@@ -27,6 +29,8 @@ export function ToolPanel() {
   // Guests have no member directory; the server narrows their member list too.
   const isGuest = useIsGuest(workspaceId ?? undefined);
   // The members panel takes over the tool panel while a conversation is open in the inbox.
+  const isOwner = useIsOwner(workspaceId ?? undefined);
+  const inDirectSpace = useIsDirectSpace(workspaceId);
   const showMembers =
     membersOpen && activePanel === "inbox" && Boolean(workspaceId && selectedConversationId);
   const showDirectory = !showMembers && directoryOpen && activePanel === "inbox" && !isGuest;
@@ -64,6 +68,17 @@ export function ToolPanel() {
                     className="rounded-lg p-1 text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
                   >
                     <Users className="h-4 w-4" />
+                  </button>
+                )}
+                {isOwner && !inDirectSpace && workspaceId && (
+                  <button
+                    type="button"
+                    onClick={() => useConversationDialogStore.getState().openInvite(workspaceId)}
+                    title="Invite people"
+                    aria-label="Invite people"
+                    className="rounded-lg p-1 text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
+                  >
+                    <UserPlus className="h-4 w-4" />
                   </button>
                 )}
                 <button

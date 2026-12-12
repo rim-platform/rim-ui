@@ -109,9 +109,11 @@ JSON object of at most 4096 bytes. Saved arguments are used as given, as a keybi
 such as one of a plugin that isn't installed here or one that needs the desktop app, is a
 disabled button with the reason beneath it.
 
-Until you change it, Home shows today's default: Waiting for you, Mentions and replies, Unread,
-Your agents' runs where agents are connected, and Agent sessions in the desktop app. The default comes from the app and is not
-saved: opening Home saves nothing, and your first Done is what saves a layout to your account.
+Until you change it, Home shows the default layout, in this order: Getting started (full width),
+then Waiting for you, Mentions and replies and Unread, then Your agents' runs where agents are
+connected and Agent sessions in the desktop app (each half width). The default comes from the app
+and is not saved: opening Home saves nothing, and your first Done is what saves a layout to your
+account.
 
 The workspace filter above the boxes still limits every box to one workspace while Home is open.
 
