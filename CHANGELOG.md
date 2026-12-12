@@ -24,6 +24,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Getting started's More to try offers Projects where the app has them: "Keep a piece of work
+  together" opens the Projects page.
 - Add an agent can add RIM to Claude Code's settings for you, after asking, keeping a backup of
   the file it changes.
 - Your status shows on your picture at the foot of the rail, with how long it lasts.
