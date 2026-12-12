@@ -210,8 +210,8 @@ export function LinkThisDeviceForm({
       <p className="text-[15px] font-semibold text-rim-text">Link this device</p>
       <p className="text-xs text-rim-text-muted">
         On a computer that is signed in and holds your account&apos;s identity key, open Settings
-        &gt; Security &gt; Link a device, and paste the code it shows here. {here} gets its own key;
-        nothing else moves over.
+        &gt; Account &amp; devices &gt; Link a device, and paste the code it shows here. {here} gets
+        its own key; nothing else moves over.
       </p>
       {inBrowser && <BrowserKeyNotice />}
       <label className="block text-[13px] font-medium text-rim-text">

@@ -51,6 +51,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Link a device moved from Settings › Security to Account & devices, beside the device list, and
+  the settings search finds it, the password and the identity key.
 - Command titles are in sentence case, like the rest of the app; command ids are unchanged, so
   keybinds and macros keep working.
 - Every Settings tab starts with one sentence, with longer explanations under More about this, and About shows the version, the server and the links without the technology list.

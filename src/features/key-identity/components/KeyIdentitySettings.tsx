@@ -6,10 +6,8 @@ import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { ChangePassword } from "../../auth/components/ChangePassword";
 import { rotateIdentityKey, type MyKeyIdentity } from "../api/keyIdentity";
 import { BrowserHistoryNotice } from "./BrowserHistoryNotice";
-import { LinkDevicePanel } from "./LinkDevicePanel";
 import {
   errorText,
-  useDeviceLimit,
   useIdentityBackupSync,
   useLocalDeviceKeys,
   useMe,
@@ -20,10 +18,10 @@ import {
 } from "./keySettingsShared";
 
 /**
- * Settings > Security: the account's key identity. Its password, linking a device and identity
- * key rotation live here; the relays, the profile card and the identity key backup are in
- * Relay & identity. The keys themselves stay with the key backend (the desktop's Tauri side, or
- * the browser's key store).
+ * Settings > Security: the account's key identity. Its password and identity key rotation live
+ * here; devices are listed, linked and removed in Account & devices, and the relays, the profile
+ * card and the identity key backup are in Relay & identity. The keys themselves stay with the key
+ * backend (the desktop's Tauri side, or the browser's key store).
  */
 export function KeyIdentitySettings() {
   const { capabilities } = useRuntime();
@@ -92,7 +90,6 @@ function KeyIdentityOverview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = useRefreshKeyIdentity();
-  const deviceLimit = useDeviceLimit(identity);
   const cardError = useProfileCardUpkeep(identity, me, holdsIdentityKey);
   // The backup is shown in Relay & identity; it is still brought up to date here, after a rotation.
   useIdentityBackupSync(
@@ -147,16 +144,13 @@ function KeyIdentityOverview({
       {canSign && local.data?.deviceId && <ChangePassword principalId={principalId} />}
 
       {holdsIdentityKey && (
-        <LinkDevicePanel
-          identity={identity}
-          displayName={me.displayName}
-          full={deviceLimit?.full ? "Remove a device to link another." : null}
-        />
-      )}
-
-      {holdsIdentityKey && (
         <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-          <p className="text-sm font-medium text-rim-text">Identity key</p>
+          <p
+            data-settings-anchor="security.identity-key"
+            className="text-sm font-medium text-rim-text"
+          >
+            Identity key
+          </p>
           <p className="text-xs text-rim-text-muted">
             Replace the identity key if you think someone copied it. Your account id, your recovery
             kit and your devices stay the same.

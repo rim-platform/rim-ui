@@ -91,8 +91,8 @@ export function RecoveryKitView({ kit }: { kit: RecoveryKitText }) {
 }
 
 /**
- * "A second device also keeps you signed in…": with `onOpenSettings`, "Settings > Security" is a
- * link that opens that page and then calls it; without, plain text.
+ * "A second device also keeps you signed in…": with `onOpenSettings`, "Settings > Account &
+ * devices" is a link that opens that page and then calls it; without, plain text.
  */
 export function SecondDeviceNudge({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const setMainSurface = useShellStore((s) => s.setMainSurface);
@@ -103,15 +103,15 @@ export function SecondDeviceNudge({ onOpenSettings }: { onOpenSettings?: () => v
         <button
           type="button"
           onClick={() => {
-            setMainSurface({ kind: "settings", tab: "security" });
+            setMainSurface({ kind: "settings", tab: "account" });
             onOpenSettings();
           }}
           className="underline underline-offset-2 transition hover:text-rim-text-muted"
         >
-          Settings &gt; Security
+          Settings &gt; Account &amp; devices
         </button>
       ) : (
-        "Settings > Security"
+        "Settings > Account & devices"
       )}
       .
     </p>

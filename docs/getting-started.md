@@ -463,13 +463,13 @@ plugins**; it shows while a running plugin has a panel. [Plugins](plugins.md) co
 - **Save the recovery phrase.** If you chose **Later**, **Show recovery kit** in the bar at the
   top of the app shows it again until you confirm.
 - **Link a second device.** A device that holds the identity key shows **Link a device** in
-  Settings > Security, with a QR code and a text code. On the new device's sign-in page, choose
-  "Have another device signed in? Link this device with its code" (in a browser, "Signed in on the
-  desktop app? Link this browser with its code"), paste the text code, name the device and choose
-  **Link this device**. Check that the first device shows the same fingerprint, then choose
+  Settings > Account & devices, with a QR code and a text code. On the new device's sign-in page,
+  choose "Have another device signed in? Link this device with its code" (in a browser, "Signed in
+  on the desktop app? Link this browser with its code"), paste the text code, name the device and
+  choose **Link this device**. Check that the first device shows the same fingerprint, then choose
   **Confirm** there. The new device gets a key of its own and signs in with it; managing devices
-  stays with the device that holds the identity key. [Device linking](device-linking-desktop.md) and
-  [The web app as a linked device](web-linked-device.md) have the details.
+  stays with the device that holds the identity key. [Device linking](device-linking-desktop.md)
+  and [The web app as a linked device](web-linked-device.md) have the details.
 - **Back up the identity key** (desktop app). With the history archive set up in Settings > History,
   the computer that holds the identity key keeps a sealed copy of it there, which Settings > Relay &
   identity reports under **Identity key backup**. Another of your computers can then choose **Take
