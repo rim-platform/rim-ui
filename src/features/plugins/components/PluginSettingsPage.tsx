@@ -269,7 +269,12 @@ export function PluginSettingsPage() {
           {sandboxed.length > 0 && (
             <section aria-label="Sandboxed plugins" className="space-y-2">
               <div>
-                <h3 className="text-sm font-medium text-rim-text">Sandboxed · desktop and web</h3>
+                <h3
+                  data-settings-anchor="plugins.sandboxed"
+                  className="text-sm font-medium text-rim-text"
+                >
+                  Sandboxed · desktop and web
+                </h3>
                 <p className="text-[13px] text-rim-text-muted">
                   Installing one gives it nothing until you grant it.
                 </p>
@@ -280,7 +285,12 @@ export function PluginSettingsPage() {
           {localProcess.length > 0 && (
             <section aria-label="Local process plugins" className="space-y-2">
               <div>
-                <h3 className="text-sm font-medium text-rim-text">Local process · this desktop</h3>
+                <h3
+                  data-settings-anchor="plugins.local-process"
+                  className="text-sm font-medium text-rim-text"
+                >
+                  Local process · this desktop
+                </h3>
                 <p className="text-[13px] text-rim-warm">
                   Runs as a program on this computer with your account&apos;s access, whatever you
                   approve below.

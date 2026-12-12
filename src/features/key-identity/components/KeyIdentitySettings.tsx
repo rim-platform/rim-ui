@@ -118,7 +118,12 @@ function KeyIdentityOverview({
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
-        <p className="text-sm font-medium text-rim-text">Key sign-in is on</p>
+        <h3
+          data-settings-anchor="security.key-sign-in"
+          className="text-sm font-medium text-rim-text"
+        >
+          Key sign-in is on
+        </h3>
         <p className="mt-1 text-xs text-rim-text-muted">Your account id</p>
         <code className="mt-1 block select-all break-all font-mono text-xs text-rim-text">
           {principalId}
@@ -145,12 +150,12 @@ function KeyIdentityOverview({
 
       {holdsIdentityKey && (
         <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-          <p
+          <h3
             data-settings-anchor="security.identity-key"
             className="text-sm font-medium text-rim-text"
           >
             Identity key
-          </p>
+          </h3>
           <p className="text-xs text-rim-text-muted">
             Replace the identity key if you think someone copied it. Your account id, your recovery
             kit and your devices stay the same.

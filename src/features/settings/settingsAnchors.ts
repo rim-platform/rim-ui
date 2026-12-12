@@ -53,6 +53,12 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["replace key", "rotate", "copied key", "compromised"],
   },
   {
+    id: "security.key-sign-in",
+    label: "Key sign-in is on",
+    tab: "security",
+    keywords: ["key", "account id", "principal", "signed in"],
+  },
+  {
     id: "messages.media",
     label: "Media",
     tab: "messages",
@@ -63,6 +69,12 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     label: "Unread",
     tab: "messages",
     keywords: ["read marker", "new messages"],
+  },
+  {
+    id: "language.language",
+    label: "Language",
+    tab: "language",
+    keywords: ["locale", "english", "translation"],
   },
   {
     id: "language.date-format",
@@ -132,10 +144,28 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["install", "link", "extension", "registry"],
   },
   {
+    id: "plugins.sandboxed",
+    label: "Sandboxed · desktop and web",
+    tab: "plugins",
+    keywords: ["installed", "web plugins", "permissions", "grant"],
+  },
+  {
+    id: "plugins.local-process",
+    label: "Local process · this desktop",
+    tab: "plugins",
+    keywords: ["program", "native", "installed", "permissions"],
+  },
+  {
     id: "agents.your-agents",
     label: "Your agents",
     tab: "agents",
     keywords: ["claude", "codex", "mcp", "pair", "token", "connect", "add"],
+  },
+  {
+    id: "agents.cloud-agents",
+    label: "Cloud agents",
+    tab: "agents",
+    keywords: ["copilot", "github", "token", "tasks", "routines"],
   },
   {
     id: "agents.supported",
@@ -181,6 +211,12 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["dm policy"],
   },
   {
+    id: "workspace.plugins",
+    label: "Plugins",
+    tab: "workspace",
+    keywords: ["recommended", "required", "registry", "extensions"],
+  },
+  {
     id: "workspace.ownership",
     label: "Ownership",
     tab: "workspace",
@@ -205,10 +241,28 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["banned", "unban"],
   },
   {
+    id: "workspace-moderation.join-requests",
+    label: "Join requests",
+    tab: "workspace-moderation",
+    keywords: ["approve", "pending", "applicants", "accept"],
+  },
+  {
+    id: "workspace-moderation.reports",
+    label: "Reports",
+    tab: "workspace-moderation",
+    keywords: ["reported messages", "abuse", "flagged", "review"],
+  },
+  {
     id: "bots.in-this-workspace",
     label: "Bots in this workspace",
     tab: "bots",
     keywords: ["webhook", "token", "integration"],
+  },
+  {
+    id: "bots.incoming-webhooks",
+    label: "Incoming webhooks",
+    tab: "bots",
+    keywords: ["webhook", "url", "github", "grafana", "post"],
   },
   {
     id: "relay-identity.spaces",

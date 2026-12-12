@@ -120,13 +120,11 @@ function RelayIdentityParts({
       )}
 
       {canBackUp && canSign && local.data?.deviceId && (
-        <div data-settings-anchor="relay-identity.identity-key-backup">
-          <IdentityKeyBackup
-            identity={identity}
-            principalId={principalId}
-            holdsIdentityKey={holdsIdentityKey}
-          />
-        </div>
+        <IdentityKeyBackup
+          identity={identity}
+          principalId={principalId}
+          holdsIdentityKey={holdsIdentityKey}
+        />
       )}
     </div>
   );

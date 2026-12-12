@@ -50,7 +50,10 @@ export function JoinRequestsSection({ serverId }: { serverId: string }) {
 
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-rim-text">
+      <h3
+        data-settings-anchor="workspace-moderation.join-requests"
+        className="flex items-center gap-2 text-sm font-medium text-rim-text"
+      >
         Join requests
         {badge && (
           <>

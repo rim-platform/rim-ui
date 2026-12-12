@@ -180,12 +180,12 @@ export function LinkDevicePanel({
       <div className="flex items-start gap-3">
         <Laptop className="mt-0.5 h-5 w-5 text-rim-accent" />
         <div>
-          <p
+          <h4
             data-settings-anchor="account.link-device"
             className="text-sm font-medium text-rim-text"
           >
             Link a device
-          </p>
+          </h4>
           <p className="mt-1 text-xs text-rim-text-muted">
             Give another device its own key for this account.
           </p>

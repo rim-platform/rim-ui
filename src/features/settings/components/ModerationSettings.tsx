@@ -221,7 +221,16 @@ export function MessageReportsList({
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-rim-text">{title}</h3>
+        {title === "Reports" ? (
+          <h3
+            data-settings-anchor="workspace-moderation.reports"
+            className="text-sm font-medium text-rim-text"
+          >
+            {title}
+          </h3>
+        ) : (
+          <h3 className="text-sm font-medium text-rim-text">{title}</h3>
+        )}
         <label className="flex items-center gap-2 text-xs text-rim-text-muted">
           Status
           <select

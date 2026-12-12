@@ -59,9 +59,9 @@ export function ChangePassword({ principalId }: { principalId: string }) {
 
   return (
     <section className="space-y-3 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p data-settings-anchor="security.password" className="text-sm font-medium text-rim-text">
+      <h3 data-settings-anchor="security.password" className="text-sm font-medium text-rim-text">
         Password
-      </p>
+      </h3>
       <p className="text-xs text-rim-text-muted">Changing it signs out your other sessions.</p>
       <MoreInfo>
         <p>

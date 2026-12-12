@@ -65,7 +65,7 @@ export function IdentityKeyBackup({
   if (status.isPending) {
     return (
       <section className="rounded-lg border border-rim-line bg-rim-panel p-4">
-        <p className="text-sm font-medium text-rim-text">Identity key backup</p>
+        <BackupHeading />
         <p className="mt-1 text-xs text-rim-text-muted">Checking the backup...</p>
       </section>
     );
@@ -73,7 +73,7 @@ export function IdentityKeyBackup({
   if (status.error) {
     return (
       <section className="rounded-lg border border-rim-line bg-rim-panel p-4">
-        <p className="text-sm font-medium text-rim-text">Identity key backup</p>
+        <BackupHeading />
         <p role="alert" className="mt-1 text-xs text-rim-danger">
           {graphqlErrorMessage(status.error, "Could not check the identity key backup.")}
         </p>
@@ -85,7 +85,7 @@ export function IdentityKeyBackup({
 
   return (
     <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Identity key backup</p>
+      <BackupHeading />
       {backup.holdsIdentityKey ? (
         <HolderBackup
           identity={identity}
@@ -254,5 +254,17 @@ function PhraseForm({
         )}
       </div>
     </form>
+  );
+}
+
+/** The section title; Settings search jumps to it. */
+function BackupHeading() {
+  return (
+    <h3
+      data-settings-anchor="relay-identity.identity-key-backup"
+      className="text-sm font-medium text-rim-text"
+    >
+      Identity key backup
+    </h3>
   );
 }
