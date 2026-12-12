@@ -220,8 +220,8 @@ palette. It works where its context has focus; a global one works everywhere. In
 keys that type a character and the editing chords stay with the field, unless a binding is made
 for that very context.
 
-**Settings → Keybinds** lists every default binding (the server's and the active keyboard
-profile's), your bindings and this device's, grouped into Navigation, Chat, Panels, Agent,
+**Settings → Keyboard & shortcuts** lists, first, every default binding (the server's and the active
+keyboard profile's), your bindings and this device's, grouped into Navigation, Chat, Panels, Agent,
 Plugins and Other, with "Search keybinds..." above them. Each row names its context: Global,
 Composer, Message list and so on.
 
@@ -266,17 +266,18 @@ holds is gone from the layers below, even while that binding is off. Workspace b
 by the workspace's Owner through the API; Settings has no form for them.
 [Where a key goes](keyboard.md#where-a-key-goes) has the details.
 
-**Profiles.** Settings → Keyboard picks the device's profile: Minimal, the plain defaults a new
-device starts with; Vim, the same with Vim mode on; or Mouse-friendly, which leaves Ctrl+R, B, E,
-D, L, Ctrl+Shift+Z and the Ctrl arrows to the browser and the text field. **Export profile** and
-**Import profile** share one ([Keybind profiles](keyboard.md#keybind-profiles)).
+**Profiles.** Settings → Keyboard & shortcuts picks the device's profile: Minimal, the plain
+defaults a new device starts with; Vim, the same with Vim mode on; or Mouse-friendly, which leaves
+Ctrl+R, B, E, D, L, Ctrl+Shift+Z and the Ctrl arrows to the browser and the text field. **Export
+profile** and **Import profile**, under **More**, share one ([Keybind
+profiles](keyboard.md#keybind-profiles)).
 
-**Vim mode.** The **Vim mode** switch in Settings → Keyboard, or the "Toggle Vim Mode" command,
-adds a modal layer: <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> move in normal mode, and
-a text field is insert mode ([Vim mode](keyboard.md#vim-mode)).
+**Vim mode.** The **Vim mode** switch under **More** in Settings → Keyboard & shortcuts, or the
+"Toggle Vim Mode" command, adds a modal layer: <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>
+move in normal mode, and a text field is insert mode ([Vim mode](keyboard.md#vim-mode)).
 
-**The shortcuts panel.** <kbd>?</kbd> outside a text field, <kbd>Ctrl+/</kbd>, or **Show
-shortcuts** in Settings → Keyboard opens "Keyboard shortcuts". It lists every binding in force,
+**The shortcuts panel.** <kbd>?</kbd> outside a text field, <kbd>Ctrl+/</kbd>, or **Show shortcuts**
+in Settings → Keyboard & shortcuts opens "Keyboard shortcuts". It lists every binding in force,
 grouped by context, with "Vim normal mode" while Vim is on, and "Filter shortcuts..." narrows it.
 
 ## Macros
@@ -474,10 +475,10 @@ and a pipeline can react when it changes. Plugins have no access to it. An entry
 of two scopes: the workspace's, which every member reads and writes, or your own, which only you
 see.
 
-Settings → State shows it, outside Direct messages. **Workspace** and **User** switch between
-the workspace's scope and yours, and "Filter by prefix..." narrows the list. **New entry** asks
-for a **Key**, a **Value (JSON)** and a **TTL (minutes, optional)**, then **Create**; each entry
-can be edited and deleted, and shows when it expires.
+Settings → State, in the folded Advanced group, shows it, outside Direct messages. **Workspace** and
+**User** switch between the workspace's scope and yours, and "Filter by prefix..." narrows the list.
+**New entry** asks for a **Key**, a **Value (JSON)** and a **TTL (minutes, optional)**, then
+**Create**; each entry can be edited and deleted, and shows when it expires.
 
 - A key starts with a lowercase letter, uses `a-z`, `0-9`, `.`, `_`, `:` and `-`, and ends with
   a letter or digit. Keys starting with `system.` belong to the server.

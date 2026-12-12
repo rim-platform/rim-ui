@@ -9,6 +9,7 @@ import { useRelaySwitchStore } from "../../relay/remote/relaySwitchLive";
 import { useServerOrigin } from "../../relay/state/serverOrigin";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
+import { syncIdentityBackup } from "../api/identityBackup";
 import {
   fetchMyKeyIdentity,
   profileCardIsStale,
@@ -130,4 +131,40 @@ export function useProfileCardUpkeep(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardStale, identity, me.displayName]);
   return cardError;
+}
+
+/** The cache key of the backup's status; also keyed on holding the key, so a takeover checks again. */
+export function identityBackupStatusKey(
+  identity: MyKeyIdentity,
+  principalId: string,
+  holdsIdentityKey: boolean,
+) {
+  return [
+    ...queryKeys.identityBackupStatus(principalId, identity.keySeq),
+    holdsIdentityKey,
+  ] as const;
+}
+
+/**
+ * Brings the identity key's backup in the history archive up to date with the key log, and says
+ * where it stands. Every view that checks the account's keys on this computer runs it, so a
+ * rotated key is backed up wherever the change is seen.
+ *
+ * @param identity - The account's key identity.
+ * @param principalId - The account id.
+ * @param holdsIdentityKey - Whether this computer holds the identity key.
+ * @param enabled - Whether to check at all; true unless the caller says otherwise.
+ */
+export function useIdentityBackupSync(
+  identity: MyKeyIdentity,
+  principalId: string,
+  holdsIdentityKey: boolean,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: identityBackupStatusKey(identity, principalId, holdsIdentityKey),
+    retry: false,
+    enabled,
+    queryFn: () => syncIdentityBackup(identity),
+  });
 }

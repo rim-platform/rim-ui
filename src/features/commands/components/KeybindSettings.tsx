@@ -675,12 +675,13 @@ export function KeybindSettings() {
   }
 
   return (
-    <div className="p-3">
+    <section>
       <div className="mb-3">
-        <h2 className="text-base font-semibold text-rim-text">Keybinds</h2>
-        <p className="mt-1 text-sm text-rim-text-muted">
-          Keys you give to commands and macros. Yours win over the shortcuts of the profile chosen
-          in Keyboard.
+        <h3 data-settings-anchor="keyboard.keybinds" className="text-sm font-medium text-rim-text">
+          Keybinds
+        </h3>
+        <p className="mt-1 text-[13px] text-rim-text-muted">
+          Keys you give to commands and macros. Yours win over the profile below.
         </p>
       </div>
 
@@ -1188,6 +1189,6 @@ export function KeybindSettings() {
           </button>
         </div>
       </Dialog>
-    </div>
+    </section>
   );
 }

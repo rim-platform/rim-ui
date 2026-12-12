@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // Mock all sub-panels to avoid pulling in their complex dependencies
@@ -25,6 +25,14 @@ vi.mock("../../commands/components/KeyboardSettings", () => ({
 
 vi.mock("../../commands/components/KeybindSettings", () => ({
   KeybindSettings: () => <div data-testid="keybind-settings">Keybinds Panel</div>,
+}));
+
+vi.mock("../../key-identity/components/RelayIdentitySettings", () => ({
+  RelayIdentitySettings: () => <div data-testid="relay-identity-settings">Relay Panel</div>,
+}));
+
+vi.mock("../../plugins/components/PluginDevSettings", () => ({
+  PluginDevSettings: () => <div data-testid="plugin-dev-settings">Plugin Dev Panel</div>,
 }));
 
 vi.mock("../../commands/components/UserCommandSettings", () => ({
@@ -204,6 +212,7 @@ describe("SettingsPage", () => {
     mockOperator.isOperator = false;
     mockWorkspace.workspaceId = "ws-1";
     mockRequests.count = { count: 0, more: false };
+    localStorage.removeItem("rim:settings-advanced-open");
   });
 
   afterEach(() => useRelayStore.getState().reset());
@@ -212,7 +221,8 @@ describe("SettingsPage", () => {
     renderSettings();
     expect(screen.getByText("Settings")).toBeInTheDocument();
     expect(screen.getByText("Profile")).toBeInTheDocument();
-    expect(screen.getByText("Keybinds")).toBeInTheDocument();
+    expect(screen.getByText("Keyboard & shortcuts")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Keybinds" })).not.toBeInTheDocument();
     expect(screen.getByText("Commands")).toBeInTheDocument();
     expect(screen.getByText("Plugins")).toBeInTheDocument();
     expect(screen.queryByText("Plugin AI")).not.toBeInTheDocument();
@@ -225,8 +235,8 @@ describe("SettingsPage", () => {
   it("groups the tabs under section labels and drops a group with nothing visible", () => {
     renderSettings({ custom_emoji: ServerFeatureState.DISABLED });
     expect(screen.getAllByRole("group")).toEqual(
-      ["You", "Messaging", "Shortcuts & automation", "Tools & AI", "About"].map((name) =>
-        screen.getByRole("group", { name }),
+      ["You", "Messaging", "Shortcuts & automation", "Tools & AI", "Advanced", "About"].map(
+        (name) => screen.getByRole("group", { name }),
       ),
     );
     const messaging = screen.getByRole("group", { name: "Messaging" });
@@ -240,7 +250,7 @@ describe("SettingsPage", () => {
       within(automation)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Keyboard", "Keybinds", "Commands", "Macros", "Pipelines", "State"]);
+    ).toEqual(["Keyboard & shortcuts", "Commands", "Macros", "Pipelines"]);
     const tools = screen.getByRole("group", { name: "Tools & AI" });
     expect(
       within(tools)
@@ -249,13 +259,13 @@ describe("SettingsPage", () => {
     ).toEqual(["Plugins"]);
   });
 
-  it("reaches every tab and the close button by keyboard and opens Keyboard with Enter", async () => {
+  it("reaches every tab and the close button by keyboard and opens Keyboard & shortcuts with Enter", async () => {
     const user = userEvent.setup();
     renderSettings();
-    const keyboard = screen.getByRole("button", { name: "Keyboard" });
+    const keyboard = screen.getByRole("button", { name: "Keyboard & shortcuts" });
     await expectReachableByKeyboard(user, [
       screen.getByRole("button", { name: "Close settings" }),
-      ...["Profile", "Keybinds", "Commands", "Plugins", "Account & devices", "About"].map((name) =>
+      ...["Profile", "Commands", "Plugins", "Account & devices", "Advanced", "About"].map((name) =>
         screen.getByRole("button", { name }),
       ),
       keyboard,
@@ -290,12 +300,17 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("profile-settings")).toBeInTheDocument();
   });
 
-  it("switches to Keybinds tab", async () => {
+  it("shows the keybinds first, then the keyboard options, on Keyboard & shortcuts", async () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.click(screen.getByText("Keybinds"));
-    expect(screen.getByTestId("keybind-settings")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keyboard & shortcuts" }));
+    const keybinds = screen.getByTestId("keybind-settings");
+    const keyboard = screen.getByTestId("keyboard-settings");
+    expect(keybinds.compareDocumentPosition(keyboard) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.getByRole("heading", { name: "Keyboard & shortcuts" })).toBeInTheDocument();
     expect(screen.queryByTestId("profile-settings")).not.toBeInTheDocument();
   });
 
@@ -530,11 +545,103 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("profile-settings")).toBeInTheDocument();
   });
 
-  it("opens on the Keybinds tab when surface.tab is 'keybinds'", () => {
+  it("opens Keyboard & shortcuts when surface.tab is 'keybinds'", () => {
     mockShellState.mainSurface = { kind: "settings", tab: "keybinds" };
     renderSettings();
     expect(screen.getByTestId("keybind-settings")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keyboard & shortcuts" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.queryByTestId("profile-settings")).not.toBeInTheDocument();
+  });
+
+  describe("Advanced group", () => {
+    const advanced = () => screen.getByRole("button", { name: "Advanced" });
+
+    it("is folded by default, with State, Relay & identity and Plugin development inside", async () => {
+      const user = userEvent.setup();
+      renderSettings();
+      expect(advanced()).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("button", { name: "State" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Relay & identity" })).not.toBeInTheDocument();
+
+      await user.click(advanced());
+      expect(advanced()).toHaveAttribute("aria-expanded", "true");
+      const group = screen.getByRole("group", { name: "Advanced" });
+      expect(
+        within(group)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Advanced", "State", "Relay & identity"]);
+      await user.click(screen.getByRole("button", { name: "Relay & identity" }));
+      expect(await screen.findByTestId("relay-identity-settings")).toBeInTheDocument();
+    });
+
+    it("lists Plugin development in the desktop app", async () => {
+      inDesktopApp(true);
+      try {
+        const user = userEvent.setup();
+        renderSettings();
+        await user.click(advanced());
+        await user.click(screen.getByRole("button", { name: "Plugin development" }));
+        expect(await screen.findByTestId("plugin-dev-settings")).toBeInTheDocument();
+      } finally {
+        inDesktopApp(false);
+      }
+    });
+
+    it("remembers being opened and folded", async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderSettings();
+      await user.click(advanced());
+      expect(localStorage.getItem("rim:settings-advanced-open")).toBe("true");
+      unmount();
+
+      renderSettings();
+      expect(advanced()).toHaveAttribute("aria-expanded", "true");
+      await user.click(advanced());
+      expect(localStorage.getItem("rim:settings-advanced-open")).toBe("false");
+      expect(screen.queryByRole("button", { name: "State" })).not.toBeInTheDocument();
+    });
+
+    it("opens by itself when a tab in it is shown", async () => {
+      mockShellState.mainSurface = { kind: "settings", tab: "relay-identity" };
+      renderSettings();
+      expect(advanced()).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("button", { name: "Relay & identity" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(await screen.findByTestId("relay-identity-settings")).toBeInTheDocument();
+      expect(localStorage.getItem("rim:settings-advanced-open")).toBeNull();
+    });
+
+    it("opens by itself when the search shows a tab in it", async () => {
+      const user = userEvent.setup();
+      const ui = () => <SettingsPage />;
+      const { rerender } = render(ui(), { wrapper: withServerInfo() });
+      expect(advanced()).toHaveAttribute("aria-expanded", "false");
+
+      await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "switch relays");
+      await user.click(screen.getByRole("option", { name: /Switch relays/ }));
+      expect(mockSetMainSurface).toHaveBeenCalledWith({ kind: "settings", tab: "relay-identity" });
+
+      mockShellState.mainSurface = { kind: "settings", tab: "relay-identity" };
+      rerender(ui());
+      expect(advanced()).toHaveAttribute("aria-expanded", "true");
+      expect(await screen.findByTestId("relay-identity-settings")).toBeInTheDocument();
+    });
+
+    it("is an ordinary group of the menu in a narrow window", () => {
+      mockShellState.shellWidth = "narrow";
+      renderSettings();
+      const menu = screen.getByRole("combobox", { name: "Settings sections" });
+      const group = menu.querySelector('optgroup[label="Advanced"]')!;
+      expect(
+        Array.from(group.querySelectorAll("option")).map((option) => option.textContent),
+      ).toEqual(["State", "Relay & identity"]);
+    });
   });
 
   describe("Desktop tab", () => {
@@ -724,10 +831,12 @@ describe("SettingsPage", () => {
     mockShellState.mainSurface = { kind: "settings", tab: "pipelines" };
     renderSettings();
 
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     for (const name of ["Pipelines", "State", "Emoji"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole("button", { name: "Keybinds" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Relay & identity" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keyboard & shortcuts" })).toBeInTheDocument();
     expect(screen.getByTestId("profile-settings")).toBeInTheDocument();
   });
 
@@ -776,11 +885,13 @@ describe("SettingsPage", () => {
     const labels = within(menu)
       .getAllByRole("option")
       .map((option) => option.textContent);
-    expect(labels).toEqual(expect.arrayContaining(["Profile", "Keybinds", "Plugins", "Workspace"]));
+    expect(labels).toEqual(
+      expect.arrayContaining(["Profile", "Keyboard & shortcuts", "Plugins", "Workspace"]),
+    );
 
-    await user.selectOptions(menu, "keybinds");
+    await user.selectOptions(menu, "keyboard");
     expect(screen.getByTestId("keybind-settings")).toBeInTheDocument();
-    expect(menu).toHaveValue("keybinds");
+    expect(menu).toHaveValue("keyboard");
   });
 
   it("keeps the section list beside the content in a medium window", () => {

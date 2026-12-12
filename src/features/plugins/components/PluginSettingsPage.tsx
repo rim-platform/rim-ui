@@ -1,14 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
-import { Puzzle, Monitor, FolderOpen, GitBranch, AlertTriangle } from "lucide-react";
+import { Puzzle, Monitor } from "lucide-react";
 
-import { Button } from "../../../shared/ui/Button";
 import { MoreInfo } from "../../../shared/ui/MoreInfo";
-import { runCommandFromClick } from "../../commands/runtime/runFromClick";
-import {
-  useSettingsIntentStore,
-  type PluginInstallSource,
-} from "../../commands/state/useSettingsIntentStore";
-import { safeInvoke } from "../../../core/tauri/safeInvoke";
+import { useSettingsIntentStore } from "../../commands/state/useSettingsIntentStore";
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { agentAvailable } from "../../agent/agentAvailability";
@@ -17,8 +11,6 @@ import {
   usePluginEnable,
   usePluginDisable,
   usePluginUninstall,
-  usePluginInstallFromLocal,
-  usePluginInstallFromGit,
   usePluginTrustFingerprint,
   usePluginUpdate,
 } from "../api/usePluginActions";
@@ -30,8 +22,6 @@ import { PluginSettingsDialog } from "./PluginSettingsDialog";
 import { PostInstallConsentDialog } from "./PostInstallConsentDialog";
 import { UninstallPluginDialog } from "./UninstallPluginDialog";
 import { RegistryNotes } from "../registry/components/RegistryNotes";
-import { SignAndPublishDialog } from "../registry/components/SignAndPublishDialog";
-import { usePluginSigning } from "../registry/signing";
 import { hasSettings } from "../pluginSettings";
 import {
   missingCapabilities,
@@ -47,9 +37,7 @@ import {
  * which runs only WebSandboxed plugins, lists those and shows any local-process
  * entry as needing the desktop app.
  *
- * Surfaces:
- * - Install from local folder button (the desktop shell's folder dialog), desktop only
- * - Install from git URL button + text input, desktop only
+ * Surfaces (installing from a folder or a git URL, and signing, are in Plugin development):
  * - Install from link (a `.rimbundle` link pinned by its SHA-256), desktop and web
  * - List of installed plugins with enable/disable/uninstall + fingerprint trust action
  * - Settings on the row of a plugin that declares settings, opening its settings form; a
@@ -63,12 +51,8 @@ export function PluginSettingsPage() {
   const enable = usePluginEnable();
   const disable = usePluginDisable();
   const uninstall = usePluginUninstall();
-  const installFromLocal = usePluginInstallFromLocal();
-  const installFromGit = usePluginInstallFromGit();
   const trustFingerprint = usePluginTrustFingerprint();
   const update = usePluginUpdate();
-  const signing = usePluginSigning();
-  const [signTarget, setSignTarget] = useState<PluginInfo | null>(null);
   // The plugin whose uninstall waits for the user's confirmation.
   const [uninstallTarget, setUninstallTarget] = useState<PluginInfo | null>(null);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
@@ -113,64 +97,6 @@ export function PluginSettingsPage() {
     pluginId: string;
     request: PostInstallConsentRequest;
   } | null>(null);
-  const [gitUrl, setGitUrl] = useState("");
-  const [gitUrlOpen, setGitUrlOpen] = useState(false);
-  const [installError, setInstallError] = useState<string | null>(null);
-  // Set when plugin_install_from_git stopped before running npm/pip steps.
-  const [consentRequest, setConsentRequest] = useState<{
-    url: string;
-    request: PostInstallConsentRequest;
-  } | null>(null);
-
-  // Asks the desktop shell for a folder and installs the plugin in it; a cancelled dialog does nothing.
-  const handleFolderPick = useCallback(async () => {
-    const picked = await safeInvoke<string | null>("plugin_pick_folder");
-    if (!picked.ok) {
-      setInstallError(
-        picked.error.kind === "ipc_unavailable"
-          ? "Installing from a folder requires the desktop app."
-          : picked.error.message,
-      );
-      return;
-    }
-    if (picked.value === null) return;
-    setInstallError(null);
-    installFromLocal.mutate(picked.value, {
-      onSuccess: (result) => setInstalledId(result?.plugin_id ?? null),
-      onError: (err) => {
-        setInstallError("message" in err ? err.message : "Install failed");
-      },
-    });
-  }, [installFromLocal]);
-
-  const runGitInstall = useCallback(
-    (url: string, allowPostInstall: boolean) => {
-      setInstallError(null);
-      installFromGit.mutate(
-        { url, allowPostInstall },
-        {
-          onSuccess: (result) => {
-            setInstalledId(result?.plugin_id ?? null);
-            setConsentRequest(null);
-            setGitUrl("");
-            setGitUrlOpen(false);
-          },
-          onError: (err) => {
-            const request = allowPostInstall ? null : parsePostInstallConsent(err);
-            if (request) {
-              // Nothing was installed yet — ask before running author code.
-              setConsentRequest({ url, request });
-              return;
-            }
-            setConsentRequest(null);
-            setInstallError("message" in err ? err.message : "Install failed");
-          },
-        },
-      );
-    },
-    [installFromGit],
-  );
-
   const runUpdate = useCallback(
     (pluginId: string, allowPostInstall: boolean) => {
       const note = (status: RowNote | null) =>
@@ -207,12 +133,6 @@ export function PluginSettingsPage() {
     },
     [update],
   );
-
-  const handleGitInstall = useCallback(() => {
-    const trimmed = gitUrl.trim();
-    if (!trimmed) return;
-    runGitInstall(trimmed, false);
-  }, [gitUrl, runGitInstall]);
 
   if (!capabilities.pluginHost && !capabilities.webPlugins) {
     return <PluginDesktopOnlyCard />;
@@ -268,8 +188,6 @@ export function PluginSettingsPage() {
     trustFingerprint.mutate(pluginId);
   }
 
-  const isInstalling = installFromLocal.isPending || installFromGit.isPending;
-
   const sandboxed = (plugins ?? []).filter((p) => runtimeKind(p) === "WebSandboxed");
   const localProcess = (plugins ?? []).filter((p) => runtimeKind(p) !== "WebSandboxed");
   const aiConsent = capabilities.pluginHost && capabilities.agent;
@@ -288,7 +206,6 @@ export function PluginSettingsPage() {
         }
         onTrustFingerprint={handleTrustFingerprint}
         onDisable={(pluginId) => disable.mutate(pluginId)}
-        onSign={desktop && signing.canSign ? setSignTarget : undefined}
         onUpdate={
           desktop && plugin.source?.kind === "git"
             ? () => runUpdate(plugin.plugin_id, false)
@@ -319,10 +236,6 @@ export function PluginSettingsPage() {
         onToggle={handleToggle}
         onUninstall={handleUninstall}
         onUpdate={(pluginId) => runUpdate(pluginId, false)}
-        onInstallFrom={(source) => {
-          if (source === "folder") void handleFolderPick();
-          else setGitUrlOpen(true);
-        }}
         desktop={desktop}
       />
 
@@ -335,84 +248,11 @@ export function PluginSettingsPage() {
         </h3>
         <div className="space-y-3 rounded-xl border border-rim-line bg-rim-panel p-4">
           <div className="flex flex-wrap items-center gap-2">
-            {desktop && (
-              <>
-                <Button
-                  className="inline-flex items-center"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void runCommandFromClick("plugins.install", { source: "folder" })}
-                  disabled={isInstalling}
-                >
-                  <FolderOpen className="mr-1.5 h-4 w-4" />
-                  Install from local folder
-                </Button>
-
-                <Button
-                  className="inline-flex items-center"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    gitUrlOpen
-                      ? setGitUrlOpen(false)
-                      : void runCommandFromClick("plugins.install", { source: "git" })
-                  }
-                  disabled={isInstalling}
-                >
-                  <GitBranch className="mr-1.5 h-4 w-4" />
-                  Install from git URL
-                </Button>
-              </>
-            )}
-
             <InstallFromLink
               installed={plugins ?? []}
-              disabled={isInstalling}
               onInstalled={(pluginId) => setInstalledId(pluginId)}
             />
           </div>
-
-          {desktop && gitUrlOpen && (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={gitUrl}
-                onChange={(e) => setGitUrl(e.target.value)}
-                placeholder="https://github.com/user/my-rim-plugin"
-                className="min-w-0 flex-1 rounded-lg border border-rim-line bg-rim-void px-3 py-1.5 text-sm text-rim-text placeholder:text-rim-text-faint focus:border-rim-accent focus:outline-none"
-                aria-label="Git repository URL"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleGitInstall();
-                }}
-              />
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleGitInstall}
-                disabled={!gitUrl.trim() || isInstalling}
-              >
-                {installFromGit.isPending ? "Installing..." : "Install"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setGitUrlOpen(false);
-                  setGitUrl("");
-                  setInstallError(null);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          )}
-
-          {installError && (
-            <p className="flex items-center gap-1.5 text-xs text-rim-danger" role="alert">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              {installError}
-            </p>
-          )}
 
           <RegistryNotes />
         </div>
@@ -420,7 +260,10 @@ export function PluginSettingsPage() {
 
       {/* Plugin groups or empty state */}
       {!plugins || plugins.length === 0 ? (
-        <PluginEmptyState desktop={desktop} />
+        <PluginEmptyState
+          desktop={desktop}
+          onOpenPluginDev={() => setMainSurface({ kind: "settings", tab: "plugin-dev" })}
+        />
       ) : (
         <>
           {sandboxed.length > 0 && (
@@ -449,15 +292,6 @@ export function PluginSettingsPage() {
         </>
       )}
 
-      {consentRequest && (
-        <PostInstallConsentDialog
-          request={consentRequest.request}
-          isPending={installFromGit.isPending}
-          onConfirm={() => runGitInstall(consentRequest.url, true)}
-          onCancel={() => setConsentRequest(null)}
-        />
-      )}
-
       {updateConsent && (
         <PostInstallConsentDialog
           request={updateConsent.request}
@@ -475,14 +309,6 @@ export function PluginSettingsPage() {
           error={uninstallError}
           onConfirm={() => confirmUninstall(uninstallTarget.plugin_id)}
           onCancel={() => setUninstallTarget(null)}
-        />
-      )}
-
-      {signTarget && signing.identity && (
-        <SignAndPublishDialog
-          plugin={signTarget}
-          identity={signing.identity}
-          onClose={() => setSignTarget(null)}
         />
       )}
 
@@ -518,35 +344,31 @@ export function PluginSettingsPage() {
 // ─── Commands ─────────────────────────────────────────────────────────────────
 
 /**
- * Carries out what a command asked of this page: starts installing from a folder or a git URL on
- * the desktop, else focuses the install choices, or runs the toggle, update or uninstall of a
- * chosen plugin as its row's own control does, with the same confirmation and permission prompts.
+ * Carries out what a command asked of this page: focuses the install choices, or runs the
+ * toggle, update or uninstall of a chosen plugin as its row's own control does, with the same
+ * confirmation and permission prompts. An install from a folder or a git URL is Plugin
+ * development's, on the desktop.
  */
 function PluginIntentRunner({
   plugins,
   onToggle,
   onUninstall,
   onUpdate,
-  onInstallFrom,
   desktop,
 }: {
   plugins: PluginInfo[];
   onToggle: (plugin: PluginInfo) => void;
   onUninstall: (plugin: PluginInfo) => void;
   onUpdate: (pluginId: string) => void;
-  onInstallFrom: (source: PluginInstallSource) => void;
-  /** Whether this app runs local-process plugins: installs from folders and git, and updates. */
+  /** Whether this app runs local-process plugins, which it updates. */
   desktop: boolean;
 }) {
   const intent = useSettingsIntentStore((s) => s.intent);
   const clear = useSettingsIntentStore((s) => s.clear);
   useEffect(() => {
     if (intent?.kind !== "plugin") return;
+    if (intent.action === "install" && intent.source && desktop) return;
     clear();
-    if (intent.action === "install" && intent.source && desktop) {
-      onInstallFrom(intent.source);
-      return;
-    }
     if (intent.action === "install") {
       document
         .querySelector<HTMLElement>(
@@ -560,7 +382,7 @@ function PluginIntentRunner({
     if (intent.action === "toggle") onToggle(plugin);
     else if (intent.action === "uninstall") onUninstall(plugin);
     else if (desktop && plugin.source?.kind === "git") onUpdate(plugin.plugin_id);
-  }, [intent, clear, plugins, onToggle, onUninstall, onUpdate, onInstallFrom, desktop]);
+  }, [intent, clear, plugins, onToggle, onUninstall, onUpdate, desktop]);
   return null;
 }
 
@@ -600,23 +422,43 @@ function linkNote(plugin: PluginInfo): RowNote | undefined {
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
 
-/**
- * Empty state shown when no plugins are installed.
- *
- * Points the user to the install affordances above; on the desktop the copy
- * also says a marketplace is coming soon.
- */
 const OFFICIAL_PLUGINS_URL = "https://rim-platform.org/plugins/#the-official-plugins";
 
-function PluginEmptyState({ desktop }: { desktop: boolean }) {
+/**
+ * Empty state shown when no plugins are installed: points to the install choices above, and on
+ * the desktop to Plugin development for a plugin being built.
+ *
+ * @param desktop - Whether this app runs local-process plugins.
+ * @param onOpenPluginDev - Opens Settings > Plugin development.
+ */
+function PluginEmptyState({
+  desktop,
+  onOpenPluginDev,
+}: {
+  desktop: boolean;
+  onOpenPluginDev: () => void;
+}) {
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Puzzle className="h-8 w-8 text-rim-text-muted" />
       <p className="text-sm font-medium text-rim-text">No plugins installed</p>
       <p className="max-w-xs text-[13px] text-rim-text-muted">
-        {desktop
-          ? "Install from a folder, a git URL or a link, or from your workspace's registry."
-          : "Install a web plugin from its link."}
+        {desktop ? (
+          <>
+            Install from a link or from your workspace&apos;s registry. To load a plugin you&apos;re
+            building, see{" "}
+            <button
+              type="button"
+              onClick={onOpenPluginDev}
+              className="text-rim-accent underline underline-offset-2 hover:text-rim-text"
+            >
+              Plugin development
+            </button>
+            .
+          </>
+        ) : (
+          "Install a web plugin from its link."
+        )}
       </p>
       {!desktop && (
         <div className="max-w-xs text-left">

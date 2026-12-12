@@ -63,7 +63,7 @@ The identity origin is what these use:
 - the relays a profile card lists, and whether a published card is stale (`profileCardRelays`,
   `profileCardIsStale`); a card is neither checked nor published until the origin is known;
 - the contact link and its QR code (Settings > Contacts);
-- "this server" in the card's relay list (Settings > Security);
+- "this server" in the card's relay list (Settings > Relay & identity);
 - the relay's own pin and key hash for delegations (`remote/relaySelf.ts`);
 - the old relay of a relay switch (`beginSwitch`);
 - the relay a member without relays is given, and whether a member is on this relay, when a DM
@@ -183,8 +183,8 @@ space elsewhere.
 
 ## Profile card and contacts
 
-Settings > Security edits the card's relays, preferred first; this server stays on the list, and
-the card is signed and published again on change. A card that no longer lists this server is
+Settings > Relay & identity edits the card's relays, preferred first; this server stays on the list,
+and the card is signed and published again on change. A card that no longer lists this server is
 stale.
 
 A contact link is `rim-contact:1:<principal id>:<relay URL>`, shown as text and as a QR code
@@ -388,7 +388,7 @@ a workspace whose delegation (kept in IndexedDB `delegations`) has under 6 hours
 another relay or is missing gets a new one, sent with `renewDelegations` (64 per call). A
 delegation the host refused is not kept. One that had already expired means every device was
 away long enough for the subscription to lapse: the space catches up through its change feed,
-its lists and its stream heads. Settings > Security > "Spaces through this relay" lists
+its lists and its stream heads. Settings > Relay & identity > "Spaces through this relay" lists
 `remoteSubscriptions` with their status, the subscription's expiry and this device's delegation's,
 and renews them all on request.
 
@@ -490,8 +490,8 @@ returned and the session secret, the Tauri side passes them on.
 
 ## Switching relays
 
-Settings > Security > "Switch relays" (desktop: it signs cards with the identity key) moves the
-account to another relay in six steps, saved after each (`remote/relaySwitch.ts`):
+Settings > Relay & identity > "Switch relays" (desktop: it signs cards with the identity key)
+moves the account to another relay in six steps, saved after each (`remote/relaySwitch.ts`):
 
 1. Pin the new relay from its discovery document, open a direct session and sign in there with
    this device's key, or, the first time, `signupWithKey` with the account's key log, this

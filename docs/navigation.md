@@ -38,11 +38,11 @@ gives focus back to its button.
 
 **Back** and **Forward** (`workspace.go_back`, `workspace.go_forward`) move through the places
 opened in this window: a workspace, a page, and the conversation open on it. The history keeps the
-newest 50, and opening a new place after Back drops the ones that were forward. It is the app's
-own: the browser's history is never changed, so the web app's own back button still leaves the
-page as before. Neither command has a default keystroke, since <kbd>Alt+ArrowLeft</kbd> is Back
-to Workspace; bind them in Settings > Keybinds. The mouse's back and forward buttons are not
-used.
+newest 50, and opening a new place after Back drops the ones that were forward. It is the app's own:
+the browser's history is never changed, so the web app's own back button still leaves the page as
+before. Neither command has a default keystroke, since <kbd>Alt+ArrowLeft</kbd> is Back to
+Workspace; bind them in Settings > Keyboard & shortcuts. The mouse's back and forward buttons are
+not used.
 
 Choosing a workspace or **Direct messages** on the workspace rail from Home, Unreads, a
 project page, Agent sessions or an agent session shows its conversations. From any other page, such

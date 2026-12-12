@@ -3,6 +3,7 @@ import { Download, Keyboard, Upload } from "lucide-react";
 
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { cn } from "../../../shared/ui/cn";
 import { ToggleSwitch } from "../../settings/components/ToggleSwitch";
 import {
@@ -37,8 +38,9 @@ function bindingCount(profile: KeybindProfile): string {
 }
 
 /**
- * The Keyboard settings: the active keybind profile (one of the built-in ones or an imported
- * file), the Vim layer switch, exporting and importing a profile file, and the shortcuts panel.
+ * The keyboard part of Settings > Keyboard & shortcuts: the active keybind profile (one of the
+ * built-in ones or an imported file), the shortcuts panel, and under More the Vim layer switch
+ * and exporting and importing a profile file.
  */
 export function KeyboardSettings() {
   const { platform } = useRuntime();
@@ -144,15 +146,6 @@ export function KeyboardSettings() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h2 className="text-base font-semibold text-rim-text">Keyboard</h2>
-        <p className="mt-1 text-sm text-rim-text-muted">
-          A profile sets the default shortcuts of this device and whether Vim mode is on. Your own
-          keybinds, set in Keybinds, still win over it. An imported profile adds to the default
-          shortcuts unless you choose Replace all.
-        </p>
-      </div>
-
       <fieldset className="space-y-2">
         <legend
           data-settings-anchor="keyboard.profile"
@@ -160,6 +153,9 @@ export function KeyboardSettings() {
         >
           Profile
         </legend>
+        <p className="text-[13px] text-rim-text-muted">
+          The default shortcuts of this device. Your keybinds win over it.
+        </p>
         {BUILT_IN_PROFILE_IDS.map((id: BuiltInProfileId) => {
           const option = BUILT_IN_PROFILES[id];
           return (
@@ -200,106 +196,6 @@ export function KeyboardSettings() {
         )}
       </fieldset>
 
-      <div className="flex items-start justify-between gap-6">
-        <div>
-          <p className="text-sm font-medium text-rim-text">Vim mode</p>
-          <p className="mt-1 text-xs text-rim-text-muted">
-            Normal mode: h and l move between panes, j and k through lists, gg and G to either end,
-            / searches, : opens the command palette, i or Enter goes to the composer. Insert mode
-            leaves typing alone; Esc or Ctrl+[ goes back. Keys inside a plugin are the plugin's.
-          </p>
-        </div>
-        <ToggleSwitch checked={profile.vimMode} onChange={setVimMode} label="Vim mode" />
-      </div>
-
-      <div className="space-y-3">
-        <p className="text-sm font-medium text-rim-text">Profile file</p>
-        <p className="text-xs text-rim-text-muted">
-          Share the active profile as a JSON file, or use one someone shared with you.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={busy}
-            className="flex items-center gap-1.5 rounded-md border border-rim-line bg-rim-void px-3 py-1.5 text-xs text-rim-text transition hover:border-rim-accent/40 disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export profile
-          </button>
-          <button
-            ref={importButtonRef}
-            type="button"
-            onClick={handleImport}
-            disabled={busy}
-            className="flex items-center gap-1.5 rounded-md border border-rim-line bg-rim-void px-3 py-1.5 text-xs text-rim-text transition hover:border-rim-accent/40 disabled:opacity-50"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Import profile
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFilePicked}
-            className="hidden"
-            tabIndex={-1}
-            aria-hidden="true"
-            data-testid="keybind-profile-file"
-          />
-        </div>
-        {pendingImport && (
-          <div
-            role="group"
-            aria-label="Import profile"
-            data-owns-escape=""
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.preventDefault();
-              event.stopPropagation();
-              cancelImport();
-            }}
-            className="space-y-2 rounded-lg border border-rim-line px-4 py-3"
-          >
-            <p className="text-sm text-rim-text">Import "{pendingImport.profile.name}"?</p>
-            <p className="text-xs text-rim-text-muted">
-              <strong>Merge</strong> keeps every default shortcut; the profile's{" "}
-              {bindingCount(pendingImport.profile)}{" "}
-              {pendingImport.profile.bindings.length === 1
-                ? "takes the key it names."
-                : "take the keys they name."}{" "}
-              <strong>Replace all</strong> keeps only the profile's bindings.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button ref={mergeButtonRef} size="sm" onClick={() => applyImport(false)}>
-                Merge
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => applyImport(true)}>
-                Replace all
-              </Button>
-              <Button variant="ghost" size="sm" onClick={cancelImport}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
-        {notice?.kind === "info" && (
-          <p role="status" className="text-xs text-rim-success">
-            {notice.text}
-          </p>
-        )}
-        {notice?.kind === "errors" && (
-          <div role="alert" className="text-xs text-rim-danger">
-            <p>{notice.title}</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4">
-              {notice.lines.map((line, index) => (
-                <li key={index}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-
       <div className="flex items-center justify-between gap-6">
         <div>
           <p className="text-sm font-medium text-rim-text">Shortcuts</p>
@@ -316,6 +212,122 @@ export function KeyboardSettings() {
           Show shortcuts
         </button>
       </div>
+
+      <MoreInfo label="More">
+        <div className="space-y-8 pt-2">
+          <div className="flex items-start justify-between gap-6">
+            <div>
+              <p
+                data-settings-anchor="keyboard.vim-mode"
+                className="text-sm font-medium text-rim-text"
+              >
+                Vim mode
+              </p>
+              <p className="mt-1 text-xs text-rim-text-muted">
+                Normal mode: h and l move between panes, j and k through lists, gg and G to either
+                end, / searches, : opens the command palette, i or Enter goes to the composer.
+                Insert mode leaves typing alone; Esc or Ctrl+[ goes back. Keys inside a plugin are
+                the plugin's.
+              </p>
+            </div>
+            <ToggleSwitch checked={profile.vimMode} onChange={setVimMode} label="Vim mode" />
+          </div>
+
+          <div className="space-y-3">
+            <p
+              data-settings-anchor="keyboard.profile-file"
+              className="text-sm font-medium text-rim-text"
+            >
+              Profile file
+            </p>
+            <p className="text-xs text-rim-text-muted">
+              Share the active profile as a JSON file, or use one someone shared with you. An
+              imported profile adds to the default shortcuts unless you choose Replace all.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleExport}
+                disabled={busy}
+                className="flex items-center gap-1.5 rounded-md border border-rim-line bg-rim-void px-3 py-1.5 text-xs text-rim-text transition hover:border-rim-accent/40 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export profile
+              </button>
+              <button
+                ref={importButtonRef}
+                type="button"
+                onClick={handleImport}
+                disabled={busy}
+                className="flex items-center gap-1.5 rounded-md border border-rim-line bg-rim-void px-3 py-1.5 text-xs text-rim-text transition hover:border-rim-accent/40 disabled:opacity-50"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import profile
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleFilePicked}
+                className="hidden"
+                tabIndex={-1}
+                aria-hidden="true"
+                data-testid="keybind-profile-file"
+              />
+            </div>
+            {pendingImport && (
+              <div
+                role="group"
+                aria-label="Import profile"
+                data-owns-escape=""
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancelImport();
+                }}
+                className="space-y-2 rounded-lg border border-rim-line px-4 py-3"
+              >
+                <p className="text-sm text-rim-text">Import "{pendingImport.profile.name}"?</p>
+                <p className="text-xs text-rim-text-muted">
+                  <strong>Merge</strong> keeps every default shortcut; the profile's{" "}
+                  {bindingCount(pendingImport.profile)}{" "}
+                  {pendingImport.profile.bindings.length === 1
+                    ? "takes the key it names."
+                    : "take the keys they name."}{" "}
+                  <strong>Replace all</strong> keeps only the profile's bindings.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button ref={mergeButtonRef} size="sm" onClick={() => applyImport(false)}>
+                    Merge
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => applyImport(true)}>
+                    Replace all
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={cancelImport}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+            {notice?.kind === "info" && (
+              <p role="status" className="text-xs text-rim-success">
+                {notice.text}
+              </p>
+            )}
+            {notice?.kind === "errors" && (
+              <div role="alert" className="text-xs text-rim-danger">
+                <p>{notice.title}</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {notice.lines.map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
+      </MoreInfo>
     </div>
   );
 }

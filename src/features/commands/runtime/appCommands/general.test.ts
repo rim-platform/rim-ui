@@ -131,7 +131,7 @@ describe("the general app commands", () => {
   });
 
   it("has one command per Settings tab, workspace tabs in Workspace", () => {
-    expect(SETTINGS_TABS).toHaveLength(25);
+    expect(SETTINGS_TABS).toHaveLength(26);
     for (const tab of SETTINGS_TABS) {
       const id = settingsTabCommandId(tab.key);
       expect(id).toMatch(/^settings\.open\.[a-z0-9_]+$/);
@@ -157,6 +157,19 @@ describe("the general app commands", () => {
       title: "Settings: Bots & webhooks",
       category: "Workspace",
     });
+  });
+
+  it("keeps the command for the keybinds, a section of Keyboard & shortcuts", () => {
+    expect(SETTINGS_TABS.map((tab) => tab.key)).not.toContain("keybinds");
+    expect(GENERAL_COMMANDS.find((c) => c.id === "settings.open.keybinds")).toMatchObject({
+      title: "Settings: Keybinds",
+      category: "App",
+    });
+    expect(GENERAL_COMMANDS.find((c) => c.id === "settings.open.keyboard")).toMatchObject({
+      title: "Settings: Keyboard & shortcuts",
+    });
+    run("settings.open.keybinds");
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "keybinds" });
   });
 });
 

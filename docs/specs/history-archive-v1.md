@@ -315,11 +315,11 @@ The file is not listed in the device's head; readers that do not know it never o
 
 ### When it is written
 
-A device writes its backup and its wrap whenever it holds the head's identity key and the
-archive is unlocked on it: when the archive is set up or joined, when the identity key is
-enrolled, recovered or taken over, after a rotation, and whenever Settings > Security checks the
-key log. It writes only what changed: a backup that already opens to the same plaintext and a
-wrap that already opens to the archive key are left alone.
+A device writes its backup and its wrap whenever it holds the head's identity key and the archive is
+unlocked on it: when the archive is set up or joined, when the identity key is enrolled, recovered
+or taken over, after a rotation, and whenever Settings > Security or Settings > Relay & identity
+checks the key log. It writes only what changed: a backup that already opens to the same plaintext
+and a wrap that already opens to the archive key are left alone.
 
 ### Taking the identity key over
 

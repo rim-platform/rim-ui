@@ -14,7 +14,7 @@ function when(value: string | number | null | undefined): string {
 }
 
 /**
- * Settings > Security > "Spaces through this relay": the workspaces on other servers this
+ * Settings > Relay & identity > "Spaces through this relay": the workspaces on other servers this
  * relay carries for the person, the host's status for each, when this device's delegation for
  * it runs out, why the host refused its last renewal, and a way to renew them now.
  */
@@ -59,7 +59,9 @@ export function RelaySpacesSettings() {
   );
   return (
     <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Spaces through this relay</p>
+      <p data-settings-anchor="relay-identity.spaces" className="text-sm font-medium text-rim-text">
+        Spaces through this relay
+      </p>
       <p className="text-xs text-rim-text-muted">
         Workspaces on other servers reach you through this server. This device lets it carry each
         one for a day at a time and renews that while the app runs.

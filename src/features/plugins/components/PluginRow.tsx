@@ -7,7 +7,6 @@ import {
   GitBranch,
   AlertTriangle,
   ShieldCheck,
-  PenLine,
   RefreshCw,
   SlidersHorizontal,
   Shield,
@@ -68,8 +67,6 @@ interface PluginRowProps {
   onSettings?: () => void;
   onTrustFingerprint: (pluginId: string) => void;
   onDisable: (pluginId: string) => void;
-  /** Present when this device can sign plugins with the account's identity key. */
-  onSign?: (plugin: PluginInfo) => void;
   /** Present when the plugin can be updated from its source on this device. */
   onUpdate?: () => void;
   updatePending?: boolean;
@@ -107,7 +104,6 @@ export function PluginRow({
   onSettings,
   onTrustFingerprint,
   onDisable,
-  onSign,
   onUpdate,
   updatePending = false,
   updateStatus,
@@ -347,17 +343,6 @@ export function PluginRow({
               <Activity className="mr-1 h-3.5 w-3.5" />
               {activityOpen ? "Hide activity" : "Activity"}
             </Button>
-            {onSign && (
-              <Button
-                className="inline-flex items-center"
-                variant="secondary"
-                size="sm"
-                onClick={() => onSign(plugin)}
-              >
-                <PenLine className="mr-1 h-3.5 w-3.5" />
-                Sign and publish…
-              </Button>
-            )}
             <Button
               className="inline-flex items-center"
               variant="danger"

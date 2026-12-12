@@ -174,12 +174,13 @@ npm run bundle
 ```
 
 It writes `dist/dev.example.greeter` and `dist/dev.example.greeter-0.1.0.rimbundle` and prints
-`sha256 <hash>  size <bytes>`. The folder holds `rim-plugin.json`, an executable `main.mjs` with
-the SDK inside, and `panels/`. In the desktop app, choose that folder with Settings → Plugins →
-Install from local folder. The app copies it to `~/.rim/plugins/dev.example.greeter/` and opens
-Plugin Permissions: the name, version and author, the description under "From the plugin
-author:", the warning that a local process runs with your account's access, and one checkbox,
-"Render UI Panels". **Approve and turn on** grants it and starts the plugin.
+`sha256 <hash>  size <bytes>`. The folder holds `rim-plugin.json`, an executable `main.mjs` with the
+SDK inside, and `panels/`. In the desktop app, choose that folder with Settings → Plugin development
+(in the Advanced group) → Install from local folder. The app copies it to
+`~/.rim/plugins/dev.example.greeter/` and opens Plugin Permissions: the name, version and author,
+the description under "From the plugin author:", the warning that a local process runs with your
+account's access, and one checkbox, "Render UI Panels". **Approve and turn on** grants it and starts
+the plugin.
 
 ## 7. Try it
 
@@ -277,19 +278,20 @@ printf 'node_modules/\ndist/\n' > .gitignore
 git init && git add . && git commit -m "Add the Greeter plugin"
 ```
 
-Push it to a host such as GitHub; others paste its `https://` URL into Settings → Plugins →
-Install from git URL. With only `devDependencies` nothing more runs; with `dependencies` the app
+Push it to a host such as GitHub; others paste its `https://` URL into Settings → Plugin development
+→ Install from git URL. With only `devDependencies` nothing more runs; with `dependencies` the app
 shows the `npm install --production` it would run and asks first. A release can attach the
-`.rimbundle` of `npm run bundle` for Install from link as `https://host/path/dev.example.greeter-0.1.0.rimbundle#sha256=<hash>`. Without `--entry`,
+`.rimbundle` of `npm run bundle` for Install from link as
+`https://host/path/dev.example.greeter-0.1.0.rimbundle#sha256=<hash>`. Without `--entry`,
 `npx rim-plugin-bundle .` takes the committed `main.mjs` as it is instead of building it; once
 `--check` passes, both give the same `.rimbundle`.
 
 ## 11. Sign and publish to a workspace
 
-On a desktop that holds your account's identity key (Settings → Security), Settings → Plugins
-shows **Sign and publish…** on each installed plugin. A plugin installed from git is signed as its
-checkout's `origin` URL, commit and tree hash; any other as a bundle of its installed folder. Give
-a publisher name and choose Sign. An Owner or Moderator of the workspace picks Recommended or
-Required and chooses Publish; anyone else chooses Export… and hands the `.rimsig.json` to one, who
-adds it in Workspace settings → Plugins → Add from files. Members find it in the palette's
-"Workspace plugins" ([workspace plugins](workspace-plugins.md)).
+On a desktop that holds your account's identity key (Settings → Security), Settings → Plugin
+development shows **Sign and publish…** for each installed plugin. A plugin installed from git is
+signed as its checkout's `origin` URL, commit and tree hash; any other as a bundle of its installed
+folder. Give a publisher name and choose Sign. An Owner or Moderator of the workspace picks
+Recommended or Required and chooses Publish; anyone else chooses Export… and hands the
+`.rimsig.json` to one, who adds it in Workspace settings → Plugins → Add from files. Members find it
+in the palette's "Workspace plugins" ([workspace plugins](workspace-plugins.md)).

@@ -38,7 +38,10 @@ const SETTINGS_TAB_COMMANDS: CommandDefinition[] = SETTINGS_TABS.map((tab) =>
   ),
 );
 
-/** The commands that open Settings on a section of a tab, such as the assistant's plugin commands. */
+/**
+ * The commands that open Settings on a section of a tab, such as the assistant's plugin commands
+ * or the keybinds.
+ */
 const SETTINGS_SECTION_COMMANDS: CommandDefinition[] = SETTINGS_SECTION_TABS.map((section) =>
   localCommand(
     settingsTabCommandId(section.key),
@@ -46,6 +49,7 @@ const SETTINGS_SECTION_COMMANDS: CommandDefinition[] = SETTINGS_SECTION_TABS.map
     `Settings: ${section.label}`,
     section.description,
     true,
+    PLUGIN_OPENABLE_SETTINGS_TABS.has(section.key) ? PLUGIN_RUNNABLE : {},
   ),
 );
 

@@ -441,8 +441,8 @@ On a Mac, <kbd>Cmd</kbd> works wherever <kbd>Ctrl</kbd> is written. The command 
 command...") lists every command you can run here, built in, from a plugin or your own, with its
 keybind. Search takes filters such as `from:@user` (or a whole handle, `from:@user:domain`),
 `in:#channel`, `has:link` and
-`before:2026-01-01`. The shortcuts panel lists the bindings as they stand; Settings > Keybinds and
-Settings > Keyboard change them, and [Keyboard](keyboard.md) explains profiles and the Vim layer.
+`before:2026-01-01`. The shortcuts panel lists the bindings as they stand; Settings > Keyboard &
+shortcuts changes them, and [Keyboard](keyboard.md) explains profiles and the Vim layer.
 
 In the desktop app, closing the window asks whether RIM keeps running in the system tray or quits.
 In the tray you keep getting messages and notifications, and the tray icon's menu brings the window
@@ -470,12 +470,11 @@ plugins**; it shows while a running plugin has a panel. [Plugins](plugins.md) co
   **Confirm** there. The new device gets a key of its own and signs in with it; managing devices
   stays with the device that holds the identity key. [Device linking](device-linking-desktop.md) and
   [The web app as a linked device](web-linked-device.md) have the details.
-- **Back up the identity key** (desktop app). With the history archive set up in
-  Settings > History, the computer that holds the identity key keeps a sealed copy of it there,
-  which Settings > Security reports under **Identity key backup**. Another of your computers can
-  then choose **Take over the identity key...** and type the recovery phrase
-  ([Identity key backup](identity-key-backup.md)). An identity key held by a browser is never
-  backed up.
+- **Back up the identity key** (desktop app). With the history archive set up in Settings > History,
+  the computer that holds the identity key keeps a sealed copy of it there, which Settings > Relay &
+  identity reports under **Identity key backup**. Another of your computers can then choose **Take
+  over the identity key...** and type the recovery phrase ([Identity key
+  backup](identity-key-backup.md)). An identity key held by a browser is never backed up.
 
 When a device is lost:
 
