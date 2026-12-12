@@ -58,6 +58,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- macOS: the window has the standard close, minimize and zoom buttons again.
 - Settings › Profile: Save turns on only after a change, "Saved" goes away when you edit again, typing is no longer lost when the profile reloads, and an emptied field is cleared. Status is set from the status menu.
 - The status menu's ready-made statuses and durations are in English.
 - An agent session nothing was sent in is no longer offered to reopen: the agent never kept it,
