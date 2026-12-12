@@ -135,6 +135,13 @@ export const GENERAL_COMMANDS: CommandDefinition[] = [
   ...SETTINGS_TAB_COMMANDS,
   ...SETTINGS_SECTION_COMMANDS,
   localCommand(
+    "settings.find",
+    "App",
+    "Find a setting",
+    "Open Settings with the search field ready",
+    false,
+  ),
+  localCommand(
     "settings.assign_keybind",
     "App",
     "Assign Keybind…",

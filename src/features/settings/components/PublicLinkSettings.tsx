@@ -145,7 +145,11 @@ function PublicLinkSection({
   return (
     <section className="space-y-4" aria-labelledby="public-link-heading">
       <div>
-        <h2 id="public-link-heading" className="text-base font-semibold text-rim-text">
+        <h2
+          data-settings-anchor="workspace.public-link"
+          id="public-link-heading"
+          className="text-base font-semibold text-rim-text"
+        >
           Public link
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">

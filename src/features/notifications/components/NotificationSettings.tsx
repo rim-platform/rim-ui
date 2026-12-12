@@ -70,7 +70,11 @@ function DeviceNotificationSettings() {
 
   return (
     <section aria-labelledby="device-notifications-heading">
-      <h3 id="device-notifications-heading" className="text-sm font-semibold text-rim-text">
+      <h3
+        data-settings-anchor="notifications.this-device"
+        id="device-notifications-heading"
+        className="text-sm font-semibold text-rim-text"
+      >
         This device
       </h3>
       <p className="mt-0.5 text-xs text-rim-text-muted">
@@ -130,7 +134,11 @@ function WorkspaceNotificationSettings({ serverId }: { serverId: string }) {
   return (
     <section aria-labelledby="workspace-notifications-heading" className="space-y-4">
       <div>
-        <h3 id="workspace-notifications-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          data-settings-anchor="notifications.workspace-rules"
+          id="workspace-notifications-heading"
+          className="text-sm font-semibold text-rim-text"
+        >
           {workspace?.name ? `Rules for ${workspace.name}` : "Rules for this workspace"}
         </h3>
         <p className="mt-0.5 text-xs text-rim-text-muted">

@@ -154,7 +154,12 @@ export function KeyboardSettings() {
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-medium text-rim-text">Profile</legend>
+        <legend
+          data-settings-anchor="keyboard.profile"
+          className="mb-2 text-sm font-medium text-rim-text"
+        >
+          Profile
+        </legend>
         {BUILT_IN_PROFILE_IDS.map((id: BuiltInProfileId) => {
           const option = BUILT_IN_PROFILES[id];
           return (

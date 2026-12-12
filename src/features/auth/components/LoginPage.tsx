@@ -3,7 +3,7 @@
  *
  * Offers the ways an account signs in, with contextual copy based on `registrationMode`:
  *
- * - While loading, the safe fallback: the copy "No account? Ask your workspace admin for an
+ * - While loading, the safe fallback: the copy "No account? Ask the workspace's owner for an
  *   invite." as plain text below the sign-in card.
  * - `OPEN`: shows a `─── OR ───` divider and a "Create account" link to `/join` instead.
  * - `INVITE_ONLY`: the same link, whose form asks for the invite code, with copy saying that an
@@ -118,7 +118,7 @@ export function LoginPage() {
         <header className="flex flex-col items-center gap-2.5 text-center">
           <BrandHeading />
           <h2 className="text-[22px] font-semibold text-rim-text">
-            {hasAccounts ? "Sign in to your workspace" : "Welcome to RIM"}
+            {hasAccounts ? "Sign in to RIM" : "Welcome to RIM"}
           </h2>
           <HealthIndicator />
         </header>
@@ -204,7 +204,7 @@ export function LoginPage() {
           </p>
         ) : (
           <p className="text-center text-xs text-rim-text-muted">
-            No account? Ask your workspace admin for an invite.
+            No account? Ask the workspace's owner for an invite.
           </p>
         )}
 

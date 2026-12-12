@@ -29,7 +29,11 @@ export function WorkspaceNameSettings({ serverId }: WorkspaceNameSettingsProps) 
 
   return (
     <section className="space-y-3" aria-labelledby="workspace-name-heading">
-      <h2 id="workspace-name-heading" className="text-base font-semibold text-rim-text">
+      <h2
+        data-settings-anchor="workspace.name"
+        id="workspace-name-heading"
+        className="text-base font-semibold text-rim-text"
+      >
         Name
       </h2>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-rim-line bg-rim-panel p-4">

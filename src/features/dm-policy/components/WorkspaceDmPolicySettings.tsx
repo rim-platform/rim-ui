@@ -40,7 +40,11 @@ export function WorkspaceDmPolicySettings({ serverId }: WorkspaceDmPolicySetting
   return (
     <section className="space-y-4" aria-labelledby="workspace-dm-heading">
       <div>
-        <h2 id="workspace-dm-heading" className="text-base font-semibold text-rim-text">
+        <h2
+          data-settings-anchor="workspace.direct-messages"
+          id="workspace-dm-heading"
+          className="text-base font-semibold text-rim-text"
+        >
           Direct messages
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
