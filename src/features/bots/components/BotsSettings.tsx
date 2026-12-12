@@ -5,6 +5,7 @@ import type { Bot } from "../../../core/graphql/generated/schema-types";
 import { toast } from "../../../shared/toast";
 import { BotBadge } from "../../../shared/ui/BotBadge";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useSettingsIntentStore } from "../../commands/state/useSettingsIntentStore";
 import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
@@ -162,10 +163,14 @@ export function BotsSettings({ serverId }: { serverId: string }) {
           </Button>
         </div>
         <p className="text-sm text-rim-text-muted">
-          A bot is an account for a program, with its own tokens. It only reads and posts in
-          channels you add it to, and it never joins encrypted conversations. Whoever runs it
-          decides where and with which model.
+          A bot is an account for a program, with its own tokens.
         </p>
+        <MoreInfo>
+          <p>
+            It only reads and posts in channels you add it to, and it never joins encrypted
+            conversations. Whoever runs it decides where and with which model.
+          </p>
+        </MoreInfo>
         {full && (
           <p className="text-xs text-rim-text-faint">
             A workspace holds at most {MAX_ACTIVE_BOTS} active bots. Deactivate one to add another.

@@ -45,6 +45,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
+- Settings › Plugins and Bots show less text at once: the longer explanations sit under
+  More about this.
 
 ### Fixed
 

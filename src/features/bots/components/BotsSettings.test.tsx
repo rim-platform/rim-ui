@@ -123,6 +123,12 @@ describe("BotsSettings", () => {
       await screen.findByRole("heading", { name: "Bots in this workspace" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/A bot is an account for a program/)).toBeInTheDocument();
+    const more = screen.getAllByText("More about this")[0].closest("details")!;
+    expect(more).not.toHaveAttribute("open");
+    fireEvent.click(within(more).getByText("More about this"));
+    expect(more).toHaveAttribute("open");
+    expect(within(more).getByText(/it never joins encrypted conversations/)).toBeInTheDocument();
+    expect(within(more).getByText(/decides where and with which model/)).toBeInTheDocument();
     const row = (await screen.findByText("Bot 1")).closest("li")!;
     expect(within(row).getByTestId("bot-badge")).toBeInTheDocument();
     expect(within(row).getByText("Team 1")).toBeInTheDocument();
