@@ -73,6 +73,7 @@ describe("LinkDevicePanel", () => {
     api.waitForOffer.mockReturnValue(pending.promise);
     api.confirmLink.mockResolvedValue(undefined);
     const { container } = wrap(<LinkDevicePanel identity={identity} displayName="Alice" />);
+    expect(screen.getByText(/choose "Link this device"/).closest("details")).not.toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: /link a device/i }));
 

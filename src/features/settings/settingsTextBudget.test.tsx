@@ -7,8 +7,39 @@ import type { ReactElement } from "react";
 vi.mock("../../core/runtime/RuntimeProvider", () => ({
   useRuntime: vi.fn(() => ({
     platform: "desktop",
-    capabilities: { pluginHost: true, webPlugins: true, agent: true },
+    capabilities: {
+      pluginHost: true,
+      webPlugins: true,
+      agent: true,
+      identityKeys: true,
+      identityBackup: true,
+    },
   })),
+}));
+const keys = vi.hoisted(() => ({
+  fetchMyKeyIdentity: vi.fn(),
+  reconcileDeviceKeys: vi.fn(),
+  defaultDeviceName: vi.fn(),
+  deviceKeepsRecoveryKit: vi.fn(),
+  requestKeyStorage: vi.fn(),
+  confirmRecoveryKitSaved: vi.fn(),
+  syncKeyLog: vi.fn(),
+  settleDeviceKeys: vi.fn(),
+  rotateIdentityKey: vi.fn(),
+  publishProfileCard: vi.fn(),
+  profileCardIsStale: vi.fn(),
+  profileCardRelays: vi.fn(),
+}));
+vi.mock("../key-identity/api/keyIdentity", () => keys);
+const backup = vi.hoisted(() => ({ sync: vi.fn() }));
+vi.mock("../key-identity/api/identityBackup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../key-identity/api/identityBackup")>()),
+  syncIdentityBackup: backup.sync,
+}));
+vi.mock("../workspaces/api/useCurrentUser", () => ({
+  useCurrentUser: () => ({
+    data: { id: "u-alice", username: "alice", displayName: "Alice", principalId: null },
+  }),
 }));
 vi.mock("../../core/tauri/safeInvoke", () => ({ safeInvoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
@@ -36,6 +67,7 @@ vi.mock("../plugins/registry/signing", () => ({
 }));
 vi.mock("../plugins/api/usePluginList", () => ({
   usePluginList: vi.fn(() => ({ data: [], isLoading: false })),
+  useInstalledPlugins: vi.fn(() => ({ data: [], isLoading: false })),
 }));
 vi.mock("../plugins/api/usePluginActions", () => ({
   usePluginEnable: vi.fn(() => ({ mutate: vi.fn() })),
@@ -75,10 +107,27 @@ import { PluginSettingsPage } from "../plugins/components/PluginSettingsPage";
 import { usePluginList } from "../plugins/api/usePluginList";
 import type { PluginInfo } from "../plugins/types";
 import { queryKeys } from "../../core/query/keys";
-import { ServerMemberRoleGql } from "../../core/graphql/generated/schema-types";
+import { KeyIdentitySettings } from "../key-identity/components/KeyIdentitySettings";
+import { RelayIdentitySettings } from "../key-identity/components/RelayIdentitySettings";
+import { WorkspaceNameSettings } from "./components/WorkspaceNameSettings";
+import { WorkspaceInvites } from "./components/WorkspaceInvites";
+import { PublicLinkSettings } from "./components/PublicLinkSettings";
+import { WorkspaceDmPolicySettings } from "../dm-policy/components/WorkspaceDmPolicySettings";
+import { WorkspacePluginSettings } from "../plugins/registry/components/WorkspacePluginSettings";
+import { WorkspaceOwnerSettings } from "./components/WorkspaceOwnerSettings";
+import {
+  ServerMemberRoleGql,
+  WorkspaceInviteState,
+} from "../../core/graphql/generated/schema-types";
 import { BotsSettings } from "../bots/components/BotsSettings";
+import { useAuthStore } from "../auth/state/useAuthStore";
+import { useWorkspaceStore } from "../workspaces/state/useWorkspaceStore";
 import { serverInfoQueryClient } from "../../test/serverInfo";
-import { baseReadHandlers, routeRequests } from "../conversations/__fixtures__/conversations";
+import {
+  baseReadHandlers,
+  routeRequests,
+  workspaceMembers,
+} from "../conversations/__fixtures__/conversations";
 import { AboutRim } from "./components/AboutRim";
 import { AccountSettings } from "./components/AccountSettings";
 import { LanguageTimeSettings } from "./components/LanguageTimeSettings";
@@ -98,7 +147,12 @@ import { PipelineSettings } from "../pipelines/components/PipelineSettings";
 import { PluginDevSettings } from "../plugins/components/PluginDevSettings";
 import { ContactsSettings } from "../relay/components/ContactsSettings";
 import { WorkspaceStateSettings } from "../workspace-state/components/WorkspaceStateSettings";
-import { BOT_EVENTS, INCOMING_WEBHOOKS, WEBHOOK_FORMATS } from "../updater/api/serverCapabilities";
+import {
+  BOT_EVENTS,
+  INCOMING_WEBHOOKS,
+  WEBHOOK_FORMATS,
+  WORKSPACE_RENAME,
+} from "../updater/api/serverCapabilities";
 
 /**
  * The text of a rendered tab as a person sees it before opening anything: every `<details>`
@@ -222,6 +276,131 @@ function tabRow(tab: string, budget: number, element: () => ReactElement): Row {
   return { tab, budget, render: () => renderTab(element()) };
 }
 
+const OWN_KEYS = {
+  principalId: "rimp1_alice",
+  keySeq: 0,
+  keyLog: [],
+  devices: [
+    {
+      deviceId: "d-this",
+      publicKey: "pk1",
+      name: "Laptop",
+      keySeq: 0,
+      certificate: { payload: "{}", signature: "ed25519:s" },
+      addedAt: "2026-10-09T07:00:00Z",
+      lastUsedAt: null,
+      revokedAt: null,
+    },
+  ],
+  profileCard: null,
+};
+
+/** Renders a key settings tab on a desktop that holds the account's identity key. */
+async function renderKeyTab(
+  tab: ReactElement,
+  settled: { role: "button"; name: string },
+): Promise<HTMLElement> {
+  backup.sync.mockResolvedValue({
+    archive: "ready",
+    holdsIdentityKey: true,
+    hasBackupKey: false,
+    backedUp: false,
+    wrapped: false,
+  });
+  Object.values(keys).forEach((fn) => fn.mockReset());
+  keys.fetchMyKeyIdentity.mockResolvedValue(OWN_KEYS);
+  keys.syncKeyLog.mockResolvedValue({ principalId: "rimp1_alice", seq: 0, holdsIdentityKey: true });
+  keys.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
+  keys.profileCardRelays.mockReturnValue(["http://localhost:8080"]);
+  keys.profileCardIsStale.mockReturnValue(false);
+  keys.reconcileDeviceKeys.mockResolvedValue(null);
+  keys.defaultDeviceName.mockResolvedValue("Laptop");
+  keys.deviceKeepsRecoveryKit.mockReturnValue(false);
+  keys.requestKeyStorage.mockResolvedValue("persisted");
+  keys.publishProfileCard.mockResolvedValue(undefined);
+  const { container } = render(
+    <QueryClientProvider client={serverInfoQueryClient()}>{tab}</QueryClientProvider>,
+  );
+  await screen.findByRole(settled.role, { name: settled.name });
+  return container;
+}
+
+/** The Workspace tab as an owner sees it, with one invite. */
+async function renderWorkspace(): Promise<HTMLElement> {
+  useWorkspaceStore.setState({ workspaceId: "ws-1" });
+  routeRequests(requestMock, {
+    "query Server(": () => ({ server: { id: "ws-1", name: "Acme", viewerRole: "OWNER" } }),
+    "query ServerMembers": () => ({
+      serverMembers: [
+        { ...workspaceMembers[0], memberRole: ServerMemberRoleGql.OWNER },
+        workspaceMembers[1],
+      ],
+    }),
+    "query WorkspaceInvites": () => ({
+      workspaceInvites: {
+        items: [
+          {
+            id: "inv-1",
+            role: ServerMemberRoleGql.MEMBER,
+            useCount: 0,
+            maxUses: 10,
+            expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+            createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+            createdById: "me",
+            revokedAt: null,
+            state: WorkspaceInviteState.ACTIVE,
+            createdBy: { id: "me", username: "me", displayName: "Ivana", avatarUrl: null },
+          },
+        ],
+        next: null,
+        prev: null,
+        pageInfo: { hasNext: false, hasPrev: false },
+      },
+    }),
+    "query WorkspaceDmPolicy": () => ({
+      server: { id: "ws-1", dmOutsideFloor: "NONE", dmMemberDefault: "DIRECT" },
+    }),
+    "query PublicJoinLink": () => ({
+      publicJoinLink: {
+        serverId: "ws-1",
+        enabled: false,
+        mode: "DIRECT",
+        role: "MEMBER",
+        allowRemote: true,
+        enabledAt: null,
+        issuedAt: null,
+        token: null,
+        url: null,
+        joinsLastDay: 0,
+        joinsLastWeek: 0,
+        openRequests: 0,
+      },
+    }),
+  });
+  const qc = serverInfoQueryClient(
+    {},
+    { defaultWorkspace: "ws-default", capabilities: [WORKSPACE_RENAME] },
+  );
+  useAuthStore.setState({ session: { userId: "me" } });
+  qc.setQueryData(queryKeys.accountDeletion("me"), { supported: true, scheduledFor: null });
+  const { container } = render(
+    <QueryClientProvider client={qc}>
+      <div className="space-y-10">
+        <WorkspaceNameSettings serverId="ws-1" />
+        <WorkspaceInvites serverId="ws-1" />
+        <PublicLinkSettings serverId="ws-1" />
+        <WorkspaceDmPolicySettings serverId="ws-1" />
+        <WorkspacePluginSettings serverId="ws-1" />
+        <WorkspaceOwnerSettings serverId="ws-1" />
+      </div>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Revoke");
+  await screen.findByText("Delete workspace", { selector: "h3" });
+  await screen.findByText("From outside the workspace");
+  return container;
+}
+
 interface Row {
   /** The tab's name in failure messages. */
   tab: string;
@@ -305,6 +484,23 @@ const ROWS: Row[] = [
   tabRow("state", SIMPLE_BUDGET, () => <WorkspaceStateSettings serverId="ws-1" />),
   tabRow("plugin development", TAB_BUDGET, () => <PluginDevSettings />),
   tabRow("about", SIMPLE_BUDGET, () => <AboutRim />),
+  {
+    tab: "security, this device holds the identity key",
+    budget: 1500,
+    render: () =>
+      renderKeyTab(<KeyIdentitySettings />, { role: "button", name: "Replace identity key..." }),
+  },
+  {
+    tab: "workspace, an owner with one invite",
+    budget: 1500,
+    render: renderWorkspace,
+  },
+  {
+    tab: "relay & identity, this device holds the identity key",
+    budget: 1500,
+    render: () =>
+      renderKeyTab(<RelayIdentitySettings />, { role: "button", name: "Turn on backup" }),
+  },
 ];
 
 describe("settings text budget", () => {

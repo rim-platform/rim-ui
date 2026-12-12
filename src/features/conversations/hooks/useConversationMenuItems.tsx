@@ -17,6 +17,9 @@ import { useConversationNotificationItems } from "../../notifications/hooks/useC
 import { blockTargetOf } from "../../relay/blocking/blockPerson";
 import { useContacts } from "../../relay/api/useContacts";
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
+import { hasAgent } from "../../agents/hooks/useHasAgent";
+import { CONNECT_AGENT } from "../../commands/runtime/appCommands/agentCommandIds";
+import { useLensStore } from "../../lenses/state/useLensStore";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import type { ServerMember } from "../../workspaces/api/useServerMembers";
 import { useCanModerate, useIsGuest, useMyServerRole } from "../../workspaces/api/useMyServerRole";
@@ -260,6 +263,27 @@ export function useConversationMenuItems(workspaceId: string | null): {
           label: `Send ${name} to a cloud agent…`,
           onSelect: () => run("agents.send_conversation_to_cloud"),
         });
+      }
+
+      // Until the person has an agent, the header offers setting one up from here.
+      if (header && !archived && detectPlatform() === "desktop" && !hasAgent()) {
+        items.push({
+          id: "set-up-agent",
+          label: "Set up an agent…",
+          onSelect: () => void runCommandFromClick(CONNECT_AGENT),
+        });
+      }
+
+      // The header shows the lens button once a lens is in use; until then it is here.
+      if (header && isChannel && !archived) {
+        const lens = useLensStore.getState();
+        if (!lens.lensUsed && (lens.activeLenses[conversationId] ?? null) === null) {
+          items.push({
+            id: "lenses",
+            label: "Lenses…",
+            onSelect: () => lens.setLensPickerOpen(true),
+          });
+        }
       }
 
       // The agent runs in the desktop app only.

@@ -84,7 +84,7 @@ function RelayList({
   return (
     <div className="space-y-2" aria-label="Relays">
       <p className="text-xs text-rim-text-muted">
-        Relays: where people on other servers reach you, preferred first. Your card lists them.
+        Where people on other servers reach you, preferred first. Your card lists them.
       </p>
       <ul className="space-y-1">
         {relays.map((relay, i) => (

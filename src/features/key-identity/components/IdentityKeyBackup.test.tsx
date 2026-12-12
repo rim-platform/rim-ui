@@ -89,6 +89,9 @@ describe("IdentityKeyBackup", () => {
     renderBackup(true);
 
     await screen.findByLabelText("Recovery phrase");
+    expect(
+      screen.getByText(/Nobody can open it without the phrase/).closest("details"),
+    ).not.toBeNull();
     typePhrase("wrong words");
     fireEvent.click(screen.getByRole("button", { name: "Turn on backup" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("does not belong to this account");

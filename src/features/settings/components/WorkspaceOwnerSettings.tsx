@@ -41,9 +41,7 @@ export function WorkspaceOwnerSettings({ serverId }: WorkspaceOwnerSettingsProps
         >
           Ownership
         </h2>
-        <p className="mt-1 text-sm text-rim-text-muted">
-          You own this workspace. Only the owner sees these actions.
-        </p>
+        <p className="mt-1 text-sm text-rim-text-muted">You own this workspace.</p>
       </div>
       <TransferOwnership serverId={serverId} workspaceName={workspace.name} />
       <DeleteWorkspace serverId={serverId} workspaceName={workspace.name} />
@@ -88,8 +86,7 @@ function TransferOwnership({
         Transfer ownership
       </h3>
       <p className="mt-1 text-xs text-rim-text-muted">
-        The member you pick becomes the owner and you become a moderator. Guests cannot own a
-        workspace.
+        They become the owner and you a moderator. Guests cannot own a workspace.
       </p>
       {members && candidates.length === 0 ? (
         <p className="mt-2 text-sm text-rim-text-muted">

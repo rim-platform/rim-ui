@@ -26,6 +26,12 @@ describe("ChangePassword", () => {
     changes.changePassword.mockResolvedValue(undefined);
     render(<ChangePassword principalId="rimp1_ada" />);
 
+    expect(
+      screen.getByText("Changing it signs out your other sessions.").closest("details"),
+    ).toBeNull();
+    expect(
+      screen.getByText(/signs you in together with this device/).closest("details"),
+    ).not.toBeNull();
     await fill("old passphrase", "246810");
 
     expect(changes.changePassword).toHaveBeenCalledWith("rimp1_ada", "old passphrase", "246810");

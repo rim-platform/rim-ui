@@ -48,6 +48,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 ### Changed
 
 - Every Settings tab starts with one sentence, with longer explanations under More about this, and About shows the version, the server and the links without the technology list.
+- The status bar and the conversation header show less until it's useful: keyboard status appears when you use Vim, a layout preset or a denser view, or turn it on in Keyboard & shortcuts; Ask an agent appears once you have an agent (Set up an agent… is in the conversation menu until then), and lenses move into that menu until you use one.
 - Add an agent is one step-by-step window: pick the tool, let RIM start it or run it yourself, choose what it reads, and see when it connects. Closing early leaves one unfinished agent you can finish later, never a pile of duplicates.
 - Getting started on Home has three steps that tick themselves off as you go, and joining a
   workspace opens Home first.
@@ -70,6 +71,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   Settings tab points to the other.
 - Settings › Plugins and Bots show less text at once: the longer explanations sit under
   More about this.
+- Settings › Security, Workspace and Relay & identity show less text at once: the longer
+  explanations sit under More about this.
 - Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
   reads, when it was last used, and its actions. Installers, cloud agents and connection details
   are under More.

@@ -1,3 +1,4 @@
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -158,10 +159,14 @@ function HolderBackup({
     return (
       <>
         <p className="text-xs text-rim-text-muted">
-          Enter your recovery phrase to keep a copy of the identity key in your history archive,
-          sealed with the phrase. Nobody can open it without the phrase, not even with the
-          archive&apos;s passphrase.
+          Enter your recovery phrase to keep a copy of the identity key in your history archive.
         </p>
+        <MoreInfo>
+          <p>
+            The copy is sealed with the phrase. Nobody can open it without the phrase, not even with
+            the archive&apos;s passphrase.
+          </p>
+        </MoreInfo>
         <PhraseForm
           submitLabel="Turn on backup"
           onSubmit={async (secret) => {
