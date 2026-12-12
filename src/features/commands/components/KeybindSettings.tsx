@@ -60,6 +60,7 @@ import {
 } from "../runtime/argumentValues";
 import type { CommandDefinition, KeybindContext, ResolvedKeybind } from "../types";
 import { PresetArgumentsSection } from "./ArgumentFields";
+import { keystrokeLabel } from "../runtime/keystrokeLabel";
 
 /** The group of a keybind whose command is not known here, listed after every category. */
 const UNKNOWN_CATEGORY = "Other";
@@ -139,13 +140,13 @@ function ConflictNote({
   if (holder.source === "WORKSPACE") {
     return (
       <p className="text-[11px] text-rim-danger">
-        {keystroke} is used by {title}, a workspace keybind. Choose other keys.
+        {keystrokeLabel(keystroke)} is used by {title}, a workspace keybind. Choose other keys.
       </p>
     );
   }
   return (
     <p className="text-[11px] text-rim-warm">
-      {keystroke} is used by {title}.{" "}
+      {keystrokeLabel(keystroke)} is used by {title}.{" "}
       {keepsOtherKeys
         ? `Saving moves it here; ${title} keeps its other keys.`
         : `Saving moves it here and leaves ${title} without a key.`}
@@ -566,7 +567,7 @@ export function KeybindSettings() {
     return (
       <div className="space-y-1 rounded-md border border-rim-line bg-rim-void px-2 py-1.5">
         <p className="text-[11px] text-rim-text-muted">
-          New keys: <kbd className="font-mono">{pendingRecord.keystroke}</kbd>
+          New keys: <kbd className="font-mono">{keystrokeLabel(pendingRecord.keystroke)}</kbd>
         </p>
         {conflictNote(conflicts, pendingRecord.keystroke)}
         <div className="flex gap-2">
@@ -714,7 +715,7 @@ export function KeybindSettings() {
             <label className="block text-[11px] text-rim-text-muted mb-1">Keystroke</label>
             <input
               type="text"
-              value={newKeystroke}
+              value={keystrokeLabel(newKeystroke)}
               onKeyDown={handleKeystrokeCapture}
               onFocus={() => (recordStartRef.current = newKeystroke)}
               onChange={() => {}}
@@ -865,7 +866,9 @@ export function KeybindSettings() {
                                 : "border-rim-line bg-rim-void hover:border-rim-accent/40",
                             )}
                           >
-                            {capturingKeybindId === kb.id ? "Press a key..." : kb.keystroke}
+                            {capturingKeybindId === kb.id
+                              ? "Press a key..."
+                              : keystrokeLabel(kb.keystroke)}
                           </kbd>
                         </div>
                         {pendingRecordNote(kb)}
@@ -966,7 +969,7 @@ export function KeybindSettings() {
                         className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-rim-text"
                       >
                         <kbd className="shrink-0 rounded border border-rim-line bg-rim-void px-1.5 py-0.5 font-mono text-[11px]">
-                          {kb.keystroke}
+                          {keystrokeLabel(kb.keystroke)}
                         </kbd>
                         <span className="flex-1 truncate">{title}</span>
                         {needsArguments(kb.commandId, kb.presetArgs) && (
@@ -987,7 +990,7 @@ export function KeybindSettings() {
                           onClick={() => openCreateForm(kb.keystroke, kb.commandId, kb.context)}
                           className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-rim-accent transition hover:bg-rim-accent/10"
                           title="Make a binding of your own on these keys"
-                          aria-label={`Override ${kb.keystroke} ${title}`}
+                          aria-label={`Override ${keystrokeLabel(kb.keystroke)} ${title}`}
                         >
                           Override
                         </button>
@@ -1031,7 +1034,9 @@ export function KeybindSettings() {
                               : "border-rim-line bg-rim-void hover:border-rim-accent/40",
                           )}
                         >
-                          {capturingKeybindId === kb.id ? "Press a key..." : kb.keystroke}
+                          {capturingKeybindId === kb.id
+                            ? "Press a key..."
+                            : keystrokeLabel(kb.keystroke)}
                         </kbd>
                         {kb.commandId.startsWith("plugin.") && (
                           <Plug className="h-3 w-3 shrink-0 text-rim-accent" />
@@ -1140,7 +1145,7 @@ export function KeybindSettings() {
               >
                 <Plug className="h-3 w-3 shrink-0 text-rim-accent" />
                 <kbd className="shrink-0 rounded border border-rim-line bg-rim-void px-1.5 py-0.5 font-mono text-[11px] text-rim-text-muted">
-                  {suggestion.keystroke}
+                  {keystrokeLabel(suggestion.keystroke)}
                 </kbd>
                 <span className="flex-1 truncate text-rim-text">{suggestion.commandTitle}</span>
                 <span className="shrink-0 text-[10px] text-rim-text-muted">
@@ -1156,7 +1161,7 @@ export function KeybindSettings() {
                   }}
                   className="shrink-0 rounded bg-rim-accent/10 px-2 py-0.5 text-[10px] font-medium text-rim-accent transition hover:bg-rim-accent/20 disabled:opacity-50"
                   title="Assign this keybind"
-                  aria-label={`Assign ${suggestion.keystroke} to ${suggestion.commandTitle}`}
+                  aria-label={`Assign ${keystrokeLabel(suggestion.keystroke)} to ${suggestion.commandTitle}`}
                 >
                   Assign
                 </button>

@@ -4,6 +4,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { cn } from "./cn";
 import { placePanel } from "./placePanel";
 import { Z } from "./zIndex";
+import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /** What every row of a {@link DropdownMenu} has, whether it runs an action or opens a submenu. */
 interface DropdownMenuItemBase {
@@ -305,7 +306,7 @@ function MenuPanel({
               </span>
               {item.shortcut && (
                 <span aria-hidden="true" className="shrink-0 pl-4 text-xs text-rim-text-muted">
-                  {item.shortcut}
+                  {keystrokeLabel(item.shortcut)}
                 </span>
               )}
               {item.submenu && (

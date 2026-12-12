@@ -14,6 +14,8 @@ import { useProjectsNews } from "../hooks/useProjectNews";
 import { counted } from "../state/projectPlaces";
 import { useProjectMenuStore } from "../state/useProjectMenuStore";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
+import { detectOs } from "../../../core/runtime/runtime";
 
 /** Gap between the viewport edge and the menu. */
 const EDGE = 16;
@@ -192,7 +194,7 @@ function ProjectMenu() {
         />
         {keystroke && (
           <span aria-hidden className="shrink-0 text-xs text-rim-text-muted">
-            {keystroke.split("+").join(" ")}
+            {detectOs() === "macos" ? keystrokeLabel(keystroke) : keystroke.split("+").join(" ")}
           </span>
         )}
       </div>

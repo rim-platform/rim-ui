@@ -16,6 +16,7 @@ import { useWorkspaceCreationLimit } from "../../workspaces/hooks/useWorkspaceCr
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
 import { hasSaidHello } from "../saidHello";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
 /** One more thing to try: what it is called, one muted line, and the command a click runs. */
 interface TryRow {
@@ -323,7 +324,9 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
                 <span className="text-sm text-rim-text">{row.title}</span>
                 <span className="text-xs text-rim-text-muted">
                   {row.hint}
-                  {row.keystroke && <span className="max-[399px]:hidden"> ({row.keystroke})</span>}
+                  {row.keystroke && (
+                    <span className="max-[399px]:hidden"> ({keystrokeLabel(row.keystroke)})</span>
+                  )}
                 </span>
               </button>
             </li>

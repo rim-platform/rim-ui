@@ -51,6 +51,7 @@ import { cannotAskAbout } from "../../features/agents/runtime/askContext";
 import { ASK_AGENT_ABOUT_CONVERSATION } from "../../features/commands/runtime/appCommands/agentCommandIds";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { cn } from "../../shared/ui/cn";
+import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /** The main area's header: the selected conversation, or the draft direct message. */
 export function ConversationHeader() {
@@ -506,7 +507,9 @@ function ConversationSearchButton({
 }) {
   const keystroke = useKeybindLabel("workspace.search_in_channel");
   const noun = isChannel ? "channel" : "conversation";
-  const label = keystroke ? `Search in ${noun} (${keystroke})` : `Search in ${noun}`;
+  const label = keystroke
+    ? `Search in ${noun} (${keystrokeLabel(keystroke)})`
+    : `Search in ${noun}`;
   const accessibleName = displayTitle
     ? `Search in ${isChannel ? `#${displayTitle}` : displayTitle}`
     : `Search in ${isChannel ? "channel" : "this conversation"}`;

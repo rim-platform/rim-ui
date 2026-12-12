@@ -5,6 +5,7 @@ import { toast } from "../../../shared/toast";
 import { useCreateKeybindMutation } from "../api/useKeybindSettings";
 import { useHoverContextStore } from "../../../shell/state/useHoverContextStore";
 import { useQuickAccessStore } from "../state/useQuickAccessStore";
+import { keystrokeLabel } from "../runtime/keystrokeLabel";
 
 export { useQuickAccessStore };
 
@@ -88,10 +89,10 @@ export function QuickAccessAssigner() {
           context: "GLOBAL",
           presetArgs,
         });
-        toast.success(`Shortcut ${keystroke} assigned to ${target.label}`);
+        toast.success(`Shortcut ${keystrokeLabel(keystroke)} assigned to ${target.label}`);
         close();
       } catch {
-        toast.error(`Failed to assign shortcut ${keystroke}`);
+        toast.error(`Failed to assign shortcut ${keystrokeLabel(keystroke)}`);
         setSaving(false);
         setCaptured(null);
       }
@@ -112,10 +113,11 @@ export function QuickAccessAssigner() {
       <div className="flex flex-col items-center gap-4 py-4">
         {saving && captured ? (
           <p className="text-sm text-rim-text-muted">
-            Assigning <span className="font-mono text-rim-accent">{captured}</span>...
+            Assigning <span className="font-mono text-rim-accent">{keystrokeLabel(captured)}</span>
+            ...
           </p>
         ) : captured ? (
-          <p className="text-sm font-mono text-rim-accent">{captured}</p>
+          <p className="text-sm font-mono text-rim-accent">{keystrokeLabel(captured)}</p>
         ) : (
           <p className="text-sm text-rim-text-muted">Press a key combination...</p>
         )}

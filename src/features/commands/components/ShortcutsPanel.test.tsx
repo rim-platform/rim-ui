@@ -67,6 +67,18 @@ describe("ShortcutsPanel", () => {
     expect(within(rowFor("Close panel")).getByText("Escape")).toBeInTheDocument();
   });
 
+  it("shows the keys with the Mac's symbols on macOS and as stored elsewhere", () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get");
+    userAgent.mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
+    const { unmount } = render(<ShortcutsPanel />);
+    expect(within(rowFor("Open command palette")).getByText("\u2318K")).toBeInTheDocument();
+    unmount();
+    userAgent.mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    render(<ShortcutsPanel />);
+    expect(within(rowFor("Open command palette")).getByText("Ctrl+K")).toBeInTheDocument();
+    userAgent.mockRestore();
+  });
+
   it("lists Ctrl+Shift+G as New message", () => {
     vi.mocked(useCommands).mockReturnValue({
       data: [

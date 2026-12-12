@@ -10,17 +10,20 @@ import {
   AboutServerVersion,
 } from "../../updater/components/AboutServer";
 import { InstanceNotice } from "../../updater/components/InstanceNotice";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
 /** What each part of RIM is for, one line each, as About lists them. */
-const WHATS_IN_RIM: readonly string[] = [
-  "Commands: everything you can click, also from Ctrl+K or a key",
-  "Macros: your own actions, made of commands",
-  "Pipelines: do something when something happens in a workspace",
-  "Lenses: filtered views of a channel",
-  "Plugins: tools beside the conversation, with only the permissions you grant",
-  "Assistant: an AI panel with your own key (desktop)",
-  "Agents: programs on your computer, such as Claude Code, with the access you grant (desktop)",
-];
+function whatsInRim(): readonly string[] {
+  return [
+    `Commands: everything you can click, also from ${keystrokeLabel("Ctrl+K")} or a key`,
+    "Macros: your own actions, made of commands",
+    "Pipelines: do something when something happens in a workspace",
+    "Lenses: filtered views of a channel",
+    "Plugins: tools beside the conversation, with only the permissions you grant",
+    "Assistant: an AI panel with your own key (desktop)",
+    "Agents: programs on your computer, such as Claude Code, with the access you grant (desktop)",
+  ];
+}
 
 /** The places About links to: the project's site, its source, its licence and its security policy. */
 const ABOUT_LINKS: readonly { label: string; href: string }[] = [
@@ -49,7 +52,7 @@ export function AboutRim() {
         </p>
         <MoreInfo label="What's in RIM">
           <ul className="space-y-1">
-            {WHATS_IN_RIM.map((line) => (
+            {whatsInRim().map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

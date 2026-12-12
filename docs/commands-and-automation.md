@@ -180,7 +180,7 @@ Topic…** on an older server, the control does what it did before.
 ## Keybinds
 
 A keybind runs one command, sometimes with fixed arguments. These are the default bindings of a
-new device:
+new device. On macOS the app shows them with ⌘ (⇧⌘F for Ctrl+Shift+F), and ⌘ or Ctrl both work:
 
 | Keys | Command |
 |---|---|
