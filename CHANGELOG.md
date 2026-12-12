@@ -47,6 +47,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Add an agent is one step-by-step window: pick the tool, let RIM start it or run it yourself, choose what it reads, and see when it connects. Closing early leaves one unfinished agent you can finish later, never a pile of duplicates.
 - Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
 - After you create a workspace RIM opens its first channel, and owners can invite people from
   the conversation list and from an empty channel.

@@ -21,11 +21,17 @@ export interface AgentRowActions {
   remove: (row: AgentRowData) => void;
   /** Disconnects the identity a program reads with in one project. */
   disconnectInProject: (agentId: string, name: string, projectName: string) => void;
+  /** Opens adding an agent again for one whose setup was not finished, with a new token. */
+  finishSetup: (agent: ConnectedAgent) => void;
 }
 
-/** The row's status line: what it reads, then whether and when it was used. */
+/**
+ * The row's status line: what it reads, then whether and when it was used; for an agent added
+ * in the app that has not reached RIM yet, that its setup is not finished.
+ */
 function agentStatusLine(row: AgentRowData): string {
   if (!row.agent) return "Not connected";
+  if (row.agent.setupPending === true) return "Setup not finished";
   const used = row.sessionRunning
     ? "Session running"
     : row.lastUsedAt !== null
@@ -65,9 +71,10 @@ export function AgentRow({
   const detailId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const pending = agent?.setupPending === true;
 
   const items: DropdownMenuItem[] = [
-    ...(agent
+    ...(agent && !pending
       ? [
           { id: "record", label: "What it was given", onSelect: () => actions.openRecord(agent) },
           { id: "runs", label: "Its runs", onSelect: () => actions.openRuns(agent) },
@@ -109,7 +116,18 @@ export function AgentRow({
             </div>
           )}
           <div className="flex shrink-0 items-center gap-2">
-            {agent && (
+            {agent && pending && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={`Finish setting up ${name}`}
+                onClick={() => actions.finishSetup(agent)}
+              >
+                Finish setup
+              </Button>
+            )}
+            {agent && !pending && (
               <Button
                 type="button"
                 variant="secondary"

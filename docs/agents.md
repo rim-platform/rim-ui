@@ -107,18 +107,34 @@ Codex, opencode, Gemini CLI, GitHub Copilot, Cursor, VS Code and other MCP tools
 inside RIM. Claude Code can too, if you'd rather not use the plugin.
 
 1. Open **Settings > Agents** and choose **Add an agent**. The command palette's **Connect an
-   Agent…** opens the same dialog.
-2. Type a name: what you'll call it in RIM, for example "Codex on laptop". Choose **Connect**.
-3. RIM adds the agent, with nothing granted, and shows its setup **once**:
+   Agent…** opens the same window. It goes step by step, with **Back**, **Cancel** and
+   **Continue**.
+2. **Tool:** pick Claude Code, Codex, Gemini CLI, Copilot CLI, opencode, Cursor, VS Code or Other
+   (MCP).
+3. **How it runs**, only for a tool RIM can start: **RIM starts it** (recommended) installs it if
+   it's missing and offers signing in once, with no token and no terminal; **I run it myself**
+   gives it a token. For the other tools this step is skipped.
+4. **Connect.** When RIM starts it, install it or add the copy on this computer here, with the
+   installer's progress in the step; if that fails, **Run it myself instead** switches to a token.
+   When you run it yourself, RIM adds the agent, with nothing granted, and shows its setup
+   **once**:
    - the address, `http://127.0.0.1:47821/mcp`;
    - the token, hidden until you choose **Show**, with **Copy**;
-   - a tab for each tool, with the setup to paste, the token already in it, and where it goes.
-4. Paste the setup into the tool, then choose **Choose what it can read** to pick its channels,
-   or **Later**. The agent is in the list like one that paired, and can read nothing until you
-   choose what.
+   - a tab for each tool, the one you picked open, with the setup to paste, the token already in
+     it, and where it goes.
+5. **Access:** tick the channels it may read. **Continue** stays off until something is ticked;
+   **Skip for now** goes on with nothing granted.
+6. **Done** sums up what you set up and says "Waiting for … to connect…" until the agent first
+   reaches RIM, then "Connected just now". When RIM starts it, **Start a session** opens one.
 
 There is no code to compare: you started it inside RIM. While **Let agents on this computer
-connect** is off, the dialog says so and offers the switch, and connects nothing.
+connect** is off, the Connect step says so and offers **Turn on**, and shows no token until it's
+on.
+
+Closing the window before the Connect step adds nothing. Closing it after the token was shown
+keeps that one agent, listed as **Setup not finished** with **Finish setup**, which opens the
+window again at Connect with a new token. Adding the same tool again offers **Use the unfinished
+one** instead of a second entry.
 
 The setup each tab gives, with your token in place of `TOKEN`:
 
