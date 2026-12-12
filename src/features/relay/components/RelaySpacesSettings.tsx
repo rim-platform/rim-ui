@@ -59,9 +59,12 @@ export function RelaySpacesSettings() {
   );
   return (
     <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p data-settings-anchor="relay-identity.spaces" className="text-sm font-medium text-rim-text">
+      <h3
+        data-settings-anchor="relay-identity.spaces"
+        className="text-sm font-medium text-rim-text"
+      >
         Spaces through this relay
-      </p>
+      </h3>
       <p className="text-xs text-rim-text-muted">
         Workspaces on other servers reach you through this server. This device lets it carry each
         one for a day at a time and renews that while the app runs.

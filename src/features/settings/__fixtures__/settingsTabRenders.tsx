@@ -115,11 +115,20 @@ import { PublicLinkSettings } from "../components/PublicLinkSettings";
 import { WorkspaceDmPolicySettings } from "../../dm-policy/components/WorkspaceDmPolicySettings";
 import { WorkspacePluginSettings } from "../../plugins/registry/components/WorkspacePluginSettings";
 import { WorkspaceOwnerSettings } from "../components/WorkspaceOwnerSettings";
+import { DmMembers, DmOutside } from "../../../core/graphql/generated/schema-types";
+import { recordStayedMacros } from "../../macros/runtime/macroMoves";
 import {
   ServerMemberRoleGql,
   WorkspaceInviteState,
 } from "../../../core/graphql/generated/schema-types";
 import { BotsSettings } from "../../bots/components/BotsSettings";
+import { useRelayStore } from "../../relay/state/useRelayStore";
+import {
+  abuseReport,
+  ipBlock,
+  moderationHandlers,
+  principalBlock,
+} from "../../instance-moderation/__fixtures__/instanceModeration";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { serverInfoQueryClient } from "../../../test/serverInfo";
@@ -213,10 +222,33 @@ async function renderBots(bots: unknown[]): Promise<HTMLElement> {
  * feature, and gives the tab time to load what it asks for.
  *
  * @param tab - The tab to render.
+ * @param options - `handlers` for what the tab asks beyond the common reads, `relay` to start
+ *   the relay session, and `prepare` to seed the query client.
  * @returns The element holding the rendered tab.
  */
-async function renderTab(tab: ReactElement): Promise<HTMLElement> {
+async function renderTab(
+  tab: ReactElement,
+  options: {
+    handlers?: Record<string, (vars: Record<string, unknown>) => unknown>;
+    relay?: boolean;
+    prepare?: (qc: ReturnType<typeof serverInfoQueryClient>) => void;
+  } = {},
+): Promise<HTMLElement> {
+  useRelayStore.getState().reset();
+  if (options.relay) {
+    useRelayStore.getState().setStarted(
+      { serverId: "rims1_relay", roles: ["host", "relay"], directSpaceId: "direct-1" },
+      {
+        endpoint: "http://localhost:8080/api",
+        userId: "u1",
+        principalId: OWN_PRINCIPAL,
+        deviceId: "d1",
+      },
+      [],
+    );
+  }
   routeRequests(requestMock, {
+    ...options.handlers,
     "query Server(": () => ({ server: { id: "ws-1", name: "Acme", viewerRole: "MODERATOR" } }),
     "query ServerBans": () => ({ serverBans: [] }),
     "query MessageReports": () => ({
@@ -240,6 +272,8 @@ async function renderTab(tab: ReactElement): Promise<HTMLElement> {
     name: "Acme",
     viewerRole: ServerMemberRoleGql.MODERATOR,
   });
+  signIn(qc);
+  options.prepare?.(qc);
   let container!: HTMLElement;
   await act(async () => {
     container = render(
@@ -252,6 +286,12 @@ async function renderTab(tab: ReactElement): Promise<HTMLElement> {
   return container;
 }
 
+/** Signs `me` in on a server that offers account deletion. */
+function signIn(qc: ReturnType<typeof serverInfoQueryClient>) {
+  useAuthStore.setState({ session: { userId: "me" } });
+  qc.setQueryData(queryKeys.accountDeletion("me"), { supported: true, scheduledFor: null });
+}
+
 /** A tab that shows a one-sentence intro: Row.budget for a simple one. */
 const SIMPLE_BUDGET = 600;
 /** The same for a tab with several sections. */
@@ -260,6 +300,8 @@ const TAB_BUDGET = 1000;
 function tabRow(tab: string, budget: number, element: () => ReactElement): Row {
   return { tab, budget, render: () => renderTab(element()) };
 }
+
+const OWN_PRINCIPAL = "rimp1_txDLbnipi5i3kCJtJwBOUixzv_MY8OnU0mcy--Tyje0";
 
 const OWN_KEYS = {
   principalId: "rimp1_alice",
@@ -303,9 +345,9 @@ async function renderKeyTab(
   keys.deviceKeepsRecoveryKit.mockReturnValue(false);
   keys.requestKeyStorage.mockResolvedValue("persisted");
   keys.publishProfileCard.mockResolvedValue(undefined);
-  const { container } = render(
-    <QueryClientProvider client={serverInfoQueryClient()}>{tab}</QueryClientProvider>,
-  );
+  const qc = serverInfoQueryClient();
+  signIn(qc);
+  const { container } = render(<QueryClientProvider client={qc}>{tab}</QueryClientProvider>);
   await screen.findByRole(settled.role, { name: settled.name });
   return container;
 }
@@ -366,8 +408,7 @@ async function renderWorkspace(): Promise<HTMLElement> {
     {},
     { defaultWorkspace: "ws-default", capabilities: [WORKSPACE_RENAME] },
   );
-  useAuthStore.setState({ session: { userId: "me" } });
-  qc.setQueryData(queryKeys.accountDeletion("me"), { supported: true, scheduledFor: null });
+  signIn(qc);
   const { container } = render(
     <QueryClientProvider client={qc}>
       <div className="space-y-10">
@@ -455,19 +496,118 @@ export const ROWS: Row[] = [
   )),
   tabRow("language & time", SIMPLE_BUDGET, () => <LanguageTimeSettings />),
   tabRow("desktop", SIMPLE_BUDGET, () => <DesktopSettings />),
-  tabRow("contacts", SIMPLE_BUDGET, () => <ContactsSettings />),
+  {
+    tab: "contacts, with the relay on",
+    budget: TAB_BUDGET,
+    render: async () => {
+      const container = await renderTab(<ContactsSettings />, {
+        relay: true,
+        prepare: (qc) => qc.setQueryData(queryKeys.relayContacts, []),
+      });
+      await screen.findByText("No contacts yet.");
+      return container;
+    },
+  },
   tabRow("messages", TAB_BUDGET, () => <MessageDisplaySettings />),
-  tabRow("direct messages", SIMPLE_BUDGET, () => <DmSettings />),
+  {
+    tab: "direct messages, with the relay on",
+    budget: TAB_BUDGET,
+    render: async () => {
+      const container = await renderTab(<DmSettings />, {
+        relay: true,
+        handlers: {
+          "query MyDmSettings": () => ({
+            myDmSettings: {
+              outside: DmOutside.REQUESTS,
+              workspaces: [
+                {
+                  workspaceId: "ws-1",
+                  members: DmMembers.DIRECT,
+                  memberDefault: DmMembers.REQUESTS,
+                },
+              ],
+              effectiveOutside: DmOutside.REQUESTS,
+              outsideFloorFrom: null,
+            },
+          }),
+          "query MyServers": () => ({ myServers: [{ id: "ws-1", name: "Acme", owner: null }] }),
+        },
+        prepare: (qc) => qc.setQueryData(queryKeys.myBlockedPrincipals, []),
+      });
+      await screen.findByText("Outside your workspaces");
+      await screen.findByText("Blocked people");
+      return container;
+    },
+  },
   tabRow("notifications", TAB_BUDGET, () => <NotificationSettings />),
   tabRow("emoji", SIMPLE_BUDGET, () => <EmojiManagement serverId="ws-1" />),
   tabRow("keyboard & shortcuts", TAB_BUDGET, () => <KeyboardShortcutsSettings />),
   tabRow("commands", TAB_BUDGET, () => <UserCommandSettings />),
-  tabRow("macros", TAB_BUDGET, () => <MacroSettings />),
+  {
+    tab: "macros, one that stayed in a workspace",
+    budget: TAB_BUDGET,
+    render: async () => {
+      recordStayedMacros("me", "ws-2", [
+        {
+          workspaceId: "ws-2",
+          workspaceName: "Design",
+          macroId: "m-1",
+          title: "Old triage",
+          reason: "unknown command step `x.y`",
+        },
+      ]);
+      const container = await renderTab(<MacroSettings />);
+      await screen.findByText("Not moved yet");
+      return container;
+    },
+  },
   tabRow("pipelines", TAB_BUDGET, () => <PipelineSettings />),
   tabRow("agents", TAB_BUDGET, () => <AgentsSettings />),
   tabRow("assistant", TAB_BUDGET, () => <AgentSettingsPanel />),
   tabRow("workspace moderation", TAB_BUDGET, () => <ModerationSettings serverId="ws-1" />),
-  tabRow("instance moderation", TAB_BUDGET, () => <InstanceModerationSettings />),
+  {
+    tab: "instance moderation, not an operator",
+    budget: TAB_BUDGET,
+    render: async () => {
+      const container = await renderTab(<InstanceModerationSettings />, {
+        handlers: moderationHandlers({
+          operator: false,
+          reports: [],
+          principalBlocks: [],
+          ipBlocks: [],
+        }),
+      });
+      await screen.findByText("Instance operators only");
+      return container;
+    },
+  },
+  {
+    tab: "instance moderation, an operator",
+    budget: TAB_BUDGET,
+    render: async () => {
+      const container = await renderTab(<InstanceModerationSettings />, {
+        relay: true,
+        handlers: {
+          ...moderationHandlers({
+            operator: true,
+            reports: [abuseReport("r1")],
+            principalBlocks: [principalBlock("rimp1_mallory")],
+            ipBlocks: [ipBlock("203.0.113.0/24")],
+          }),
+          "query DirectSpaceMessageReports": () => ({
+            messageReports: {
+              items: [],
+              next: null,
+              pageInfo: { hasNext: false, hasPrev: false },
+            },
+          }),
+        },
+      });
+      await screen.findByText("Blocked addresses");
+      await screen.findByText("Reported direct messages");
+      return container;
+    },
+  },
   tabRow("state", SIMPLE_BUDGET, () => <WorkspaceStateSettings serverId="ws-1" />),
   tabRow("plugin development", TAB_BUDGET, () => <PluginDevSettings />),
   tabRow("about", SIMPLE_BUDGET, () => <AboutRim />),

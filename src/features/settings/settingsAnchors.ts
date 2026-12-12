@@ -41,6 +41,12 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["log out", "logout"],
   },
   {
+    id: "account.delete-account",
+    label: "Delete account",
+    tab: "account",
+    keywords: ["close account", "remove account", "erase", "leave RIM"],
+  },
+  {
     id: "security.password",
     label: "Password",
     tab: "security",
@@ -57,6 +63,18 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     label: "Key sign-in is on",
     tab: "security",
     keywords: ["key", "account id", "principal", "signed in"],
+  },
+  {
+    id: "contacts.contact-link",
+    label: "Your contact link",
+    tab: "contacts",
+    keywords: ["share", "qr code", "invite", "address"],
+  },
+  {
+    id: "contacts.add-contact",
+    label: "Add a contact",
+    tab: "contacts",
+    keywords: ["paste link", "scan", "friend", "person"],
   },
   {
     id: "messages.media",
@@ -101,10 +119,22 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["colleagues"],
   },
   {
+    id: "direct-messages.blocked-people",
+    label: "Blocked people",
+    tab: "direct-messages",
+    keywords: ["unblock", "block list", "blocked"],
+  },
+  {
     id: "notifications.this-device",
     label: "This device",
     tab: "notifications",
     keywords: ["sound", "desktop notifications", "alerts"],
+  },
+  {
+    id: "notifications.pause",
+    label: "Pause notifications",
+    tab: "notifications",
+    keywords: ["mute", "snooze", "do not disturb", "quiet"],
   },
   {
     id: "notifications.workspace-rules",
@@ -135,6 +165,18 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     label: "Profile file",
     tab: "keyboard",
     keywords: ["export", "import", "json", "share shortcuts"],
+  },
+  {
+    id: "macros.not-moved-yet",
+    label: "Not moved yet",
+    tab: "macros",
+    keywords: ["workspace macros", "stayed", "move", "retry"],
+  },
+  {
+    id: "keyboard.plugin-suggestions",
+    label: "Plugin Suggestions",
+    tab: "keyboard",
+    keywords: ["plugin commands", "unbound", "suggested shortcuts"],
   },
   { id: "emoji.upload", label: "Upload emoji", tab: "emoji", keywords: ["custom emoji", "image"] },
   {
@@ -251,6 +293,42 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     label: "Reports",
     tab: "workspace-moderation",
     keywords: ["reported messages", "abuse", "flagged", "review"],
+  },
+  {
+    id: "moderation.abuse-reports",
+    label: "Abuse reports",
+    tab: "moderation",
+    keywords: ["reported accounts", "complaints", "resolve", "operator"],
+  },
+  {
+    id: "moderation.reported-direct-messages",
+    label: "Reported direct messages",
+    tab: "moderation",
+    keywords: ["dm reports", "reported messages", "groups", "operator"],
+  },
+  {
+    id: "moderation.blocked-accounts",
+    label: "Blocked accounts",
+    tab: "moderation",
+    keywords: ["banned", "principal", "unblock", "operator"],
+  },
+  {
+    id: "moderation.block-account",
+    label: "Block an account",
+    tab: "moderation",
+    keywords: ["ban", "principal id", "abuse", "operator"],
+  },
+  {
+    id: "moderation.blocked-addresses",
+    label: "Blocked addresses",
+    tab: "moderation",
+    keywords: ["ip", "deny list", "cidr", "unblock"],
+  },
+  {
+    id: "moderation.block-address",
+    label: "Block an address",
+    tab: "moderation",
+    keywords: ["ip", "cidr", "deny", "ban"],
   },
   {
     id: "bots.in-this-workspace",

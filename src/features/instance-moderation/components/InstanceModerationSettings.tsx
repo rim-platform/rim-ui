@@ -129,7 +129,14 @@ function ModerationQueue({
       {directSpaceId && (
         <MessageReportsList
           serverId={directSpaceId}
-          title="Reported direct messages"
+          heading={
+            <h3
+              data-settings-anchor="moderation.reported-direct-messages"
+              className="text-sm font-medium text-rim-text"
+            >
+              Reported direct messages
+            </h3>
+          }
           onBlockPrincipal={blockPrincipal}
           onClearProfile={setClearing}
         />

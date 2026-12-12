@@ -79,7 +79,7 @@ function RelayIdentityParts({
     <div className="space-y-4">
       <RelaySpacesSettings />
 
-      <div data-settings-anchor="relay-identity.switch-relays">
+      <div>
         {holdsIdentityKey ? (
           <RelaySwitchPanel identity={identity} displayName={me.displayName} />
         ) : (
@@ -94,12 +94,12 @@ function RelayIdentityParts({
 
       {holdsIdentityKey && (
         <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-          <p
+          <h3
             data-settings-anchor="relay-identity.profile-card"
             className="text-sm font-medium text-rim-text"
           >
             Profile card
-          </p>
+          </h3>
           <p className="text-xs text-rim-text-faint">
             {identity.profileCard
               ? `Version ${identity.profileCard.version}, published ${formatDate(identity.profileCard.updatedAt)}`

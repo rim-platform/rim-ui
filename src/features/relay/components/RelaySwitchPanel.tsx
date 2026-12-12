@@ -82,7 +82,12 @@ export function RelaySwitchPanel({
   );
   return (
     <section className="space-y-3 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Switch relays</p>
+      <h3
+        data-settings-anchor="relay-identity.switch-relays"
+        className="text-sm font-medium text-rim-text"
+      >
+        Switch relays
+      </h3>
       <p className="text-xs text-rim-text-muted">
         Move to another relay with the same account id. Your workspaces stay on their servers and
         your history and keys stay on your devices, so nothing is lost.

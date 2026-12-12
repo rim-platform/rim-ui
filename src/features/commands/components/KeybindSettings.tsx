@@ -1133,7 +1133,10 @@ export function KeybindSettings() {
       {/* Plugin suggested keybinds */}
       {!searchQuery && unboundSuggestions.length > 0 && (
         <div className="mt-4">
-          <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-rim-text-muted">
+          <h3
+            data-settings-anchor="keyboard.plugin-suggestions"
+            className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-rim-text-muted"
+          >
             <Plug className="h-3 w-3" />
             Plugin Suggestions
           </h3>

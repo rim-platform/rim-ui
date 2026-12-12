@@ -332,7 +332,11 @@ function NotMovedYet() {
 
   return (
     <section aria-labelledby="not-moved-yet" className="space-y-2">
-      <h3 id="not-moved-yet" className="text-sm font-semibold text-rim-text">
+      <h3
+        id="not-moved-yet"
+        data-settings-anchor="macros.not-moved-yet"
+        className="text-sm font-semibold text-rim-text"
+      >
         Not moved yet
       </h3>
       <p className="text-xs text-rim-text-muted">
