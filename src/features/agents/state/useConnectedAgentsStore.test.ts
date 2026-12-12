@@ -126,5 +126,7 @@ describe("useConnectedAgentsStore", () => {
       migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt }] }).agents[0].lastSeenAt;
     expect(read("2026-12-12T10:00:00.000Z")).toBe("2026-12-12T10:00:00.000Z");
     expect(read(5)).toBeUndefined();
+    const [dropped] = migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt: 5 }] }).agents;
+    expect("lastSeenAt" in dropped).toBe(false);
   });
 });

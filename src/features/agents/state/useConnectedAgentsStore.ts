@@ -58,7 +58,7 @@ const STORE_VERSION = 1;
 /**
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
  * existed gets none, a missing `pluginApprovals` becomes none, and a `projectId` that is not a
- * non-empty string becomes `null`.
+ * non-empty string becomes `null`, and a `lastSeenAt` that is not a string is dropped.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -68,10 +68,10 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
     agents: agents.map(
-      (agent) =>
+      ({ lastSeenAt, ...agent }) =>
         ({
           ...agent,
-          lastSeenAt: typeof agent.lastSeenAt === "string" ? agent.lastSeenAt : undefined,
+          ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
           pluginApprovals: agent.pluginApprovals ?? {},
           commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
           projectId:
