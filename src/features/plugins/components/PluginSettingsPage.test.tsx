@@ -176,7 +176,11 @@ describe("PluginSettingsPage — web build (webPlugins only)", () => {
     expect(screen.queryByRole("button", { name: /install from local folder/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /install from git url/i })).toBeNull();
     expect(screen.getByText(/install a web plugin from its link/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "the RIM guide" })).toHaveAttribute(
+    const more = screen.getByText("More about this").closest("details")!;
+    expect(more).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByText("More about this"));
+    expect(within(more).getByText(/need the desktop app/)).toBeInTheDocument();
+    expect(within(more).getByRole("link", { name: "the RIM guide" })).toHaveAttribute(
       "href",
       "https://rim-platform.org/plugins/#the-official-plugins",
     );
@@ -263,7 +267,7 @@ describe("PluginSettingsPage — desktop build (pluginHost: true)", () => {
     expect(screen.getByText("No plugins installed")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Install from a local folder or git URL to get started, or from a link or your workspace's registry.",
+        "Install from a folder, a git URL or a link, or from your workspace's registry.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/marketplace/i)).toBeNull();

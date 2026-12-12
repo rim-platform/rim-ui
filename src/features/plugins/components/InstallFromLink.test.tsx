@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("../../../core/runtime/RuntimeProvider", () => ({
   useRuntime: vi.fn(() => ({ platform: "web" })),
@@ -39,6 +39,15 @@ describe("InstallFromLink", () => {
     fireEvent.change(screen.getByLabelText("Plugin bundle link"), { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
   }
+
+  it("keeps the hash rule under More about this", () => {
+    render(<InstallFromLink installed={[]} onInstalled={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /install from link/i }));
+    expect(screen.getByText(/are not signed/)).toBeInTheDocument();
+    const more = screen.getByText("More about this").closest("details")!;
+    fireEvent.click(screen.getByText("More about this"));
+    expect(within(more).getByText(/must end with #sha256=/)).toBeInTheDocument();
+  });
 
   it("says a repository link is not the bundle link, without fetching", () => {
     fetchLinkBundle.mockReset();
