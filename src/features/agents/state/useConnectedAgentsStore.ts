@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
 import type { AgentGrants } from "../runtime/grants";
-import { cleanName } from "../runtime/pairing";
+import { cleanName, mintToken } from "../runtime/pairing";
 
 /** What one agent may run from one plugin, tied to the manifest it was approved for. */
 export interface PluginApproval {
@@ -32,6 +32,11 @@ export interface ConnectedAgent {
   lastSeenAt?: string;
   /** The project this identity reads for, or `null` for one of its own. */
   projectId: string | null;
+  /**
+   * Whether it was added in the app and has not reached RIM yet: its token was shown, but it
+   * has made no authenticated request. Left out when not.
+   */
+  setupPending?: boolean;
 }
 
 interface ConnectedAgentsState {
@@ -45,8 +50,17 @@ interface ConnectedAgentsState {
   setPluginApprovals: (id: string, pluginId: string, approval: PluginApproval | null) => void;
   /** Replaces the RIM commands the agent may ask to run. */
   setCommandApprovals: (id: string, commandIds: string[]) => void;
-  /** Notes that the agent was seen at `at`; a note within a minute of the last one is skipped. */
+  /**
+   * Notes that the agent was seen at `at`, which also ends a pending setup; a note within a
+   * minute of the last one is skipped unless the setup was pending.
+   */
   touch: (id: string, at: string) => void;
+  /**
+   * Gives an agent a new token, keeping its id, name and grants; the old token stops working.
+   *
+   * @returns The new plain token, or `null` when the agent is gone.
+   */
+  rotateToken: (id: string) => Promise<string | null>;
 }
 
 /** The least time between two stored `lastSeenAt` stamps of one agent, in milliseconds. */
@@ -57,8 +71,9 @@ const STORE_VERSION = 1;
 
 /**
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
- * existed gets none, a missing `pluginApprovals` becomes none, and a `projectId` that is not a
- * non-empty string becomes `null`, and a `lastSeenAt` that is not a string is dropped.
+ * existed gets none, a missing `pluginApprovals` becomes none, a `projectId` that is not a
+ * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped, and
+ * `setupPending` is kept only when it is `true`.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -68,10 +83,11 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
     agents: agents.map(
-      ({ lastSeenAt, ...agent }) =>
+      ({ lastSeenAt, setupPending, ...agent }) =>
         ({
           ...agent,
           ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
+          ...(setupPending === true ? { setupPending } : {}),
           pluginApprovals: agent.pluginApprovals ?? {},
           commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
           projectId:
@@ -132,15 +148,26 @@ export const useConnectedAgentsStore = create<ConnectedAgentsState>()(
       touch: (id, at) => {
         const agent = get().agents.find((candidate) => candidate.id === id);
         if (!agent) return;
-        if (agent.lastSeenAt !== undefined) {
+        if (agent.lastSeenAt !== undefined && agent.setupPending !== true) {
           const elapsed = Date.parse(at) - Date.parse(agent.lastSeenAt);
           if (elapsed < TOUCH_INTERVAL_MS) return;
         }
         set((state) => ({
-          agents: state.agents.map((candidate) =>
-            candidate.id === id ? { ...candidate, lastSeenAt: at } : candidate,
-          ),
+          agents: state.agents.map((candidate) => {
+            if (candidate.id !== id) return candidate;
+            const { setupPending: _ended, ...rest } = candidate;
+            return { ...rest, lastSeenAt: at };
+          }),
         }));
+      },
+      rotateToken: async (id) => {
+        if (!get().agents.some((agent) => agent.id === id)) return null;
+        const { token, tokenHash } = await mintToken();
+        if (!get().agents.some((agent) => agent.id === id)) return null;
+        set((state) => ({
+          agents: state.agents.map((agent) => (agent.id === id ? { ...agent, tokenHash } : agent)),
+        }));
+        return token;
       },
     }),
     {

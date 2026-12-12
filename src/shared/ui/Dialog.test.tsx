@@ -63,6 +63,40 @@ describe("Dialog", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("closes only the dialog on top when Escape is pressed", async () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    render(
+      <>
+        <Dialog open={true} onClose={outer} title="Outer">
+          <p>Outer content</p>
+        </Dialog>
+        <Dialog open={true} onClose={inner} title="Inner">
+          <p>Inner content</p>
+        </Dialog>
+      </>,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(inner).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("lets a persistent dialog on top keep Escape from the one below", async () => {
+    const outer = vi.fn();
+    render(
+      <>
+        <Dialog open={true} onClose={outer} title="Outer">
+          <p>Outer content</p>
+        </Dialog>
+        <Dialog open={true} onClose={() => {}} title="Inner" persistent>
+          <p>Inner content</p>
+        </Dialog>
+      </>,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(outer).not.toHaveBeenCalled();
+  });
+
   it("calls onClose when backdrop is clicked", async () => {
     const onClose = vi.fn();
     const { container } = render(

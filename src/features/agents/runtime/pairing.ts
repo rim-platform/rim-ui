@@ -121,6 +121,24 @@ export interface MintDeps {
   random?: RandomFill;
 }
 
+/** A new token and the hash RIM keeps of it. */
+export interface MintedToken {
+  token: string;
+  /** SHA-256 of the token, unpadded base64url. */
+  tokenHash: string;
+}
+
+/**
+ * Mints a new agent token and its hash.
+ *
+ * @param random - The randomness, the platform's own by default.
+ * @returns The plain token and its hash.
+ */
+export async function mintToken(random: RandomFill = secureRandom): Promise<MintedToken> {
+  const token = TOKEN_PREFIX + randomToken(SECRET_BYTES, random);
+  return { token, tokenHash: await sha256Base64Url(token) };
+}
+
 /**
  * Mints a token and the agent entry that goes with it, with nothing granted. Pairing and
  * connecting from the app both make agents this way.
@@ -136,8 +154,7 @@ export async function mintAgent(
   const name = cleanName(rawName);
   if (name === null) return null;
   const { now = Date.now, random = secureRandom } = deps;
-  const token = TOKEN_PREFIX + randomToken(SECRET_BYTES, random);
-  const tokenHash = await sha256Base64Url(token);
+  const { token, tokenHash } = await mintToken(random);
   return {
     token,
     agent: {
