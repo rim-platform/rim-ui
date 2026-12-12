@@ -463,7 +463,7 @@ plugins**; it shows while a running plugin has a panel. [Plugins](plugins.md) co
 - **Save the recovery phrase.** If you chose **Later**, **Show recovery kit** in the bar at the
   top of the app shows it again until you confirm.
 - **Link a second device.** A device that holds the identity key shows **Link a device** in
-  Settings > Security, with a QR code and a text code. On the new device's sign-in page, choose
+  Settings > Account & devices, with a QR code and a text code. On the new device's sign-in page, choose
   "Have another device signed in? Link this device with its code" (in a browser, "Signed in on the
   desktop app? Link this browser with its code"), paste the text code, name the device and choose
   **Link this device**. Check that the first device shows the same fingerprint, then choose

@@ -87,15 +87,15 @@ describe("RecoveryKitBanner", () => {
     expect(banner()).toBeInTheDocument();
   });
 
-  it("opens Settings > Security from the second device line", async () => {
+  it("opens Settings > Account & devices from the second device line", async () => {
     const user = userEvent.setup();
     useShellStore.setState({ mainSurface: { kind: "conversation" } });
     renderBanner();
 
     await user.click(await screen.findByRole("button", { name: "Show recovery kit" }));
-    await user.click(await screen.findByRole("button", { name: "Settings > Security" }));
+    await user.click(await screen.findByRole("button", { name: "Settings > Account & devices" }));
 
-    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "security" });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "account" });
     expect(screen.queryByLabelText("Recovery phrase")).toBeNull();
   });
 

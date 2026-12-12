@@ -121,7 +121,7 @@ describe("KeyIdentitySettings", () => {
     api.publishProfileCard.mockResolvedValue(undefined);
   });
 
-  it("shows the account id and linking but leaves the device list to Account & devices", async () => {
+  it("shows the account id but leaves linking and the device list to Account & devices", async () => {
     api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
     api.syncKeyLog.mockResolvedValue({
       principalId: "rimp1_alice",
@@ -132,55 +132,12 @@ describe("KeyIdentitySettings", () => {
     renderSettings();
 
     expect(await screen.findByText("rimp1_alice")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /link a device/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /link a device/i })).toBeNull();
     expect(screen.getByText(/permanent account id/).closest("details")).not.toBeNull();
     expect(screen.getByText(/Keep your recovery kit safe/).closest("details")).toBeNull();
     expect(screen.queryByText("Devices")).toBeNull();
     expect(screen.queryByText("Desktop")).toBeNull();
     expect(screen.queryByRole("button", { name: /^remove$/i })).toBeNull();
-  });
-
-  it.each([
-    [5, true],
-    [2, false],
-  ])("counts the active devices against a cap of %i", async (devicesPerUser, canLink) => {
-    const removed = {
-      ...enrolled.devices[1],
-      deviceId: "d-old",
-      revokedAt: "2026-10-10T07:00:00Z",
-    };
-    api.fetchMyKeyIdentity.mockResolvedValue({
-      ...enrolled,
-      devices: [...enrolled.devices, removed],
-    });
-    api.syncKeyLog.mockResolvedValue({
-      principalId: "rimp1_alice",
-      seq: 0,
-      holdsIdentityKey: true,
-    });
-    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
-    renderSettings({ devicesPerUser });
-
-    const link = await screen.findByRole("button", { name: /link a device/i });
-    if (canLink) {
-      expect(link).toBeEnabled();
-    } else {
-      expect(link).toBeDisabled();
-      expect(screen.getByText("Remove a device to link another.")).toBeInTheDocument();
-    }
-  });
-
-  it("lets a device be linked on a server that reports no cap", async () => {
-    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
-    api.syncKeyLog.mockResolvedValue({
-      principalId: "rimp1_alice",
-      seq: 0,
-      holdsIdentityKey: true,
-    });
-    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
-    renderSettings();
-
-    expect(await screen.findByRole("button", { name: /link a device/i })).toBeEnabled();
   });
 
   it("replaces the identity key after a confirmation", async () => {
@@ -245,7 +202,9 @@ describe("KeyIdentitySettings", () => {
     api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
     renderSettings();
 
-    expect(await screen.findByRole("button", { name: /link a device/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /replace identity key/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Switch relays")).toBeNull();
     expect(screen.queryByText("Spaces through this relay")).toBeNull();
     expect(screen.queryByText(/profile card/i)).toBeNull();

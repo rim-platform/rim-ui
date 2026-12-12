@@ -17,10 +17,11 @@ import {
   useRefreshKeyIdentity,
   type Me,
 } from "./keySettingsShared";
+import { LinkDevicePanel } from "./LinkDevicePanel";
 
 /**
  * Settings → Account & devices: the devices that sign in to the account. The device that holds
- * the identity key removes the others, after a confirmation. Renders nothing for an account
+ * the identity key links new ones and removes the others, after a confirmation. Renders nothing for an account
  * without a key identity, while it loads, or when it cannot be loaded.
  */
 export function DeviceKeysSection() {
@@ -136,6 +137,15 @@ function DeviceList({
               Keep it
             </Button>
           </div>
+        </div>
+      )}
+      {holdsIdentityKey && (
+        <div className="mt-4">
+          <LinkDevicePanel
+            identity={identity}
+            displayName={me.displayName}
+            full={deviceLimit?.full ? "Remove a device to link another." : null}
+          />
         </div>
       )}
       {error && (

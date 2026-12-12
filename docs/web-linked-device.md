@@ -1,7 +1,7 @@
 # The web app as a linked device
 
 As a linked device, the web app holds no identity key. It gets a device key of its own by pasting
-a link code shown on the desktop app (Settings > Security > Link a device), and signs in with that
+a link code shown on the desktop app (Settings > Account & devices > Link a device), and signs in with that
 key; linking other devices, revoking and rotating stay with the device that holds the identity
 key. The web app can also hold an identity of its own: it signs up with a key and recovers an
 account with its recovery kit, keeps the identity key as a non-extractable WebCrypto key in
@@ -118,7 +118,7 @@ a `web` offer. Revoke a browser you no longer use from the desktop's device list
 ## Trying it against a desktop old device
 
 1. Run the server and the desktop app against it; on the desktop, sign up or sign in, and choose
-   "Link a device" in Settings > Security.
+   "Link a device" in Settings > Account & devices.
 2. Run the web app (`npm run dev`) with `VITE_GRAPHQL_ENDPOINT` set to the same endpoint the
    desktop uses (the code carries it and the browser refuses another), in a browser with WebCrypto
    Ed25519 (current Chrome, Firefox or Safari). The server's CORS settings must allow the dev

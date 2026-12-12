@@ -19,7 +19,7 @@ it.
   `startLinkingDevice`, `waitForOffer`, `confirmLink` and `cancelLink` are the old device, driven
   by the settings panel; `resumePendingDeviceLinks` finishes links an earlier run left open.
   Every way a link can end early has its message in `DEVICE_LINK_MESSAGES`.
-- `components/LinkDevicePanel.tsx`: Settings > Security > "Link a device", shown only when this
+- `components/LinkDevicePanel.tsx`: Settings > Account & devices > "Link a device", shown only when this
   computer holds the head's identity key. QR code (`qrcode.react`, byte mode, level M, no
   boost) and the text code with a copy button and the time left, then the confirmation card:
   the name (editable before signing), the platform (a web device gets the weaker-keys note), the
@@ -82,7 +82,7 @@ Both instances must use the same server (the code carries the endpoint and the n
 another), and each needs its own secret vault and credential store entry, so run them as two OS
 users or on two machines:
 
-1. On the first, sign up or sign in, and choose "Link a device" in Settings > Security.
+1. On the first, sign up or sign in, and choose "Link a device" in Settings > Account & devices.
 2. On the second, open the sign-in screen, choose "Link this device with its code", paste the
    code, and keep the fingerprint in view.
 3. On the first, compare the fingerprint, adjust the name, and confirm. The second signs in; the

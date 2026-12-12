@@ -195,6 +195,51 @@ describe("DeviceKeysSection", () => {
     await waitFor(() => expect(api.publishProfileCard).toHaveBeenCalledWith(enrolled, "Alice"));
   });
 
+  it("offers linking a device beside the list when this device holds the identity key", async () => {
+    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
+    asDevice("d-this", true);
+    renderSection();
+
+    expect(await screen.findByRole("button", { name: /link a device/i })).toBeEnabled();
+  });
+
+  it("offers no linking without the identity key", async () => {
+    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
+    asDevice("d-other", false);
+    renderSection();
+
+    expect(await screen.findByText("Laptop")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /link a device/i })).toBeNull();
+  });
+
+  it.each([
+    [5, true],
+    [2, false],
+  ])(
+    "counts the active devices against a cap of %i before linking",
+    async (devicesPerUser, canLink) => {
+      const removed = {
+        ...enrolled.devices[1],
+        deviceId: "d-old",
+        revokedAt: "2026-10-10T07:00:00Z",
+      };
+      api.fetchMyKeyIdentity.mockResolvedValue({
+        ...enrolled,
+        devices: [...enrolled.devices, removed],
+      });
+      asDevice("d-this", true);
+      renderSection({ devicesPerUser });
+
+      const link = await screen.findByRole("button", { name: /link a device/i });
+      if (canLink) {
+        expect(link).toBeEnabled();
+      } else {
+        expect(link).toBeDisabled();
+        expect(screen.getByText("Remove a device to link another.")).toBeInTheDocument();
+      }
+    },
+  );
+
   it("renders nothing for an account without a key identity", async () => {
     api.fetchMyKeyIdentity.mockResolvedValue(notEnrolled);
     const { container } = renderSection();
