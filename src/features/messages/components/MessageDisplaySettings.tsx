@@ -18,7 +18,11 @@ export function MessageDisplaySettings() {
         </p>
       </div>
       <section aria-labelledby="message-media-heading">
-        <h3 id="message-media-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          data-settings-anchor="messages.media"
+          id="message-media-heading"
+          className="text-sm font-semibold text-rim-text"
+        >
           Media
         </h3>
         <div className="mt-2 rounded-lg border border-rim-line bg-rim-panel px-4">
@@ -40,7 +44,11 @@ export function MessageDisplaySettings() {
         </div>
       </section>
       <section aria-labelledby="message-unread-heading">
-        <h3 id="message-unread-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          data-settings-anchor="messages.unread"
+          id="message-unread-heading"
+          className="text-sm font-semibold text-rim-text"
+        >
           Unread
         </h3>
         <div className="mt-2 rounded-lg border border-rim-line bg-rim-panel px-4">

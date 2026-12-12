@@ -34,7 +34,11 @@ export function WorkspaceOwnerSettings({ serverId }: WorkspaceOwnerSettingsProps
   return (
     <section className="space-y-6" aria-labelledby="owner-heading">
       <div>
-        <h2 id="owner-heading" className="text-base font-semibold text-rim-text">
+        <h2
+          data-settings-anchor="workspace.ownership"
+          id="owner-heading"
+          className="text-base font-semibold text-rim-text"
+        >
           Ownership
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
@@ -77,7 +81,12 @@ function TransferOwnership({
 
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
-      <h3 className="text-sm font-medium text-rim-text">Transfer ownership</h3>
+      <h3
+        data-settings-anchor="workspace.transfer-ownership"
+        className="text-sm font-medium text-rim-text"
+      >
+        Transfer ownership
+      </h3>
       <p className="mt-1 text-xs text-rim-text-muted">
         The member you pick becomes the owner and you become a moderator. Guests cannot own a
         workspace.
@@ -150,7 +159,9 @@ function DeleteWorkspace({ serverId, workspaceName }: { serverId: string; worksp
 
   return (
     <div className="rounded-lg border border-rim-danger/30 bg-rim-danger/5 p-4">
-      <h3 className="text-sm font-medium text-rim-danger">Delete workspace</h3>
+      <h3 data-settings-anchor="workspace.delete" className="text-sm font-medium text-rim-danger">
+        Delete workspace
+      </h3>
       <p className="mt-1 text-xs text-rim-text-muted">
         Deletes {workspaceName} for every member, with everything in it. This cannot be undone.
       </p>

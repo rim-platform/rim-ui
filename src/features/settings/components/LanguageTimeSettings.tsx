@@ -27,7 +27,11 @@ export function LanguageTimeSettings() {
         </div>
       </section>
       <section aria-labelledby="date-format-heading">
-        <h3 id="date-format-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          data-settings-anchor="language.date-format"
+          id="date-format-heading"
+          className="text-sm font-semibold text-rim-text"
+        >
           Dates look like
         </h3>
         <div role="radiogroup" aria-labelledby="date-format-heading" className="mt-2 space-y-2">
@@ -63,7 +67,11 @@ export function LanguageTimeSettings() {
         </div>
       </section>
       <section aria-labelledby="clock-heading">
-        <h3 id="clock-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          data-settings-anchor="language.clock"
+          id="clock-heading"
+          className="text-sm font-semibold text-rim-text"
+        >
           Clock
         </h3>
         <div className="mt-2 rounded-lg border border-rim-line bg-rim-panel px-4">
