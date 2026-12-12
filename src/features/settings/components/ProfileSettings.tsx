@@ -20,7 +20,7 @@ import { refreshServerMedia, useServerMediaUrl } from "../../../shared/media/ser
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { cn } from "../../../shared/ui/cn";
 import { toast } from "../../../shared/toast";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 import { firstLetter } from "../../../shared/utils/initials";
 
 /** The largest picture file taken; it is resized to a small PNG before the upload. */
@@ -62,7 +62,7 @@ export function ProfileSettings() {
   const locked = lockedUntil !== null;
   const restricted = locked || probationEnd !== null;
   const restriction = lockedUntil
-    ? `This server's operators locked your profile until ${new Date(lockedUntil).toLocaleString(undefined, hourCycleOptions())}.`
+    ? `This server's operators locked your profile until ${formatDateTime(lockedUntil)}.`
     : probationEnd
       ? probationText("set a profile picture, bio or status", probationEnd)
       : null;

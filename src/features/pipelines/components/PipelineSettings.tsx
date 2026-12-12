@@ -39,7 +39,7 @@ import { useSpaceHasCapability } from "../../updater/hooks/useSpaceHasCapability
 import { POST_AS_BOT_COMMAND, postAsBotOf, type PostAsBot } from "../postAsBot";
 import { ConversationSelect } from "./ConversationSelect";
 import { PostAsBotFields, PostAsBotSummary, usePostAsBotNames } from "./PostAsBotAction";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const TRIGGER_OPTIONS: { value: PipelineTriggerKindGql; label: string }[] = [
   { value: PipelineTriggerKindGql.NEW_MESSAGE, label: "New Message" },
@@ -860,10 +860,7 @@ export function PipelineSettings() {
                     {pipeline.actions.length} action{pipeline.actions.length !== 1 ? "s" : ""}
                   </span>
                   {pipeline.lastFiredAt && (
-                    <span>
-                      Last fired:{" "}
-                      {new Date(pipeline.lastFiredAt).toLocaleString(undefined, hourCycleOptions())}
-                    </span>
+                    <span>Last fired: {formatDateTime(pipeline.lastFiredAt)}</span>
                   )}
                 </div>
                 {workspaceId && pipeline.actions.some((a) => postAsBotOf(a)) && (

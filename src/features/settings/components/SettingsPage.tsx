@@ -19,6 +19,7 @@ import { lazyWithRetry } from "../../../shared/lazy/importWithRetry";
 import { agentAvailable } from "../../agent/agentAvailability";
 import { ProfileSettings } from "./ProfileSettings";
 import { AccountSettings } from "./AccountSettings";
+import { LanguageTimeSettings } from "./LanguageTimeSettings";
 import { cn } from "../../../shared/ui/cn";
 import { handleVerticalStripKeys } from "../../../shared/ui/focusNavigation";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
@@ -477,6 +478,7 @@ export function SettingsPage() {
                 {shownTab === "account" && (
                   <AccountSettings onNavigateToWorkspace={() => openTab("workspace")} />
                 )}
+                {shownTab === "language" && <LanguageTimeSettings />}
                 {shownTab === "about" && <AboutRim />}
               </Suspense>
             </SurfaceErrorBoundary>

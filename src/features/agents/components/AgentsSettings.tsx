@@ -35,6 +35,7 @@ import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
 import { CloudAgentsSection } from "../cloud/CloudAgentsSection";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 /** One row of the agent session display settings: what it is, and its switch. */
 function DisplayRow({
@@ -357,7 +358,7 @@ export function AgentsSettings() {
                       {name}
                     </span>
                     <span className="block text-xs text-rim-text-muted">
-                      Connected {new Date(agent.pairedAt).toLocaleString()} · {grantSummary(agent)}
+                      Connected {formatDateTime(agent.pairedAt)} · {grantSummary(agent)}
                       {runs > 0 && ` · ${plural(runs, "run", "runs")}`}
                     </span>
                   </button>

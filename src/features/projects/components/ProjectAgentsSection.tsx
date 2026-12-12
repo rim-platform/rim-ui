@@ -17,6 +17,7 @@ import {
 import { placesInWords } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { ProjectReadCheck } from "./ProjectReadCheck";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 /** A warning in the warm tone, with a link to Settings > Agents where it names a connection. */
 export function ReadWarningLine({ warning }: { warning: ReadWarning }) {
@@ -115,7 +116,7 @@ export function ProjectAgentsSection({ project }: { project: Project }) {
                     <div className="text-xs text-rim-text-muted">
                       {row.lastReadAt === null
                         ? "No reads yet"
-                        : `Last read ${new Date(row.lastReadAt).toLocaleString()}`}
+                        : `Last read ${formatDateTime(row.lastReadAt)}`}
                     </div>
                   </div>
                   <Button
