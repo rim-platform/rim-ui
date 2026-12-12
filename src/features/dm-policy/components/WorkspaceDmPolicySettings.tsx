@@ -1,5 +1,6 @@
 import { graphqlErrorMessage, isSchemaRefusal } from "../../../core/graphql/errors";
 import { DmMembers, DmOutsideFloor } from "../../../core/graphql/generated/schema-types";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { toast } from "../../../shared/toast";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { useIsOwner } from "../../workspaces/api/useMyServerRole";
@@ -48,8 +49,8 @@ export function WorkspaceDmPolicySettings({ serverId }: WorkspaceDmPolicySetting
           Direct messages
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          How DMs reach this workspace&apos;s members.{" "}
-          {isOwner ? "Only you, the owner, change these." : "Only the owner changes these."}
+          How DMs reach members.{" "}
+          {isOwner ? "Only you change these." : "Only the owner changes these."}
         </p>
       </div>
       {policy.isPending && <p className="text-sm text-rim-text-muted">Loading…</p>}
@@ -62,7 +63,13 @@ export function WorkspaceDmPolicySettings({ serverId }: WorkspaceDmPolicySetting
         <div className="space-y-6 rounded-lg border border-rim-line bg-rim-panel p-4">
           <ChoiceGroup
             legend="From outside the workspace"
-            hint="DMs to members from people who share no workspace with them. Binds every member."
+            hint={
+              <MoreInfo>
+                <p>
+                  DMs to members from people who share no workspace with them. Binds every member.
+                </p>
+              </MoreInfo>
+            }
             choices={FLOOR_CHOICES}
             value={outsideFloor}
             disabled={!isOwner || save.isPending}
@@ -70,7 +77,7 @@ export function WorkspaceDmPolicySettings({ serverId }: WorkspaceDmPolicySetting
           />
           <ChoiceGroup
             legend="Between members"
-            hint="Applies to members who made no choice of their own. Owners and moderators always reach members directly."
+            hint="For members who made no choice. Owners and moderators always reach members directly."
             choices={MEMBER_DEFAULT_CHOICES}
             value={memberDefault}
             disabled={!isOwner || save.isPending}

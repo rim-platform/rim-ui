@@ -1,3 +1,4 @@
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { useState } from "react";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
@@ -59,10 +60,13 @@ export function ChangePassword({ principalId }: { principalId: string }) {
   return (
     <section className="space-y-3 rounded-lg border border-rim-line bg-rim-panel p-4">
       <p className="text-sm font-medium text-rim-text">Password</p>
-      <p className="text-xs text-rim-text-muted">
-        Your password signs you in together with this device&apos;s key, and what this device keeps
-        for your account is encrypted under it. Changing it signs out your other sessions.
-      </p>
+      <p className="text-xs text-rim-text-muted">Changing it signs out your other sessions.</p>
+      <MoreInfo>
+        <p>
+          Your password signs you in together with this device&apos;s key, and what this device
+          keeps for your account is encrypted under it.
+        </p>
+      </MoreInfo>
       {changed && !open && (
         <p role="status" className="text-xs text-rim-success">
           Password changed. {PASSWORD_CHANGED_MESSAGE}
