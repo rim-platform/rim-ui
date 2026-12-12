@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { queryKeys } from "../../../core/query/keys";
 import type { KnownServerInfo } from "../../updater/api/serverInfoApi";
@@ -66,7 +66,17 @@ export function ModerationSettings({ serverId }: ModerationSettingsProps) {
       </div>
       {canHaveLink && <JoinRequestsSection serverId={serverId} />}
       <BansList serverId={serverId} />
-      <MessageReportsList serverId={serverId} />
+      <MessageReportsList
+        serverId={serverId}
+        heading={
+          <h3
+            data-settings-anchor="workspace-moderation.reports"
+            className="text-sm font-medium text-rim-text"
+          >
+            Reports
+          </h3>
+        }
+      />
     </section>
   );
 }
@@ -194,7 +204,7 @@ const STATUS_LABEL: Record<MessageReportStatus, string> = {
 
 /**
  * The message reports of `serverId`, newest first, filtered by status, with Resolve, Dismiss
- * and the verified content of reported encrypted messages. Titled `title`.
+ * and the verified content of reported encrypted messages. Titled by `heading`.
  *
  * With `onBlockPrincipal` the list is an instance operator's view of the direct space: it asks
  * for each author's principal id, shows it with a Block account action that calls
@@ -203,12 +213,13 @@ const STATUS_LABEL: Record<MessageReportStatus, string> = {
  */
 export function MessageReportsList({
   serverId,
-  title = "Reports",
+  heading,
   onBlockPrincipal,
   onClearProfile,
 }: {
   serverId: string;
-  title?: string;
+  /** The section's heading element, which carries its Settings search marker. */
+  heading: ReactNode;
   onBlockPrincipal?: (principalId: string) => void;
   onClearProfile?: (principalId: string) => void;
 }) {
@@ -221,7 +232,7 @@ export function MessageReportsList({
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-rim-text">{title}</h3>
+        {heading}
         <label className="flex items-center gap-2 text-xs text-rim-text-muted">
           Status
           <select

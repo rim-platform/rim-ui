@@ -26,7 +26,11 @@ export function LanguageTimeSettings() {
         </p>
       </div>
       <section aria-labelledby="language-heading">
-        <h3 id="language-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          id="language-heading"
+          data-settings-anchor="language.language"
+          className="text-sm font-semibold text-rim-text"
+        >
           Language
         </h3>
         <div className="mt-2 rounded-lg border border-rim-line bg-rim-panel px-4 py-3 text-sm text-rim-text">

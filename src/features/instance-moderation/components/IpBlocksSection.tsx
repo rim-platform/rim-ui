@@ -40,7 +40,12 @@ export function IpBlocksSection({ blocks }: { blocks: UseQueryResult<InstanceIpB
 
   return (
     <div className={PANEL}>
-      <h3 className="text-sm font-medium text-rim-text">Blocked addresses</h3>
+      <h3
+        data-settings-anchor="moderation.blocked-addresses"
+        className="text-sm font-medium text-rim-text"
+      >
+        Blocked addresses
+      </h3>
       <p className="mt-1 text-xs text-rim-text-muted">
         Requests from these addresses are refused. Changes apply within 30 seconds. Oldest first.
       </p>
@@ -127,7 +132,10 @@ function BlockIpForm() {
       aria-label="Block an address"
       className="mt-4 space-y-3 border-t border-rim-line pt-4"
     >
-      <h4 className="text-xs font-medium uppercase tracking-wide text-rim-text-faint">
+      <h4
+        data-settings-anchor="moderation.block-address"
+        className="text-xs font-medium uppercase tracking-wide text-rim-text-faint"
+      >
         Block an address
       </h4>
       <div className="flex gap-2">

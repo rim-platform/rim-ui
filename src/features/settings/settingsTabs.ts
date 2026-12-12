@@ -99,7 +99,15 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
     key: "desktop",
     label: "Desktop",
     group: "You",
-    keywords: ["tray", "autostart", "startup", "window", "badge"],
+    keywords: [
+      "tray",
+      "autostart",
+      "startup",
+      "start at login",
+      "close window",
+      "minimize",
+      "badge",
+    ],
   },
   { key: "contacts", label: "Contacts", group: "You", keywords: ["people", "friends", "relay"] },
   {

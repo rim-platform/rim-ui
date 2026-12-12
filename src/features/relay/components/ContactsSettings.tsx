@@ -65,7 +65,12 @@ function OwnContactLink({ principalId }: { principalId: string }) {
   const { origin, failed } = useServerOrigin();
   return (
     <section className="space-y-3 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Your contact link</p>
+      <h3
+        data-settings-anchor="contacts.contact-link"
+        className="text-sm font-medium text-rim-text"
+      >
+        Your contact link
+      </h3>
       {origin !== null ? (
         <ContactLinkCode principalId={principalId} relayUrl={origin} />
       ) : failed ? (
@@ -139,7 +144,9 @@ function AddContact({ me }: { me: string }) {
 
   return (
     <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Add a contact</p>
+      <h3 data-settings-anchor="contacts.add-contact" className="text-sm font-medium text-rim-text">
+        Add a contact
+      </h3>
       <textarea
         className={inputClass}
         rows={2}

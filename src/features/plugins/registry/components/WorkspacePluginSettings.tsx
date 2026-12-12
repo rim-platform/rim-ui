@@ -40,7 +40,7 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
   if (!registry.enabled) {
     return (
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-rim-text">Plugins</h2>
+        <PluginsHeading />
         <FeatureOffNotice feature="workspace_plugins" view={registry} />
       </section>
     );
@@ -76,7 +76,7 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold text-rim-text">Plugins</h2>
+          <PluginsHeading />
           <p className="text-xs text-rim-text-muted">
             Plugins {workspaceName} recommends or requires.
           </p>
@@ -208,5 +208,14 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
         </Dialog>
       )}
     </section>
+  );
+}
+
+/** The section title; Settings search jumps to it. */
+function PluginsHeading() {
+  return (
+    <h2 data-settings-anchor="workspace.plugins" className="text-base font-semibold text-rim-text">
+      Plugins
+    </h2>
   );
 }

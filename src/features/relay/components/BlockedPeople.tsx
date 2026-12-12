@@ -24,7 +24,11 @@ export function BlockedPeople() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-2">
-      <h3 id={headingId} className="text-sm font-semibold text-rim-text">
+      <h3
+        id={headingId}
+        data-settings-anchor="direct-messages.blocked-people"
+        className="text-sm font-semibold text-rim-text"
+      >
         Blocked people
       </h3>
       {blocked.isPending && <p className="text-sm text-rim-text-muted">Loading…</p>}

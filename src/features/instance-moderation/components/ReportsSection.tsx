@@ -48,7 +48,12 @@ export function ReportsSection({
   return (
     <div className={PANEL}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-rim-text">Abuse reports</h3>
+        <h3
+          data-settings-anchor="moderation.abuse-reports"
+          className="text-sm font-medium text-rim-text"
+        >
+          Abuse reports
+        </h3>
         <label className="flex items-center gap-2 text-xs text-rim-text-muted">
           Show resolved
           <ToggleSwitch
