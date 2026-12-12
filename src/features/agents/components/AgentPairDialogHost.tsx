@@ -5,6 +5,7 @@ import { Dialog } from "../../../shared/ui/Dialog";
 import { REFUSE_AGENT_PAIRING } from "../../commands/runtime/appCommands/agentCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { cleanName, type PendingView } from "../runtime/pairing";
+import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
@@ -34,7 +35,10 @@ function AgentPairQuestion({
   const used = useAgentRecordStore((s) =>
     unused === undefined ? false : s.entries.some((entry) => entry.agentId === unused.id),
   );
-  const offered = unused !== undefined && !used ? unused : undefined;
+  const startedByRim = useAgentProgramsStore((s) =>
+    unused === undefined ? false : s.profiles.some((profile) => profile.agentId === unused.id),
+  );
+  const offered = unused !== undefined && !used && !startedByRim ? unused : undefined;
   const [replace, setReplace] = useState(true);
   const [left, setLeft] = useState(() => secondsLeft(view.expiresAt));
 

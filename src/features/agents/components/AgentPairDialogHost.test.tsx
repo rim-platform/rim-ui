@@ -8,6 +8,7 @@ vi.mock("../../../core/runtime/runtime", async (importOriginal) => ({
   detectPlatform: () => "desktop",
 }));
 
+import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
@@ -68,6 +69,7 @@ describe("AgentPairDialogHost", () => {
     act(() => usePendingPairingStore.setState(usePendingPairingStore.getInitialState(), true));
     useConnectedAgentsStore.setState({ agents: [] });
     useAgentRecordStore.setState({ entries: [] });
+    useAgentProgramsStore.setState({ profiles: [] });
   });
 
   it("shows nothing with no request", () => {
@@ -225,6 +227,29 @@ describe("AgentPairDialogHost", () => {
           query: false,
           messageIds: [],
           refused: false,
+        },
+      ],
+    });
+    render(<AgentPairDialogHost />);
+    show();
+    expect(screen.queryByText(OFFER)).toBeNull();
+  });
+
+  it("does not offer the agent of a program RIM starts", () => {
+    useConnectedAgentsStore.setState({ agents: [oldAgent()] });
+    useAgentProgramsStore.setState({
+      profiles: [
+        {
+          id: "profile-1",
+          name: "Claude Code",
+          program: "claude-code-acp",
+          resolvedProgram: null,
+          args: [],
+          defaultFolder: null,
+          presetId: null,
+          agentId: "old-1",
+          token: "rim-agent-token",
+          addedAt: "2026-12-01T10:00:00.000Z",
         },
       ],
     });

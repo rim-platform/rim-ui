@@ -92,7 +92,8 @@ function WorkspaceGrants({
     </Check>
   ));
   const folded = all.length > FOLD_FROM;
-  const anyTicked = grant.all || grant.channelIds.length > 0;
+  // Open at first when something is ticked; after that it stays as the person leaves it.
+  const [openAtStart] = useState(grant.all || grant.channelIds.length > 0);
   return (
     <section aria-labelledby={headingId}>
       <h3 id={headingId} className="break-words text-sm font-medium text-rim-text">
@@ -111,7 +112,7 @@ function WorkspaceGrants({
         </p>
       )}
       {folded ? (
-        <details open={anyTicked || needle !== ""}>
+        <details open={openAtStart || needle !== "" || undefined}>
           <summary className="cursor-pointer px-2 py-1.5 text-sm text-rim-text-muted">
             {all.length} channels
           </summary>
