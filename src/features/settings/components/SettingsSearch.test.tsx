@@ -85,4 +85,22 @@ describe("SettingsSearch", () => {
     act(() => useSettingsSearchStore.getState().requestFocus());
     expect(screen.getByRole("searchbox")).toHaveFocus();
   });
+
+  it("marks the matched part of a label", async () => {
+    const user = userEvent.setup();
+    render(<SettingsSearch visibleTabs={SETTINGS_TABS} />);
+    await user.type(screen.getByRole("searchbox"), "rules workspace");
+    const option = screen.getByRole("option", { name: /Rules for this workspace/ });
+    const marks = Array.from(option.querySelectorAll("mark")).map((m) => m.textContent);
+    expect(marks).toEqual(["Rules", "workspace"]);
+  });
+
+  it("names the keyword that matched when the label did not", async () => {
+    const user = userEvent.setup();
+    render(<SettingsSearch visibleTabs={SETTINGS_TABS} />);
+    await user.type(screen.getByRole("searchbox"), "mute");
+    const option = screen.getByRole("option", { name: /Rules for this workspace/ });
+    expect(option).toHaveTextContent("matches “mute”");
+    expect(option.querySelector("mark")).toBeNull();
+  });
 });
