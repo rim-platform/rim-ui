@@ -4,6 +4,9 @@ import { cn } from "./cn";
 import { trackOpenDialog } from "./hostDialogs";
 import { Z } from "./zIndex";
 
+/** The open dialogs, the one on top last: only it answers Escape. */
+const openDialogStack: symbol[] = [];
+
 interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -71,16 +74,20 @@ export function Dialog({
     return trackOpenDialog();
   }, [open]);
 
-  // Close on Escape
+  // Close on Escape, only the dialog on top: one opened over another closes alone.
   useEffect(() => {
-    if (!open || persistent) return;
+    if (!open) return;
+    const entry = Symbol("dialog");
+    openDialogStack.push(entry);
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onClose();
-      }
+      if (e.key !== "Escape" || openDialogStack[openDialogStack.length - 1] !== entry) return;
+      if (!persistent) onClose();
     }
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      openDialogStack.splice(openDialogStack.indexOf(entry), 1);
+    };
   }, [open, onClose, persistent]);
 
   // Focus lost to the page, when the element it was on is removed: Tab brings it back in.

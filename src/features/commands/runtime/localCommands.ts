@@ -269,7 +269,7 @@ export function isLocalCommand(commandId: string): boolean {
  * here.
  */
 export const CLIENT_COMMAND_LABELS: Readonly<
-  Record<string, { title: string; description: string }>
+  Record<string, { title: string; description: string; category?: string }>
 > = {
   "chat.create_group": {
     title: "New Message",
@@ -294,6 +294,7 @@ export const CLIENT_COMMAND_LABELS: Readonly<
   "workspace.open_agent": {
     title: "Open Assistant",
     description: "Open the assistant panel",
+    category: "Assistant",
   },
 };
 
@@ -315,7 +316,7 @@ const SERVER_COMMAND_TITLES: Readonly<Record<string, string>> = {
   "workspace.search_in_channel": "Search in Channel",
   "workspace.open_search": "Open Search",
   "workspace.open_marketplace": "Browse Plugins",
-  "workspace.open_agent": "Open AI Agent",
+  "workspace.open_agent": "Open Assistant",
   "workspace.cycle_recent_activity": "Cycle Recent Activity",
   "workspace.toggle_sidebar": "Toggle Sidebar",
   "workspace.reopen_last_thread": "Reopen Last Thread",

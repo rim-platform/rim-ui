@@ -28,6 +28,7 @@ import { isLiveStatus, useRunningAgentSessionsStore } from "../state/useAgentSes
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
+import { AddAgentWizard } from "./AddAgentWizard";
 import { AgentGrantsDialog } from "./AgentGrantsDialog";
 import { AgentPluginsDialog } from "./AgentPluginsDialog";
 import { AgentProgramDialog } from "./AgentProgramDialog";
@@ -36,7 +37,7 @@ import { AgentRecordDialog } from "./AgentRecordDialog";
 import { AgentRow, type AgentRowActions } from "./AgentRow";
 import { AgentRunsDialog } from "./AgentRunsDialog";
 import { AgentSignInDialog } from "./AgentSignInDialog";
-import { BRIDGE_SWITCH_LABEL, ConnectAgentDialog } from "./ConnectAgentDialog";
+import { BRIDGE_SWITCH_LABEL } from "./ConnectedStep";
 import { canSignIn, programState, useProgramFacts, type ProgramFacts } from "./programLookup";
 import { useStatuses } from "./sessions/useSessionStatuses";
 
@@ -242,7 +243,8 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
   const [runsOf, setRunsOf] = useState<ConnectedAgent | null>(null);
   const [allRuns, setAllRuns] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
-  const [connectingNew, setConnectingNew] = useState(false);
+  // Adding an agent: `{}` for a new one, or the agent whose setup is being finished.
+  const [adding, setAdding] = useState<{ finishing?: ConnectedAgent } | null>(null);
   const [editing, setEditing] = useState<AgentProgramProfile | null>(null);
   const [signingIn, setSigningIn] = useState<AgentProgramProfile | null>(null);
   // While the person has neither opened nor closed a detail (`undefined`), the only row is open.
@@ -277,7 +279,7 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       if (request.kind === "allRuns") return setAllRuns(true);
       if (request.kind === "record" && request.agentId === undefined) return setViewingAll(true);
       if (request.kind === "clearRecord") return setClearingAll(true);
-      if (request.kind === "connect") return setConnectingNew(true);
+      if (request.kind === "connect") return setAdding({});
       const agent = useConnectedAgentsStore
         .getState()
         .agents.find((candidate) => candidate.id === request.agentId);
@@ -334,6 +336,7 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       });
     },
     disconnectInProject,
+    finishSetup: (agent) => setAdding({ finishing: agent }),
   };
 
   const hasAgents = rows.some((row) => row.agent !== null);
@@ -361,8 +364,10 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
           )}
         </div>
         <p className="text-sm text-rim-text-muted">
-          Coding agents on this computer that can read the channels you choose. The built-in
-          assistant is in{" "}
+          Coding agents on this computer that can read the channels you choose.
+        </p>
+        <p className="text-[13px] text-rim-text-muted">
+          Looking for the assistant built into RIM? It&apos;s under{" "}
           <button
             type="button"
             onClick={() => void runCommandFromClick(settingsTabCommandId("agent"))}
@@ -471,11 +476,13 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       )}
       {signingIn && <AgentSignInDialog profile={signingIn} onClose={() => setSigningIn(null)} />}
 
-      {connectingNew && (
-        <ConnectAgentDialog
+      {adding && (
+        <AddAgentWizard
           status={status}
           onTurnOn={change}
-          onClose={() => setConnectingNew(false)}
+          facts={facts}
+          finishing={adding.finishing}
+          onClose={() => setAdding(null)}
           onChooseReads={(agentId) => {
             const agent = useConnectedAgentsStore
               .getState()

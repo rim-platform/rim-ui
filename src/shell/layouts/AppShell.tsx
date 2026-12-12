@@ -106,7 +106,7 @@ import { useNavigationHistory } from "../navigation/history";
 import { cn } from "../../shared/ui/cn";
 import { useZenModeTransition } from "../hooks/useZenModeTransition";
 import { useAutoFocusComposer } from "../hooks/useAutoFocusComposer";
-import { useOpenFirstChannelOnce } from "../hooks/useOpenFirstChannelOnce";
+import { useOpenHomeOnce } from "../hooks/useOpenHomeOnce";
 import { useGlobalKeyHandlers } from "../hooks/useGlobalKeyHandlers";
 import { useMacWindowFrame } from "../hooks/useMacWindowFrame";
 import { useObserveShellWidth, useShellWidth } from "../hooks/useShellWidth";
@@ -353,7 +353,7 @@ function WorkspaceShell() {
   useGlobalKeyHandlers();
   useNavigationHistory();
   useAppKeybindMove();
-  useOpenFirstChannelOnce(workspaceId);
+  useOpenHomeOnce();
   useMoveWorkspaceMacros();
 
   const showThread = capabilities.dockedThreadPane && isThreadOpen && selectedRootMessageId;

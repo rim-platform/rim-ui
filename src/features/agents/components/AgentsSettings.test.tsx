@@ -224,14 +224,15 @@ describe("AgentsSettings", () => {
   });
 
   describe("the page", () => {
-    it("says what agents are in one sentence, and links to the Assistant tab", async () => {
+    it("says what agents are in one sentence, and points to the Assistant tab on its own line", async () => {
       await renderedSwitch();
       const headings = screen.getAllByRole("heading");
       expect(headings[0]).toHaveTextContent("Agents");
       expect(
         screen.getByText(/Coding agents on this computer that can read the channels you choose\./),
-      ).toHaveTextContent(
-        "Coding agents on this computer that can read the channels you choose. The built-in assistant is in Assistant.",
+      ).toHaveTextContent("Coding agents on this computer that can read the channels you choose.");
+      expect(screen.getByText(/Looking for the assistant built into RIM\?/)).toHaveTextContent(
+        "Looking for the assistant built into RIM? It's under Assistant.",
       );
     });
 
@@ -406,45 +407,70 @@ describe("AgentsSettings", () => {
   describe("adding an agent", () => {
     afterEach(() => useAgentsSettingsRequestStore.setState({ request: null }));
 
-    it("opens the dialog from Add an agent, which turns the switch on from there", async () => {
+    it("opens the wizard from Add an agent, which turns the switch on from there", async () => {
       const user = userEvent.setup();
       await renderedSwitch();
       await user.click(screen.getByRole("button", { name: "Add an agent" }));
-      const dialog = await screen.findByRole("dialog", { name: "Connect an agent" });
-      expect(within(dialog).getByRole("button", { name: "Connect" })).toBeDisabled();
+      const dialog = await screen.findByRole("dialog", { name: "Add an agent" });
+      await user.click(within(dialog).getByRole("radio", { name: "Cursor" }));
+      await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+      expect(dialog).toHaveTextContent("Step 2 of 4");
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
 
-      await user.click(within(dialog).getByRole("switch", { name: SWITCH }));
+      await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
       expect(setCalls()).toEqual([["agent_bridge_set_enabled", { enabled: true }]]);
-      await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Codex");
-      await user.click(within(dialog).getByRole("button", { name: "Connect" }));
-      expect(await screen.findByRole("dialog", { name: "Set up the agent" })).toHaveTextContent(
+      expect(await within(dialog).findByLabelText("Address")).toHaveTextContent(
         "http://127.0.0.1:47821/mcp",
       );
-      await user.click(screen.getByRole("button", { name: "Later" }));
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(rows()).toHaveLength(1);
-      expect(rows()[0]).toHaveTextContent("Codex");
-      expect(rows()[0]).toHaveTextContent("Can't read anything yet · Not used yet");
+      expect(rows()[0]).toHaveTextContent("Cursor");
+      expect(rows()[0]).toHaveTextContent("Setup not finished");
     });
 
     it("opens the grants of the new agent from the last step", async () => {
+      status = { enabled: true, listening: true, error: null, port: 47821 };
       const user = userEvent.setup();
       await renderedSwitch();
       await user.click(screen.getByRole("button", { name: "Add an agent" }));
-      const dialog = await screen.findByRole("dialog", { name: "Connect an agent" });
-      await user.click(within(dialog).getByRole("switch", { name: SWITCH }));
-      await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Codex");
-      await user.click(within(dialog).getByRole("button", { name: "Connect" }));
-      await screen.findByRole("dialog", { name: "Set up the agent" });
-      await user.click(screen.getByRole("button", { name: "Choose what it can read" }));
-      expect(screen.queryByRole("dialog", { name: "Set up the agent" })).not.toBeInTheDocument();
-      expect(await screen.findByRole("dialog", { name: /Codex/ })).toBeInTheDocument();
+      const dialog = await screen.findByRole("dialog", { name: "Add an agent" });
+      await user.click(within(dialog).getByRole("radio", { name: "VS Code" }));
+      await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+      await within(dialog).findByLabelText("Token");
+      await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+      await user.click(within(dialog).getByRole("button", { name: "Skip for now" }));
+      await user.click(within(dialog).getByRole("button", { name: "Choose what it reads" }));
+      expect(screen.queryByRole("dialog", { name: "Add an agent" })).not.toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: /VS Code/ })).toBeInTheDocument();
     });
 
-    it("opens the dialog when the command asks", async () => {
+    it("opens the wizard when the command asks", async () => {
       await renderedSwitch();
       act(() => useAgentsSettingsRequestStore.getState().open({ kind: "connect" }));
-      expect(await screen.findByRole("dialog", { name: "Connect an agent" })).toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: "Add an agent" })).toBeInTheDocument();
+    });
+
+    it("shows an unfinished agent as such, and finishes it with a new token", async () => {
+      status = { enabled: true, listening: true, error: null, port: 47821 };
+      const pending = { ...AGENT, name: "Cursor", setupPending: true };
+      useConnectedAgentsStore.setState({ agents: [pending] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      expect(rows()[0]).toHaveTextContent("Setup not finished");
+      expect(
+        screen.queryByRole("button", { name: "Choose what Cursor reads" }),
+      ).not.toBeInTheDocument();
+      expect(await menuOf("Cursor")).toEqual(["Disconnect"]);
+      await user.keyboard("{Escape}");
+
+      await user.click(screen.getByRole("button", { name: "Finish setting up Cursor" }));
+      const dialog = await screen.findByRole("dialog", { name: "Finish setting up the agent" });
+      await within(dialog).findByLabelText("Token");
+      const [agent] = useConnectedAgentsStore.getState().agents;
+      expect(useConnectedAgentsStore.getState().agents).toHaveLength(1);
+      expect(agent.id).toBe(pending.id);
+      expect(agent.tokenHash).not.toBe(pending.tokenHash);
     });
   });
 

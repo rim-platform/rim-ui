@@ -47,6 +47,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Add an agent is one step-by-step window: pick the tool, let RIM start it or run it yourself, choose what it reads, and see when it connects. Closing early leaves one unfinished agent you can finish later, never a pile of duplicates.
+- Getting started on Home has three steps that tick themselves off as you go, and joining a
+  workspace opens Home first.
 - Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
 - After you create a workspace RIM opens its first channel, and owners can invite people from
   the conversation list and from an empty channel.
@@ -61,6 +64,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   Plugin development (installing from a folder or git, and publishing, moved from Plugins).
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
+- The Assistant built into RIM and the agents you connect (Claude Code, Codex and others) now
+  have one name each everywhere: the command list shows them as two categories, and each
+  Settings tab points to the other.
 - Settings › Plugins and Bots show less text at once: the longer explanations sit under
   More about this.
 - Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
