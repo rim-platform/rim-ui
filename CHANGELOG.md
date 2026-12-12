@@ -47,6 +47,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 ### Changed
 
 - **Upgrade:** the clock setting moved from Messages to Language & time.
+- **Upgrade:** Settings › Account is now Account & devices and lists your devices; the status is
+  set from your picture's menu only; a workspace's name is edited in place.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
 

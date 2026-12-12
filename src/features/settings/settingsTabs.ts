@@ -73,9 +73,9 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
   },
   {
     key: "account",
-    label: "Account",
+    label: "Account & devices",
     group: "You",
-    keywords: ["sign out", "log out", "session", "status"],
+    keywords: ["sign out", "log out", "session", "device", "devices"],
   },
   {
     key: "language",
@@ -87,7 +87,7 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
     key: "security",
     label: "Security",
     group: "You",
-    keywords: ["password", "2fa", "key", "identity", "backup", "device", "session"],
+    keywords: ["password", "2fa", "key", "identity", "backup", "session"],
   },
   {
     key: "desktop",
