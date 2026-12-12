@@ -10,6 +10,7 @@ import { LIMITS_USER_ID, limitsQueryClient } from "../../../test/limits";
 import { server } from "../../../test/mocks/server";
 import { serverInfoQueryClient, type FakeFeatures } from "../../../test/serverInfo";
 import { probationText } from "../../limits/limits";
+import { useAppDialogStore } from "../../commands/state/useAppDialogStore";
 
 const currentUser = vi.hoisted(() => ({
   data: {
@@ -34,6 +35,7 @@ vi.mock("../utils/resizeImage", () => ({
 import { resizeImageToBlob } from "../utils/resizeImage";
 import { ProfileSettings } from "./ProfileSettings";
 import { formatDateTime } from "../../../shared/utils/formatTime";
+import { toast } from "../../../shared/toast";
 
 function renderProfile(client: QueryClient) {
   function Providers({ children }: { children: ReactNode }) {
@@ -112,9 +114,9 @@ describe("ProfileSettings during probation and a lock", () => {
     );
     expect(screen.getByTitle("Change avatar")).toBeDisabled();
     expect(filePicker(container)).toBeDisabled();
-    expect(screen.getByLabelText("Status")).toBeDisabled();
     expect(screen.getByLabelText("Bio")).toBeDisabled();
     expect(screen.getByLabelText("Display name")).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Alicia" } });
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
@@ -169,7 +171,6 @@ describe("ProfileSettings during probation and a lock", () => {
     expect(screen.getByTitle("Change avatar")).toBeDisabled();
     expect(filePicker(container)).toBeDisabled();
     expect(screen.getByLabelText("Display name")).toBeDisabled();
-    expect(screen.getByLabelText("Status")).toBeDisabled();
     expect(screen.getByLabelText("Bio")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
@@ -254,5 +255,122 @@ describe("ProfileSettings picture upload", () => {
 
     expect(screen.getByText("Image must be under 10MB.")).toBeInTheDocument();
     expect(resizeImageToBlob).not.toHaveBeenCalled();
+  });
+});
+
+const PROFILE = {
+  id: "u1",
+  username: "alice",
+  displayName: "Alice",
+  avatarUrl: null,
+  statusText: null,
+  bio: null as string | null,
+};
+
+/** Answers UpdateMyProfile with `PROFILE`, calling `sent` with the variables; `gate` delays the reply. */
+function answerProfileUpdate(sent: (v: unknown) => void, gate?: Promise<void>) {
+  server.use(
+    http.post("*/api", async ({ request }) => {
+      const body = (await request.json()) as {
+        operationName?: string;
+        variables?: Record<string, unknown>;
+      };
+      if (body.operationName !== "UpdateMyProfile") return undefined;
+      sent(body.variables);
+      if (gate) await gate;
+      return HttpResponse.json({ data: { updateMyProfile: PROFILE } });
+    }),
+  );
+}
+
+describe("ProfileSettings as a form", () => {
+  it("keeps Save off until something changed", () => {
+    renderProfile(restrictedClient({}));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Hi" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("shows Saved after a save and hides it on the next edit", async () => {
+    answerProfileUpdate(vi.fn());
+    renderProfile(restrictedClient({}));
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Hi there" } });
+    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+  });
+
+  it("keeps typed text when the profile reloads", () => {
+    const client = restrictedClient({});
+    const { rerender } = renderProfile(client);
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Typing" } });
+
+    currentUser.data = { ...currentUser.data, displayName: "Alice B" };
+    rerender(<ProfileSettings />);
+
+    expect(screen.getByLabelText("Bio")).toHaveValue("Typing");
+    currentUser.data = { ...currentUser.data, displayName: "Alice" };
+  });
+
+  it("keeps text typed during a save as unsaved changes", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent = vi.fn();
+    answerProfileUpdate(sent, gate);
+    renderProfile(restrictedClient({}));
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "One" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "One two" } });
+    release();
+
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Bio")).toHaveValue("One two");
+  });
+
+  it("sends an emptied bio as an empty string", async () => {
+    currentUser.data = { ...currentUser.data, bio: "Old bio" };
+    const sent = vi.fn();
+    answerProfileUpdate(sent);
+    renderProfile(restrictedClient({}));
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(sent).toHaveBeenCalledWith({ input: { bio: "" } });
+    currentUser.data = { ...currentUser.data, bio: null };
+  });
+
+  it("shows no Saved after a picture upload, only a toast", async () => {
+    const success = vi.spyOn(toast, "success").mockImplementation(() => undefined as never);
+    server.use(
+      http.post("*/api/files/avatar", () =>
+        HttpResponse.json({ url: "/api/files/avatars/u1/avatar.png" }),
+      ),
+    );
+    answerProfileUpdate(vi.fn());
+    const { container } = renderProfile(restrictedClient({}));
+    const photo = new File([new Uint8Array(10)], "p.png", { type: "image/png" });
+    fireEvent.change(filePicker(container)!, { target: { files: [photo] } });
+
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Picture updated"));
+    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+    success.mockRestore();
+  });
+
+  it("opens the status menu from the Status line", async () => {
+    renderProfile(restrictedClient({}));
+    expect(screen.getByText("No status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change…" }));
+    await waitFor(() => expect(useAppDialogStore.getState().dialog).toBe("status"));
+    useAppDialogStore.getState().close();
   });
 });

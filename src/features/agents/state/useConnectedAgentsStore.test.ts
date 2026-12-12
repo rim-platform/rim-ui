@@ -85,4 +85,48 @@ describe("useConnectedAgentsStore", () => {
     useConnectedAgentsStore.getState().rename("agent-1", " \u200b ");
     expect(useConnectedAgentsStore.getState().agents[0].name).toBe("Claude at work");
   });
+
+  describe("touch", () => {
+    const FIRST = "2026-12-12T10:00:00.000Z";
+    const full = {
+      ...STORED,
+      commandApprovals: [],
+      projectId: null,
+      scopeChangedAt: "2026-12-01T00:00:00.000Z",
+    };
+    const seenAt = () => useConnectedAgentsStore.getState().agents[0].lastSeenAt;
+    const touch = (id: string, at: string) => useConnectedAgentsStore.getState().touch(id, at);
+
+    it("sets lastSeenAt, skips a touch within a minute and takes one after", () => {
+      useConnectedAgentsStore.setState({ agents: [full] });
+      touch("agent-1", FIRST);
+      expect(seenAt()).toBe(FIRST);
+      touch("agent-1", "2026-12-12T10:00:30.000Z");
+      expect(seenAt()).toBe(FIRST);
+      touch("agent-1", "2026-12-12T10:01:01.000Z");
+      expect(seenAt()).toBe("2026-12-12T10:01:01.000Z");
+    });
+
+    it("changes nothing but lastSeenAt", () => {
+      useConnectedAgentsStore.setState({ agents: [full] });
+      touch("agent-1", FIRST);
+      expect(useConnectedAgentsStore.getState().agents[0]).toEqual({ ...full, lastSeenAt: FIRST });
+    });
+
+    it("does nothing for an unknown id", () => {
+      useConnectedAgentsStore.setState({ agents: [full] });
+      const before = useConnectedAgentsStore.getState().agents;
+      touch("nobody", FIRST);
+      expect(useConnectedAgentsStore.getState().agents).toBe(before);
+    });
+  });
+
+  it("keeps a stored lastSeenAt that is a string and drops anything else", () => {
+    const read = (lastSeenAt: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt }] }).agents[0].lastSeenAt;
+    expect(read("2026-12-12T10:00:00.000Z")).toBe("2026-12-12T10:00:00.000Z");
+    expect(read(5)).toBeUndefined();
+    const [dropped] = migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt: 5 }] }).agents;
+    expect("lastSeenAt" in dropped).toBe(false);
+  });
 });

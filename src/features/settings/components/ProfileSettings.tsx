@@ -17,7 +17,9 @@ import { probationText } from "../../limits/limits";
 import { FeatureOffNotice } from "../../updater/components/FeatureOffNotice";
 import { useServerFeature } from "../../updater/hooks/useServerFeature";
 import { refreshServerMedia, useServerMediaUrl } from "../../../shared/media/serverMedia";
+import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { cn } from "../../../shared/ui/cn";
+import { toast } from "../../../shared/toast";
 import { formatDateTime } from "../../../shared/utils/formatTime";
 import { firstLetter } from "../../../shared/utils/initials";
 
@@ -36,9 +38,21 @@ function AvatarFace({ src, initial }: { src: string | null; initial: string }) {
   );
 }
 
+/** The profile fields a person edits and Save sends. */
+interface ProfileFields {
+  displayName: string;
+  bio: string;
+}
+
+function sameFields(a: ProfileFields, b: ProfileFields): boolean {
+  return a.displayName.trim() === b.displayName.trim() && a.bio.trim() === b.bio.trim();
+}
+
 export function ProfileSettings() {
   const { data: user, isPending: userLoading } = useCurrentUser();
   const updateProfile = useUpdateProfileMutation();
+  // The picture upload has its own mutation so it never turns on the form's "Saved".
+  const updateAvatar = useUpdateProfileMutation();
   const qc = useQueryClient();
   // Without profile pictures on the server, the avatar shows the initial and uploads nothing.
   const avatars = useServerFeature("avatars");
@@ -53,9 +67,21 @@ export function ProfileSettings() {
       ? probationText("set a profile picture, bio or status", probationEnd)
       : null;
 
-  const [displayName, setDisplayName] = useState("");
-  const [statusText, setStatusText] = useState("");
-  const [bio, setBio] = useState("");
+  // `baseline` is what the server last sent; `edits` holds only the fields the person changed.
+  // A saved value stands in for the baseline until the profile is read again.
+  const [edits, setEdits] = useState<Partial<ProfileFields>>({});
+  const [saved, setSaved] = useState<{ user: unknown; values: Partial<ProfileFields> } | null>(
+    null,
+  );
+  const [savedOk, setSavedOk] = useState(false);
+  const fromServer: ProfileFields = { displayName: user?.displayName ?? "", bio: user?.bio ?? "" };
+  const baseline: ProfileFields = {
+    ...fromServer,
+    ...(saved && saved.user === user ? saved.values : {}),
+  };
+  const draft: ProfileFields = { ...baseline, ...edits };
+  const dirty = !sameFields(draft, baseline);
+  const { displayName, bio } = draft;
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -64,15 +90,14 @@ export function ProfileSettings() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Populate form when user data loads
   useEffect(() => {
-    if (user) {
-      setDisplayName(user.displayName ?? "");
-      setStatusText(user.statusText ?? "");
-      setBio(user.bio ?? "");
-      setAvatarPreview(user.avatarUrl ?? null);
-    }
+    if (user) setAvatarPreview(user.avatarUrl ?? null);
   }, [user]);
+
+  const edit = useCallback((change: Partial<ProfileFields>) => {
+    setSavedOk(false);
+    setEdits((e) => ({ ...e, ...change }));
+  }, []);
 
   // A `FORBIDDEN` change may mean the operators locked the profile since it was read.
   const refreshLockOnRefusal = useCallback(
@@ -113,7 +138,8 @@ export function ProfileSettings() {
         setAvatarPreview(url);
 
         // Update profile with new avatar URL
-        await updateProfile.mutateAsync({ avatarUrl: url });
+        await updateAvatar.mutateAsync({ avatarUrl: url });
+        toast.success("Picture updated");
       } catch (err) {
         // Profile pictures went off: every avatar reads as none, so the preview drops too.
         if (reportFeatureDisabled(err, qc)) {
@@ -132,22 +158,35 @@ export function ProfileSettings() {
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     },
-    [updateProfile, qc, refreshLockOnRefusal, probationEnd],
+    [updateAvatar, qc, refreshLockOnRefusal, probationEnd],
   );
 
-  const handleSave = useCallback(async () => {
+  async function handleSave() {
     setSaveError(null);
+    const sent = {
+      displayName: draft.displayName.trim(),
+      bio: draft.bio.trim(),
+    };
+    const input: { displayName?: string; bio?: string } = {};
+    if (sent.displayName !== baseline.displayName.trim()) input.displayName = sent.displayName;
+    // A restricted profile may clear its bio but not set one.
+    if (sent.bio !== baseline.bio.trim() && (!restricted || sent.bio === "")) input.bio = sent.bio;
     try {
-      await updateProfile.mutateAsync({
-        displayName: displayName || undefined,
-        statusText: restricted ? undefined : statusText || undefined,
-        bio: restricted ? undefined : bio || undefined,
+      await updateProfile.mutateAsync(input);
+      setSaved({ user, values: input });
+      setEdits((e) => {
+        const rest = { ...e };
+        if (rest.displayName?.trim() === input.displayName) delete rest.displayName;
+        if (rest.bio?.trim() === input.bio) delete rest.bio;
+        return rest;
       });
+      setSavedOk(true);
     } catch (err) {
+      setSavedOk(false);
       refreshLockOnRefusal(err);
       setSaveError(graphqlErrorMessage(err, "Failed to save profile."));
     }
-  }, [displayName, statusText, bio, restricted, updateProfile, refreshLockOnRefusal]);
+  }
 
   if (userLoading) {
     return <p className="text-sm text-rim-text-muted">Loading profile...</p>;
@@ -225,7 +264,7 @@ export function ProfileSettings() {
           type="text"
           maxLength={64}
           value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
+          onChange={(e) => edit({ displayName: e.target.value })}
           disabled={locked}
           placeholder="Your display name"
           className={FIELD_CLASS}
@@ -233,22 +272,17 @@ export function ProfileSettings() {
         <p className="mt-1 text-xs text-rim-text-faint">{displayName.length}/64</p>
       </div>
 
-      {/* Status text */}
-      <div>
-        <label htmlFor="profile-status" className="mb-1 block text-sm font-medium text-rim-text">
-          Status
-        </label>
-        <input
-          id="profile-status"
-          type="text"
-          maxLength={256}
-          value={statusText}
-          onChange={(e) => setStatusText(e.target.value)}
-          disabled={restricted}
-          placeholder="What are you working on?"
-          className={FIELD_CLASS}
-        />
-        <p className="mt-1 text-xs text-rim-text-faint">{statusText.length}/256</p>
+      {/* Status */}
+      <div className="flex items-center gap-3 text-sm">
+        <span className="font-medium text-rim-text">Status</span>
+        <span className="text-rim-text-muted">{user?.statusText || "No status"}</span>
+        <button
+          type="button"
+          onClick={() => void runCommandFromClick("people.set_status")}
+          className="text-xs text-rim-accent hover:underline"
+        >
+          Change…
+        </button>
       </div>
 
       {/* Bio */}
@@ -261,7 +295,7 @@ export function ProfileSettings() {
           maxLength={2000}
           rows={4}
           value={bio}
-          onChange={(e) => setBio(e.target.value)}
+          onChange={(e) => edit({ bio: e.target.value })}
           disabled={restricted}
           placeholder="Tell others about yourself"
           className={cn(FIELD_CLASS, "resize-none")}
@@ -274,15 +308,16 @@ export function ProfileSettings() {
         <button
           type="button"
           onClick={handleSave}
-          disabled={updateProfile.isPending || locked}
+          disabled={!dirty || updateProfile.isPending || locked}
           className={cn(
             "rounded-lg bg-rim-text px-4 py-2 text-sm font-medium text-rim-panel transition hover:bg-rim-text/90 disabled:opacity-50",
           )}
         >
-          {updateProfile.isPending ? "Saving..." : "Save"}
+          {updateProfile.isPending ? "Saving…" : "Save"}
         </button>
-        {updateProfile.isSuccess && !saveError && (
-          <span className="text-sm text-rim-success">Saved!</span>
+        {savedOk && !dirty && !saveError && <span className="text-sm text-rim-success">Saved</span>}
+        {dirty && !updateProfile.isPending && !saveError && (
+          <span className="text-sm text-rim-text-muted">Unsaved changes</span>
         )}
         {saveError && <span className="text-sm text-rim-danger">{saveError}</span>}
       </div>
