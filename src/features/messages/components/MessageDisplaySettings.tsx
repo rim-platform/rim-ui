@@ -1,3 +1,4 @@
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { ToggleSwitch } from "../../settings/components/ToggleSwitch";
 import { useMessageDisplaySettingsStore } from "../state/useMessageDisplaySettingsStore";
 
@@ -14,7 +15,7 @@ export function MessageDisplaySettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">Messages</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          How messages look and count as read on this device. Other devices keep their own choices.
+          How messages look and count as read, on this device only.
         </p>
       </div>
       <section aria-labelledby="message-media-heading">
@@ -30,9 +31,7 @@ export function MessageDisplaySettings() {
             <div>
               <div className="text-sm font-medium text-rim-text">Show inline media</div>
               <div className="text-xs text-rim-text-muted">
-                Show attached images and videos, link preview images and Markdown images in the
-                conversation. Off shows file chips and links instead, and nothing loads from other
-                sites.
+                Off shows file chips and links instead, and loads nothing from other sites.
               </div>
             </div>
             <ToggleSwitch
@@ -56,8 +55,7 @@ export function MessageDisplaySettings() {
             <div>
               <div className="text-sm font-medium text-rim-text">Only when I mark it read</div>
               <div className="text-xs text-rim-text-muted">
-                Conversations stay unread until you mark them, even after you read to the end. This
-                needs a server that keeps read markers: on an older one, reading still marks them.
+                Conversations stay unread until you mark them.
               </div>
             </div>
             <ToggleSwitch
@@ -66,6 +64,14 @@ export function MessageDisplaySettings() {
               label="Only when I mark it read"
             />
           </div>
+        </div>
+        <div className="mt-2">
+          <MoreInfo>
+            <p>
+              Conversations stay unread even after you read to the end. This needs a server that
+              keeps read markers: on an older one, reading still marks them.
+            </p>
+          </MoreInfo>
         </div>
       </section>
     </div>

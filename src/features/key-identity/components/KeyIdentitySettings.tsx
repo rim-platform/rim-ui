@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { ChangePassword } from "../../auth/components/ChangePassword";
 import { rotateIdentityKey, type MyKeyIdentity } from "../api/keyIdentity";
 import { BrowserHistoryNotice } from "./BrowserHistoryNotice";
@@ -34,10 +35,16 @@ export function KeyIdentitySettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">Security</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Your account signs in with a key kept on this device and its password. It has a permanent
-          account id that stays the same when keys change, and a recovery kit gets it back if every
-          device is lost.
+          Your account signs in with a key kept on this device and its password.
         </p>
+        <div className="mt-1">
+          <MoreInfo>
+            <p>
+              It has a permanent account id that stays the same when keys change, and a recovery kit
+              gets it back if every device is lost.
+            </p>
+          </MoreInfo>
+        </div>
         <BrowserHistoryNotice className="mt-2" />
       </div>
 

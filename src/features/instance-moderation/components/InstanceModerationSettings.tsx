@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import {
@@ -97,10 +98,14 @@ function ModerationQueue({
           Instance moderation
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Abuse reports, reported messages in direct messages and groups, blocked accounts and
-          blocked addresses for this whole server. Every action here is recorded in the
-          server&apos;s audit log.
+          Abuse reports, blocked accounts and blocked addresses for this whole server.
         </p>
+        <MoreInfo>
+          <p>
+            This covers reported messages in direct messages and groups too. Every action here is
+            recorded in the server&apos;s audit log.
+          </p>
+        </MoreInfo>
       </div>
       <p className="text-sm text-rim-text-muted">
         Reports of messages in a workspace&apos;s channels go to that workspace&apos;s moderators.

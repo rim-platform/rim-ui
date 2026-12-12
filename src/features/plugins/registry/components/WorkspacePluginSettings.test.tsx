@@ -53,6 +53,9 @@ describe("WorkspacePluginSettings and the workspace_plugins switch", () => {
     renderSettings();
 
     expect(screen.getByRole("button", { name: /add from files/i })).toBeInTheDocument();
+    expect(
+      screen.getByText(/nothing installs without their consent/).closest("details"),
+    ).not.toBeNull();
     await waitFor(() => expect(seen.calls).toBe(1));
   });
 

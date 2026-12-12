@@ -133,6 +133,8 @@ describe("KeyIdentitySettings", () => {
 
     expect(await screen.findByText("rimp1_alice")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /link a device/i })).toBeInTheDocument();
+    expect(screen.getByText(/permanent account id/).closest("details")).not.toBeNull();
+    expect(screen.getByText(/Keep your recovery kit safe/).closest("details")).toBeNull();
     expect(screen.queryByText("Devices")).toBeNull();
     expect(screen.queryByText("Desktop")).toBeNull();
     expect(screen.queryByRole("button", { name: /^remove$/i })).toBeNull();

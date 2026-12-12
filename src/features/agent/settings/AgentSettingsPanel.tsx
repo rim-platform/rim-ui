@@ -172,9 +172,8 @@ function getStaticModelsForProvider(providerId: string): AiModelDef[] {
 
 /** What the Assistant tab's first line says the assistant is, before its link to Agents. */
 const ASSISTANT_INTRO =
-  "The assistant built into RIM: a panel (Ctrl+Shift+A) that searches, summarizes and runs " +
-  "commands for you with your own AI provider key. The key stays in your secret vault on this " +
-  "device.";
+  "A panel (Ctrl+Shift+A) that searches, summarizes and runs commands for you with your own AI " +
+  "provider key, kept in your secret vault on this device.";
 
 interface AgentSettingsPanelProps {
   /** Whether to scroll to the plugin commands the assistant may run when the panel opens. */
