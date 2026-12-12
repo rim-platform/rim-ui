@@ -200,7 +200,7 @@ export function KeyboardSettings() {
         <div>
           <p className="text-sm font-medium text-rim-text">Shortcuts</p>
           <p className="mt-1 text-xs text-rim-text-muted">
-            Every shortcut that works right now. Press ? or Ctrl+/ anywhere outside a text field.
+            Every shortcut that works right now; press ? or Ctrl+/ outside a text field.
           </p>
         </div>
         <button

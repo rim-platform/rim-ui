@@ -24,6 +24,7 @@ import {
 import type { WorkspaceStateEntryGql, SetWorkspaceStateInput } from "../index";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { toast } from "../../../shared/toast";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { useIsGuest } from "../../workspaces/api/useMyServerRole";
 import { stateKeyProblem } from "../stateKeyRules";
 
@@ -485,10 +486,12 @@ export function WorkspaceStateSettings({ serverId }: WorkspaceStateSettingsProps
       <div>
         <h2 className="text-base font-semibold text-rim-text">Workspace State</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Named values this workspace keeps, such as a release freeze switch or a counter. Macros,
-          pipelines and plugins can read and change them. An entry belongs to the workspace or only
-          to you, and can expire.
+          Named values this workspace keeps, such as a release freeze switch or a counter, that
+          macros, pipelines and plugins can read and change.
         </p>
+        <MoreInfo>
+          <p>An entry belongs to the workspace or only to you, and can expire.</p>
+        </MoreInfo>
       </div>
 
       {/* Controls row */}

@@ -27,6 +27,7 @@ import { AgentGrantsPicker } from "./AgentGrantsPicker";
 import { REFUSED_LINE } from "./AgentProgramDialog";
 import { AgentSignInDialog } from "./AgentSignInDialog";
 import { offerLine, presetRowState, type PresetRowState } from "./catalogRows";
+import { ClaudeCodeAutoAdd } from "./ClaudeCodeAutoAdd";
 import { BRIDGE_SWITCH_LABEL, ConnectedStep } from "./ConnectedStep";
 import { useGrantSources, useGrantsToSave } from "./grantsPickerData";
 import type { ProgramFacts } from "./programLookup";
@@ -331,9 +332,13 @@ function RimConnect({
   );
 }
 
+/** The tool whose settings file RIM can write for the person. */
+const AUTO_ADD_TOOL_ID = "claude-code";
+
 /**
  * The Connect step when the person runs the agent: the bridge switch while it is off, the choice
- * of reusing an unfinished agent, then the address, the token and the setup.
+ * of reusing an unfinished agent, then the address, the token and the setup; on the desktop app,
+ * for Claude Code, first the offer to add it to Claude Code's settings.
  */
 function SelfConnect({
   tool,
@@ -342,6 +347,8 @@ function SelfConnect({
   shown,
   candidate,
   onGetToken,
+  autoAdd,
+  onConnected,
 }: {
   tool: AddAgentTool;
   status: AgentBridgeStatus | null;
@@ -351,6 +358,10 @@ function SelfConnect({
   candidate: ConnectedAgent | undefined;
   /** Shows a token: a new one for `reuseId`, or for a new agent when it is `null`. */
   onGetToken: (reuseId: string | null) => void;
+  /** Whether to offer adding the agent to the tool's settings file for the person. */
+  autoAdd: boolean;
+  /** Goes on to Access once the agent has connected after that. */
+  onConnected: () => void;
 }) {
   const [reuse, setReuse] = useState(true);
   if (status === null) {
@@ -382,12 +393,18 @@ function SelfConnect({
     );
   }
   if (shown) {
+    const address = `http://127.0.0.1:${status.port}/mcp`;
+    const manual = (
+      <ConnectedStep name={shown.name} token={shown.token} address={address} toolId={tool.id} />
+    );
+    if (!autoAdd) return manual;
     return (
-      <ConnectedStep
-        name={shown.name}
+      <ClaudeCodeAutoAdd
+        address={address}
         token={shown.token}
-        address={`http://127.0.0.1:${status.port}/mcp`}
-        toolId={tool.id}
+        agentId={shown.agentId}
+        onConnected={onConnected}
+        manual={manual}
       />
     );
   }
@@ -676,6 +693,13 @@ export function AddAgentWizard({
     agentId === null ? undefined : s.agents.find((agent) => agent.id === agentId),
   );
 
+  const shownAgentId = shown?.agentId ?? null;
+  const autoConnected = useCallback(() => {
+    if (shownAgentId === null) return;
+    setAgentId(shownAgentId);
+    setStep("access");
+  }, [shownAgentId]);
+
   const counter = (
     <p className="mb-1 text-xs text-rim-text-faint">
       Step {index + 1} of {steps.length}
@@ -779,6 +803,8 @@ export function AddAgentWizard({
               shown={shown}
               candidate={candidate}
               onGetToken={getToken}
+              autoAdd={facts !== null && tool.id === AUTO_ADD_TOOL_ID}
+              onConnected={autoConnected}
             />
           )}
         </div>

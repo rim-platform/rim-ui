@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
@@ -41,6 +42,25 @@ vi.mock("../workspaces/api/useCurrentUser", () => ({
   }),
 }));
 vi.mock("../../core/tauri/safeInvoke", () => ({ safeInvoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async () => null),
+  isTauri: () => false,
+}));
+vi.mock("../updater/components/AboutLogFolder", () => ({
+  AboutLogFolder: () => <button type="button">Open log folder</button>,
+}));
+vi.mock("../updater/components/AboutNotices", () => ({
+  AboutNotices: () => <p>Third-party licences</p>,
+}));
+vi.mock("../updater/components/AboutUpdates", () => ({
+  AboutVersion: () => <p>Version 9.9.9</p>,
+  AboutUpdates: () => <button type="button">Check for updates</button>,
+}));
+vi.mock("../updater/components/AboutServer", () => ({
+  AboutServerVersion: () => <p>Server 8.8.8</p>,
+  AboutServerApiBanner: () => null,
+  AboutServerFeatures: () => null,
+}));
 vi.mock("../plugins/registry/components/RegistryNotes", () => ({ RegistryNotes: () => null }));
 vi.mock("../plugins/registry/signing", () => ({
   usePluginSigning: () => ({ canSign: false, identity: undefined }),
@@ -86,6 +106,7 @@ vi.mock("../../shared/toast", () => ({
 import { PluginSettingsPage } from "../plugins/components/PluginSettingsPage";
 import { usePluginList } from "../plugins/api/usePluginList";
 import type { PluginInfo } from "../plugins/types";
+import { queryKeys } from "../../core/query/keys";
 import { KeyIdentitySettings } from "../key-identity/components/KeyIdentitySettings";
 import { RelayIdentitySettings } from "../key-identity/components/RelayIdentitySettings";
 import { WorkspaceNameSettings } from "./components/WorkspaceNameSettings";
@@ -98,15 +119,40 @@ import {
   ServerMemberRoleGql,
   WorkspaceInviteState,
 } from "../../core/graphql/generated/schema-types";
-import { workspaceMembers } from "../conversations/__fixtures__/conversations";
 import { BotsSettings } from "../bots/components/BotsSettings";
 import { useAuthStore } from "../auth/state/useAuthStore";
-import { queryKeys } from "../../core/query/keys";
-import { WORKSPACE_RENAME } from "../updater/api/serverCapabilities";
 import { useWorkspaceStore } from "../workspaces/state/useWorkspaceStore";
 import { serverInfoQueryClient } from "../../test/serverInfo";
-import { routeRequests } from "../conversations/__fixtures__/conversations";
-import { BOT_EVENTS, INCOMING_WEBHOOKS, WEBHOOK_FORMATS } from "../updater/api/serverCapabilities";
+import {
+  baseReadHandlers,
+  routeRequests,
+  workspaceMembers,
+} from "../conversations/__fixtures__/conversations";
+import { AboutRim } from "./components/AboutRim";
+import { AccountSettings } from "./components/AccountSettings";
+import { LanguageTimeSettings } from "./components/LanguageTimeSettings";
+import { ModerationSettings } from "./components/ModerationSettings";
+import { ProfileSettings } from "./components/ProfileSettings";
+import { AgentSettingsPanel } from "../agent/settings/AgentSettingsPanel";
+import { KeyboardShortcutsSettings } from "../commands/components/KeyboardShortcutsSettings";
+import { UserCommandSettings } from "../commands/components/UserCommandSettings";
+import { DesktopSettings } from "../desktop-shell/components/DesktopSettings";
+import { DmSettings } from "../dm-policy/components/DmSettings";
+import { EmojiManagement } from "../emoji/components/EmojiManagement";
+import { InstanceModerationSettings } from "../instance-moderation/components/InstanceModerationSettings";
+import { MacroSettings } from "../macros/components/MacroSettings";
+import { MessageDisplaySettings } from "../messages/components/MessageDisplaySettings";
+import { NotificationSettings } from "../notifications/components/NotificationSettings";
+import { PipelineSettings } from "../pipelines/components/PipelineSettings";
+import { PluginDevSettings } from "../plugins/components/PluginDevSettings";
+import { ContactsSettings } from "../relay/components/ContactsSettings";
+import { WorkspaceStateSettings } from "../workspace-state/components/WorkspaceStateSettings";
+import {
+  BOT_EVENTS,
+  INCOMING_WEBHOOKS,
+  WEBHOOK_FORMATS,
+  WORKSPACE_RENAME,
+} from "../updater/api/serverCapabilities";
 
 /**
  * The text of a rendered tab as a person sees it before opening anything: every `<details>`
@@ -175,6 +221,59 @@ async function renderBots(bots: unknown[]): Promise<HTMLElement> {
   const { container } = render(ui);
   await screen.findByText("No incoming webhooks.");
   return container;
+}
+
+/**
+ * Renders a tab for a signed-in moderator of workspace `ws-1` on a server that offers every
+ * feature, and gives the tab time to load what it asks for.
+ *
+ * @param tab - The tab to render.
+ * @returns The element holding the rendered tab.
+ */
+async function renderTab(tab: ReactElement): Promise<HTMLElement> {
+  routeRequests(requestMock, {
+    "query Server(": () => ({ server: { id: "ws-1", name: "Acme", viewerRole: "MODERATOR" } }),
+    "query ServerBans": () => ({ serverBans: [] }),
+    "query MessageReports": () => ({
+      messageReports: { items: [], next: null, pageInfo: { hasNext: false, hasPrev: false } },
+    }),
+    ...baseReadHandlers,
+  });
+  const qc = serverInfoQueryClient();
+  qc.setQueryData(queryKeys.me, {
+    id: "u1",
+    username: "alice",
+    displayName: "Alice",
+    avatarUrl: null,
+    statusText: null,
+    bio: null,
+    principalId: null,
+    handle: null,
+  });
+  qc.setQueryData(queryKeys.server("ws-1"), {
+    id: "ws-1",
+    name: "Acme",
+    viewerRole: ServerMemberRoleGql.MODERATOR,
+  });
+  let container!: HTMLElement;
+  await act(async () => {
+    container = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{tab}</MemoryRouter>
+      </QueryClientProvider>,
+    ).container;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  });
+  return container;
+}
+
+/** A tab that shows a one-sentence intro: Row.budget for a simple one. */
+const SIMPLE_BUDGET = 600;
+/** The same for a tab with several sections. */
+const TAB_BUDGET = 1000;
+
+function tabRow(tab: string, budget: number, element: () => ReactElement): Row {
+  return { tab, budget, render: () => renderTab(element()) };
 }
 
 const OWN_KEYS = {
@@ -364,6 +463,27 @@ const ROWS: Row[] = [
       return container;
     },
   },
+  tabRow("profile", TAB_BUDGET, () => <ProfileSettings />),
+  tabRow("account & devices", TAB_BUDGET, () => (
+    <AccountSettings onNavigateToWorkspace={vi.fn()} />
+  )),
+  tabRow("language & time", SIMPLE_BUDGET, () => <LanguageTimeSettings />),
+  tabRow("desktop", SIMPLE_BUDGET, () => <DesktopSettings />),
+  tabRow("contacts", SIMPLE_BUDGET, () => <ContactsSettings />),
+  tabRow("messages", TAB_BUDGET, () => <MessageDisplaySettings />),
+  tabRow("direct messages", SIMPLE_BUDGET, () => <DmSettings />),
+  tabRow("notifications", TAB_BUDGET, () => <NotificationSettings />),
+  tabRow("emoji", SIMPLE_BUDGET, () => <EmojiManagement serverId="ws-1" />),
+  tabRow("keyboard & shortcuts", TAB_BUDGET, () => <KeyboardShortcutsSettings />),
+  tabRow("commands", TAB_BUDGET, () => <UserCommandSettings />),
+  tabRow("macros", TAB_BUDGET, () => <MacroSettings />),
+  tabRow("pipelines", TAB_BUDGET, () => <PipelineSettings />),
+  tabRow("assistant", TAB_BUDGET, () => <AgentSettingsPanel />),
+  tabRow("workspace moderation", TAB_BUDGET, () => <ModerationSettings serverId="ws-1" />),
+  tabRow("instance moderation", TAB_BUDGET, () => <InstanceModerationSettings />),
+  tabRow("state", SIMPLE_BUDGET, () => <WorkspaceStateSettings serverId="ws-1" />),
+  tabRow("plugin development", TAB_BUDGET, () => <PluginDevSettings />),
+  tabRow("about", SIMPLE_BUDGET, () => <AboutRim />),
   {
     tab: "security, this device holds the identity key",
     budget: 1500,

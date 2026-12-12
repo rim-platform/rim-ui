@@ -24,6 +24,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Add an agent can add RIM to Claude Code's settings for you, after asking, keeping a backup of
+  the file it changes.
 - Your status shows on your picture at the foot of the rail, with how long it lasts.
 - Settings has a search field: type what you're looking for and jump to it. Ctrl+F in Settings goes
   to the field.
@@ -49,6 +51,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Command titles are in sentence case, like the rest of the app; command ids are unchanged, so
   keybinds and macros keep working.
+- Every Settings tab starts with one sentence, with longer explanations under More about this, and About shows the version, the server and the links without the technology list.
 - The status bar and the conversation header show less until it's useful: keyboard status appears when you use Vim, a layout preset or a denser view, or turn it on in Keyboard & shortcuts; Ask an agent appears once you have an agent (Set up an agent… is in the conversation menu until then), and lenses move into that menu until you use one.
 - Add an agent is one step-by-step window: pick the tool, let RIM start it or run it yourself, choose what it reads, and see when it connects. Closing early leaves one unfinished agent you can finish later, never a pile of duplicates.
 - Getting started on Home has three steps that tick themselves off as you go, and joining a
