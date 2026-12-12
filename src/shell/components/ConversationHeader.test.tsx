@@ -825,6 +825,18 @@ describe("ConversationHeader — shown when relevant", () => {
     expect(runCommandFromClick).toHaveBeenCalledWith("agents.connect_agent");
   });
 
+  it("still offers Set up an agent… while the only agent's setup isn't finished", async () => {
+    useConnectedAgentsStore.setState({ agents: [{ ...AN_AGENT, setupPending: true }] });
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+
+    await screen.findByRole("button", { name: /^Search in/ });
+    expect(screen.queryByRole("button", { name: /^Ask an agent/ })).toBeNull();
+    await openMenu();
+    expect(await screen.findByRole("menuitem", { name: "Set up an agent…" })).toBeInTheDocument();
+    useConnectedAgentsStore.setState({ agents: [] });
+  });
+
   it("does not offer Set up an agent… on the web", async () => {
     serveConversation(makeConversation({ title: "general" }));
     platform.value = "web";
