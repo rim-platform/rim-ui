@@ -163,13 +163,11 @@ export function BotsSettings({ serverId }: { serverId: string }) {
           </Button>
         </div>
         <p className="text-sm text-rim-text-muted">
-          A bot is an account for a program, with its own tokens.
+          A bot is an account for a program, with its own tokens. It only reads and posts in
+          channels you add it to, and never joins encrypted conversations.
         </p>
         <MoreInfo>
-          <p>
-            It only reads and posts in channels you add it to, and it never joins encrypted
-            conversations. Whoever runs it decides where and with which model.
-          </p>
+          <p>Whoever runs it decides where and with which model.</p>
         </MoreInfo>
         {full && (
           <p className="text-xs text-rim-text-faint">

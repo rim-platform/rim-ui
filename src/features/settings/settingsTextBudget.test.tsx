@@ -52,6 +52,8 @@ vi.mock("../../shared/toast", () => ({
 }));
 
 import { PluginSettingsPage } from "../plugins/components/PluginSettingsPage";
+import { usePluginList } from "../plugins/api/usePluginList";
+import type { PluginInfo } from "../plugins/types";
 import { BotsSettings } from "../bots/components/BotsSettings";
 import { serverInfoQueryClient } from "../../test/serverInfo";
 import { routeRequests } from "../conversations/__fixtures__/conversations";
@@ -74,6 +76,58 @@ function visibleText(container: HTMLElement): string {
   return (clone.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
+function makePlugin(overrides: Partial<PluginInfo>): PluginInfo {
+  return {
+    plugin_id: "dev.example.test",
+    manifest_id: "dev.example.test",
+    display_name: "Test Plugin",
+    version: "1.0.0",
+    description: "A test plugin",
+    author: "Test Author",
+    enabled: false,
+    capabilities: [],
+    approved_capabilities: [],
+    approved_ai_commands: [],
+    ai_callable_commands: [],
+    ai_consent_required: false,
+    fingerprint_changed: false,
+    ...overrides,
+  };
+}
+
+function bot(n: number) {
+  return {
+    userId: `bot-${n}`,
+    serverId: "ws-1",
+    name: `Bot ${n}`,
+    runBy: `Team ${n}`,
+    readsGoTo: `Server ${n}`,
+    addedByName: "Ivana",
+    createdAt: "2026-11-01T00:00:00Z",
+    deactivatedAt: null,
+  };
+}
+
+async function renderBots(bots: unknown[]): Promise<HTMLElement> {
+  routeRequests(requestMock, {
+    "query Bots(": () => ({ bots }),
+    "query IncomingWebhooks(": () => ({ incomingWebhooks: [] }),
+    "query WebhookFormats(": () => ({ webhookFormats: [] }),
+  });
+  const qc = serverInfoQueryClient(
+    {},
+    { capabilities: [INCOMING_WEBHOOKS, WEBHOOK_FORMATS, BOT_EVENTS] },
+  );
+  const ui: ReactElement = (
+    <QueryClientProvider client={qc}>
+      <BotsSettings serverId="ws-1" />
+    </QueryClientProvider>
+  );
+  const { container } = render(ui);
+  await screen.findByText("No incoming webhooks.");
+  return container;
+}
+
 interface Row {
   /** The tab's name in failure messages. */
   tab: string;
@@ -94,26 +148,45 @@ const ROWS: Row[] = [
     },
   },
   {
+    tab: "plugins, two installed",
+    budget: 1500,
+    render: async () => {
+      vi.mocked(usePluginList).mockReturnValue({
+        data: [
+          makePlugin({
+            plugin_id: "chat.rim.github-prs",
+            display_name: "GitHub Pull Requests",
+            runtime_kind: "WebSandboxed",
+            source: {
+              kind: "link",
+              url: "https://plugins.example.com/prs.rimbundle",
+              sha256: "ab",
+            },
+          }),
+          makePlugin({ plugin_id: "chat.rim.k8s-pods", display_name: "Kubernetes Pods" }),
+        ],
+        isLoading: false,
+      } as ReturnType<typeof usePluginList>);
+      const { container } = render(<PluginSettingsPage />);
+      await screen.findByText("Kubernetes Pods");
+      return container;
+    },
+  },
+  {
     tab: "bots",
     budget: 1500,
     render: async () => {
-      routeRequests(requestMock, {
-        "query Bots(": () => ({ bots: [] }),
-        "query IncomingWebhooks(": () => ({ incomingWebhooks: [] }),
-        "query WebhookFormats(": () => ({ webhookFormats: [] }),
-      });
-      const qc = serverInfoQueryClient(
-        {},
-        { capabilities: [INCOMING_WEBHOOKS, WEBHOOK_FORMATS, BOT_EVENTS] },
-      );
-      const ui: ReactElement = (
-        <QueryClientProvider client={qc}>
-          <BotsSettings serverId="ws-1" />
-        </QueryClientProvider>
-      );
-      const { container } = render(ui);
+      const container = await renderBots([]);
       await screen.findByText("No bots yet.");
-      await waitFor(() => expect(screen.getByText("Incoming webhooks")).toBeInTheDocument());
+      return container;
+    },
+  },
+  {
+    tab: "bots, two bots",
+    budget: 1500,
+    render: async () => {
+      const container = await renderBots([bot(1), bot(2)]);
+      await screen.findByText("Bot 2");
       return container;
     },
   },

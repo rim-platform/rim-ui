@@ -127,8 +127,9 @@ describe("BotsSettings", () => {
     expect(more).not.toHaveAttribute("open");
     fireEvent.click(within(more).getByText("More about this"));
     expect(more).toHaveAttribute("open");
-    expect(within(more).getByText(/it never joins encrypted conversations/)).toBeInTheDocument();
     expect(within(more).getByText(/decides where and with which model/)).toBeInTheDocument();
+    expect(more).not.toHaveTextContent("encrypted conversations");
+    expect(screen.getByText(/never joins encrypted conversations/)).toBeVisible();
     const row = (await screen.findByText("Bot 1")).closest("li")!;
     expect(within(row).getByTestId("bot-badge")).toBeInTheDocument();
     expect(within(row).getByText("Team 1")).toBeInTheDocument();
