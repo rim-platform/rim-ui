@@ -15,9 +15,14 @@ import { toast } from "../../../shared/toast";
 interface LensPickerProps {
   serverId: string;
   conversationId: string;
+  /**
+   * Whether to show the header button. Without it the picker still opens from the
+   * conversation menu, below the header's right edge.
+   */
+  showButton?: boolean;
 }
 
-export function LensPicker({ serverId, conversationId }: LensPickerProps) {
+export function LensPicker({ serverId, conversationId, showButton = true }: LensPickerProps) {
   const pickerOpen = useLensStore((s) => s.lensPickerOpen);
   const setPickerOpen = useLensStore((s) => s.setLensPickerOpen);
   const activeLensId = useLensStore((s) => s.activeLenses[conversationId] ?? null);
@@ -27,28 +32,30 @@ export function LensPicker({ serverId, conversationId }: LensPickerProps) {
 
   return (
     <>
-      <HoverTooltip
-        content={
-          <span className="text-xs text-rim-text whitespace-nowrap">
-            Lenses: filtered views of this channel
-          </span>
-        }
-      >
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => setPickerOpen(!pickerOpen)}
-          aria-label="Lenses: filtered views of this channel"
-          className={cn(
-            "rounded-lg p-1.5 transition",
-            activeLensId
-              ? "bg-rim-accent/10 text-rim-accent hover:bg-rim-accent/20"
-              : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
-          )}
+      {showButton && (
+        <HoverTooltip
+          content={
+            <span className="text-xs text-rim-text whitespace-nowrap">
+              Lenses: filtered views of this channel
+            </span>
+          }
         >
-          <SlidersHorizontal className="h-4 w-4" />
-        </button>
-      </HoverTooltip>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setPickerOpen(!pickerOpen)}
+            aria-label="Lenses: filtered views of this channel"
+            className={cn(
+              "rounded-lg p-1.5 transition",
+              activeLensId
+                ? "bg-rim-accent/10 text-rim-accent hover:bg-rim-accent/20"
+                : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
+            )}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+        </HoverTooltip>
+      )}
 
       {pickerOpen && (
         <LensPickerDropdown
@@ -106,7 +113,10 @@ function LensPickerDropdown({
   // Position below trigger
   useEffect(() => {
     const trigger = triggerRef.current;
-    if (!trigger) return;
+    if (!trigger) {
+      setPosition({ top: 48, left: Math.max(8, window.innerWidth - 268) });
+      return;
+    }
     const rect = trigger.getBoundingClientRect();
     setPosition({
       top: rect.bottom + 4,

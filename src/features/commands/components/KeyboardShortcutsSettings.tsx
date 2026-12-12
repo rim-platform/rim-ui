@@ -1,3 +1,5 @@
+import { ToggleSwitch } from "../../settings/components/ToggleSwitch";
+import { useStatusBarPrefsStore } from "../../../shell/state/useStatusBarPrefsStore";
 import { KeybindSettings } from "./KeybindSettings";
 import { KeyboardSettings } from "./KeyboardSettings";
 
@@ -15,7 +17,25 @@ export function KeyboardShortcutsSettings() {
         </p>
       </div>
       <KeybindSettings />
+      <StatusBarRow />
       <KeyboardSettings />
+    </div>
+  );
+}
+
+/** The switch for the keyboard status in the status bar. */
+function StatusBarRow() {
+  const show = useStatusBarPrefsStore((s) => s.showKeyboardStatus);
+  const setShow = useStatusBarPrefsStore((s) => s.setShowKeyboardStatus);
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <p className="text-sm font-medium text-rim-text">Show keyboard status</p>
+        <p className="text-xs text-rim-text-muted">
+          NAVIGATE or COMPOSE and the shortcut context in the status bar.
+        </p>
+      </div>
+      <ToggleSwitch checked={show} onChange={setShow} label="Show keyboard status" />
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { useRef, useEffect, useCallback } from "react";
-import { ArrowLeft, Hash, Pin, Search, Sparkles, UserPlus } from "lucide-react";
+import { ArrowLeft, Bot, Hash, Pin, Search, UserPlus } from "lucide-react";
 
+import { useLensStore } from "../../features/lenses/state/useLensStore";
+import { useHasAgent } from "../../features/agents/hooks/useHasAgent";
 import { LensPicker } from "../../features/lenses/components/LensPicker";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useWorkspace } from "../../features/workspaces/api/useWorkspace";
@@ -95,6 +97,11 @@ function SelectedConversationHeader() {
   const { data: conversation } = useConversation(workspaceId, conversationId);
   const isChannel = conversation?.conversationType === ConversationTypeEnum.CHANNEL;
   const narrow = useShellWidth() === "narrow";
+  const hasAgent = useHasAgent();
+  const lensShown = useLensStore(
+    (s) =>
+      s.lensUsed || (conversationId ? (s.activeLenses[conversationId] ?? null) !== null : false),
+  );
 
   // A DM shows the other person's name, a group without a title its members' names.
   let displayTitle = conversation?.title ?? undefined;
@@ -279,7 +286,7 @@ function SelectedConversationHeader() {
       </div>
       {conversationId && (
         <div className="flex shrink-0 items-center gap-1">
-          {conversation && workspaceId && !viewerInvited && (
+          {conversation && workspaceId && !viewerInvited && hasAgent && (
             <AskAgentButton
               workspaceId={workspaceId}
               conversation={conversation}
@@ -288,7 +295,11 @@ function SelectedConversationHeader() {
           )}
           {canInvite && <InviteButton />}
           {isChannel && workspaceId && (
-            <LensPicker serverId={workspaceId} conversationId={conversationId} />
+            <LensPicker
+              serverId={workspaceId}
+              conversationId={conversationId}
+              showButton={lensShown}
+            />
           )}
           {isChannel && <PinnedMessagesButton />}
           {!viewerInvited && (
@@ -386,7 +397,7 @@ function AskAgentButton({
         aria-label={label}
         className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
       >
-        <Sparkles className="h-4 w-4" />
+        <Bot className="h-4 w-4" />
         {!narrow && <span>Ask an agent</span>}
       </button>
     </HoverTooltip>
