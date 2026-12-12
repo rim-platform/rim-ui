@@ -11,6 +11,7 @@ import { WorkspaceMemberDirectory } from "../../features/workspaces/components/W
 import { NewChannelDialog } from "../../features/conversations/components/NewChannelDialog";
 import { NewMessagePicker } from "../../features/conversations/components/NewMessagePicker";
 import { useConversationDialogStore } from "../../features/conversations/state/useConversationDialogStore";
+import { useIsDirectSpace } from "../../features/relay/state/useRelayStore";
 import { useShellStore } from "../state/useShellStore";
 
 export function ToolPanel() {
@@ -29,6 +30,7 @@ export function ToolPanel() {
   const isGuest = useIsGuest(workspaceId ?? undefined);
   // The members panel takes over the tool panel while a conversation is open in the inbox.
   const isOwner = useIsOwner(workspaceId ?? undefined);
+  const inDirectSpace = useIsDirectSpace(workspaceId);
   const showMembers =
     membersOpen && activePanel === "inbox" && Boolean(workspaceId && selectedConversationId);
   const showDirectory = !showMembers && directoryOpen && activePanel === "inbox" && !isGuest;
@@ -68,7 +70,7 @@ export function ToolPanel() {
                     <Users className="h-4 w-4" />
                   </button>
                 )}
-                {isOwner && workspaceId && (
+                {isOwner && !inDirectSpace && workspaceId && (
                   <button
                     type="button"
                     onClick={() => useConversationDialogStore.getState().openInvite(workspaceId)}

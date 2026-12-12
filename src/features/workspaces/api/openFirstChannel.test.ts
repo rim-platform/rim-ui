@@ -7,11 +7,13 @@ vi.mock("../../conversations/api/useChannels", async (importOriginal) => ({
 }));
 
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useWorkspaceStore } from "../state/useWorkspaceStore";
 import { openFirstChannel } from "./openFirstChannel";
 
 beforeEach(() => {
   vi.clearAllMocks();
   useShellStore.getState().reset();
+  useWorkspaceStore.getState().setWorkspaceId("ws-1");
 });
 
 describe("openFirstChannel", () => {
@@ -37,6 +39,26 @@ describe("openFirstChannel", () => {
   it("leaves the selection alone in a workspace without channels", async () => {
     fetchChannels.mockResolvedValue({ items: [] });
     await openFirstChannel("ws-1");
+    expect(useShellStore.getState().selectedConversationId).toBeNull();
+  });
+
+  it("leaves the selection alone when the person moved on before the list came", async () => {
+    let answer: (page: unknown) => void = () => {};
+    fetchChannels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const opening = openFirstChannel("ws-1");
+    useShellStore.getState().setSelectedConversationId("picked");
+    answer({ items: [{ id: "general", archivedAt: null }] });
+    await opening;
+    expect(useShellStore.getState().selectedConversationId).toBe("picked");
+  });
+
+  it("leaves the selection alone when another workspace was opened meanwhile", async () => {
+    let answer: (page: unknown) => void = () => {};
+    fetchChannels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const opening = openFirstChannel("ws-1");
+    useWorkspaceStore.getState().setWorkspaceId("ws-2");
+    answer({ items: [{ id: "general", archivedAt: null }] });
+    await opening;
     expect(useShellStore.getState().selectedConversationId).toBeNull();
   });
 });
