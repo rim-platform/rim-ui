@@ -23,6 +23,7 @@ import { useAuthStore } from "../../auth/state/useAuthStore";
 import type { GeneratedMacro } from "../runtime/useMacroAgent";
 import { AiMacroBuilder } from "./AiMacroBuilder";
 import { MacroEditor, type MacroPrefill } from "./MacroEditor";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 
 /** The longest list of step titles a macro's row shows before it says how many more. */
 const SHOWN_STEP_TITLES = 4;
@@ -144,10 +145,15 @@ export function MacroSettings() {
       </div>
 
       <p className="text-sm text-rim-text-muted">
-        A macro is your own command, made of commands that run one after another. It works in every
-        workspace: run it from the command palette, a key, a Quick actions box on Home or by typing
-        / in the message box.
+        A macro is your own command, made of commands that run one after another, in every
+        workspace.
       </p>
+      <MoreInfo>
+        <p>
+          Run a macro from the command palette, a key, a Quick actions box on Home or by typing / in
+          the message box.
+        </p>
+      </MoreInfo>
 
       <LimitNote limit={limit} />
 

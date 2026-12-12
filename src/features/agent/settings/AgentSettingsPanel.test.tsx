@@ -189,10 +189,9 @@ describe("AgentSettingsPanel", () => {
     setup();
     expect(screen.getByRole("heading", { name: "Assistant" })).toBeInTheDocument();
     expect(
-      screen.getByText(/The assistant built into RIM: a panel \(Ctrl\+Shift\+A\)/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/The key stays in your secret vault on this device/),
+      screen.getByText(
+        /A panel \(Ctrl\+Shift\+A\) that searches.*kept in your secret vault on this device/,
+      ),
     ).toBeInTheDocument();
   });
 

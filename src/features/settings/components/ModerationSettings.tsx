@@ -5,6 +5,7 @@ import { queryKeys } from "../../../core/query/keys";
 import type { KnownServerInfo } from "../../updater/api/serverInfoApi";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { toast } from "../../../shared/toast";
 import { personName } from "../../../shared/utils/handles";
 import { formatTime } from "../../../shared/utils/formatTime";
@@ -57,9 +58,11 @@ export function ModerationSettings({ serverId }: ModerationSettingsProps) {
           Moderation
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Join requests, bans and reported messages for this workspace. Every action here is
-          recorded in the audit log.
+          Join requests, bans and reported messages for this workspace.
         </p>
+        <MoreInfo>
+          <p>Every action here is recorded in the audit log.</p>
+        </MoreInfo>
       </div>
       {canHaveLink && <JoinRequestsSection serverId={serverId} />}
       <BansList serverId={serverId} />
