@@ -109,6 +109,7 @@ export function useAgentBridge(): void {
         unlocked: isVaultUnlocked,
         pairing,
         agents: () => useConnectedAgentsStore.getState().agents,
+        seen: (id) => useConnectedAgentsStore.getState().touch(id, new Date().toISOString()),
         mcp: {
           reads: appAgentReads,
           changes: appAgentChanges,

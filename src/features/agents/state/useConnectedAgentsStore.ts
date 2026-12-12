@@ -28,6 +28,8 @@ export interface ConnectedAgent {
   commandApprovals: string[];
   /** When its grants or approvals last changed, ISO 8601; a run does not span the change. */
   scopeChangedAt?: string;
+  /** When it last made an authenticated request to the bridge, ISO 8601. */
+  lastSeenAt?: string;
   /** The project this identity reads for, or `null` for one of its own. */
   projectId: string | null;
 }
@@ -43,7 +45,12 @@ interface ConnectedAgentsState {
   setPluginApprovals: (id: string, pluginId: string, approval: PluginApproval | null) => void;
   /** Replaces the RIM commands the agent may ask to run. */
   setCommandApprovals: (id: string, commandIds: string[]) => void;
+  /** Notes that the agent was seen at `at`; a note within a minute of the last one is skipped. */
+  touch: (id: string, at: string) => void;
 }
+
+/** The least time between two stored `lastSeenAt` stamps of one agent, in milliseconds. */
+const TOUCH_INTERVAL_MS = 60_000;
 
 /** The stored shape's version: 1 added `commandApprovals`. */
 const STORE_VERSION = 1;
@@ -64,6 +71,7 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
       (agent) =>
         ({
           ...agent,
+          lastSeenAt: typeof agent.lastSeenAt === "string" ? agent.lastSeenAt : undefined,
           pluginApprovals: agent.pluginApprovals ?? {},
           commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
           projectId:
@@ -76,7 +84,7 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
 /** The programs connected to this account on this device, sealed under the account vault. */
 export const useConnectedAgentsStore = create<ConnectedAgentsState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       agents: [],
       add: (agent) => set((state) => ({ agents: [...state.agents, agent] })),
       revoke: (id) => set((state) => ({ agents: state.agents.filter((agent) => agent.id !== id) })),
@@ -121,6 +129,19 @@ export const useConnectedAgentsStore = create<ConnectedAgentsState>()(
               : agent,
           ),
         })),
+      touch: (id, at) => {
+        const agent = get().agents.find((candidate) => candidate.id === id);
+        if (!agent) return;
+        if (agent.lastSeenAt !== undefined) {
+          const elapsed = Date.parse(at) - Date.parse(agent.lastSeenAt);
+          if (elapsed < TOUCH_INTERVAL_MS) return;
+        }
+        set((state) => ({
+          agents: state.agents.map((candidate) =>
+            candidate.id === id ? { ...candidate, lastSeenAt: at } : candidate,
+          ),
+        }));
+      },
     }),
     {
       name: "rim-connected-agents",
