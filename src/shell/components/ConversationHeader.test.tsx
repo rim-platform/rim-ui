@@ -28,7 +28,10 @@ vi.mock("../../core/graphql/client", () => ({
 }));
 
 // Child surfaces with their own data needs — stubbed so only the header is exercised.
-vi.mock("../../features/lenses/components/LensPicker", () => ({ LensPicker: () => null }));
+vi.mock("../../features/lenses/components/LensPicker", () => ({
+  LensPicker: ({ showButton = true }: { showButton?: boolean }) =>
+    showButton ? <button type="button">Lens picker</button> : null,
+}));
 vi.mock("../../features/settings/components/InviteDialog", () => ({ InviteDialog: () => null }));
 vi.mock("../../features/commands/hooks/useKeybindLabel", () => ({
   useKeybindLabel: () => null,
@@ -68,6 +71,9 @@ import type { ConversationSummary } from "../../features/conversations/types";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useTopicEditStore } from "../../features/conversations/state/useTopicEditStore";
 import { useAuthStore } from "../../features/auth/state/useAuthStore";
+import { useConnectedAgentsStore } from "../../features/agents/state/useConnectedAgentsStore";
+import { useAgentProgramsStore } from "../../features/agents/state/useAgentProgramsStore";
+import { useLensStore } from "../../features/lenses/state/useLensStore";
 import { useE2eeStore } from "../../features/e2ee/state/useE2eeStore";
 import { usePresenceStore } from "../../features/presence/state/usePresenceStore";
 
@@ -715,16 +721,30 @@ describe("ConversationHeader — the commands its controls run", () => {
   });
 });
 
+const AN_AGENT = {
+  id: "agent-1",
+  name: "Claude Code",
+  tokenHash: "hash",
+  pairedAt: "2026-01-01T00:00:00Z",
+  grants: {},
+  pluginApprovals: {},
+  commandApprovals: [],
+  projectId: null,
+} as unknown as import("../../features/agents/state/useConnectedAgentsStore").ConnectedAgent;
+
 describe("ConversationHeader — Ask an agent", () => {
   beforeEach(() => {
     requestMock.mockReset();
     platform.value = "desktop";
+    useConnectedAgentsStore.setState({ agents: [AN_AGENT] });
+    useAgentProgramsStore.setState({ profiles: [] });
     useWorkspaceStore.setState({ workspaceId: "srv-1" });
     useShellStore.setState({ selectedConversationId: "conv-1" });
   });
 
   afterEach(() => {
     platform.value = "web";
+    useConnectedAgentsStore.setState({ agents: [] });
     useWorkspaceStore.setState({ workspaceId: null });
     useShellStore.getState().reset();
   });
@@ -767,5 +787,101 @@ describe("ConversationHeader — Ask an agent", () => {
 
     await screen.findByRole("button", { name: /^Search in/ });
     expect(screen.queryByRole("button", { name: /^Ask an agent/ })).toBeNull();
+  });
+});
+
+describe("ConversationHeader — shown when relevant", () => {
+  beforeEach(() => {
+    requestMock.mockReset();
+    platform.value = "desktop";
+    useConnectedAgentsStore.setState({ agents: [] });
+    useAgentProgramsStore.setState({ profiles: [] });
+    useLensStore.setState({ activeLenses: {}, lensPickerOpen: false, lensUsed: false });
+    useWorkspaceStore.setState({ workspaceId: "srv-1" });
+    useShellStore.setState({ selectedConversationId: "conv-1" });
+  });
+
+  afterEach(() => {
+    platform.value = "web";
+    useWorkspaceStore.setState({ workspaceId: null });
+    useShellStore.getState().reset();
+    useLensStore.setState({ lensUsed: false });
+  });
+
+  async function openMenu() {
+    fireEvent.click(await screen.findByRole("button", { name: "Conversation menu" }));
+  }
+
+  it("has no Ask an agent button without an agent, and offers Set up an agent… in the menu", async () => {
+    serveConversation(makeConversation({ title: "general" }));
+    vi.mocked(runCommandFromClick).mockClear();
+    vi.mocked(runCommandFromClick).mockResolvedValue({ ok: false, cancelled: true, message: "" });
+    renderHeader();
+
+    await screen.findByRole("button", { name: /^Search in/ });
+    expect(screen.queryByRole("button", { name: /^Ask an agent/ })).toBeNull();
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Set up an agent…" }));
+    expect(runCommandFromClick).toHaveBeenCalledWith("agents.connect_agent");
+  });
+
+  it("still offers Set up an agent… while the only agent's setup isn't finished", async () => {
+    useConnectedAgentsStore.setState({ agents: [{ ...AN_AGENT, setupPending: true }] });
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+
+    await screen.findByRole("button", { name: /^Search in/ });
+    expect(screen.queryByRole("button", { name: /^Ask an agent/ })).toBeNull();
+    await openMenu();
+    expect(await screen.findByRole("menuitem", { name: "Set up an agent…" })).toBeInTheDocument();
+    useConnectedAgentsStore.setState({ agents: [] });
+  });
+
+  it("does not offer Set up an agent… on the web", async () => {
+    serveConversation(makeConversation({ title: "general" }));
+    platform.value = "web";
+    renderHeader();
+    await openMenu();
+    await screen.findByRole("menuitem", { name: "Members" });
+    expect(screen.queryByRole("menuitem", { name: "Set up an agent…" })).toBeNull();
+  });
+
+  it("does not offer Set up an agent… when an agent program exists", async () => {
+    useAgentProgramsStore.setState({
+      profiles: [{ id: "p1" } as never],
+    });
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+    await openMenu();
+    await screen.findByRole("menuitem", { name: "Members" });
+    expect(screen.queryByRole("menuitem", { name: "Set up an agent…" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Ask an agent/ })).toBeInTheDocument();
+  });
+
+  it("keeps the lens picker out of the header and puts Lenses… in the menu until a lens is used", async () => {
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+    await screen.findByRole("button", { name: /^Search in/ });
+    expect(screen.queryByRole("button", { name: "Lens picker" })).toBeNull();
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Lenses…" }));
+    expect(useLensStore.getState().lensPickerOpen).toBe(true);
+  });
+
+  it("shows the lens picker in the header when the channel has an active lens", async () => {
+    useLensStore.setState({ activeLenses: { "conv-1": "lens-1" } });
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+    expect(await screen.findByRole("button", { name: "Lens picker" })).toBeInTheDocument();
+    await openMenu();
+    await screen.findByRole("menuitem", { name: "Members" });
+    expect(screen.queryByRole("menuitem", { name: "Lenses…" })).toBeNull();
+  });
+
+  it("shows the lens picker in the header after a lens was used", async () => {
+    useLensStore.setState({ lensUsed: true });
+    serveConversation(makeConversation({ title: "general" }));
+    renderHeader();
+    expect(await screen.findByRole("button", { name: "Lens picker" })).toBeInTheDocument();
   });
 });
