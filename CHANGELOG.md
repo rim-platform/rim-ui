@@ -46,6 +46,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- The sign-in page says "Sign in to RIM" and tells people without an account to ask the
+  workspace's owner for an invite.
 - **Upgrade:** the clock setting moved from Messages to Language & time.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
