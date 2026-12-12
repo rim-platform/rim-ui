@@ -59,8 +59,9 @@ export function useAgentBridge(): void {
     const pairing = createPairing({
       now: () => Date.now(),
       random: secureRandom,
-      connect: (agent) => {
+      connect: (agent, replaceId) => {
         useConnectedAgentsStore.getState().add(agent);
+        if (replaceId !== undefined) useConnectedAgentsStore.getState().revoke(replaceId);
         toast.success(`“${showInvisibleCharacters(agent.name)}” is connected`, {
           description: "It can't read anything until you choose what.",
           action: {
@@ -82,8 +83,8 @@ export function useAgentBridge(): void {
       clearTimeout: (timer) => clearTimeout(timer),
     });
     usePendingPairingStore.setState({
-      approve: (requestId) => {
-        pairing.approve(requestId).catch(() => {
+      approve: (requestId, replaceId) => {
+        pairing.approve(requestId, replaceId).catch(() => {
           logger.warn("[RIM:agents] could not connect a program");
           toast.error("RIM could not connect this program");
         });

@@ -1,0 +1,224 @@
+import { useId, useRef, useState } from "react";
+
+import { useShellStore } from "../../../shell/state/useShellStore";
+import { Button } from "../../../shared/ui/Button";
+import { DropdownMenu, type DropdownMenuItem } from "../../../shared/ui/DropdownMenu";
+import { formatRelativeTime } from "../../../shared/utils/formatTime";
+import type { AgentRow as AgentRowData } from "../runtime/agentRows";
+import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
+import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
+import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { AgentDetail, grantSummary } from "./AgentDetail";
+
+/** What a row's buttons and menu ask of the page. */
+export interface AgentRowActions {
+  chooseReads: (agent: ConnectedAgent) => void;
+  openRecord: (agent: ConnectedAgent) => void;
+  openRuns: (agent: ConnectedAgent) => void;
+  signIn: (profile: AgentProgramProfile) => void;
+  editProgram: (profile: AgentProgramProfile) => void;
+  /** Asks before removing the row's program, or disconnecting its agent when it has none. */
+  remove: (row: AgentRowData) => void;
+  /** Disconnects the identity a program reads with in one project. */
+  disconnectInProject: (agentId: string, name: string, projectName: string) => void;
+}
+
+/** The row's status line: what it reads, then whether and when it was used. */
+function agentStatusLine(row: AgentRowData): string {
+  if (!row.agent) return "Not connected";
+  const used = row.sessionRunning
+    ? "Session running"
+    : row.lastUsedAt !== null
+      ? `Last used ${formatRelativeTime(row.lastUsedAt)}`
+      : "Not used yet";
+  return `${grantSummary(row.agent)} · ${used}`;
+}
+
+/**
+ * One agent in Settings › Agents: its name, who starts it, its status, the projects it reads
+ * for, and its actions. Its name toggles its detail, shown under it.
+ *
+ * @param row - The agent and the program RIM starts for it.
+ * @param expanded - Whether its detail is open.
+ * @param onToggle - Opens or closes its detail.
+ * @param signInOffered - Whether its program can be signed in to.
+ * @param programMissing - Whether RIM can't find its program on this computer.
+ * @param actions - What its buttons and menu ask of the page.
+ */
+export function AgentRow({
+  row,
+  expanded,
+  onToggle,
+  signInOffered,
+  programMissing,
+  actions,
+}: {
+  row: AgentRowData;
+  expanded: boolean;
+  onToggle: () => void;
+  signInOffered: boolean;
+  programMissing: boolean;
+  actions: AgentRowActions;
+}) {
+  const { agent, profile } = row;
+  const name = showInvisibleCharacters(agent?.name ?? profile?.name ?? "");
+  const detailId = useId();
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+
+  const items: DropdownMenuItem[] = [
+    ...(agent
+      ? [
+          { id: "record", label: "What it was given", onSelect: () => actions.openRecord(agent) },
+          { id: "runs", label: "Its runs", onSelect: () => actions.openRuns(agent) },
+        ]
+      : []),
+    ...(profile && agent && signInOffered
+      ? [{ id: "sign-in", label: "Sign in", onSelect: () => actions.signIn(profile) }]
+      : []),
+    ...(profile
+      ? [{ id: "edit", label: "Edit program…", onSelect: () => actions.editProgram(profile) }]
+      : []),
+    {
+      id: "remove",
+      label: profile ? "Remove" : "Disconnect",
+      danger: true,
+      separatorBefore: true,
+      onSelect: () => actions.remove(row),
+    },
+  ];
+
+  return (
+    <li className="space-y-2">
+      <div className="rounded-lg border border-rim-line bg-rim-panel px-4 py-3">
+        <div className="flex flex-wrap items-start gap-3">
+          {agent ? (
+            <button
+              type="button"
+              data-agent-toggle
+              aria-expanded={expanded}
+              aria-controls={expanded ? detailId : undefined}
+              onClick={onToggle}
+              className="min-w-0 flex-1 basis-48 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+            >
+              <RowHead name={name} row={row} />
+            </button>
+          ) : (
+            <div className="min-w-0 flex-1 basis-48">
+              <RowHead name={name} row={row} />
+            </div>
+          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {agent && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={`Choose what ${name} reads`}
+                onClick={() => actions.chooseReads(agent)}
+              >
+                Choose what it reads
+              </Button>
+            )}
+            <Button
+              ref={menuRef}
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label={`More actions for ${name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuAt !== null}
+              onClick={() => {
+                if (menuAt) {
+                  setMenuAt(null);
+                  return;
+                }
+                const rect = menuRef.current?.getBoundingClientRect();
+                setMenuAt({ x: rect?.left ?? 0, y: rect?.bottom ?? 0 });
+              }}
+            >
+              ⋯
+            </Button>
+          </div>
+        </div>
+
+        {row.projects.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-rim-text-muted">
+            <span>Also reads for projects:</span>
+            {row.projects.map((project) => {
+              const projectName = showInvisibleCharacters(project.projectName);
+              return (
+                <span key={project.agentId} className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={`Settings of ${projectName}`}
+                    onClick={() =>
+                      useShellStore.getState().setMainSurface({
+                        kind: "project",
+                        id: project.projectId,
+                        page: "settings",
+                      })
+                    }
+                    className="break-words rounded text-rim-text hover:text-rim-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+                  >
+                    {projectName}
+                  </button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Disconnect ${name} in ${projectName}`}
+                    onClick={() => actions.disconnectInProject(project.agentId, name, projectName)}
+                  >
+                    Disconnect
+                  </Button>
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        {programMissing && profile && (
+          <p className="mt-2 break-words text-[13px] text-rim-warm">
+            RIM can&apos;t find {profile.program} on this computer. Install it under More, or choose
+            Edit program… to point at the one you installed.
+          </p>
+        )}
+      </div>
+
+      {expanded && agent && (
+        <div id={detailId}>
+          <AgentDetail agent={agent} />
+        </div>
+      )}
+
+      {menuAt && (
+        <DropdownMenu
+          label={`Actions for ${name}`}
+          position={menuAt}
+          anchorRef={menuRef}
+          closeOnSelect
+          onClose={() => setMenuAt(null)}
+          items={items}
+        />
+      )}
+    </li>
+  );
+}
+
+/** A row's name with its tag, and its status line. */
+function RowHead({ name, row }: { name: string; row: AgentRowData }) {
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-2">
+        <span title={name} className="truncate text-sm font-medium text-rim-text">
+          {name}
+        </span>
+        <span className="shrink-0 rounded-full border border-rim-line px-2 text-xs text-rim-text-muted">
+          {row.startedBy === "rim" ? "Started by RIM" : "Started outside RIM"}
+        </span>
+      </span>
+      <span className="block text-[13px] text-rim-text-muted">{agentStatusLine(row)}</span>
+    </>
+  );
+}

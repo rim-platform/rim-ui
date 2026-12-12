@@ -5,10 +5,13 @@ import { useKeybindLabel } from "../../features/commands/hooks/useKeybindLabel";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useAppDialogStore } from "../../features/commands/state/useAppDialogStore";
 import { useCurrentUser } from "../../features/workspaces/api/useCurrentUser";
+import { getStatusExpiry } from "../../features/settings/state/statusExpiry";
+import { usePresenceStore } from "../../features/presence/state/usePresenceStore";
 import { Avatar } from "../../shared/ui/Avatar";
 import { cn } from "../../shared/ui/cn";
 import { DropdownMenu } from "../../shared/ui/DropdownMenu";
 import { HoverTooltip } from "../../shared/ui/HoverTooltip";
+import { formatDateTime, formatTimeOfDay } from "../../shared/utils/formatTime";
 import { useShellStore } from "../state/useShellStore";
 
 /**
@@ -85,10 +88,31 @@ function SettingsButton() {
   );
 }
 
+const LEADING_EMOJI = /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u;
+
+/** The name, the status and when it ends, as the avatar button's label. */
+function avatarLabel(name: string, statusText: string | null | undefined): string {
+  if (!statusText) return name;
+  let label = `${name} \u00B7 ${statusText}`;
+  const expiry = getStatusExpiry();
+  const end = expiry ? new Date(expiry) : null;
+  if (end && !Number.isNaN(end.getTime())) {
+    label +=
+      end.toDateString() === new Date().toDateString()
+        ? ` \u00B7 until ${formatTimeOfDay(end)}`
+        : ` \u00B7 until ${formatDateTime(end)}`;
+  }
+  return label;
+}
+
 /** The signed-in person's avatar at the foot of the rail, opening status, settings and sign-out. */
 function UserMenu() {
   const { data: user } = useCurrentUser();
   const username = user?.username;
+  const presence = usePresenceStore((s) => (s.selfId ? s.presenceMap[s.selfId] : undefined));
+  const statusText = user?.statusText;
+  const statusEmoji = statusText?.match(LEADING_EMOJI)?.[0];
+  const label = avatarLabel(username ?? "User", statusText);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   function handleAvatarClick(e: React.MouseEvent) {
@@ -115,17 +139,26 @@ function UserMenu() {
     <div className="relative">
       <button
         type="button"
-        title={username ?? "User"}
-        aria-label={username ?? "User menu"}
+        title={label}
+        aria-label={username ? label : "User menu"}
         onClick={handleAvatarClick}
-        className="rounded-full transition hover:brightness-110"
+        className="relative rounded-full transition hover:brightness-110"
       >
         <Avatar
           url={user?.avatarUrl}
           name={user?.displayName || user?.username || "?"}
           userId={user?.id ?? "me"}
           size="md"
+          presenceStatus={presence}
         />
+        {statusEmoji && (
+          <span
+            aria-hidden
+            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rim-panel text-[10px] leading-none ring-2 ring-rim-void"
+          >
+            {statusEmoji}
+          </span>
+        )}
       </button>
 
       {menuPosition && (

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -71,6 +72,25 @@ import type {
   InstallerCatalog,
 } from "../acp/agentInstaller";
 import { AgentProgramsSection, PROGRAMS_NOTE } from "./AgentProgramsSection";
+import { canSignIn, programState, useProgramFacts, type ProgramFacts } from "./programLookup";
+
+/** What the page last knew of the programs, as the section was given it. */
+let facts: ProgramFacts | null = null;
+
+/** The section as the page renders it, with the facts the page shares with its rows. */
+function Section() {
+  const profiles = useAgentProgramsStore((s) => s.profiles);
+  const current = useProgramFacts(profiles);
+  useEffect(() => {
+    facts = current;
+  });
+  return <AgentProgramsSection facts={current} />;
+}
+
+function shared(): ProgramFacts {
+  if (!facts) throw new Error("the section is not rendered");
+  return facts;
+}
 
 const INSTALLED_CLAUDE = {
   presetId: "claude-code",
@@ -125,10 +145,6 @@ function supportedRow(name: string): HTMLElement {
   return row;
 }
 
-function programRows(): HTMLElement[] {
-  return within(screen.getByRole("list", { name: "Your agent programs" })).getAllByRole("listitem");
-}
-
 const PROFILE: AgentProgramProfile = {
   id: "p1",
   name: "Claude Code",
@@ -145,6 +161,7 @@ const PROFILE: AgentProgramProfile = {
 describe("AgentProgramsSection", () => {
   beforeEach(() => {
     platform.current = "desktop";
+    facts = null;
     useAgentProgramsStore.setState({ profiles: [] });
     useConnectedAgentsStore.setState({ agents: [] });
     runner.findAgentPrograms
@@ -169,14 +186,7 @@ describe("AgentProgramsSection", () => {
     installer.removeInstalledAgent.mockReset().mockResolvedValue(undefined);
   });
 
-  it("says starting agents needs the desktop app on the web", () => {
-    platform.current = "web";
-    render(<AgentProgramsSection />);
-    expect(screen.getByText("Starting agents needs the desktop app")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
-  });
-
-  it("lists each program with its command line, folder and whether it is found", async () => {
+  it("looks each program up, and offers sign-in only for a preset found where it was allowed", async () => {
     useAgentProgramsStore.setState({
       profiles: [
         PROFILE,
@@ -209,24 +219,16 @@ describe("AgentProgramsSection", () => {
         },
       ],
     });
-    render(<AgentProgramsSection />);
+    render(<Section />);
     expect(screen.getByText(PROGRAMS_NOTE)).toBeInTheDocument();
-    const rows = programRows();
-    await waitFor(() => expect(within(rows[0]).getByText("Not found")).toBeInTheDocument());
-    expect(within(rows[0]).getByText("claude-agent-acp")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Starts in /home/a/project")).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent("Install Claude Code above");
-    expect(
-      within(rows[0]).queryByRole("button", { name: "Sign in to Claude Code" }),
-    ).not.toBeInTheDocument();
-    expect(within(rows[1]).getByText("Found")).toBeInTheDocument();
-    expect(within(rows[1]).getByRole("button", { name: "Sign in to Gemini" })).toBeInTheDocument();
-    expect(within(rows[1]).getByText("gemini --acp")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("No default folder")).toBeInTheDocument();
-    expect(within(rows[2]).getByText('"/opt/my agent" "a b"')).toBeInTheDocument();
-    expect(within(rows[2]).queryByText(/found/iu)).not.toBeInTheDocument();
-    expect(within(rows[2]).queryByRole("button", { name: /Sign in/u })).not.toBeInTheDocument();
-    expect(within(rows[3]).getByText("Not found, add it again")).toBeInTheDocument();
+    const [claude, gemini, mine, old] = useAgentProgramsStore.getState().profiles;
+    await waitFor(() => expect(programState(claude, shared().found)).toBe("not_found"));
+    expect(canSignIn(claude, shared())).toBe(false);
+    expect(programState(gemini, shared().found)).toBe("found");
+    expect(canSignIn(gemini, shared())).toBe(true);
+    expect(programState(mine, shared().found)).toBe("unknown");
+    expect(canSignIn(mine, shared())).toBe(false);
+    expect(programState(old, shared().found)).toBe("add_again");
     expect(runner.allowedAgentPrograms).toHaveBeenCalled();
     expect(runner.findAgentPrograms).toHaveBeenCalledWith(
       expect.not.arrayContaining(["/opt/my agent"]),
@@ -236,9 +238,9 @@ describe("AgentProgramsSection", () => {
 
   it("adds a preset that is not found after pointing at Install", async () => {
     const user = userEvent.setup();
-    render(<AgentProgramsSection />);
+    render(<Section />);
     await waitFor(() => expect(runner.findAgentPrograms).toHaveBeenCalled());
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add a program" }));
     await user.click(await screen.findByRole("menuitem", { name: /Codex/u }));
     const dialog = await screen.findByRole("dialog", { name: "Add Codex" });
     expect(within(dialog).getByText(/codex-acp is not found/u)).toHaveTextContent(
@@ -260,8 +262,8 @@ describe("AgentProgramsSection", () => {
   it("adds a custom program with one argument per line, and keeps the dialog when refused", async () => {
     const user = userEvent.setup();
     runner.allowAgentProgram.mockResolvedValueOnce(false);
-    render(<AgentProgramsSection />);
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    render(<Section />);
+    await user.click(screen.getByRole("button", { name: "Add a program" }));
     await user.click(await screen.findByRole("menuitem", { name: "Custom…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a custom agent" });
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "My agent");
@@ -280,55 +282,13 @@ describe("AgentProgramsSection", () => {
     expect(runner.allowAgentProgram).toHaveBeenLastCalledWith("my-agent", ["--acp", "--model x"]);
   });
 
-  it("removes a program after asking, and disconnects its agent", async () => {
-    const user = userEvent.setup();
-    useAgentProgramsStore.setState({ profiles: [PROFILE] });
-    useConnectedAgentsStore.setState({
-      agents: [
-        {
-          id: "a1",
-          name: "Claude Code",
-          tokenHash: "h",
-          pairedAt: PROFILE.addedAt,
-          grants: {},
-          pluginApprovals: {},
-          commandApprovals: [],
-        },
-      ],
-    });
-    render(<AgentProgramsSection />);
-    await user.click(screen.getByRole("button", { name: "Remove Claude Code" }));
-    const dialog = await screen.findByRole("dialog", { name: "Remove Claude Code?" });
-    expect(dialog).toHaveTextContent("disconnects the agent it made for it");
-    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
-    expect(useAgentProgramsStore.getState().profiles).toEqual([]);
-    expect(useConnectedAgentsStore.getState().agents).toEqual([]);
-    await waitFor(() =>
-      expect(runner.forgetAgentProgram).toHaveBeenCalledWith("/usr/bin/claude-agent-acp", []),
-    );
-  });
-
-  it("says Not found when the lookup finds the program elsewhere than where it was allowed", async () => {
+  it("finds a program not found when the lookup finds it elsewhere than where it was allowed", async () => {
     useAgentProgramsStore.setState({
       profiles: [{ ...PROFILE, program: "gemini", resolvedProgram: "/opt/old/gemini" }],
     });
-    render(<AgentProgramsSection />);
-    expect(await screen.findByText("Not found")).toBeInTheDocument();
-  });
-
-  it("edits a program's name without asking again", async () => {
-    const user = userEvent.setup();
-    useAgentProgramsStore.setState({ profiles: [PROFILE] });
-    render(<AgentProgramsSection />);
-    await user.click(screen.getByRole("button", { name: "Edit Claude Code" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit Claude Code" });
-    const name = within(dialog).getByRole("textbox", { name: "Name" });
-    await user.clear(name);
-    await user.type(name, "Claude at work");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(runner.allowAgentProgram).not.toHaveBeenCalled();
-    expect(useAgentProgramsStore.getState().profiles[0].name).toBe("Claude at work");
+    render(<Section />);
+    const [profile] = useAgentProgramsStore.getState().profiles;
+    await waitFor(() => expect(programState(profile, shared().found)).toBe("not_found"));
   });
 
   describe("supported agents", () => {
@@ -343,7 +303,7 @@ describe("AgentProgramsSection", () => {
           opencode: { available: null },
         }),
       );
-      render(<AgentProgramsSection />);
+      render(<Section />);
       await waitFor(() =>
         expect(
           within(supportedRow("Codex")).getByText("0.102.0 · Apache-2.0 licence"),
@@ -407,7 +367,7 @@ describe("AgentProgramsSection", () => {
           { totalBytes: 1_200_000_000 },
         ),
       );
-      render(<AgentProgramsSection />);
+      render(<Section />);
       expect(
         await within(supportedRow("Claude Code")).findByText(
           "0.102.0 · proprietary licence · about 120 MB download",
@@ -460,7 +420,7 @@ describe("AgentProgramsSection", () => {
           },
         ),
       );
-      render(<AgentProgramsSection />);
+      render(<Section />);
       expect(
         await screen.findByText(
           "Agents installed by RIM use 1.2 GB on this computer, including Node.js 26.13.0 " +
@@ -480,7 +440,7 @@ describe("AgentProgramsSection", () => {
             finish = resolve;
           }),
       );
-      render(<AgentProgramsSection />);
+      render(<Section />);
       const install = await within(supportedRow("Codex")).findByRole("button", {
         name: "Install Codex",
       });
@@ -555,7 +515,7 @@ describe("AgentProgramsSection", () => {
       expect(await screen.findByRole("dialog", { name: "Sign in to Codex" })).toHaveTextContent(
         program,
       );
-      expect(programRows()[0]).toHaveTextContent("Installed by RIM");
+      expect(canSignIn(useAgentProgramsStore.getState().profiles[0], shared())).toBe(true);
     });
 
     it("updates an installed agent by moving its profile to the new program", async () => {
@@ -578,7 +538,7 @@ describe("AgentProgramsSection", () => {
         agent: { ...INSTALLED_CLAUDE, version: "0.6.0", program: next },
         replaced: { program: old, args: [] },
       });
-      render(<AgentProgramsSection />);
+      render(<Section />);
       await user.click(
         await within(supportedRow("Claude Code")).findByRole("button", {
           name: "Update Claude Code to 0.6.0",
@@ -597,7 +557,7 @@ describe("AgentProgramsSection", () => {
     it("does nothing when the install is declined in the system dialog", async () => {
       const user = userEvent.setup();
       installer.installAgent.mockResolvedValue({ kind: "declined" });
-      render(<AgentProgramsSection />);
+      render(<Section />);
       await user.click(
         await within(supportedRow("Goose")).findByRole("button", { name: "Install Goose" }),
       );
@@ -613,7 +573,7 @@ describe("AgentProgramsSection", () => {
     it("shows why an install failed", async () => {
       const user = userEvent.setup();
       installer.installAgent.mockRejectedValue(new Error("The download's checksum didn't match."));
-      render(<AgentProgramsSection />);
+      render(<Section />);
       await user.click(
         await within(supportedRow("Goose")).findByRole("button", { name: "Install Goose" }),
       );
@@ -625,7 +585,7 @@ describe("AgentProgramsSection", () => {
 
     it("says when the catalog can't be read, and keeps a found agent", async () => {
       installer.agentInstallerCatalog.mockRejectedValue(new Error("No connection."));
-      render(<AgentProgramsSection />);
+      render(<Section />);
       expect(await screen.findByText("No connection.")).toHaveAttribute("role", "alert");
       expect(supportedRow("Gemini CLI")).toHaveTextContent("Found on this computer");
       expect(supportedRow("Codex")).toHaveTextContent("Not available on this computer");
@@ -653,7 +613,7 @@ describe("AgentProgramsSection", () => {
       installer.agentInstallerCatalog.mockResolvedValue(
         catalog({ "claude-code": { installed: INSTALLED_CLAUDE } }),
       );
-      render(<AgentProgramsSection />);
+      render(<Section />);
       await user.click(
         await within(supportedRow("Claude Code")).findByRole("button", {
           name: "Remove Claude Code's files",
@@ -685,7 +645,7 @@ describe("AgentProgramsSection", () => {
         catalog({ "claude-code": { installed: INSTALLED_CLAUDE } }),
       );
       installer.removeInstalledAgent.mockRejectedValue(new Error("Stop its sessions first."));
-      render(<AgentProgramsSection />);
+      render(<Section />);
       await user.click(
         await within(supportedRow("Claude Code")).findByRole("button", {
           name: "Remove Claude Code's files",
@@ -767,8 +727,7 @@ describe("AgentProgramsSection", () => {
       });
 
       it("tells their profiles apart by their arguments", async () => {
-        const user = userEvent.setup();
-        render(<AgentProgramsSection />);
+        render(<Section />);
         await within(supportedRow("Codex")).findByText("Installed by RIM, 0.102.0");
         expect(
           within(supportedRow("Codex")).queryByRole("button", { name: "Add Codex" }),
@@ -776,20 +735,14 @@ describe("AgentProgramsSection", () => {
         expect(
           within(supportedRow("Gemini CLI")).queryByRole("button", { name: "Add Gemini CLI" }),
         ).toBeNull();
-        const [codex, gemini, custom] = programRows();
-        expect(within(codex).getByText("Installed by RIM")).toBeInTheDocument();
-        expect(within(gemini).getByText("Installed by RIM")).toBeInTheDocument();
-        expect(within(custom).queryByText("Installed by RIM")).not.toBeInTheDocument();
-        expect(within(custom).queryByRole("button", { name: /Sign in/u })).toBeNull();
-        await user.click(within(gemini).getByRole("button", { name: "Sign in to Gemini CLI" }));
-        expect(
-          await screen.findByRole("dialog", { name: "Sign in to Gemini CLI" }),
-        ).toBeInTheDocument();
+        expect(canSignIn(codexProfile, shared())).toBe(true);
+        expect(canSignIn(geminiProfile, shared())).toBe(true);
+        expect(canSignIn(customOnNode, shared())).toBe(false);
       });
 
       it("removes Codex's files and only Codex's profile", async () => {
         const user = userEvent.setup();
-        render(<AgentProgramsSection />);
+        render(<Section />);
         await user.click(
           await within(supportedRow("Codex")).findByRole("button", {
             name: "Remove Codex's files",
@@ -819,7 +772,7 @@ describe("AgentProgramsSection", () => {
           agent: { ...codexInstalled, version: "0.103.0", args: [nextScript] },
           replaced: { program: NODE, args: [CODEX_SCRIPT] },
         });
-        render(<AgentProgramsSection />);
+        render(<Section />);
         await user.click(
           await within(supportedRow("Codex")).findByRole("button", {
             name: "Update Codex to 0.103.0",

@@ -24,6 +24,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Your status shows on your picture at the foot of the rail, with how long it lasts.
 - Settings has a search field: type what you're looking for and jump to it. Ctrl+F in Settings goes
   to the field.
 - Projects in the desktop app: keep the workspaces, channels, folder and links of one piece of
@@ -46,11 +47,22 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
+- After you create a workspace RIM opens its first channel, and owners can invite people from
+  the conversation list and from an empty channel.
+- Choosing what an agent reads starts with nothing ticked and marks channels that sound like engineering work as Suggested; the window says plainly that reads go to the agent's model provider and that posting always asks you first. Reconnecting an agent can replace the unused one it left behind.
+- The sign-in page says "Sign in to RIM" and tells people without an account to ask the
+  workspace's owner for an invite.
 - **Upgrade:** the clock setting moved from Messages to Language & time.
 - **Upgrade:** Settings › Account is now Account & devices and lists your devices; the status is
   set from your picture's menu only; a workspace's name is edited in place.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
+- Settings › Plugins and Bots show less text at once: the longer explanations sit under
+  More about this.
+- Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
+  reads, when it was last used, and its actions. Installers, cloud agents and connection details
+  are under More.
 
 ### Removed
 
@@ -58,6 +70,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Do not disturb now pauses notifications on this device until it ends or you change your status.
+- macOS: the window has the standard close, minimize and zoom buttons again.
 - Settings › Profile: Save turns on only after a change, "Saved" goes away when you edit again, typing is no longer lost when the profile reloads, and an emptied field is cleared. Status is set from the status menu.
 - The status menu's ready-made statuses and durations are in English.
 - An agent session nothing was sent in is no longer offered to reopen: the agent never kept it,

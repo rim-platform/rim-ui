@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { useUpdateProfileMutation } from "../api/useUpdateProfile";
-import { getStatusExpiry, clearStatusExpiry } from "../components/StatusDropdown";
+import { clearStatusDnd } from "../state/statusDnd";
+import { getStatusExpiry, clearStatusExpiry } from "../state/statusExpiry";
 
 const CHECK_INTERVAL_MS = 60_000;
 
@@ -16,6 +17,7 @@ export function useStatusExpiration() {
 
       if (new Date(expiresAt).getTime() <= Date.now()) {
         clearStatusExpiry();
+        clearStatusDnd();
         if (user?.statusText) {
           updateProfile.mutate({ statusText: "" });
         }
