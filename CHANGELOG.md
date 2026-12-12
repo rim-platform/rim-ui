@@ -46,6 +46,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- After you create a workspace RIM opens its first channel, and owners can invite people from
+  the conversation list and from an empty channel.
 - **Upgrade:** the clock setting moved from Messages to Language & time.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.

@@ -63,6 +63,7 @@ import {
 } from "./timeline/selectedMessageActions";
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
 import { usePostingRights } from "../../conversations/api/useChannelPosting";
+import { InviteTeamCard } from "./InviteTeamCard";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
 import { useClearMessageFlag } from "../../workspaces/api/useModeration";
 import {
@@ -500,6 +501,9 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
           <div ref={topSentinelRef} aria-hidden className="absolute inset-x-0 top-0 h-1" />
           {items.length === 0 ? (
             <div className="py-11">
+              {isChannel && !isLensActive && workspaceId && (
+                <InviteTeamCard workspaceId={workspaceId} />
+              )}
               <p className="text-center text-sm text-rim-text-muted">
                 {isLensActive
                   ? "No messages match this lens."

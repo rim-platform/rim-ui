@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ClientError } from "graphql-request";
@@ -14,6 +14,9 @@ const requestMock = vi.fn();
 vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
+
+const firstChannel = vi.hoisted(() => vi.fn());
+vi.mock("../api/openFirstChannel", () => ({ openFirstChannel: firstChannel }));
 
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 
@@ -48,6 +51,19 @@ async function renderWithCaps(caps: Partial<ServerLimits>, probationEndsAt?: str
 }
 
 describe("CreateWorkspaceDialog", () => {
+  it("opens the new workspace and selects its first channel", async () => {
+    const user = userEvent.setup();
+    requestMock.mockResolvedValue({ createServer: { id: "ws-new" } });
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CreateWorkspaceDialog onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await user.type(screen.getByRole("textbox"), "Ops");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(firstChannel).toHaveBeenCalledWith("ws-new"));
+  });
+
   it("shows the server's message when the workspace is refused", async () => {
     const user = userEvent.setup();
     const message = "You already own a workspace named Ops";
