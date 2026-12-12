@@ -394,8 +394,8 @@ and renews them all on request.
 
 ## Revocation
 
-Removing a device in Settings > Security keeps the signed revocation and follows it to every
-host holding the account (IndexedDB `meta`, so a restart does not lose it):
+Removing a device in Settings > Account & devices keeps the signed revocation and follows it to
+every host holding the account (IndexedDB `meta`, so a restart does not lose it):
 
 - `deviceRevocationStatus(deviceId)` every 5 seconds, and at once on `RevocationAcked`. Each
   host's acknowledgement is checked against the host's pinned key at its `keySeq`: it must name

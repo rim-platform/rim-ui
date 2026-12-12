@@ -103,7 +103,12 @@ function BansList({ serverId }: { serverId: string }) {
 
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
-      <h3 className="text-sm font-medium text-rim-text">Bans</h3>
+      <h3
+        data-settings-anchor="workspace-moderation.bans"
+        className="text-sm font-medium text-rim-text"
+      >
+        Bans
+      </h3>
       {isPending && <p className="mt-2 text-sm text-rim-text-muted">Loading bans…</p>}
       {isError && (
         <p role="alert" className={`mt-2 ${ERROR_BOX}`}>

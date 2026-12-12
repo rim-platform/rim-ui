@@ -588,7 +588,11 @@ export function AgentSettingsPanel({ showPluginCommands = false }: AgentSettings
         className="space-y-3 border-t border-rim-line pt-6"
       >
         <div>
-          <h3 id="assistant-plugin-commands-heading" className="text-sm font-medium text-rim-text">
+          <h3
+            data-settings-anchor="agent.plugin-commands"
+            id="assistant-plugin-commands-heading"
+            className="text-sm font-medium text-rim-text"
+          >
             Plugin commands it may run
           </h3>
           <p className="mt-1 text-xs text-rim-text-muted">

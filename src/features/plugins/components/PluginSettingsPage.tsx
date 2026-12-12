@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from "react";
 import { Puzzle, Monitor, FolderOpen, GitBranch, AlertTriangle } from "lucide-react";
 
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import {
   useSettingsIntentStore,
@@ -310,7 +311,7 @@ export function PluginSettingsPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h2 className="text-base font-semibold text-rim-text">Plugins</h2>
-        <p className="text-xs text-rim-text-muted">Your tools in the app.</p>
+        <p className="text-[13px] text-rim-text-muted">Your tools in the app.</p>
       </div>
 
       <PluginIntentRunner
@@ -326,7 +327,12 @@ export function PluginSettingsPage() {
       />
 
       <section aria-label="Add a plugin" className="space-y-3">
-        <h3 className="text-sm font-medium text-rim-text">Add a plugin</h3>
+        <h3
+          data-settings-anchor="plugins.add-a-plugin"
+          className="text-sm font-medium text-rim-text"
+        >
+          Add a plugin
+        </h3>
         <div className="space-y-3 rounded-xl border border-rim-line bg-rim-panel p-4">
           <div className="flex flex-wrap items-center gap-2">
             {desktop && (
@@ -421,7 +427,7 @@ export function PluginSettingsPage() {
             <section aria-label="Sandboxed plugins" className="space-y-2">
               <div>
                 <h3 className="text-sm font-medium text-rim-text">Sandboxed · desktop and web</h3>
-                <p className="text-xs text-rim-text-muted">
+                <p className="text-[13px] text-rim-text-muted">
                   Installing one gives it nothing until you grant it.
                 </p>
               </div>
@@ -432,7 +438,7 @@ export function PluginSettingsPage() {
             <section aria-label="Local process plugins" className="space-y-2">
               <div>
                 <h3 className="text-sm font-medium text-rim-text">Local process · this desktop</h3>
-                <p className="text-xs text-rim-warm">
+                <p className="text-[13px] text-rim-warm">
                   Runs as a program on this computer with your account&apos;s access, whatever you
                   approve below.
                 </p>
@@ -607,22 +613,28 @@ function PluginEmptyState({ desktop }: { desktop: boolean }) {
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Puzzle className="h-8 w-8 text-rim-text-muted" />
       <p className="text-sm font-medium text-rim-text">No plugins installed</p>
-      <p className="max-w-xs text-xs text-rim-text-muted">
+      <p className="max-w-xs text-[13px] text-rim-text-muted">
         {desktop
-          ? "Install from a local folder or git URL to get started, or from a link or your workspace's registry."
-          : "Install a web plugin from its link. Each plugin's release page lists one under Install from link. The official plugins are listed in "}
-        {!desktop && (
-          <>
-            <ExternalLink
-              href={OFFICIAL_PLUGINS_URL}
-              className="text-rim-accent underline underline-offset-2"
-            >
-              the RIM guide
-            </ExternalLink>
-            . Plugins that run programs on your computer need the desktop app.
-          </>
-        )}
+          ? "Install from a folder, a git URL or a link, or from your workspace's registry."
+          : "Install a web plugin from its link."}
       </p>
+      {!desktop && (
+        <div className="max-w-xs text-left">
+          <MoreInfo>
+            <p>
+              Each plugin&apos;s release page lists a link under Install from link. The official
+              plugins are listed in{" "}
+              <ExternalLink
+                href={OFFICIAL_PLUGINS_URL}
+                className="text-rim-accent underline underline-offset-2"
+              >
+                the RIM guide
+              </ExternalLink>
+              . Plugins that run programs on your computer need the desktop app.
+            </p>
+          </MoreInfo>
+        </div>
+      )}
     </div>
   );
 }

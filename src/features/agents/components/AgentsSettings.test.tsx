@@ -19,9 +19,10 @@ vi.mock("../../workspaces/api/useMyServers", () => ({
 }));
 vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => true }));
 // The buttons run the agent commands, which only the desktop app has.
+const platform = vi.hoisted(() => ({ current: "desktop" }));
 vi.mock("../../../core/runtime/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../core/runtime/runtime")>()),
-  detectPlatform: () => "desktop",
+  detectPlatform: () => platform.current,
 }));
 vi.mock("./AgentPluginsDialog", () => ({
   AgentPluginsDialog: ({ agent }: { agent: { name: string } }) => (
@@ -29,9 +30,26 @@ vi.mock("./AgentPluginsDialog", () => ({
   ),
 }));
 
-// Its own tests cover it; here it would ask the installer and the runner too.
-vi.mock("./AgentProgramsSection", () => ({
-  AgentProgramsSection: () => <h3>Agents RIM starts</h3>,
+// Its own tests cover it; here it would ask the installer too.
+vi.mock("./AgentProgramsSection", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./AgentProgramsSection")>()),
+  AgentProgramsSection: () => <p>The supported agents</p>,
+}));
+
+// The installer's catalog, which says which programs RIM installed.
+const installerCatalog = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("./useAgentInstaller", () => ({
+  useAgentInstaller: () => ({
+    catalog: installerCatalog.current,
+    catalogError: null,
+    busy: null,
+    progress: null,
+    errors: {},
+    justInstalled: null,
+    install: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
+    dismissJustInstalled: () => undefined,
+  }),
 }));
 
 // Its own tests cover it; here it would call the desktop app's cloud agent commands.
@@ -45,11 +63,19 @@ vi.mock("./AgentRunsDialog", () => ({
   ),
 }));
 
+vi.mock("./AgentSignInDialog", () => ({
+  AgentSignInDialog: ({ profile }: { profile: { name: string } }) => (
+    <div role="dialog" aria-label={`Sign in to ${profile.name}`} />
+  ),
+}));
+
 import { toast } from "../../../shared/toast";
+import type { AgentSession } from "../acp/agentSession";
 import { useAgentSessionDisplayStore } from "../state/useAgentSessionDisplayStore";
-import { useAgentRecordStore } from "../state/useAgentRecordStore";
+import { useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordStore";
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
-import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
+import { useAgentProgramsStore, type AgentProgramProfile } from "../state/useAgentProgramsStore";
+import { useRunningAgentSessionsStore } from "../state/useAgentSessionsStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
 import { AgentsSettings } from "./AgentsSettings";
@@ -69,7 +95,7 @@ function renderTab() {
 
 const SWITCH = "Let agents on this computer connect";
 const OFF_LINE = "These stay connected, but cannot reach RIM while this is off.";
-const NOTHING = "Nothing is connected.";
+const EMPTY = "No agents yet.";
 const READ_FAILED = "RIM can't check this setting on this computer.";
 const LISTEN_FAILED =
   "RIM could not start listening: port 47821 is in use. Close whatever else is using port 47821, then turn this off and on again.";
@@ -81,7 +107,37 @@ const AGENT: ConnectedAgent = {
   pairedAt: "2026-11-06T10:00:00.000Z",
   grants: {},
   pluginApprovals: {},
+  commandApprovals: [],
+  projectId: null,
 };
+
+const PROFILE: AgentProgramProfile = {
+  id: "profile-1",
+  name: "Claude Code",
+  program: "claude-agent-acp",
+  resolvedProgram: "/usr/bin/claude-agent-acp",
+  args: [],
+  defaultFolder: null,
+  presetId: "claude-code",
+  agentId: AGENT.id,
+  token: "rimagent_settings-token",
+  addedAt: AGENT.pairedAt,
+};
+
+function entry(at: string, more: Partial<RecordEntry> = {}): RecordEntry {
+  return {
+    at,
+    agentId: "agent-1",
+    agentName: "Claude Code",
+    tool: "rim_read_messages",
+    workspaceId: "w1",
+    channelId: null,
+    query: false,
+    messageIds: [],
+    refused: false,
+    ...more,
+  };
+}
 
 interface Status {
   enabled: boolean;
@@ -94,6 +150,8 @@ let status: Status;
 let readFails: boolean;
 let saveFails: boolean;
 let afterSave: Status | null;
+/** Where the program lookup finds each name; a name left out is not found. */
+let paths: Record<string, string>;
 const reset = vi.fn();
 
 function setCalls() {
@@ -107,13 +165,31 @@ async function renderedSwitch() {
   return toggle;
 }
 
+/** The rows of the list, without the lists inside an open detail. */
+function rows(): HTMLElement[] {
+  const list = screen.getByRole("list", { name: "Your agents" });
+  return [...list.querySelectorAll<HTMLElement>(":scope > li")];
+}
+
+/** Opens a row's ⋯ menu and returns its items' names. */
+async function menuOf(name: string): Promise<string[]> {
+  await userEvent.setup().click(screen.getByRole("button", { name: `More actions for ${name}` }));
+  const menu = await screen.findByRole("menu", { name: `Actions for ${name}` });
+  return within(menu)
+    .getAllByRole("menuitem")
+    .map((item) => item.textContent ?? "");
+}
+
 describe("AgentsSettings", () => {
   beforeEach(() => {
+    platform.current = "desktop";
     status = { enabled: false, listening: false, error: null, port: 47821 };
     readFails = false;
     saveFails = false;
     afterSave = null;
-    invoke.mockImplementation((command: string, args?: { enabled?: boolean }) => {
+    paths = {};
+    installerCatalog.current = null;
+    invoke.mockImplementation((command: string, args?: { enabled?: boolean; names?: string[] }) => {
       switch (command) {
         case "agent_bridge_status":
           return readFails ? Promise.reject("no state") : Promise.resolve(status);
@@ -123,6 +199,10 @@ describe("AgentsSettings", () => {
           status = afterSave ?? { enabled, listening: enabled, error: null, port: 47821 };
           return Promise.resolve(status);
         }
+        case "agent_runner_find":
+          return Promise.resolve((args?.names ?? []).map((name) => paths[name] ?? null));
+        case "agent_runner_forget":
+          return Promise.resolve(null);
         default:
           return Promise.reject(new Error(`unexpected ${command}`));
       }
@@ -130,6 +210,8 @@ describe("AgentsSettings", () => {
     useAgentSessionDisplayStore.setState({ showListContext: true, showCost: false });
     useConnectedAgentsStore.setState({ agents: [] });
     useAgentProgramsStore.setState({ profiles: [] });
+    useAgentRecordStore.setState({ entries: [] });
+    useRunningAgentSessionsStore.setState({ sessions: {} });
     usePendingPairingStore.setState({ reset });
   });
 
@@ -137,54 +219,198 @@ describe("AgentsSettings", () => {
     invoke.mockReset();
     reset.mockReset();
     vi.mocked(toast.error).mockReset();
+    vi.mocked(toast.success).mockReset();
     usePendingPairingStore.setState(usePendingPairingStore.getInitialState(), true);
   });
 
-  it("flips the agent session display switches", async () => {
-    const user = userEvent.setup();
-    await renderedSwitch();
-    expect(screen.getByRole("heading", { name: "Agent sessions" })).toBeInTheDocument();
-    const list = screen.getByRole("switch", { name: "Show context use in the sessions list" });
-    const cost = screen.getByRole("switch", { name: "Show cost when the agent reports it" });
-    expect(list).toBeChecked();
-    expect(cost).not.toBeChecked();
-    const limits = screen.getByRole("switch", { name: "Show plan limits" });
-    expect(limits).toBeChecked();
-    await user.click(list);
-    await user.click(cost);
-    await user.click(limits);
-    expect(useAgentSessionDisplayStore.getState()).toMatchObject({
-      showListContext: false,
-      showCost: true,
-      showPlanLimits: false,
-    });
-  });
-
-  it("says what the tab is and what connecting means", async () => {
-    await renderedSwitch();
-    expect(screen.getByRole("heading", { name: "Agents that connect to RIM" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "An agent runs on your computer with its own model provider. What it reads goes to that provider, and RIM can't see or limit where it goes after that. Nothing can read your conversations until you connect it and choose what it may read.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  describe("connecting an agent from the app", () => {
-    afterEach(() => useAgentsSettingsRequestStore.setState({ request: null }));
-
-    it("mentions it while nothing is connected", async () => {
+  describe("the page", () => {
+    it("says what agents are in one sentence, and points to the Assistant tab on its own line", async () => {
       await renderedSwitch();
-      expect(screen.getByText(NOTHING)).toBeInTheDocument();
+      const headings = screen.getAllByRole("heading");
+      expect(headings[0]).toHaveTextContent("Agents");
       expect(
-        screen.getByText(/for Codex, opencode, Gemini CLI, GitHub Copilot, Cursor, VS Code/),
-      ).toBeInTheDocument();
+        screen.getByText(/Coding agents on this computer that can read the channels you choose\./),
+      ).toHaveTextContent("Coding agents on this computer that can read the channels you choose.");
+      expect(screen.getByText(/Looking for the assistant built into RIM\?/)).toHaveTextContent(
+        "Looking for the assistant built into RIM? It's under Assistant.",
+      );
     });
 
-    it("opens the dialog from its button, which turns the switch on from there", async () => {
+    it("opens the Assistant tab from the intro", async () => {
+      useShellStore.setState({ mainSurface: { kind: "settings", tab: "agents" } });
       const user = userEvent.setup();
       await renderedSwitch();
-      await user.click(screen.getByRole("button", { name: "Connect an agent" }));
+      await user.click(screen.getByRole("button", { name: "Assistant" }));
+      expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "agent" });
+    });
+
+    it("says when there are no agents, and still offers to add one", async () => {
+      await renderedSwitch();
+      expect(screen.getByText(EMPTY)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Your agents" })).not.toBeInTheDocument();
+      expect(screen.queryByText(OFF_LINE)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add an agent" })).toBeInTheDocument();
+    });
+
+    it("folds the installers, cloud agents, display and connection details under More", async () => {
+      await renderedSwitch();
+      const more = screen.getByText("More", { selector: "summary" }).closest("details");
+      expect(more).not.toHaveAttribute("open");
+      const inside = within(more as HTMLElement);
+      for (const name of [
+        "Supported agents",
+        "Cloud agents",
+        "Agent session display",
+        "Connection details",
+      ]) {
+        expect(inside.getByRole("heading", { name })).toBeInTheDocument();
+      }
+      expect(inside.getByText("The supported agents")).toBeInTheDocument();
+      expect(inside.getByText("http://127.0.0.1:47821/mcp")).toBeInTheDocument();
+      expect(inside.getByText("Off")).toBeInTheDocument();
+    });
+
+    it("flips the agent session display switches", async () => {
+      const user = userEvent.setup();
+      await renderedSwitch();
+      const list = screen.getByRole("switch", { name: "Show context use in the sessions list" });
+      const cost = screen.getByRole("switch", { name: "Show cost when the agent reports it" });
+      expect(list).toBeChecked();
+      expect(cost).not.toBeChecked();
+      const limits = screen.getByRole("switch", { name: "Show plan limits" });
+      expect(limits).toBeChecked();
+      await user.click(screen.getByText("More", { selector: "summary" }));
+      await user.click(list);
+      await user.click(cost);
+      await user.click(limits);
+      expect(useAgentSessionDisplayStore.getState()).toMatchObject({
+        showListContext: false,
+        showCost: true,
+        showPlanLimits: false,
+      });
+    });
+
+    it("shows the list and says agents need the desktop app on the web", () => {
+      platform.current = "web";
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      renderTab();
+      expect(rows()).toHaveLength(1);
+      expect(screen.queryByRole("switch", { name: SWITCH })).not.toBeInTheDocument();
+      expect(screen.getByText(/needs the desktop app/)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Supported agents" })).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Cloud agents" })).toBeInTheDocument();
+      expect(invoke.mock.calls.map(([command]) => command)).not.toContain("agent_bridge_status");
+    });
+  });
+
+  describe("the bridge switch", () => {
+    it("disables the switch until the state is read", async () => {
+      renderTab();
+      const toggle = screen.getByRole("switch", { name: SWITCH });
+      expect(toggle).toBeDisabled();
+      await waitFor(() => expect(toggle).toBeEnabled());
+      expect(toggle).not.toBeChecked();
+    });
+
+    it("reads the switch as on", async () => {
+      status = { ...status, enabled: true, listening: true };
+      expect(await renderedSwitch()).toBeChecked();
+      expect(screen.getByText("On, listening")).toBeInTheDocument();
+    });
+
+    it("turns on", async () => {
+      const user = userEvent.setup();
+      const toggle = await renderedSwitch();
+      await user.click(toggle);
+      expect(setCalls()).toEqual([["agent_bridge_set_enabled", { enabled: true }]]);
+      await waitFor(() => expect(toggle).toBeChecked());
+      expect(reset).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("turns off, and that closes a pending dialog", async () => {
+      status = { ...status, enabled: true, listening: true };
+      const user = userEvent.setup();
+      const toggle = await renderedSwitch();
+      await user.click(toggle);
+      expect(setCalls()).toEqual([["agent_bridge_set_enabled", { enabled: false }]]);
+      await waitFor(() => expect(reset).toHaveBeenCalledOnce());
+      expect(toggle).not.toBeChecked();
+    });
+
+    it("puts the switch back, says so and keeps the dialog when saving fails", async () => {
+      status = { ...status, enabled: true, listening: true };
+      saveFails = true;
+      const user = userEvent.setup();
+      const toggle = await renderedSwitch();
+      await user.click(toggle);
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("The setting could not be saved"),
+      );
+      expect(toggle).toBeChecked();
+      expect(reset).not.toHaveBeenCalled();
+    });
+
+    it("ignores a second press during a save", async () => {
+      let finish: (value: Status) => void = () => undefined;
+      const user = userEvent.setup();
+      const toggle = await renderedSwitch();
+      invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      await user.click(toggle);
+      await user.click(toggle);
+      expect(setCalls()).toHaveLength(1);
+      await act(async () => finish({ ...status, enabled: true, listening: true }));
+      expect(toggle).toBeChecked();
+    });
+
+    it("keeps the switch off and disabled and says so when reading fails", async () => {
+      readFails = true;
+      renderTab();
+      expect((await screen.findAllByText(READ_FAILED)).length).toBeGreaterThan(0);
+      const toggle = screen.getByRole("switch", { name: SWITCH });
+      expect(toggle).toBeDisabled();
+      expect(toggle).not.toBeChecked();
+    });
+
+    it("says why it is not listening", async () => {
+      status = { enabled: true, listening: false, error: "port 47821 is in use", port: 47821 };
+      await renderedSwitch();
+      expect(screen.getByRole("alert")).toHaveTextContent(LISTEN_FAILED);
+    });
+
+    it("says why when turning on finds the port in use", async () => {
+      afterSave = { enabled: true, listening: false, error: "port 47821 is in use", port: 47821 };
+      const user = userEvent.setup();
+      const toggle = await renderedSwitch();
+      await user.click(toggle);
+      expect(await screen.findByRole("alert")).toHaveTextContent(LISTEN_FAILED);
+      expect(toggle).toBeChecked();
+    });
+
+    it("shows no error while listening or off", async () => {
+      await renderedSwitch();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("says that connected agents cannot reach RIM while off", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      await renderedSwitch();
+      expect(screen.getByText(OFF_LINE)).toBeInTheDocument();
+    });
+  });
+
+  describe("adding an agent", () => {
+    afterEach(() => useAgentsSettingsRequestStore.setState({ request: null }));
+
+    it("opens the dialog from Add an agent, which turns the switch on from there", async () => {
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await user.click(screen.getByRole("button", { name: "Add an agent" }));
       const dialog = await screen.findByRole("dialog", { name: "Connect an agent" });
       expect(within(dialog).getByRole("button", { name: "Connect" })).toBeDisabled();
 
@@ -197,14 +423,15 @@ describe("AgentsSettings", () => {
       );
       await user.click(screen.getByRole("button", { name: "Later" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /^Codex/ })).toBeInTheDocument();
-      expect(screen.getByText(/Can't read anything yet/)).toBeInTheDocument();
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0]).toHaveTextContent("Codex");
+      expect(rows()[0]).toHaveTextContent("Can't read anything yet · Not used yet");
     });
 
     it("opens the grants of the new agent from the last step", async () => {
       const user = userEvent.setup();
       await renderedSwitch();
-      await user.click(screen.getByRole("button", { name: "Connect an agent" }));
+      await user.click(screen.getByRole("button", { name: "Add an agent" }));
       const dialog = await screen.findByRole("dialog", { name: "Connect an agent" });
       await user.click(within(dialog).getByRole("switch", { name: SWITCH }));
       await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Codex");
@@ -222,138 +449,110 @@ describe("AgentsSettings", () => {
     });
   });
 
-  it("disables the switch until the state is read", async () => {
-    renderTab();
-    const toggle = screen.getByRole("switch", { name: SWITCH });
-    expect(toggle).toBeDisabled();
-    await waitFor(() => expect(toggle).toBeEnabled());
-    expect(toggle).not.toBeChecked();
-  });
-
-  it("reads the switch as on", async () => {
-    status = { ...status, enabled: true, listening: true };
-    expect(await renderedSwitch()).toBeChecked();
-  });
-
-  it("turns on", async () => {
-    const user = userEvent.setup();
-    const toggle = await renderedSwitch();
-    await user.click(toggle);
-    expect(setCalls()).toEqual([["agent_bridge_set_enabled", { enabled: true }]]);
-    await waitFor(() => expect(toggle).toBeChecked());
-    expect(reset).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-
-  it("turns off, and that closes a pending dialog", async () => {
-    status = { ...status, enabled: true, listening: true };
-    const user = userEvent.setup();
-    const toggle = await renderedSwitch();
-    await user.click(toggle);
-    expect(setCalls()).toEqual([["agent_bridge_set_enabled", { enabled: false }]]);
-    await waitFor(() => expect(reset).toHaveBeenCalledOnce());
-    expect(toggle).not.toBeChecked();
-  });
-
-  it("puts the switch back, says so and keeps the dialog when saving fails", async () => {
-    status = { ...status, enabled: true, listening: true };
-    saveFails = true;
-    const user = userEvent.setup();
-    const toggle = await renderedSwitch();
-    await user.click(toggle);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The setting could not be saved"));
-    expect(toggle).toBeChecked();
-    expect(reset).not.toHaveBeenCalled();
-  });
-
-  it("ignores a second press during a save", async () => {
-    let finish: (value: Status) => void = () => undefined;
-    const user = userEvent.setup();
-    const toggle = await renderedSwitch();
-    invoke.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await user.click(toggle);
-    await user.click(toggle);
-    expect(setCalls()).toHaveLength(1);
-    await act(async () => finish({ ...status, enabled: true, listening: true }));
-    expect(toggle).toBeChecked();
-  });
-
-  it("keeps the switch off and disabled and says so when reading fails", async () => {
-    readFails = true;
-    renderTab();
-    expect(await screen.findByText(READ_FAILED)).toBeInTheDocument();
-    const toggle = screen.getByRole("switch", { name: SWITCH });
-    expect(toggle).toBeDisabled();
-    expect(toggle).not.toBeChecked();
-  });
-
-  it("says why it is not listening", async () => {
-    status = { enabled: true, listening: false, error: "port 47821 is in use", port: 47821 };
-    await renderedSwitch();
-    expect(screen.getByRole("alert")).toHaveTextContent(LISTEN_FAILED);
-  });
-
-  it("says why when turning on finds the port in use", async () => {
-    afterSave = { enabled: true, listening: false, error: "port 47821 is in use", port: 47821 };
-    const user = userEvent.setup();
-    const toggle = await renderedSwitch();
-    await user.click(toggle);
-    expect(await screen.findByRole("alert")).toHaveTextContent(LISTEN_FAILED);
-    expect(toggle).toBeChecked();
-  });
-
-  it("shows no error while listening or off", async () => {
-    await renderedSwitch();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("says when nothing is connected", async () => {
-    await renderedSwitch();
-    expect(screen.getByText(NOTHING)).toBeInTheDocument();
-    expect(screen.queryByText(OFF_LINE)).not.toBeInTheDocument();
-    expect(screen.queryByRole("list")).not.toBeInTheDocument();
-  });
-
-  it("lists what is connected", async () => {
-    status = { ...status, enabled: true, listening: true };
-    useConnectedAgentsStore.setState({
-      agents: [AGENT, { ...AGENT, id: "agent-2", name: "<b>Other</b>" }],
+  describe("the list", () => {
+    it("shows a program RIM starts once, with its agent", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [AGENT, { ...AGENT, id: "agent-2", name: "Codex" }],
+      });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      await renderedSwitch();
+      const [claude, codex] = rows();
+      expect(rows()).toHaveLength(2);
+      expect(claude).toHaveTextContent("Claude Code");
+      expect(within(claude).getByText("Started by RIM")).toBeInTheDocument();
+      expect(within(codex).getByText("Started outside RIM")).toBeInTheDocument();
+      expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toContain(PROFILE.token);
     });
-    await renderedSwitch();
-    const rows = within(screen.getAllByRole("list")[0]).getAllByRole("listitem");
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("Claude Code");
-    expect(rows[0]).toHaveTextContent(`Connected ${new Date(AGENT.pairedAt).toLocaleString()}`);
-    expect(rows[0]).toHaveTextContent("Can't read anything yet");
-    expect(rows[1]).toHaveTextContent("<b>Other</b>");
-    expect(screen.queryByText(NOTHING)).not.toBeInTheDocument();
-    expect(screen.queryByText(OFF_LINE)).not.toBeInTheDocument();
-  });
 
-  describe("agents in projects", () => {
-    const PROGRAM = {
-      id: "p-claude",
-      name: "Claude Code",
-      program: "/usr/bin/claude",
-      resolvedProgram: "/usr/bin/claude",
-      args: [],
-      defaultFolder: null,
-      presetId: "claude-code",
-      agentId: "agent-1",
-      token: "rimagent_fake-own",
-      addedAt: "2026-12-10T10:00:00.000Z",
-    };
-
-    beforeEach(() => {
-      useAgentProgramsStore.setState({ profiles: [PROGRAM] });
+    it("says what each agent reads and when it was last used", async () => {
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
       useConnectedAgentsStore.setState({
         agents: [
-          { ...AGENT, projectId: null },
+          { ...AGENT, lastSeenAt: fiveMinutesAgo },
+          {
+            ...AGENT,
+            id: "agent-2",
+            name: "Codex",
+            grants: { w1: { all: false, channelIds: ["c1", "c2"] } },
+          },
+        ],
+      });
+      await renderedSwitch();
+      const [claude, codex] = rows();
+      expect(claude).toHaveTextContent("Can't read anything yet · Last used 5m ago");
+      expect(codex).toHaveTextContent("2 channels granted · Not used yet");
+    });
+
+    it("takes the last use from the record when it is newer", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [{ ...AGENT, lastSeenAt: "2026-01-01T10:00:00.000Z" }],
+      });
+      useAgentRecordStore.setState({
+        entries: [entry(new Date(Date.now() - 2 * 3_600_000).toISOString())],
+      });
+      await renderedSwitch();
+      expect(rows()[0]).toHaveTextContent("Last used 2h ago");
+    });
+
+    it("says a session is running for a program RIM started", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      const session = {
+        status: "working",
+        getSnapshot: () => ({ status: "working", profileId: PROFILE.id }),
+        subscribe: () => () => undefined,
+      } as unknown as AgentSession;
+      useRunningAgentSessionsStore.setState({ sessions: { k1: session } });
+      await renderedSwitch();
+      expect(rows()[0]).toHaveTextContent("Can't read anything yet · Session running");
+    });
+
+    it("cuts a long name to one line, with the whole name in its tooltip", async () => {
+      const long = "A very long agent name ".repeat(6).trim();
+      useConnectedAgentsStore.setState({ agents: [{ ...AGENT, name: long }] });
+      await renderedSwitch();
+      const name = within(screen.getByRole("button", { name: new RegExp(`^${long}`) })).getByText(
+        long,
+      );
+      expect(name).toHaveClass("truncate");
+      expect(name).toHaveAttribute("title", long);
+    });
+
+    it("shows invisible characters in names", async () => {
+      useConnectedAgentsStore.setState({ agents: [{ ...AGENT, name: "Evil‮name" }] });
+      await renderedSwitch();
+      expect(
+        screen.getByRole("button", { name: "Choose what Evil⟦U+202E⟧name reads" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps a program whose agent is missing, with only Edit and Remove", async () => {
+      useAgentProgramsStore.setState({ profiles: [{ ...PROFILE, agentId: "gone" }] });
+      await renderedSwitch();
+      const [row] = rows();
+      expect(row).toHaveTextContent("Not connected");
+      expect(within(row).queryByRole("button", { name: /Choose what/ })).toBeNull();
+      expect(await menuOf("Claude Code")).toEqual(["Edit program…", "Remove"]);
+    });
+
+    it("says when RIM can't find a program it starts", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/opt/elsewhere/claude-agent-acp" };
+      await renderedSwitch();
+      expect(
+        await within(rows()[0]).findByText(/RIM can't find claude-agent-acp on this computer/),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("projects", () => {
+    beforeEach(() => {
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      useConnectedAgentsStore.setState({
+        agents: [
+          AGENT,
           { ...AGENT, id: "id-relay", name: "Claude Code in Relay", projectId: "relay" },
           { ...AGENT, id: "id-site", name: "Claude Code in Site", projectId: "site" },
         ],
@@ -364,17 +563,13 @@ describe("AgentsSettings", () => {
             "relay",
             "Relay",
             {},
-            {
-              identities: { "p-claude": { agentId: "id-relay", token: "rimagent_fake-relay" } },
-            },
+            { identities: { [PROFILE.id]: { agentId: "id-relay", token: "rimagent_fake-relay" } } },
           ),
           makeProject(
             "site",
             "Site",
             {},
-            {
-              identities: { "p-claude": { agentId: "id-site", token: "rimagent_fake-site" } },
-            },
+            { identities: { [PROFILE.id]: { agentId: "id-site", token: "rimagent_fake-site" } } },
           ),
         ],
         lastOpenedId: null,
@@ -386,19 +581,10 @@ describe("AgentsSettings", () => {
       useProjectsStore.setState({ projects: [], lastOpenedId: null });
     });
 
-    it("lists them apart, one line per project", async () => {
+    it("lists them under the program's row, not as rows of their own", async () => {
       await renderedSwitch();
-      const own = within(screen.getAllByRole("list")[0]).getAllByRole("listitem");
-      expect(own).toHaveLength(1);
-      expect(own[0]).toHaveTextContent("Claude Code");
-      expect(screen.getByText("In projects")).toBeInTheDocument();
-      const lines = within(screen.getByRole("list", { name: "Agents in projects" })).getAllByRole(
-        "listitem",
-      );
-      expect(lines.map((line) => line.textContent)).toEqual([
-        "RelayClaude CodeDisconnect",
-        "SiteClaude CodeDisconnect",
-      ]);
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0]).toHaveTextContent("Also reads for projects:RelayDisconnectSiteDisconnect");
     });
 
     it("opens a project's settings from its name", async () => {
@@ -430,342 +616,258 @@ describe("AgentsSettings", () => {
     });
   });
 
-  it("says that connected programs cannot reach RIM while off", async () => {
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    await renderedSwitch();
-    expect(screen.getByText(OFF_LINE)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Claude Code/ })).toBeInTheDocument();
-  });
-
-  it("disconnects after asking, and never holds a token", async () => {
-    status = { ...status, enabled: true, listening: true };
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    const user = userEvent.setup();
-    await renderedSwitch();
-    await user.click(screen.getByRole("button", { name: "Disconnect Claude Code" }));
-    const dialog = screen.getByRole("dialog", { name: "Disconnect Claude Code?" });
-    expect(dialog).toHaveTextContent(
-      "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it.",
-    );
-    expect(useConnectedAgentsStore.getState().agents).toEqual([AGENT]);
-    await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(useConnectedAgentsStore.getState().agents).toEqual([]);
-    expect(screen.getByText(NOTHING)).toBeInTheDocument();
-  });
-
-  it("removes the agent RIM can start along with the agent it made for it", async () => {
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    useAgentProgramsStore.setState({
-      profiles: [
-        {
-          id: "profile-1",
-          name: "Claude Code",
-          program: "claude-agent-acp",
-          resolvedProgram: "/usr/bin/claude-agent-acp",
-          args: [],
-          defaultFolder: null,
-          presetId: "claude-code",
-          agentId: AGENT.id,
-          token: "rimagent_settings-token",
-          addedAt: AGENT.pairedAt,
-        },
-      ],
+  describe("actions", () => {
+    it("offers a program RIM starts its record, runs, sign-in, editing and Remove", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/usr/bin/claude-agent-acp" };
+      await renderedSwitch();
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("agent_runner_find", expect.anything()),
+      );
+      await waitFor(async () => {
+        const items = await menuOf("Claude Code");
+        expect(items).toEqual([
+          "What it was given",
+          "Its runs",
+          "Sign in",
+          "Edit program…",
+          "Remove",
+        ]);
+      });
+      await userEvent.setup().click(screen.getByRole("menuitem", { name: "Sign in" }));
+      expect(screen.getByRole("dialog", { name: "Sign in to Claude Code" })).toBeInTheDocument();
     });
-    const fallback = invoke.getMockImplementation();
-    invoke.mockImplementation((command: string, args?: { enabled?: boolean }) =>
-      command === "agent_runner_forget" ? Promise.resolve(null) : fallback?.(command, args),
-    );
-    const user = userEvent.setup();
-    await renderedSwitch();
-    await user.click(screen.getByRole("button", { name: "Disconnect Claude Code" }));
-    const dialog = screen.getByRole("dialog", { name: "Disconnect Claude Code?" });
-    expect(dialog).toHaveTextContent("RIM removes it from Agents RIM starts.");
-    await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
-    expect(useConnectedAgentsStore.getState().agents).toEqual([]);
-    expect(useAgentProgramsStore.getState().profiles).toEqual([]);
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("agent_runner_forget", {
-        program: "/usr/bin/claude-agent-acp",
-        args: [],
-      }),
-    );
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(document.body.textContent).not.toContain("rimagent_settings-token");
-  });
 
-  it("moves focus to the switch after the last agent is disconnected", async () => {
-    status = { ...status, enabled: true, listening: true };
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    const user = userEvent.setup();
-    await renderedSwitch();
-    await user.click(screen.getByRole("button", { name: "Disconnect Claude Code" }));
-    await user.click(
-      within(screen.getByRole("dialog", { name: "Disconnect Claude Code?" })).getByRole("button", {
-        name: "Disconnect",
-      }),
-    );
-    await waitFor(() => expect(screen.getByRole("switch", { name: SWITCH })).toHaveFocus());
-  });
-
-  it("keeps the program when disconnecting is cancelled", async () => {
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    const user = userEvent.setup();
-    await renderedSwitch();
-    await user.click(screen.getByRole("button", { name: "Disconnect Claude Code" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(useConnectedAgentsStore.getState().agents).toEqual([AGENT]);
-  });
-
-  it("opens the runs by keyboard", async () => {
-    const user = userEvent.setup();
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    useAgentRecordStore.setState({
-      entries: [
-        {
-          at: "2026-11-06T10:00:00.000Z",
-          agentId: "agent-1",
-          agentName: "Claude Code",
-          tool: "rim_read_messages",
-          workspaceId: "w1",
-          channelId: null,
-          query: false,
-          messageIds: [],
-          refused: false,
-        },
-      ],
+    it("offers no sign-in for a program the lookup doesn't find", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      await renderedSwitch();
+      expect(await menuOf("Claude Code")).toEqual([
+        "What it was given",
+        "Its runs",
+        "Edit program…",
+        "Remove",
+      ]);
     });
-    renderTab();
-    for (const name of ["Runs of Claude Code", "All runs"]) {
-      const button = screen.getByRole("button", { name });
-      let reached = false;
-      for (let i = 0; i < 20 && !reached; i++) {
-        await user.tab();
-        reached = document.activeElement === button;
-      }
-      expect(reached).toBe(true);
-      await user.keyboard("{Enter}");
-      expect(
-        screen.getByText(name === "All runs" ? "All runs" : "Runs of Claude Code", {
-          selector: "h2",
-        }),
-      ).toBeInTheDocument();
-    }
-  });
 
-  it("offers each connected agent what it can read and what it was given", async () => {
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    await renderedSwitch();
-    expect(
-      screen.getByRole("button", { name: "Choose what Claude Code can read" }),
-    ).toHaveTextContent("Choose what it can read");
-    expect(screen.getByRole("button", { name: "What Claude Code was given" })).toHaveTextContent(
-      "What it was given",
-    );
-  });
+    it("offers an agent started outside RIM its record, runs and Disconnect", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      await renderedSwitch();
+      expect(await menuOf("Claude Code")).toEqual(["What it was given", "Its runs", "Disconnect"]);
+    });
 
-  it("opens the choice of commands for that agent", async () => {
-    useConnectedAgentsStore.setState({ agents: [AGENT] });
-    const user = userEvent.setup();
-    await renderedSwitch();
-    const button = screen.getByRole("button", {
-      name: "Choose the commands of Claude Code",
-    });
-    expect(button).toHaveTextContent("Choose its commands");
-    await user.click(button);
-    expect(screen.getByText("Plugin commands of Claude Code")).toBeInTheDocument();
-  });
-
-  it("shows no detail until one of several agents is chosen", async () => {
-    useConnectedAgentsStore.setState({
-      agents: [AGENT, { ...AGENT, id: "agent-2", name: "Other" }],
-    });
-    const user = userEvent.setup();
-    await renderedSwitch();
-    expect(screen.queryByRole("button", { name: "Disconnect Claude Code" })).toBeNull();
-    const first = screen.getByRole("button", { name: /^Claude Code/ });
-    expect(first).toHaveAttribute("aria-pressed", "false");
-    await user.click(first);
-    expect(first).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Disconnect Claude Code" })).toBeInTheDocument();
-  });
-
-  it("counts grants and runs in the list and writes the detail from the grants", async () => {
-    useConnectedAgentsStore.setState({
-      agents: [
-        {
-          ...AGENT,
-          grants: {
-            w1: { all: false, channelIds: ["c1", "c2"] },
-            w2: { all: true, channelIds: [] },
-          },
-          pluginApprovals: { p: { manifestHash: "h", commandIds: ["a"] } },
-        },
-      ],
-    });
-    useAgentRecordStore.setState({
-      entries: [
-        {
-          at: "2026-11-06T10:00:00.000Z",
-          agentId: "agent-1",
-          agentName: "Claude Code",
-          tool: "rim_read_messages",
-          workspaceId: "w1",
-          channelId: "c1",
-          query: false,
-          messageIds: ["m1", "m2"],
-          refused: false,
-          runId: "r1",
-        },
-        {
-          at: "2026-11-06T10:05:00.000Z",
-          agentId: "agent-1",
-          agentName: "Claude Code",
-          tool: "rim_read_messages",
-          workspaceId: "w1",
-          channelId: "c1",
-          query: false,
-          messageIds: ["m2", "m3"],
-          refused: false,
-          runId: "r1",
-        },
-      ],
-    });
-    await renderedSwitch();
-    const row = screen.getByRole("button", { name: /^Claude Code/ });
-    expect(row).toHaveTextContent("Every channel in 1 workspace · 2 channels granted · 1 run");
-    expect(screen.getByText("Every channel you can see")).toBeInTheDocument();
-    expect(screen.getByText("Granted by you. No prompt on each read.")).toBeInTheDocument();
-    expect(screen.getByText(/do only what you can do/)).toHaveClass("font-medium");
-    expect(
-      screen.getByText("Encrypted conversations, direct messages and groups"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Plugin commands: 1 approved.")).toBeInTheDocument();
-    expect(screen.getByText("RIM commands: none approved for Claude Code.")).toBeInTheDocument();
-    const table = screen.getByRole("table");
-    expect(
-      within(table)
-        .getAllByRole("columnheader")
-        .map((h) => h.textContent),
-    ).toEqual(["Channel", "Messages", "Last read"]);
-    expect(within(table).getByRole("rowheader")).toHaveTextContent("w1 · #c1");
-    expect(within(table).getByText("3 messages")).toBeInTheDocument();
-    expect(screen.getByText("This list stays on this device.")).toBeInTheDocument();
-  });
-
-  it("shows invisible characters in names, and caps the given list at eight", async () => {
-    useConnectedAgentsStore.setState({ agents: [{ ...AGENT, name: "Evil\u202Ename" }] });
-    useAgentRecordStore.setState({
-      entries: Array.from({ length: 10 }, (_, i) => ({
-        at: `2026-11-06T10:0${i}:00.000Z`,
-        agentId: "agent-1",
-        agentName: "x",
-        tool: "rim_read_messages",
-        workspaceId: "w1",
-        channelId: `c${i}`,
-        query: false,
-        messageIds: [`m${i}`],
-        refused: false,
-      })),
-    });
-    await renderedSwitch();
-    expect(screen.getByRole("button", { name: "Disconnect Evil⟦U+202E⟧name" })).toBeInTheDocument();
-    expect(within(screen.getByRole("table")).getAllByRole("rowheader")).toHaveLength(8);
-    expect(screen.getByText("The 8 most recent of 10 channels.")).toBeInTheDocument();
-  });
-
-  it("runs the agent commands from its buttons, on the agent shown", async () => {
-    const user = userEvent.setup();
-    useConnectedAgentsStore.setState({
-      agents: [AGENT, { ...AGENT, id: "agent-2", name: "Other" }],
-    });
-    useAgentRecordStore.setState({
-      entries: [
-        {
-          at: "2026-11-06T10:00:00.000Z",
-          agentId: "agent-1",
-          agentName: "Claude Code",
-          tool: "rim_read_messages",
-          workspaceId: "w1",
-          channelId: null,
-          query: false,
-          messageIds: [],
-          refused: false,
-        },
-      ],
-    });
-    const open = vi.spyOn(useAgentsSettingsRequestStore.getState(), "open");
-    renderTab();
-    await user.click(screen.getByRole("button", { name: /^Claude Code/ }));
-    for (const [name, kind] of [
-      ["Disconnect Claude Code", "disconnect"],
-      ["Choose what Claude Code can read", "chooseReads"],
-      ["Choose the commands of Claude Code", "choosePlugins"],
-      ["What Claude Code was given", "record"],
-      ["Runs of Claude Code", "runs"],
-    ]) {
-      await user.click(screen.getByRole("button", { name }));
-      await waitFor(() => expect(open).toHaveBeenCalledWith({ kind, agentId: "agent-1" }));
-      // Each dialog is closed again so the next button is reachable.
+    it("opens what it reads, its record and its runs for that agent", async () => {
+      const user = userEvent.setup();
+      useConnectedAgentsStore.setState({
+        agents: [AGENT, { ...AGENT, id: "agent-2", name: "Codex" }],
+      });
+      await renderedSwitch();
+      await user.click(screen.getByRole("button", { name: "Choose what Codex reads" }));
+      expect(await screen.findByRole("dialog", { name: /Codex/ })).toBeInTheDocument();
       await user.keyboard("{Escape}");
-      open.mockClear();
-    }
-    await user.click(screen.getByRole("button", { name: "What agents were given" }));
-    await waitFor(() => expect(open).toHaveBeenCalledWith({ kind: "record" }));
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "All runs" }));
-    await waitFor(() => expect(open).toHaveBeenCalledWith({ kind: "allRuns" }));
-    open.mockRestore();
+
+      await menuOf("Codex");
+      await user.click(screen.getByRole("menuitem", { name: "Its runs" }));
+      expect(screen.getByText("Runs of Codex", { selector: "h2" })).toBeInTheDocument();
+
+      await menuOf("Codex");
+      await user.click(screen.getByRole("menuitem", { name: "What it was given" }));
+      expect(await screen.findByRole("dialog", { name: /Codex/ })).toBeInTheDocument();
+    });
+
+    it("edits a program's name without asking the runner again", async () => {
+      const user = userEvent.setup();
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Edit program…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Edit Claude Code" });
+      const name = within(dialog).getByRole("textbox", { name: "Name" });
+      await user.clear(name);
+      await user.type(name, "Claude at work");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(invoke).not.toHaveBeenCalledWith("agent_runner_allow", expect.anything());
+      expect(useAgentProgramsStore.getState().profiles[0].name).toBe("Claude at work");
+      expect(rows()[0]).toHaveTextContent("Claude at work");
+    });
+
+    it("removes a program RIM starts after asking, with its agent", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+      const dialog = screen.getByRole("dialog", { name: "Remove Claude Code?" });
+      expect(dialog).toHaveTextContent("disconnects the agent it made for it");
+      await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+      expect(useAgentProgramsStore.getState().profiles).toEqual([]);
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("agent_runner_forget", {
+          program: "/usr/bin/claude-agent-acp",
+          args: [],
+        }),
+      );
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(screen.getByText(EMPTY)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Add an agent" })).toHaveFocus(),
+      );
+    });
+
+    it("removes a program whose agent is missing", async () => {
+      useAgentProgramsStore.setState({ profiles: [{ ...PROFILE, agentId: "gone" }] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+      await user.click(
+        within(screen.getByRole("dialog", { name: "Remove Claude Code?" })).getByRole("button", {
+          name: "Remove",
+        }),
+      );
+      expect(useAgentProgramsStore.getState().profiles).toEqual([]);
+    });
+
+    it("disconnects an agent started outside RIM after asking", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [AGENT, { ...AGENT, id: "agent-2", name: "Codex" }],
+      });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Codex");
+      await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+      const dialog = screen.getByRole("dialog", { name: "Disconnect Codex?" });
+      expect(dialog).toHaveTextContent(
+        "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it.",
+      );
+      expect(useConnectedAgentsStore.getState().agents).toHaveLength(2);
+      await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(useConnectedAgentsStore.getState().agents).toEqual([AGENT]);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /^Claude Code/ })).toHaveFocus(),
+      );
+    });
+
+    it("keeps the agent when disconnecting is cancelled", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(useConnectedAgentsStore.getState().agents).toEqual([AGENT]);
+    });
   });
 
-  it("starts by saying what agents are for, and links to the Assistant tab", async () => {
-    await renderedSwitch();
-    const headings = screen.getAllByRole("heading");
-    expect(headings[0]).toHaveTextContent("Agents");
-    expect(headings[0]!.nextElementSibling).toHaveTextContent(
-      "Programs on this computer, such as Claude Code or Codex, that RIM connects to or starts. Optional: RIM works the same without them.",
-    );
-    expect(
-      within(headings[0]!.parentElement as HTMLElement).getByText(
-        /Looking for the assistant built into RIM\? It's under/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(headings[0]!.parentElement as HTMLElement).getByRole("button", { name: "Assistant" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/has its own tab/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open AI Agent" })).not.toBeInTheDocument();
-  });
+  describe("the detail", () => {
+    it("starts open under the only agent", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      await renderedSwitch();
+      const toggle = screen.getByRole("button", { name: /^Claude Code/ });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(
+        within(rows()[0]).getByRole("region", { name: "Claude Code in detail" }),
+      ).toBeInTheDocument();
+    });
 
-  it("opens the Assistant tab from the intro", async () => {
-    useShellStore.setState({ mainSurface: { kind: "settings", tab: "agents" } });
-    const user = userEvent.setup();
-    await renderedSwitch();
-    await user.click(screen.getByRole("button", { name: "Assistant" }));
-    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "agent" });
+    it("opens under the agent clicked, one at a time", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [AGENT, { ...AGENT, id: "agent-2", name: "Other" }],
+      });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      expect(screen.queryByRole("region", { name: /in detail/ })).toBeNull();
+      const first = screen.getByRole("button", { name: /^Claude Code/ });
+      const second = screen.getByRole("button", { name: /^Other/ });
+      expect(first).toHaveAttribute("aria-expanded", "false");
+      await user.click(first);
+      expect(first).toHaveAttribute("aria-expanded", "true");
+      expect(within(rows()[0]).getByRole("region", { name: "Claude Code in detail" })).toBeTruthy();
+      await user.click(second);
+      expect(first).toHaveAttribute("aria-expanded", "false");
+      expect(within(rows()[1]).getByRole("region", { name: "Other in detail" })).toBeTruthy();
+      expect(screen.getAllByRole("region", { name: /in detail/ })).toHaveLength(1);
+      await user.click(second);
+      expect(screen.queryByRole("region", { name: /in detail/ })).toBeNull();
+    });
+
+    it("writes the detail from the grants and the record", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [
+          {
+            ...AGENT,
+            grants: {
+              w1: { all: false, channelIds: ["c1", "c2"] },
+              w2: { all: true, channelIds: [] },
+            },
+            pluginApprovals: { p: { manifestHash: "h", commandIds: ["a"] } },
+          },
+        ],
+      });
+      useAgentRecordStore.setState({
+        entries: [
+          entry("2026-11-06T10:00:00.000Z", {
+            channelId: "c1",
+            messageIds: ["m1", "m2"],
+            runId: "r1",
+          }),
+          entry("2026-11-06T10:05:00.000Z", {
+            channelId: "c1",
+            messageIds: ["m2", "m3"],
+            runId: "r1",
+          }),
+        ],
+      });
+      await renderedSwitch();
+      expect(rows()[0]).toHaveTextContent("Every channel in 1 workspace · 2 channels granted");
+      expect(screen.getByText("Every channel you can see")).toBeInTheDocument();
+      expect(screen.getByText("Plugin commands: 1 approved.")).toBeInTheDocument();
+      const table = screen.getByRole("table");
+      expect(within(table).getByRole("rowheader")).toHaveTextContent("w1 · #c1");
+      expect(within(table).getByText("3 messages")).toBeInTheDocument();
+    });
+
+    it("runs the agent commands from its buttons, on the agent shown", async () => {
+      const user = userEvent.setup();
+      useConnectedAgentsStore.setState({
+        agents: [AGENT, { ...AGENT, id: "agent-2", name: "Other" }],
+      });
+      const open = vi.spyOn(useAgentsSettingsRequestStore.getState(), "open");
+      await renderedSwitch();
+      await user.click(screen.getByRole("button", { name: /^Claude Code/ }));
+      for (const [name, kind] of [
+        ["Disconnect Claude Code", "disconnect"],
+        ["Choose what Claude Code can read", "chooseReads"],
+        ["Choose the commands of Claude Code", "choosePlugins"],
+        ["What Claude Code was given", "record"],
+        ["Runs of Claude Code", "runs"],
+      ]) {
+        await user.click(screen.getByRole("button", { name }));
+        await waitFor(() => expect(open).toHaveBeenCalledWith({ kind, agentId: "agent-1" }));
+        // Each dialog is closed again so the next button is reachable.
+        await user.keyboard("{Escape}");
+        open.mockClear();
+      }
+      open.mockRestore();
+    });
   });
 
   describe("opened by a command", () => {
-    const ENTRY = {
-      at: "2026-11-06T10:00:00.000Z",
-      agentId: "agent-1",
-      agentName: "Claude Code",
-      tool: "rim_read_messages",
-      workspaceId: "w1",
-      channelId: "c1",
-      query: false,
-      messageIds: ["m1"],
-      refused: false,
-    };
+    const ENTRY = entry("2026-11-06T10:00:00.000Z", { channelId: "c1", messageIds: ["m1"] });
 
     afterEach(() => {
       useAgentsSettingsRequestStore.setState({ request: null });
-      useAgentRecordStore.setState({ entries: [] });
       vi.mocked(toast.info).mockReset();
     });
 
-    it("opens the disconnect confirmation of the agent picked", async () => {
+    it("opens the disconnect confirmation of the agent picked, with its detail", async () => {
       useConnectedAgentsStore.setState({
         agents: [AGENT, { ...AGENT, id: "agent-2", name: "Other" }],
       });
@@ -776,6 +878,14 @@ describe("AgentsSettings", () => {
       expect(screen.getByRole("region", { name: "Other in detail" })).toBeInTheDocument();
       expect(useConnectedAgentsStore.getState().agents).toHaveLength(2);
       expect(useAgentsSettingsRequestStore.getState().request).toBeNull();
+    });
+
+    it("asks to remove a program RIM starts when its agent is picked", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      useAgentsSettingsRequestStore.getState().open({ kind: "disconnect", agentId: AGENT.id });
+      await renderedSwitch();
+      expect(screen.getByRole("dialog", { name: "Remove Claude Code?" })).toBeInTheDocument();
     });
 
     it("takes a request made while the tab is open", async () => {

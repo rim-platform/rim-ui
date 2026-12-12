@@ -7,9 +7,10 @@ import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { EmojiPicker } from "../../../shared/ui/EmojiPicker";
 import { cn } from "../../../shared/ui/cn";
 import { Z } from "../../../shared/ui/zIndex";
+import { usePresenceStore } from "../../presence/state/usePresenceStore";
+import { clearStatusDnd, markStatusDnd } from "../state/statusDnd";
+import { clearStatusExpiry, saveStatusExpiry } from "../state/statusExpiry";
 import { DURATION_OPTIONS, STATUS_PRESETS, type StatusPreset } from "./statusPresets";
-
-const STATUS_EXPIRY_KEY = "rim_status_expires_at";
 
 function computeExpiresAt(minutes: number | null): string | null {
   if (minutes === null) return null;
@@ -22,21 +23,7 @@ function computeExpiresAt(minutes: number | null): string | null {
   return new Date(Date.now() + minutes * 60_000).toISOString();
 }
 
-export function saveStatusExpiry(expiresAt: string | null) {
-  if (expiresAt) {
-    localStorage.setItem(STATUS_EXPIRY_KEY, expiresAt);
-  } else {
-    localStorage.removeItem(STATUS_EXPIRY_KEY);
-  }
-}
-
-export function getStatusExpiry(): string | null {
-  return localStorage.getItem(STATUS_EXPIRY_KEY);
-}
-
-export function clearStatusExpiry() {
-  localStorage.removeItem(STATUS_EXPIRY_KEY);
-}
+export { saveStatusExpiry, getStatusExpiry, clearStatusExpiry } from "../state/statusExpiry";
 
 interface StatusDropdownProps {
   position: { x: number; y: number };
@@ -54,6 +41,8 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
   const [emojiPickerPos, setEmojiPickerPos] = useState<{ x: number; y: number } | null>(null);
 
   const hasStatus = !!user?.statusText;
+  const presence = usePresenceStore((s) => (s.selfId ? s.presenceMap[s.selfId] : undefined));
+  const availability = presence === "AWAY" ? "Away" : presence === "OFFLINE" ? "Offline" : "Online";
 
   // The first preset takes the focus, so the menu works from the keyboard as it opens.
   useEffect(() => {
@@ -107,18 +96,21 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
     menuRef.current.style.top = `${y}px`;
   }, [position.x, position.y, showCustom]);
 
-  function applyStatus(statusText: string, durationMinutes: number | null) {
+  function applyStatus(statusText: string, durationMinutes: number | null, dnd = false) {
+    if (dnd) markStatusDnd(statusText);
+    else clearStatusDnd();
     const expiresAt = computeExpiresAt(durationMinutes);
     saveStatusExpiry(expiresAt);
     updateProfile.mutate({ statusText }, { onSuccess: () => onClose() });
   }
 
   function handlePresetClick(preset: StatusPreset) {
-    applyStatus(`${preset.emoji} ${preset.text}`, preset.durationMinutes);
+    applyStatus(`${preset.emoji} ${preset.text}`, preset.durationMinutes, preset.id === "dnd");
   }
 
   function handleClearStatus() {
     clearStatusExpiry();
+    clearStatusDnd();
     updateProfile.mutate({ statusText: "" }, { onSuccess: () => onClose() });
   }
 
@@ -149,6 +141,11 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
           {/* Header */}
           <div className="px-3 py-2 text-xs font-medium text-rim-text-muted">Set status...</div>
 
+          <div className="max-w-[260px] px-3 pb-2 text-[13px] text-rim-text-muted">
+            Availability: {availability}. Set automatically: Away when you&apos;re idle, Offline
+            when you close RIM.
+          </div>
+
           <div className="h-px bg-rim-line" />
 
           {/* Presets */}
@@ -161,7 +158,14 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
                 className="flex w-full items-center gap-2 px-3 py-2 text-sm text-rim-text transition hover:bg-white/5 cursor-pointer"
               >
                 <span>{preset.emoji}</span>
-                <span className="flex-1 text-left">{preset.text}</span>
+                <span className="flex-1 text-left">
+                  {preset.text}
+                  {preset.id === "dnd" && (
+                    <span className="block text-[12px] text-rim-text-muted">
+                      Pauses notifications on this device
+                    </span>
+                  )}
+                </span>
                 <span className="text-xs text-rim-text-muted">
                   {preset.durationMinutes
                     ? preset.durationMinutes >= 60

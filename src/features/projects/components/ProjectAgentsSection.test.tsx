@@ -29,6 +29,7 @@ import { makeChannel, makeProject, serveProjects } from "../__fixtures__/project
 import { CLAUDE_UNREADABLE, OWN_SETTINGS, claudeOwnSentence } from "../state/projectAgents";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { ProjectPage } from "./ProjectPage";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 function program(id: string, name: string, presetId: string | null): AgentProgramProfile {
   return {
@@ -152,9 +153,7 @@ describe("What agents can read", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Claude Code");
-    expect(rows[0]).toHaveTextContent(
-      `Last read ${new Date("2026-12-10T07:46:00.000Z").toLocaleString()}`,
-    );
+    expect(rows[0]).toHaveTextContent(`Last read ${formatDateTime("2026-12-10T07:46:00.000Z")}`);
     expect(rows[1]).toHaveTextContent("Codex");
     expect(rows[1]).toHaveTextContent("No reads yet");
   });

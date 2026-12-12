@@ -464,3 +464,9 @@ body {
   vertical-align: middle;
   accent-color: var(--color-rim-accent);
 }
+
+/* A settings section the Settings search just opened. */
+[data-settings-highlight] {
+  border-radius: 0.25rem;
+  box-shadow: 0 0 0 2px var(--color-rim-accent);
+}

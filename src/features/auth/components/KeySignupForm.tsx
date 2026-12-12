@@ -243,6 +243,9 @@ export function KeySignupForm({
   const [busy, setBusy] = useState(false);
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [displayNameError, setDisplayNameError] = useState<string | null>(null);
+  // Whether the person opened More options, and whether the device name has been looked up.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [deviceNameLoaded, setDeviceNameLoaded] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
   const [proving, setProving] = useState<Proving | null>(null);
@@ -259,7 +262,9 @@ export function KeySignupForm({
   useEffect(() => {
     let cancelled = false;
     void defaultDeviceName().then((name) => {
-      if (!cancelled) setDeviceName((current) => current || name);
+      if (cancelled) return;
+      setDeviceName((current) => current || name);
+      setDeviceNameLoaded(true);
     });
     return () => {
       cancelled = true;
@@ -410,6 +415,10 @@ export function KeySignupForm({
   }
 
   const missing = missingReason();
+  const showMore =
+    moreOpen ||
+    displayNameError !== null ||
+    (deviceNameLoaded && (!draft || kitAfter) && deviceName.trim().length === 0);
   const canSubmit =
     ready &&
     terms.satisfied &&
@@ -472,28 +481,39 @@ export function KeySignupForm({
         error={usernameError}
         required
       />
-      <JoinField
-        label="Display name (optional)"
-        value={displayName}
-        onChange={(v) => {
-          setDisplayName(v);
-          if (displayNameError) setDisplayNameError(null);
-        }}
-        placeholder=""
-        hint="If left blank, your username will be shown."
-        error={displayNameError}
-      />
-      {(!draft || kitAfter) && (
-        <JoinField
-          label="Name of this device"
-          value={deviceName}
-          onChange={setDeviceName}
-          placeholder="Laptop"
-          maxLength={64}
-          required
-          disabled={draft !== null}
-        />
-      )}
+      <details
+        open={showMore}
+        onToggle={(e) => setMoreOpen(e.currentTarget.open)}
+        className="space-y-4"
+      >
+        <summary className="cursor-pointer rounded text-[13px] text-rim-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent">
+          More options
+        </summary>
+        <div className="mt-4 space-y-4">
+          <JoinField
+            label="Display name (optional)"
+            value={displayName}
+            onChange={(v) => {
+              setDisplayName(v);
+              if (displayNameError) setDisplayNameError(null);
+            }}
+            placeholder=""
+            hint="If left blank, your username will be shown."
+            error={displayNameError}
+          />
+          {(!draft || kitAfter) && (
+            <JoinField
+              label="Name of this device"
+              value={deviceName}
+              onChange={setDeviceName}
+              placeholder="Laptop"
+              maxLength={64}
+              required
+              disabled={draft !== null}
+            />
+          )}
+        </div>
+      </details>
       {draft && !kitAfter && (
         <SaveRecoveryKit draft={draft} saved={saved} onSavedChange={setSaved} />
       )}

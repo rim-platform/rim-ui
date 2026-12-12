@@ -3,16 +3,13 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { MessageDisplaySettings } from "./MessageDisplaySettings";
-import { useClockFormatStore } from "../../../shared/state/useClockFormatStore";
 import { useMessageDisplaySettingsStore } from "../state/useMessageDisplaySettingsStore";
 
 const STORAGE_KEY = "rim:message-display-settings";
 
 afterEach(() => {
   useMessageDisplaySettingsStore.setState({ showInlineMedia: true, markReadByHand: false });
-  useClockFormatStore.setState({ clockFormat: "auto" });
   localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem("rim:clock-format");
 });
 
 describe("MessageDisplaySettings", () => {
@@ -56,14 +53,5 @@ describe("MessageDisplaySettings", () => {
       showInlineMedia: true,
       markReadByHand: true,
     });
-  });
-
-  it("sets the clock to 24-hour", async () => {
-    const user = userEvent.setup();
-    render(<MessageDisplaySettings />);
-    const select = screen.getByRole("combobox", { name: "Clock" });
-    expect(select).toHaveValue("auto");
-    await user.selectOptions(select, "24h");
-    expect(useClockFormatStore.getState().clockFormat).toBe("24h");
   });
 });

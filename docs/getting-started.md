@@ -136,8 +136,7 @@ More: [The Assistant](ai-agent.md). The web app has no Assistant.
 1. Open **Settings > Agents** and turn on **Let agents on this computer connect**.
 2. In a terminal, install RIM's plugin for Claude Code, then type "connect to RIM" in Claude Code
    and check that the two codes match.
-3. Select the agent under **Agents on this computer**, choose **Choose what it can read** and pick
-   the channels.
+3. Find the agent in the list and choose **Choose what it reads**, then pick the channels.
 
 To give a conversation to an agent session started from RIM instead, choose **Ask an agent** in
 a channel's header.
@@ -377,14 +376,15 @@ workspace's name, and its badge on the rail updates.
 
 From left to right:
 
-- **Top bar**, across the top: **Back** and **Forward** on the left, the search box in the
-  middle, which says what it searches, and **Plugins** and **Notifications** on the right. In the
-  desktop app it is also the window's title bar. In a narrow window a menu button at its left
-  opens the rail and the conversation list.
-- **Workspace rail**, down the left edge: **Home**, **Direct messages** under it, one button per
-  workspace with its unread count, and **Add workspace**. At its foot: **Audit log** while a
-  workspace is open, **Settings**, and your avatar, whose menu has **Set status...**, **Settings**
-  and **Sign out**.
+- **Top bar**, across the top: **Back** and **Forward** on the left, the search box in the middle,
+  which says what it searches, and on the right **Agent sessions** (the desktop app, once an agent
+  program is set up), **Plugins** and **Notifications**. In the desktop app it is also the
+  window's title bar. In a narrow window a menu button at its left opens the rail and the
+  conversation list.
+- **Workspace rail**, down the left edge: **Home**, **Projects** under it in the desktop app,
+  **Direct messages** after that, one button per workspace with its unread count, and **Add
+  workspace**. At its foot: **Audit log** while a workspace is open, **Settings**, and your
+  avatar, whose menu has **Set status...**, **Settings** and **Sign out**.
 - **Conversation list**: the open workspace's channels, archived channels and your DMs and groups,
   with **Workspace members** and **New message** at the top, and **Unreads** above the channels
   while something is unread. A **Bots** section under the channels lists the workspace's bots.
@@ -393,12 +393,12 @@ From left to right:
   requests and some plugin panels take its place, and a thread opens in a pane to its right. A
   plugin panel opens over whichever page is shown.
 
-**Home** shows what matters to you across your workspaces: what waits for you, mentions and
-replies, and what's unread, until you change it. **Edit Home** adds boxes such as a channel you
-watch, your direct messages or buttons for your most-used commands, and every device shows the
-same Home ([Home](home.md)). **See all unread** on Home, or **Unreads** in the conversation list,
-opens every unread message on one page. Looking at it marks nothing read: **Mark as read** on a
-conversation does, and a conversation's menu also has **Mark as unread**.
+**Home** shows what matters to you across your workspaces: **Getting started**, what waits for
+you, mentions and replies, and what's unread, until you change it. **Edit Home** adds boxes such
+as a channel you watch, your direct messages or buttons for your most-used commands, and every
+device shows the same Home ([Home](home.md)). **See all unread** on Home, or **Unreads** in the
+conversation list, opens every unread message on one page. Looking at it marks nothing read:
+**Mark as read** on a conversation does, and a conversation's menu also has **Mark as unread**.
 
 A person has one menu wherever they appear: right-click their name or avatar on a message, an
 @mention of them, or their row in a conversation's members or in **Workspace members** (the row's
@@ -409,6 +409,16 @@ may act on them also gets a **Moderation** section: **Change role**, **Time out*
 1 hour, 1 day, 1 week or a custom end) or **Clear timeout**, **Delete messages…**, **Kick…** and
 **Ban…**, each behind its confirmation. On yourself the menu has **View profile**, **Set
 status…**, **Copy @username** and **Settings**.
+
+**Projects.** In the desktop app, **Projects** on the workspace rail keeps the workspaces,
+channels, folder and links of one piece of work together, so that what is new in it is on one page.
+A project stays on your device. [Projects](projects.md) covers making one, its sessions and what
+agents can read in it.
+
+**Agent sessions.** In the desktop app, an agent program such as Claude Code can be started from
+RIM in a folder you choose, and you direct it there. **Agent sessions** in the top bar lists the
+running ones, and the Agent sessions box on Home shows them with **New session**. See [Connect an
+AI agent](agents.md#sessions) for starting one and [Home](home.md) for the box.
 
 Right-click a workspace, a conversation or a section heading of the sidebar for its actions;
 the conversation's are also under **…** in its header.
@@ -469,9 +479,9 @@ plugins**; it shows while a running plugin has a panel. [Plugins](plugins.md) co
 
 When a device is lost:
 
-1. **You still have the device with the identity key.** In Settings > Security, under Devices,
-   choose **Remove** beside the lost one, then **Remove device**. It is signed out at once and its
-   key never signs in again.
+1. **You still have the device with the identity key.** In Settings > Account & devices, under
+   Devices, choose **Remove** beside the lost one, then **Remove device**. It is signed out at
+   once and its key never signs in again.
 2. **You lost the device with the identity key, but another computer of yours has the backup.**
    Take the identity key over there, then remove the lost device.
 3. **You lost every device.** On the sign-in page, choose "Lost your devices? Recover an account

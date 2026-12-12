@@ -6,6 +6,7 @@ import { useBlockedPrincipals, useUnblockPrincipal } from "../api/useBlockedPrin
 import { blockedName } from "../blocking/blockedName";
 import { useContactStore } from "../contacts/useContactStore";
 import { useRelayStore } from "../state/useRelayStore";
+import { formatDate } from "../../../shared/utils/formatTime";
 
 /**
  * Settings → Direct messages → Blocked people: the people this account blocked, newest first,
@@ -41,11 +42,7 @@ export function BlockedPeople() {
         <ul className="divide-y divide-rim-line rounded-lg border border-rim-line bg-rim-panel">
           {blocked.data.map((entry) => {
             const name = blockedName(entry, aliases);
-            const date = new Date(entry.blockedAt).toLocaleDateString([], {
-              year: "numeric",
-              month: "short",
-              day: "numeric",
-            });
+            const date = formatDate(entry.blockedAt);
             return (
               <li
                 key={entry.principalId}

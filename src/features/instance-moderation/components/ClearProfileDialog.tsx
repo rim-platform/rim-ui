@@ -4,6 +4,7 @@ import { toast } from "../../../shared/toast";
 import { ModerationDialog, ReasonField } from "../../workspaces/components/ModerationDialog";
 import { useClearProfileMutation } from "../api/instanceModeration";
 import { FIELD_LABEL, MAX_REASON_LENGTH, TEXT_INPUT } from "./styles";
+import { formatDate } from "../../../shared/utils/formatTime";
 
 /** The lock lengths offered, in days; `null` leaves the profile unlocked. */
 const LOCK_OPTIONS: { days: number | null; label: string }[] = [
@@ -48,7 +49,7 @@ export function ClearProfileDialog({
         clearProfile.mutateAsync({ principalId, reason: trimmed, lockDays }).then((outcome) => {
           toast.success(
             outcome.lockedUntil
-              ? `Profile cleared — locked until ${new Date(outcome.lockedUntil).toLocaleDateString()}`
+              ? `Profile cleared — locked until ${formatDate(outcome.lockedUntil)}`
               : "Profile cleared",
           );
         })

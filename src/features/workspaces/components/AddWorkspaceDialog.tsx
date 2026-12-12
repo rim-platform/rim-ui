@@ -16,6 +16,7 @@ import {
 import { Dialog } from "../../../shared/ui/Dialog";
 import { Button } from "../../../shared/ui/Button";
 import { useCreateServerMutation } from "../api/useCreateServer";
+import { openFirstChannel } from "../api/openFirstChannel";
 import { useJoinServerMutation } from "../api/useJoinServer";
 import { useWorkspaceCreationLimit } from "../hooks/useWorkspaceCreationLimit";
 import { WorkspaceCreationNote } from "./CreateWorkspaceDialog";
@@ -90,6 +91,7 @@ export function AddWorkspaceDialog({
       {
         onSuccess: (data) => {
           setWorkspaceId(data.createServer.id);
+          void openFirstChannel(data.createServer.id);
           onClose();
         },
       },
