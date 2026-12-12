@@ -94,6 +94,16 @@ function AgentSessionDisplaySection() {
   );
 }
 
+/** Disconnects a program's identity in a project, and says so. */
+function disconnectInProject(agentId: string, name: string, projectName: string): void {
+  void disconnectAgent(agentId)
+    .then(() => toast.success(`Disconnected ${name} in ${projectName}`))
+    .catch(() => {
+      logger.warn("[RIM:agents] could not disconnect a project identity");
+      toast.error("It could not be disconnected");
+    });
+}
+
 /**
  * The identities agent programs read with in projects, one line per project: its name, which opens
  * its settings, and each program with Disconnect.
@@ -148,7 +158,7 @@ function ProjectIdentities({ agents }: { agents: readonly ConnectedAgent[] }) {
                     size="sm"
                     variant="secondary"
                     aria-label={`Disconnect ${program.name} in ${projectName}`}
-                    onClick={() => void disconnectAgent(program.agentId)}
+                    onClick={() => disconnectInProject(program.agentId, program.name, projectName)}
                   >
                     Disconnect
                   </Button>

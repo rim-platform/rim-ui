@@ -6,7 +6,12 @@ import type { ChatCache, ChatDeps } from "../../plugins/chat/messageService";
 import { ErrorCode, RpcError } from "../../plugins/web/rpc";
 import type { RecordEntry } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
-import { createAgentReads, NO_GRANTS_NOTE, type AgentReadsDeps } from "./agentReads";
+import {
+  createAgentReads,
+  NO_GRANTS_NOTE,
+  NO_PROJECT_GRANTS_NOTE,
+  type AgentReadsDeps,
+} from "./agentReads";
 import type { AgentGrants, GrantChannel } from "./grants";
 
 const serviceCalls = vi.hoisted(() => [] as { method: string; granted: readonly string[] }[]);
@@ -516,6 +521,27 @@ describe("rim_list_workspaces", () => {
     }
     expect(deps.workspaces).not.toHaveBeenCalled();
     expect(lastEntry()).toMatchObject({ tool: "rim_list_workspaces", refused: false });
+  });
+
+  it("points an agent reading for a project at the project's settings", async () => {
+    const agent = { ...agentWith({}), projectId: "relay" };
+    expect(await reads().listWorkspaces(agent)).toEqual({
+      isError: false,
+      payload: { untrusted: true, workspaces: [], note: NO_PROJECT_GRANTS_NOTE },
+    });
+    expect(NO_PROJECT_GRANTS_NOTE).toContain("project's settings");
+    const refused = await reads().readMessages(
+      { ...agentWith({ w1: { all: false, channelIds: ["c1"] } }), projectId: "relay" },
+      args("c2"),
+    );
+    expect(refused).toEqual({
+      isError: true,
+      payload: {
+        refusal: "DENIED",
+        message:
+          "You have no grant for this channel. The person can add it to this project in RIM, in the project's settings under What agents can read.",
+      },
+    });
   });
 
   it("lists only workspaces with a grant, by id and name alone", async () => {
