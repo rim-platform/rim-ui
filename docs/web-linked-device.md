@@ -1,13 +1,13 @@
 # The web app as a linked device
 
-As a linked device, the web app holds no identity key. It gets a device key of its own by pasting
-a link code shown on the desktop app (Settings > Account & devices > Link a device), and signs in with that
-key; linking other devices, revoking and rotating stay with the device that holds the identity
+As a linked device, the web app holds no identity key. It gets a device key of its own by pasting a
+link code shown on the desktop app (Settings > Account & devices > Link a device), and signs in with
+that key; linking other devices, revoking and rotating stay with the device that holds the identity
 key. The web app can also hold an identity of its own: it signs up with a key and recovers an
 account with its recovery kit, keeps the identity key as a non-extractable WebCrypto key in
 IndexedDB, and shows "Link a device" while it holds that key. The contract is
-`../rim-server/docs/specs/device-linking-v1.md` ("Web client", "Channel cryptography", "Client
-rules — New device", appendix A) and `../rim-server/docs/specs/key-identity-v1.md`;
+`../rim-server/docs/specs/device-linking-v1.md` ("Web client", "Channel cryptography", "Client rules
+— New device", appendix A) and `../rim-server/docs/specs/key-identity-v1.md`;
 `device-linking-desktop.md` describes the desktop side.
 
 ## What lives where

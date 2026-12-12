@@ -20,9 +20,9 @@ import {
 import { LinkDevicePanel } from "./LinkDevicePanel";
 
 /**
- * Settings → Account & devices: the devices that sign in to the account. The device that holds
- * the identity key links new ones and removes the others, after a confirmation. Renders nothing for an account
- * without a key identity, while it loads, or when it cannot be loaded.
+ * Settings → Account & devices: the devices that sign in to the account. The device that holds the
+ * identity key links new ones and removes the others, after a confirmation. Renders nothing for an
+ * account without a key identity, while it loads, or when it cannot be loaded.
  */
 export function DeviceKeysSection() {
   const { capabilities } = useRuntime();

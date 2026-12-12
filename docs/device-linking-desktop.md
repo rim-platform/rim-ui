@@ -19,8 +19,8 @@ it.
   `startLinkingDevice`, `waitForOffer`, `confirmLink` and `cancelLink` are the old device, driven
   by the settings panel; `resumePendingDeviceLinks` finishes links an earlier run left open.
   Every way a link can end early has its message in `DEVICE_LINK_MESSAGES`.
-- `components/LinkDevicePanel.tsx`: Settings > Account & devices > "Link a device", shown only when this
-  computer holds the head's identity key. QR code (`qrcode.react`, byte mode, level M, no
+- `components/LinkDevicePanel.tsx`: Settings > Account & devices > "Link a device", shown only
+  when this computer holds the head's identity key. QR code (`qrcode.react`, byte mode, level M, no
   boost) and the text code with a copy button and the time left, then the confirmation card:
   the name (editable before signing), the platform (a web device gets the weaker-keys note), the
   fingerprint `XXXX-XXXX`, Confirm or Decline.

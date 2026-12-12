@@ -20,8 +20,8 @@ import {
 /**
  * Settings > Security: the account's key identity. Its password and identity key rotation live
  * here; devices are listed, linked and removed in Account & devices, and the relays, the profile
- * card and the identity key backup are in Relay & identity. The keys themselves stay with the key backend (the desktop's Tauri side, or
- * the browser's key store).
+ * card and the identity key backup are in Relay & identity. The keys themselves stay with the key
+ * backend (the desktop's Tauri side, or the browser's key store).
  */
 export function KeyIdentitySettings() {
   const { capabilities } = useRuntime();
