@@ -196,12 +196,12 @@ describe("PipelineSettings list states", () => {
     expect(await screen.findByText("Escalate urgent")).toBeInTheDocument();
     expect(screen.getByText("Pin anything urgent")).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
-    expect(screen.getByText("Trigger: New Message")).toBeInTheDocument();
+    expect(screen.getByText("Trigger: New message")).toBeInTheDocument();
     expect(screen.getByText("1 action")).toBeInTheDocument();
 
     expect(screen.getByText("Welcome")).toBeInTheDocument();
     expect(screen.getByText("Disabled")).toBeInTheDocument();
-    expect(screen.getByText("Trigger: Member Joined")).toBeInTheDocument();
+    expect(screen.getByText("Trigger: Member joined")).toBeInTheDocument();
     expect(screen.getByText("2 actions")).toBeInTheDocument();
     expect(callsTo("Pipelines")).toEqual([{ serverId: "ws-1" }]);
   });
@@ -292,7 +292,7 @@ describe("PipelineSettings create flow", () => {
   it("requires a conversation when the trigger has none", async () => {
     await openCreate();
     await pickCommand("chat.describe_conversation");
-    fireEvent.change(screen.getByDisplayValue("New Message"), {
+    fireEvent.change(screen.getByDisplayValue("New message"), {
       target: { value: PipelineTriggerKindGql.MEMBER_JOINED },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -385,7 +385,7 @@ describe("PipelineSettings create flow", () => {
     fireEvent.change(screen.getByPlaceholderText("What does this pipeline do?"), {
       target: { value: "Route alerts" },
     });
-    fireEvent.change(screen.getByDisplayValue("New Message"), {
+    fireEvent.change(screen.getByDisplayValue("New message"), {
       target: { value: PipelineTriggerKindGql.REACTIONS_UPDATED },
     });
     await screen.findByRole("option", { name: "#ops" });
@@ -548,9 +548,9 @@ describe("PipelineSettings action picker", () => {
     await openCreate();
     fireEvent.change(screen.getByPlaceholderText("My pipeline"), { target: { value: "Ping" } });
     const field = screen.getByPlaceholderText("Search commands...");
-    fireEvent.change(field, { target: { value: "Post Message" } });
+    fireEvent.change(field, { target: { value: "Post message" } });
     fireEvent.blur(field);
-    expect(screen.getByText("Unknown command: Post Message")).toBeInTheDocument();
+    expect(screen.getByText("Unknown command: Post message")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 

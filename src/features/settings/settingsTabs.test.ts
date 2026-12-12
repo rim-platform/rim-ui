@@ -76,7 +76,7 @@ describe("settings tabs", () => {
     expect(SETTINGS_TABS.map((tab) => tab.key)).not.toContain(key);
     expect(visibleSettingsTabs(EVERYTHING).map((tab) => tab.key)).not.toContain(key);
     expect(SETTINGS_SECTION_TABS).toContainEqual(
-      expect.objectContaining({ key, shownIn: "agent", label: "Assistant's Plugin Commands" }),
+      expect.objectContaining({ key, shownIn: "agent", label: "Assistant's plugin commands" }),
     );
     expect(settingsTabCommandId(key)).toBe("settings.open.plugin_ai");
     expect(listedSettingsTab(key)).toBe("agent");

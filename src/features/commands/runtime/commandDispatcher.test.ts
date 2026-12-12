@@ -267,7 +267,7 @@ describe("dispatchCommand", () => {
     });
   });
 
-  it("leaves Mark All as Read to its own toast, which offers the undo", async () => {
+  it("leaves Mark all as read to its own toast, which offers the undo", async () => {
     const read = await dispatchCommand(
       makeCommand({ id: "chat.mark_all_as_read" }),
       mockExecuteBackend,
@@ -280,7 +280,7 @@ describe("dispatchCommand", () => {
     });
   });
 
-  it("answers Reload Commands with its result text", async () => {
+  it("answers Reload commands with its result text", async () => {
     const reload = await dispatchCommand(
       makeCommand({ id: "workspace.reload_commands" }),
       mockExecuteBackend,

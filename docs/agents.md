@@ -513,7 +513,7 @@ vault, the webview never holds them, and they never reach a RIM server.
 
 **Send a task.** A message's menu has **Send to a cloud agent…**, a channel's menu **Send #channel
 to a cloud agent…**, and the commands **Send Message to a Cloud Agent…**, **Send Channel to a
-Cloud Agent…** and **New Cloud Agent Task…** do the same. Direct messages, groups and encrypted
+Cloud Agent…** and **New cloud agent task…** do the same. Direct messages, groups and encrypted
 conversations can't be sent, as with **Ask agent**.
 
 1. **Choose the agent and where.** For Copilot, the repository (`owner/repo`) and a branch, or

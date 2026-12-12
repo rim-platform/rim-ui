@@ -87,7 +87,7 @@ const REPORT = definition("chat.report_message", {
 });
 
 const REPLY = definition("chat.reply_to_selected_message", {
-  title: "Reply To Selected Message",
+  title: "Reply to selected message",
   requiredContext: ON_SELECTED_MESSAGE,
   arguments: [{ name: "text", argumentType: CommandArgumentType.STRING, required: true }],
 });
@@ -281,7 +281,7 @@ describe("a keybind with saved arguments to a command on the selected message", 
 
     await vi.waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        "Reply To Selected Message: this conversation is encrypted",
+        "Reply to selected message: this conversation is encrypted",
       ),
     );
     expect(execute).toHaveBeenCalledWith(

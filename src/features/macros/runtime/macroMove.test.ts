@@ -25,7 +25,7 @@ import {
 
 const POST: MacroStepCommand = {
   id: "chat.post_message",
-  title: "Post Message",
+  title: "Post message",
   description: "",
   category: "Chat",
   sourceKind: "BUILT_IN",

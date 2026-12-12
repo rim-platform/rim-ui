@@ -27,15 +27,15 @@ function command(
 }
 
 const known = [
-  command("chat.list_members", "List Members"),
+  command("chat.list_members", "List members"),
   command("admin.timeout", "Timeout Member", [
     { name: "user_id", argumentType: CommandArgumentType.USER_ID },
     { name: "minutes", argumentType: CommandArgumentType.INTEGER },
   ]),
-  command("chat.post_message", "Post Message", [
+  command("chat.post_message", "Post message", [
     { name: "text", argumentType: CommandArgumentType.STRING },
   ]),
-  command("chat.create_channel", "Create Channel", [
+  command("chat.create_channel", "Create channel", [
     { name: "is_private", argumentType: CommandArgumentType.BOOLEAN },
   ]),
 ];

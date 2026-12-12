@@ -34,10 +34,10 @@ export const PROJECT_COMMANDS: CommandDefinition[] = [
   localCommand(
     NEW_PROJECT,
     "Projects",
-    "New Project…",
+    "New project…",
     "Put the workspaces, channels and folder of one piece of work together",
   ),
-  localCommand(SWITCH_PROJECT, "Projects", "Switch Project…", "Find a project by name and open it"),
+  localCommand(SWITCH_PROJECT, "Projects", "Switch project…", "Find a project by name and open it"),
 ];
 
 export const PROJECT_HANDLERS: Record<string, LocalHandler> = {

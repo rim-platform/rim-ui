@@ -53,7 +53,7 @@ const step = (commandId: string, args: Record<string, unknown> = {}, ask: string
 
 const POST = command({
   id: "chat.post_message",
-  title: "Post Message",
+  title: "Post message",
   requiredContext: ["conversation"],
   sensitivity: CommandSensitivity.MUTATING,
 });
@@ -127,7 +127,7 @@ describe("stepTitle", () => {
     const inner = macro({ id: "user.inner", title: "Inner" });
     const registry = macroRegistry([POST], [inner]);
 
-    expect(stepTitle("chat.post_message", registry)).toBe("Post Message");
+    expect(stepTitle("chat.post_message", registry)).toBe("Post message");
     expect(stepTitle("user.inner", registry)).toBe("Inner");
     expect(stepTitle("chat.unknown", registry)).toBe("chat.unknown");
   });

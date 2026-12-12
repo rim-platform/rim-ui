@@ -247,7 +247,7 @@ describe("a macro's steps", () => {
     const answer = ask({
       arguments: [],
       steps: [
-        step(0, "Set State", {
+        step(0, "Set state", {
           commandId: "state.set",
           arguments: [VALUE],
           givenValues: { key: "counter" },
@@ -269,7 +269,7 @@ describe("a macro's steps", () => {
     // The fixed key of the step gives the value field its current value and its kind.
     expect(screen.getByText((_, node) => node?.textContent === "Now: 41")).toBeInTheDocument();
     expect(screen.getByLabelText("Value: kind")).toHaveValue("number");
-    await user.type(screen.getByLabelText("Step 1 · Set State: Value"), "42");
+    await user.type(screen.getByLabelText("Step 1 · Set state: Value"), "42");
 
     const mute = screen.getByLabelText("Step 2 · Mute Conversation: How long");
     expect(within(mute).getByRole("option", { name: "Mute until tomorrow" })).toBeInTheDocument();

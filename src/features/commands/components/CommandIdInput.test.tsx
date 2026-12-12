@@ -7,7 +7,7 @@ import { CommandIdInput } from "./CommandIdInput";
 
 const PIN_MESSAGE: CommandDefinition = {
   id: "chat.pin_message",
-  title: "Pin Message",
+  title: "Pin message",
   description: "Pin the selected message.",
   category: "Chat",
   sourceKind: "BUILT_IN",
@@ -42,13 +42,13 @@ describe("CommandIdInput", () => {
     render(<Harness onChange={onChange} />);
     const input = screen.getByPlaceholderText("Search commands...");
     input.focus();
-    fireEvent.change(input, { target: { value: "Pin Message" } });
+    fireEvent.change(input, { target: { value: "Pin message" } });
 
-    const option = screen.getByRole("button", { name: /Pin Message/ });
+    const option = screen.getByRole("button", { name: /Pin message/ });
     const notPrevented = fireEvent.mouseDown(option);
     expect(notPrevented).toBe(false);
     expect(document.activeElement).toBe(input);
-    expect(screen.queryByText("Unknown command: Pin Message")).toBeNull();
+    expect(screen.queryByText("Unknown command: Pin message")).toBeNull();
 
     fireEvent.click(option);
     expect(onChange).toHaveBeenLastCalledWith("chat.pin_message");

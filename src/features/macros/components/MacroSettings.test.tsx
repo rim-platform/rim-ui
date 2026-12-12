@@ -60,7 +60,7 @@ const SET_TOPIC = stepCommand("chat.set_topic", "Set Topic", {
     { name: "topic", title: "Topic", argumentType: CommandArgumentType.STRING, required: true },
   ],
 });
-const POST_MESSAGE = stepCommand("chat.post_message", "Post Message", {
+const POST_MESSAGE = stepCommand("chat.post_message", "Post message", {
   arguments: [
     { name: "text", title: "Text", argumentType: CommandArgumentType.STRING, required: true },
   ],
@@ -269,7 +269,7 @@ describe("MacroSettings form", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /New macro/ }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Checklist" } });
-    pickStep(1, "Post Message");
+    pickStep(1, "Post message");
     fireEvent.change(screen.getByLabelText("Text"), {
       target: { value: "Day one\n- laptop\n- badge" },
     });

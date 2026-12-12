@@ -229,7 +229,7 @@ describe("every way into the app is reachable", () => {
     expect(useShellStore.getState().navDrawerOpen).toBe(false);
   });
 
-  it("leaves Back and Forward without a default keystroke, Alt+Left staying Back to Workspace", () => {
+  it("leaves Back and Forward without a default keystroke, Alt+Left staying Back to workspace", () => {
     for (const profile of Object.values(BUILT_IN_PROFILES)) {
       const ids = profile.bindings.map((binding) => binding.commandId);
       expect(ids).not.toContain("workspace.go_back");

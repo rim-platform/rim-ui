@@ -12,7 +12,7 @@ vi.mock("../api/usePluginCapabilities", () => ({
 const serverCommands = vi.hoisted(() => [
   {
     id: "chat.post_message",
-    title: "Post Message",
+    title: "Post message",
     description: "",
     category: "Messages",
     sourceKind: "BUILT_IN",
@@ -27,7 +27,7 @@ const serverCommands = vi.hoisted(() => [
   },
   {
     id: "chat.delete_message",
-    title: "Delete Message",
+    title: "Delete message",
     description: "",
     category: "Messages",
     sourceKind: "BUILT_IN",
@@ -332,13 +332,13 @@ describe("PluginCapabilityPrompt commands it can run", () => {
     const section = screen.getByRole("region", { name: "Commands it can run" });
     expect(section).toBeInTheDocument();
     const home = screen.getByRole("checkbox", { name: "Let it run Open Home" });
-    const post = screen.getByRole("checkbox", { name: "Let it run Post Message" });
+    const post = screen.getByRole("checkbox", { name: "Let it run Post message" });
     expect(home).not.toBeChecked();
     expect(post).not.toBeChecked();
     expect(screen.getByText("asks you each time")).toBeInTheDocument();
     expect(screen.getAllByText("Plugins can't run this")).toHaveLength(2);
     expect(screen.getByText("Not available here")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /Delete Message|Quit RIM|example/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Delete message|Quit RIM|example/ })).toBeNull();
   });
 
   it("grants only the ticked commands after the permissions", () => {
@@ -346,7 +346,7 @@ describe("PluginCapabilityPrompt commands it can run", () => {
     grant.mockReset().mockImplementation(succeed);
     const onClose = vi.fn();
     render(<PluginCapabilityPrompt open onClose={onClose} plugin={asking} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Let it run Post Message" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Let it run Post message" }));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(grant).toHaveBeenCalledWith(
       { pluginId: "chat.rim.github-prs", commandIds: ["chat.post_message"] },

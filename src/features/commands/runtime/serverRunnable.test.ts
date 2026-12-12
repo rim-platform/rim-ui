@@ -28,8 +28,8 @@ describe("unknownCommandError", () => {
   const picker = [{ id: "chat.delete_message" }];
 
   it("names a typed title that is not a command id", () => {
-    expect(unknownCommandError("Post Message", palette, picker)).toBe(
-      "Unknown command: Post Message",
+    expect(unknownCommandError("Post message", palette, picker)).toBe(
+      "Unknown command: Post message",
     );
   });
 
@@ -39,16 +39,16 @@ describe("unknownCommandError", () => {
   });
 
   it("judges nothing while a registry is loading", () => {
-    expect(unknownCommandError("Post Message", palette, undefined)).toBeNull();
-    expect(unknownCommandError("Post Message", undefined, picker)).toBeNull();
+    expect(unknownCommandError("Post message", palette, undefined)).toBeNull();
+    expect(unknownCommandError("Post message", undefined, picker)).toBeNull();
   });
 
   it("ignores an empty id and surrounding spaces", () => {
     expect(unknownCommandError("", palette, picker)).toBeNull();
     expect(unknownCommandError("   ", palette, picker)).toBeNull();
     expect(unknownCommandError("  chat.post_message ", palette, picker)).toBeNull();
-    expect(unknownCommandError(" Post Message ", palette, picker)).toBe(
-      "Unknown command: Post Message",
+    expect(unknownCommandError(" Post message ", palette, picker)).toBe(
+      "Unknown command: Post message",
     );
   });
 });

@@ -103,20 +103,20 @@ describe("management commands", () => {
   it("uses the ids, titles and categories of the plan", () => {
     const row = (id: string) => MANAGE_COMMANDS.find((c) => c.id === id);
     expect(row("moderation.resolve_report")).toMatchObject({
-      title: "Resolve Report…",
+      title: "Resolve report…",
       category: "Moderation",
     });
     expect(row("workspace.revoke_invite")).toMatchObject({
-      title: "Revoke Invite…",
+      title: "Revoke invite…",
       category: "Workspace",
     });
     expect(row("bots.new_webhook")).toMatchObject({
-      title: "New Webhook…",
+      title: "New webhook…",
       category: "Bots & Webhooks",
     });
-    expect(row("plugins.revoke_ai_access")?.title).toBe("Revoke a Plugin's Assistant Access…");
+    expect(row("plugins.revoke_ai_access")?.title).toBe("Revoke a plugin's Assistant access…");
     expect(row("people.report_request")).toMatchObject({
-      title: "Report Message Request…",
+      title: "Report message request…",
       category: "People",
     });
   });

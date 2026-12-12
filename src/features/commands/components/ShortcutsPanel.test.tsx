@@ -63,8 +63,8 @@ describe("ShortcutsPanel", () => {
       ).length,
     );
     expect(screen.queryByText("Ctrl+Q")).not.toBeInTheDocument();
-    expect(within(rowFor("Open Command Palette")).getByText("Ctrl+K")).toBeInTheDocument();
-    expect(within(rowFor("Close Panel")).getByText("Escape")).toBeInTheDocument();
+    expect(within(rowFor("Open command palette")).getByText("Ctrl+K")).toBeInTheDocument();
+    expect(within(rowFor("Close panel")).getByText("Escape")).toBeInTheDocument();
   });
 
   it("lists Ctrl+Shift+G as New message", () => {
@@ -72,7 +72,7 @@ describe("ShortcutsPanel", () => {
       data: [
         {
           id: "chat.create_group",
-          title: "Create Group",
+          title: "Create group",
           description: "Create a group conversation",
           category: "Conversation",
           sourceKind: "BUILT_IN",
@@ -88,8 +88,8 @@ describe("ShortcutsPanel", () => {
     } as ReturnType<typeof useCommands>);
     render(<ShortcutsPanel />);
 
-    expect(within(rowFor("New Message")).getByText("Ctrl+Shift+G")).toBeInTheDocument();
-    expect(screen.queryByText("Create Group")).not.toBeInTheDocument();
+    expect(within(rowFor("New message")).getByText("Ctrl+Shift+G")).toBeInTheDocument();
+    expect(screen.queryByText("Create group")).not.toBeInTheDocument();
   });
 
   it("follows the bindings as they change: a plugin binding, the server's, a freed key", () => {

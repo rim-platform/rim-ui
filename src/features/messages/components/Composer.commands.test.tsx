@@ -52,17 +52,17 @@ function definition(id: string, title: string, args: { name: string; type: strin
 }
 
 const commands = [
-  definition("chat.list_members", "List Members", [{ name: "server_id", type: "WORKSPACE_ID" }]),
-  definition("chat.post_message", "Post Message", [
+  definition("chat.list_members", "List members", [{ name: "server_id", type: "WORKSPACE_ID" }]),
+  definition("chat.post_message", "Post message", [
     { name: "server_id", type: "WORKSPACE_ID" },
     { name: "conversation_id", type: "CONVERSATION_ID" },
     { name: "text", type: "STRING" },
   ]),
-  definition("chat.edit_message", "Edit Message", [
+  definition("chat.edit_message", "Edit message", [
     { name: "server_id", type: "WORKSPACE_ID" },
     { name: "text", type: "STRING" },
   ]),
-  definition("chat.reply_to_selected_message", "Reply To Selected Message", [
+  definition("chat.reply_to_selected_message", "Reply to selected message", [
     { name: "text", type: "STRING" },
   ]),
   definition("admin.ban", "Ban Member", [
@@ -144,10 +144,10 @@ describe("Composer — the list's commands", () => {
     useShellStore.setState({ selectedConversationId: null, showNewChannelDialog: false });
   });
 
-  const createGroup = definition("chat.create_group", "Create Group", [
+  const createGroup = definition("chat.create_group", "Create group", [
     { name: "member_ids", type: "STRING" },
   ]);
-  const createChannel = definition("chat.create_channel", "Create Channel", [
+  const createChannel = definition("chat.create_channel", "Create channel", [
     { name: "server_id", type: "WORKSPACE_ID" },
     { name: "name", type: "STRING" },
   ]);
@@ -156,8 +156,8 @@ describe("Composer — the list's commands", () => {
     const box = await renderBox(false, [createGroup]);
     type(box, "/chat.create_group");
 
-    expect(await screen.findByRole("option", { name: /New Message/ })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /Create Group/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /New message/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Create group/ })).not.toBeInTheDocument();
   });
 
   it("lists this app's own commands", async () => {
@@ -186,7 +186,7 @@ describe("Composer — the list's commands", () => {
   it("sends typed arguments to the server for a command with a dialog of its own", async () => {
     const box = await renderBox(false, [createChannel]);
     type(box, "/chat.create_channel name=ops");
-    await screen.findByRole("option", { name: /Create Channel/ });
+    await screen.findByRole("option", { name: /Create channel/ });
     press(box, "Enter");
 
     await waitFor(() => expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(1));
@@ -199,7 +199,7 @@ describe("Composer — the list's commands", () => {
   it("opens the command's dialog when no arguments are typed", async () => {
     const box = await renderBox(false, [createChannel]);
     type(box, "/chat.create_channel");
-    await screen.findByRole("option", { name: /Create Channel/ });
+    await screen.findByRole("option", { name: /Create channel/ });
     press(box, "Enter");
 
     await waitFor(() => expect(useShellStore.getState().showNewChannelDialog).toBe(true));
@@ -227,10 +227,10 @@ describe("Composer — commands", () => {
   it("shows the result of a command picked with a click", async () => {
     const box = await renderBox();
     type(box, "/list_members");
-    fireEvent.click(await screen.findByRole("option", { name: /List Members/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /List members/ }));
 
     await waitFor(() =>
-      expect(useCommandResultStore.getState().view?.title).toBe("List Members (1)"),
+      expect(useCommandResultStore.getState().view?.title).toBe("List members (1)"),
     );
     expect(useCommandResultStore.getState().view?.rows[0]).toMatchObject({ primary: "ada" });
     expect(box.value).toBe("");
@@ -240,8 +240,8 @@ describe("Composer — commands", () => {
   it("keeps the list open across spaces and runs the highlighted command on Enter", async () => {
     const box = await renderBox();
     type(box, "/List  Members");
-    await screen.findByRole("option", { name: /List Members/ });
-    expect(highlighted()).toContain("List Members");
+    await screen.findByRole("option", { name: /List members/ });
+    expect(highlighted()).toContain("List members");
     expect(screen.getByText(/Enter runs the highlighted command/)).toBeInTheDocument();
     press(box, "Enter");
 
@@ -253,7 +253,7 @@ describe("Composer — commands", () => {
   it("runs the highlighted command on Tab", async () => {
     const box = await renderBox();
     type(box, "/chat.list_members");
-    await screen.findByRole("option", { name: /List Members/ });
+    await screen.findByRole("option", { name: /List members/ });
     press(box, "Tab");
 
     await waitFor(() => expect(useCommandResultStore.getState().view).not.toBeNull());
@@ -262,7 +262,7 @@ describe("Composer — commands", () => {
   it("sends the line as text after Esc closes the list, and keeps it closed while editing", async () => {
     const box = await renderBox();
     type(box, "/list members");
-    await screen.findByRole("option", { name: /List Members/ });
+    await screen.findByRole("option", { name: /List members/ });
     press(box, "Escape");
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
     type(box, "/list members now");
@@ -282,7 +282,7 @@ describe("Composer — commands", () => {
     press(box, "Escape");
     type(box, "");
     type(box, "/list");
-    expect(await screen.findByRole("option", { name: /List Members/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /List members/ })).toBeInTheDocument();
   });
 
   it("sends a slash line that matches no command as a message", async () => {
@@ -331,11 +331,11 @@ describe("Composer — commands", () => {
     const spy = vi.spyOn(toast, "error");
     const box = await renderBox();
     type(box, '/chat.post_message text="open');
-    await screen.findByRole("option", { name: /Post Message/ });
+    await screen.findByRole("option", { name: /Post message/ });
     press(box, "Enter");
 
     await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith(expect.stringContaining("Post Message: A quoted value")),
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining("Post message: A quoted value")),
     );
     expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(0);
     expect(box.value).toBe('/chat.post_message text="open');
@@ -344,7 +344,7 @@ describe("Composer — commands", () => {
   it("sends a command's quoted text arguments in a plain conversation", async () => {
     const box = await renderBox();
     type(box, '/chat.post_message text="hello there"');
-    await screen.findByRole("option", { name: /Post Message/ });
+    await screen.findByRole("option", { name: /Post message/ });
     press(box, "Enter");
 
     await waitFor(() => expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(1));
@@ -362,12 +362,12 @@ describe("Composer — commands", () => {
       }),
     });
     type(box, '/chat.post_message text="a secret"');
-    await screen.findByRole("option", { name: /Post Message/ });
+    await screen.findByRole("option", { name: /Post message/ });
     press(box, "Enter");
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith(
-        expect.stringContaining("Post Message would send your text"),
+        expect.stringContaining("Post message would send your text"),
       ),
     );
     expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(0);
@@ -383,12 +383,12 @@ describe("Composer — commands", () => {
       }),
     });
     type(box, '/chat.edit_message text="changed"');
-    await screen.findByRole("option", { name: /Edit Message/ });
+    await screen.findByRole("option", { name: /Edit message/ });
     press(box, "Enter");
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith(
-        expect.stringContaining("Edit Message would send your text"),
+        expect.stringContaining("Edit message would send your text"),
       ),
     );
     expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(0);
@@ -399,7 +399,7 @@ describe("Composer — commands", () => {
     type(box, "/reply");
     await act(async () => {});
     expect(
-      screen.queryByRole("option", { name: /Reply To Selected Message/ }),
+      screen.queryByRole("option", { name: /Reply to selected message/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -461,8 +461,8 @@ describe("Composer — commands", () => {
 
   it("offers the same list in a thread and runs a picked command", async () => {
     const box = await renderBox(true);
-    type(box, "/List Members");
-    await screen.findByRole("option", { name: /List Members/ });
+    type(box, "/List members");
+    await screen.findByRole("option", { name: /List members/ });
     press(box, "Enter");
 
     await waitFor(() => expect(useCommandResultStore.getState().view).not.toBeNull());
@@ -472,8 +472,8 @@ describe("Composer — commands", () => {
 
   it("sends the line as a reply after Esc in a thread, and unmatched text too", async () => {
     const box = await renderBox(true);
-    type(box, "/List Members");
-    await screen.findByRole("option", { name: /List Members/ });
+    type(box, "/List members");
+    await screen.findByRole("option", { name: /List members/ });
     press(box, "Escape");
     press(box, "Enter");
     await waitFor(() => expect(callsTo(requestMock, "mutation ReplyToMessage")).toHaveLength(1));
