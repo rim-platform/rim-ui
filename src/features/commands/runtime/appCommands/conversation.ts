@@ -275,7 +275,7 @@ export const CONVERSATION_COMMANDS: CommandDefinition[] = [
   ),
   localCommand(
     "agents.allow_in_encrypted_conversation",
-    "Agents",
+    "Assistant",
     "Let the Assistant Read This Conversation…",
     "Allow the assistant to use the open encrypted conversation, after a warning",
     false,

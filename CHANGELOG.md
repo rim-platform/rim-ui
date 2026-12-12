@@ -58,6 +58,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   set from your picture's menu only; a workspace's name is edited in place.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
+- The Assistant built into RIM and the agents you connect (Claude Code, Codex and others) now
+  have one name each everywhere: the command list shows them as two categories, and each
+  Settings tab points to the other.
 - Settings › Plugins and Bots show less text at once: the longer explanations sit under
   More about this.
 - Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it

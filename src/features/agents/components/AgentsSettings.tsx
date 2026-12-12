@@ -361,8 +361,10 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
           )}
         </div>
         <p className="text-sm text-rim-text-muted">
-          Coding agents on this computer that can read the channels you choose. The built-in
-          assistant is in{" "}
+          Coding agents on this computer that can read the channels you choose.
+        </p>
+        <p className="text-[13px] text-rim-text-muted">
+          Looking for the assistant built into RIM? It&apos;s under{" "}
           <button
             type="button"
             onClick={() => void runCommandFromClick(settingsTabCommandId("agent"))}

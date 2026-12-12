@@ -226,7 +226,7 @@ export function UnreadBody({ rows }: { rows: readonly WorkspaceUnread[] }) {
 
 /**
  * The newest runs of the agents connected on this device. A run is a stretch of an agent's calls;
- * RIM does not know whether an outside agent is still working.
+ * RIM does not know whether an agent is still working.
  */
 export function AgentRunsBody({
   runs,
