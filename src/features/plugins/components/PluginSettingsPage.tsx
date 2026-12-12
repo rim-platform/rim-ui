@@ -327,7 +327,12 @@ export function PluginSettingsPage() {
       />
 
       <section aria-label="Add a plugin" className="space-y-3">
-        <h3 className="text-sm font-medium text-rim-text">Add a plugin</h3>
+        <h3
+          data-settings-anchor="plugins.add-a-plugin"
+          className="text-sm font-medium text-rim-text"
+        >
+          Add a plugin
+        </h3>
         <div className="space-y-3 rounded-xl border border-rim-line bg-rim-panel p-4">
           <div className="flex flex-wrap items-center gap-2">
             {desktop && (

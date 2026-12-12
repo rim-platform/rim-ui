@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { logger } from "../../../core/logger";
 import { detectPlatform } from "../../../core/runtime/runtime";
@@ -10,31 +10,39 @@ import { CONNECT_AGENT } from "../../commands/runtime/appCommands/agentCommandId
 import { settingsTabCommandId } from "../../settings/settingsTabs";
 import { rejectOutsideAgentConfirmation } from "../../agent/state/confirmationModalStore";
 import { ToggleSwitch } from "../../settings/components/ToggleSwitch";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import {
   agentBridgeSetEnabled,
   agentBridgeStatus,
   type AgentBridgeStatus,
 } from "../api/agentBridge";
-import { cn } from "../../../shared/ui/cn";
+import { disconnectAgent } from "../acp/agentPrograms";
+import { DESKTOP_ONLY_MESSAGE } from "../acp/agentRunner";
+import { CloudAgentsSection } from "../cloud/CloudAgentsSection";
+import { agentRows, type AgentRow as AgentRowData } from "../runtime/agentRows";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
-import { plural } from "../runtime/runs";
-import { useAgentSessionDisplayStore } from "../state/useAgentSessionDisplayStore";
+import { useAgentProgramsStore, type AgentProgramProfile } from "../state/useAgentProgramsStore";
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
+import { useAgentSessionDisplayStore } from "../state/useAgentSessionDisplayStore";
+import { isLiveStatus, useRunningAgentSessionsStore } from "../state/useAgentSessionsStore";
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
-import { AgentDetail, grantSummary, runCount } from "./AgentDetail";
 import { AgentGrantsDialog } from "./AgentGrantsDialog";
 import { AgentPluginsDialog } from "./AgentPluginsDialog";
-import { AgentRecordDialog } from "./AgentRecordDialog";
-import { AgentRunsDialog } from "./AgentRunsDialog";
-import { BRIDGE_SWITCH_LABEL, ConnectAgentDialog } from "./ConnectAgentDialog";
-import { disconnectAgent } from "../acp/agentPrograms";
-import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
+import { AgentProgramDialog } from "./AgentProgramDialog";
 import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
-import { CloudAgentsSection } from "../cloud/CloudAgentsSection";
-import { useProjectsStore } from "../../projects/state/useProjectsStore";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { AgentRecordDialog } from "./AgentRecordDialog";
+import { AgentRow, type AgentRowActions } from "./AgentRow";
+import { AgentRunsDialog } from "./AgentRunsDialog";
+import { AgentSignInDialog } from "./AgentSignInDialog";
+import { BRIDGE_SWITCH_LABEL, ConnectAgentDialog } from "./ConnectAgentDialog";
+import { canSignIn, programState, useProgramFacts, type ProgramFacts } from "./programLookup";
+import { useStatuses } from "./sessions/useSessionStatuses";
+
+/** What an agent's model provider gets, said under Connection details. */
+const PROVIDER_NOTE =
+  "An agent runs on your computer with its own model provider. What it reads goes to that provider, and RIM can't see or limit where it goes after that.";
 
 /** One row of the agent session display settings: what it is, and its switch. */
 function DisplayRow({
@@ -71,7 +79,6 @@ function AgentSessionDisplaySection() {
   const setShowPlanLimits = useAgentSessionDisplayStore((s) => s.setShowPlanLimits);
   return (
     <>
-      <h3 className="text-base font-semibold text-rim-text">Agent sessions</h3>
       <DisplayRow
         label="Show context use in the sessions list"
         description="Running sessions show how much of the agent's context is in use, when the agent reports it."
@@ -104,82 +111,130 @@ function disconnectInProject(agentId: string, name: string, projectName: string)
     });
 }
 
-/**
- * The identities agent programs read with in projects, one line per project: its name, which opens
- * its settings, and each program with Disconnect.
- */
-function ProjectIdentities({ agents }: { agents: readonly ConnectedAgent[] }) {
-  const projects = useProjectsStore((s) => s.projects);
-  const profiles = useAgentProgramsStore((s) => s.profiles);
-  const groups = projects
-    .map((project) => {
-      const programs = Object.entries(project.local.identities).flatMap(([profileId, identity]) => {
-        const agent = agents.find(
-          (item) => item.id === identity.agentId && item.projectId === project.id,
-        );
-        if (!agent) return [];
-        const name = profiles.find((profile) => profile.id === profileId)?.name ?? agent.name;
-        return [{ agentId: agent.id, name: showInvisibleCharacters(name) }];
-      });
-      return { project, programs };
-    })
-    .filter((group) => group.programs.length > 0);
-  if (groups.length === 0) return null;
+/** The bridge's address and whether it is on, for Connection details. */
+function ConnectionDetails({
+  status,
+  readFailed,
+}: {
+  status: AgentBridgeStatus | null;
+  readFailed: boolean;
+}) {
+  const state =
+    status === null
+      ? readFailed
+        ? "RIM can't check this setting on this computer."
+        : "Checking…"
+      : !status.enabled
+        ? "Off"
+        : status.listening
+          ? "On, listening"
+          : "On, but not listening";
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-medium uppercase tracking-wider text-rim-text-faint">
-        In projects
-      </h4>
-      <ul aria-label="Agents in projects" className="space-y-2">
-        {groups.map(({ project, programs }) => {
-          const projectName = showInvisibleCharacters(project.about.name);
-          return (
-            <li
-              key={project.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-rim-line bg-rim-panel px-4 py-2"
-            >
-              <button
-                type="button"
-                aria-label={`Settings of ${projectName}`}
-                onClick={() =>
-                  useShellStore
-                    .getState()
-                    .setMainSurface({ kind: "project", id: project.id, page: "settings" })
-                }
-                className="min-w-0 break-words rounded text-left text-sm font-medium text-rim-text hover:text-rim-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-              >
-                {projectName}
-              </button>
-              {programs.map((program) => (
-                <span key={program.agentId} className="flex items-center gap-2">
-                  <span className="text-sm text-rim-text-muted">{program.name}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    aria-label={`Disconnect ${program.name} in ${projectName}`}
-                    onClick={() => disconnectInProject(program.agentId, program.name, projectName)}
-                  >
-                    Disconnect
-                  </Button>
-                </span>
-              ))}
-            </li>
-          );
-        })}
-      </ul>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-rim-text-muted">Address</dt>
+        <dd className="min-w-0 break-all font-mono text-rim-text">
+          {status ? `http://127.0.0.1:${status.port}/mcp` : "—"}
+        </dd>
+        <dt className="text-rim-text-muted">Connections</dt>
+        <dd className="text-rim-text">{state}</dd>
+      </dl>
+      <p className="text-xs text-rim-text-muted">{PROVIDER_NOTE}</p>
     </div>
   );
 }
 
-/** The Agents tab of the settings: whether agents may connect, and the ones that are. */
+/** One part of More, under its heading. */
+function MoreSection({
+  title,
+  children,
+  "data-settings-anchor": anchor,
+}: {
+  title: string;
+  children: React.ReactNode;
+  /** The Settings search anchor on its heading. */
+  "data-settings-anchor"?: string;
+}) {
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h3 data-settings-anchor={anchor} className="text-base font-semibold text-rim-text">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** The ids of the profiles with a session running now. */
+function useLiveSessionProfileIds(): ReadonlySet<string> {
+  const sessions = useRunningAgentSessionsStore((s) => s.sessions);
+  const statuses = useStatuses(sessions);
+  return useMemo(
+    () =>
+      new Set(
+        Object.entries(sessions).flatMap(([key, session]) => {
+          const status = statuses[key];
+          const { profileId } = session.getSnapshot();
+          return status !== undefined && isLiveStatus(status) && profileId !== null
+            ? [profileId]
+            : [];
+        }),
+      ),
+    [sessions, statuses],
+  );
+}
+
+/** The key of a row, which its detail is opened by. */
+function rowKey(row: AgentRowData): string {
+  return row.agent?.id ?? `profile:${row.profile?.id ?? ""}`;
+}
+
+/** An agent or a program about to be removed, as the confirmation names it. */
+interface Removing {
+  agentId: string;
+  name: string;
+  /** Whether RIM starts it, so removing it also removes its program. */
+  program: boolean;
+}
+
+/** The Agents tab of the settings: one list of agents, adding one, and More. */
 export function AgentsSettings() {
-  const allAgents = useConnectedAgentsStore((s) => s.agents);
-  const agents = allAgents.filter((agent) => typeof agent.projectId !== "string");
+  return detectPlatform() === "desktop" ? <DesktopAgentsSettings /> : <AgentsPage facts={null} />;
+}
+
+/** The page on the desktop app, with the installer and the program lookup its rows share. */
+function DesktopAgentsSettings() {
   const profiles = useAgentProgramsStore((s) => s.profiles);
+  const facts = useProgramFacts(profiles);
+  return <AgentsPage facts={facts} />;
+}
+
+/**
+ * The page itself.
+ *
+ * @param facts - The installer and program lookup on the desktop app, `null` on the web.
+ */
+function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
+  const desktop = facts !== null;
+  const allAgents = useConnectedAgentsStore((s) => s.agents);
+  const profiles = useAgentProgramsStore((s) => s.profiles);
+  const projects = useProjectsStore((s) => s.projects);
+  const entries = useAgentRecordStore((s) => s.entries);
+  const liveSessionProfileIds = useLiveSessionProfileIds();
+  const rows = useMemo(
+    () =>
+      agentRows({
+        agents: allAgents,
+        profiles,
+        projects,
+        recordEntries: entries,
+        liveSessionProfileIds,
+      }),
+    [allAgents, profiles, projects, entries, liveSessionProfileIds],
+  );
   const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
   const [readFailed, setReadFailed] = useState(false);
-  const [disconnecting, setDisconnecting] = useState<ConnectedAgent | null>(null);
+  const [removing, setRemoving] = useState<Removing | null>(null);
   const [choosing, setChoosing] = useState<ConnectedAgent | null>(null);
   const [choosingPlugins, setChoosingPlugins] = useState<ConnectedAgent | null>(null);
   const [viewing, setViewing] = useState<ConnectedAgent | null>(null);
@@ -188,15 +243,18 @@ export function AgentsSettings() {
   const [allRuns, setAllRuns] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
   const [connectingNew, setConnectingNew] = useState(false);
-  const entries = useAgentRecordStore((s) => s.entries);
-  const hasRecord = entries.length > 0;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected =
-    allAgents.find((agent) => agent.id === selectedId) ?? (agents.length === 1 ? agents[0] : null);
+  const [editing, setEditing] = useState<AgentProgramProfile | null>(null);
+  const [signingIn, setSigningIn] = useState<AgentProgramProfile | null>(null);
+  // While the person has neither opened nor closed a detail (`undefined`), the only row is open.
+  const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
+  const shownKey =
+    openKey === undefined ? (rows.length === 1 && rows[0].agent ? rowKey(rows[0]) : null) : openKey;
   const saving = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    if (!desktop) return;
     let live = true;
     agentBridgeStatus()
       .then((current) => {
@@ -209,7 +267,7 @@ export function AgentsSettings() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [desktop]);
 
   // Opens what a command asked for: one agent's dialog, the whole record or every run.
   useEffect(() => {
@@ -227,8 +285,8 @@ export function AgentsSettings() {
         toast.info("That agent is no longer connected");
         return;
       }
-      setSelectedId(agent.id);
-      if (request.kind === "disconnect") setDisconnecting(agent);
+      if (typeof agent.projectId !== "string") setOpenKey(agent.id);
+      if (request.kind === "disconnect") setRemoving(removingOf(agent));
       else if (request.kind === "chooseReads") setChoosing(agent);
       else if (request.kind === "choosePlugins") setChoosingPlugins(agent);
       else if (request.kind === "runs") setRunsOf(agent);
@@ -260,13 +318,51 @@ export function AgentsSettings() {
       });
   };
 
+  const actions: AgentRowActions = {
+    chooseReads: setChoosing,
+    openRecord: setViewing,
+    openRuns: setRunsOf,
+    signIn: setSigningIn,
+    editProgram: setEditing,
+    remove: (row) => {
+      const agentId = row.agent?.id ?? row.profile?.agentId;
+      if (agentId === undefined) return;
+      setRemoving({
+        agentId,
+        name: row.agent?.name ?? row.profile?.name ?? "",
+        program: row.profile !== null,
+      });
+    },
+    disconnectInProject,
+  };
+
+  const hasAgents = rows.some((row) => row.agent !== null);
+
   return (
-    <div ref={rootRef} className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-rim-text">Agents</h2>
-        <p className="mt-1 text-sm text-rim-text-muted">
-          Programs on this computer, such as Claude Code or Codex, that RIM connects to or starts.
-          Optional: RIM works the same without them. The assistant built into RIM is set up in{" "}
+    <div ref={rootRef} className="space-y-4">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2
+            data-settings-anchor="agents.your-agents"
+            className="text-base font-semibold text-rim-text"
+          >
+            Agents
+          </h2>
+          {desktop && (
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-rim-text">{BRIDGE_SWITCH_LABEL}</span>
+              <ToggleSwitch
+                checked={status?.enabled ?? false}
+                onChange={change}
+                label={BRIDGE_SWITCH_LABEL}
+                disabled={status === null}
+              />
+            </div>
+          )}
+        </div>
+        <p className="text-sm text-rim-text-muted">
+          Coding agents on this computer that can read the channels you choose. The built-in
+          assistant is in{" "}
           <button
             type="button"
             onClick={() => void runCommandFromClick(settingsTabCommandId("agent"))}
@@ -276,127 +372,85 @@ export function AgentsSettings() {
           </button>
           .
         </p>
-      </div>
-
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h3 className="text-base font-semibold text-rim-text">Agents that connect to RIM</h3>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => void runCommandFromClick(CONNECT_AGENT)}
-        >
-          Connect an agent
-        </Button>
-      </div>
-
-      <div className="rounded-lg border border-rim-line bg-rim-panel px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0 flex-1 basis-48">
-            <div className="text-sm font-medium text-rim-text">{BRIDGE_SWITCH_LABEL}</div>
-            <div className="text-xs text-rim-text-muted">
-              An agent runs on your computer with its own model provider. What it reads goes to that
-              provider, and RIM can&apos;t see or limit where it goes after that. Nothing can read
-              your conversations until you connect it and choose what it may read.
-            </div>
-          </div>
-          <ToggleSwitch
-            checked={status?.enabled ?? false}
-            onChange={change}
-            label={BRIDGE_SWITCH_LABEL}
-            disabled={status === null}
-          />
-        </div>
         {status?.enabled && !status.listening && (
-          <p role="alert" className="mt-2 text-xs text-rim-danger">
+          <p role="alert" className="text-xs text-rim-danger">
             RIM could not start listening: {status.error}. Close whatever else is using port{" "}
             {status.port}, then turn this off and on again.
           </p>
         )}
         {readFailed && (
-          <p className="mt-2 text-xs text-rim-text-muted">
+          <p className="text-xs text-rim-text-muted">
             RIM can&apos;t check this setting on this computer.
+          </p>
+        )}
+        {status && !status.enabled && hasAgents && (
+          <p className="text-xs text-rim-text-muted">
+            These stay connected, but cannot reach RIM while this is off.
           </p>
         )}
       </div>
 
-      {agents.length === 0 && allAgents.length === 0 ? (
-        <div className="space-y-1">
-          <p className="text-sm text-rim-text-muted">Nothing is connected.</p>
-          <p className="text-sm text-rim-text-muted">
-            Use <strong>Connect an agent</strong> for Codex, opencode, Gemini CLI, GitHub Copilot,
-            Cursor, VS Code or any other MCP tool. Claude Code can also connect itself with
-            RIM&apos;s plugin.
-          </p>
-        </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-rim-text-muted">No agents yet.</p>
       ) : (
-        <div className="space-y-3">
-          {status && !status.enabled && (
-            <p className="text-sm text-rim-text-muted">
-              These stay connected, but cannot reach RIM while this is off.
-            </p>
+        <ul aria-label="Your agents" className="space-y-2">
+          {rows.map((row) => {
+            const key = rowKey(row);
+            const state = row.profile && facts ? programState(row.profile, facts.found) : null;
+            return (
+              <AgentRow
+                key={key}
+                row={row}
+                expanded={shownKey === key}
+                onToggle={() => setOpenKey(shownKey === key ? null : key)}
+                signInOffered={
+                  row.profile !== null && facts !== null && canSignIn(row.profile, facts)
+                }
+                programMissing={state === "not_found" || state === "add_again"}
+                actions={actions}
+              />
+            );
+          })}
+        </ul>
+      )}
+
+      <div>
+        <Button
+          ref={addRef}
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void runCommandFromClick(CONNECT_AGENT)}
+        >
+          Add an agent
+        </Button>
+      </div>
+
+      {!desktop && <p className="text-sm text-rim-text-muted">{DESKTOP_ONLY_MESSAGE}</p>}
+
+      <details className="rounded-lg border border-rim-line">
+        <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent">
+          More
+        </summary>
+        <div className="space-y-6 border-t border-rim-line px-4 py-4">
+          {facts && (
+            <MoreSection title="Supported agents" data-settings-anchor="agents.supported">
+              <AgentProgramsSection facts={facts} />
+            </MoreSection>
           )}
-          <ul className={cn("space-y-2", agents.length === 0 && "hidden")}>
-            {agents.map((agent) => {
-              const name = showInvisibleCharacters(agent.name);
-              const runs = runCount(entries, agent.id);
-              return (
-                <li key={agent.id}>
-                  <button
-                    type="button"
-                    aria-pressed={selected?.id === agent.id}
-                    onClick={() => setSelectedId(agent.id)}
-                    className={cn(
-                      "w-full rounded-lg border px-4 py-3 text-left transition-colors",
-                      selected?.id === agent.id
-                        ? "border-rim-accent/40 bg-rim-panel-soft"
-                        : "border-rim-line bg-rim-panel hover:bg-rim-panel-soft",
-                    )}
-                  >
-                    <span className="block break-words text-sm font-medium text-rim-text">
-                      {name}
-                    </span>
-                    <span className="block text-xs text-rim-text-muted">
-                      Connected {new Date(agent.pairedAt).toLocaleString()} · {grantSummary(agent)}
-                      {runs > 0 && ` · ${plural(runs, "run", "runs")}`}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <ProjectIdentities agents={allAgents} />
+          <CloudAgentsSection />
+          {desktop && (
+            <MoreSection title="Agent session display" data-settings-anchor="agents.agent-sessions">
+              <AgentSessionDisplaySection />
+            </MoreSection>
+          )}
+          {desktop && (
+            <MoreSection title="Connection details" data-settings-anchor="agents.connection">
+              <ConnectionDetails status={status} readFailed={readFailed} />
+            </MoreSection>
+          )}
         </div>
-      )}
-
-      <AgentProgramsSection />
-
-      <CloudAgentsSection />
-
-      {detectPlatform() === "desktop" && <AgentSessionDisplaySection />}
-
-      {selected && <AgentDetail agent={selected} />}
-
-      {hasRecord && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void runCommandFromClick("agents.open_record")}
-          >
-            What agents were given
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void runCommandFromClick("agents.open_runs")}
-          >
-            All runs
-          </Button>
-        </div>
-      )}
+      </details>
 
       {choosing && <AgentGrantsDialog agent={choosing} onClose={() => setChoosing(null)} />}
       {choosingPlugins && (
@@ -409,6 +463,13 @@ export function AgentsSettings() {
       {clearingAll && (
         <AgentRecordDialog agent={null} startWithClear onClose={() => setClearingAll(false)} />
       )}
+      {editing && (
+        <AgentProgramDialog
+          target={{ mode: "edit", profile: editing }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {signingIn && <AgentSignInDialog profile={signingIn} onClose={() => setSigningIn(null)} />}
 
       {connectingNew && (
         <ConnectAgentDialog
@@ -420,38 +481,47 @@ export function AgentsSettings() {
               .getState()
               .agents.find((candidate) => candidate.id === agentId);
             if (!agent) return;
-            setSelectedId(agent.id);
+            setOpenKey(agent.id);
             setChoosing(agent);
           }}
         />
       )}
 
-      {disconnecting && (
+      {removing && (
         <ConfirmActionDialog
-          title={`Disconnect ${showInvisibleCharacters(disconnecting.name)}?`}
+          title={`${removing.program ? "Remove" : "Disconnect"} ${showInvisibleCharacters(removing.name)}?`}
           description={
-            profiles.some((profile) => profile.agentId === disconnecting.id)
-              ? "It will not be able to reach RIM any more, and RIM removes it from Agents RIM starts. It keeps nothing RIM can take back: what it has already read stays with it."
+            removing.program
+              ? "RIM won't start it any more, and disconnects the agent it made for it. What the agent has already read stays with it."
               : "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it."
           }
-          confirmLabel="Disconnect"
+          confirmLabel={removing.program ? "Remove" : "Disconnect"}
           danger
           onConfirm={() => {
-            void disconnectAgent(disconnecting.id).then((forgotten) => {
+            void disconnectAgent(removing.agentId).then((forgotten) => {
               if (!forgotten) toast.error(FORGET_FAILED);
             });
-            setDisconnecting(null);
-            // The detail that opened the dialog goes with the agent: focus moves to the next
-            // agent in the list, or to the switch above it.
+            setRemoving(null);
+            // The row that opened the dialog goes with the agent: focus moves to the first
+            // agent left in the list, or to Add an agent.
             setTimeout(() => {
-              rootRef.current
-                ?.querySelector<HTMLElement>('button[aria-pressed], [role="switch"]')
-                ?.focus();
+              const next =
+                rootRef.current?.querySelector<HTMLElement>("[data-agent-toggle]") ??
+                addRef.current;
+              next?.focus();
             });
           }}
-          onClose={() => setDisconnecting(null)}
+          onClose={() => setRemoving(null)}
         />
       )}
     </div>
   );
+}
+
+/** The confirmation for removing an agent a command picked. */
+function removingOf(agent: ConnectedAgent): Removing {
+  const program = useAgentProgramsStore
+    .getState()
+    .profiles.some((profile) => profile.agentId === agent.id);
+  return { agentId: agent.id, name: agent.name, program };
 }

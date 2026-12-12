@@ -147,7 +147,11 @@ export function BotsSettings({ serverId }: { serverId: string }) {
     <div className="space-y-8">
       <section ref={sectionRef} className="space-y-3" aria-labelledby="bots-heading">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="bots-heading" className="text-base font-semibold text-rim-text">
+          <h2
+            data-settings-anchor="bots.in-this-workspace"
+            id="bots-heading"
+            className="text-base font-semibold text-rim-text"
+          >
             Bots in this workspace
           </h2>
           <Button
