@@ -116,8 +116,8 @@ dialog says why and its permissions stay saved.
 
 ### Workspace registry
 
-Choose **Plugins** in a channel to see the workspace's plugins and the panels already
-available on your device. **Set up** opens the workspace's install flow. After you review
+In a channel, choose **Plugins** in the top bar, then **Discover plugins…**, to see the
+workspace's plugins and the panels already available on your device. **Set up** opens the workspace's install flow. After you review
 the permissions and turn on a plugin that can show a panel, the panel opens. Use **Open**
 to return to it later. On a narrow screen, **Back to #channel** returns to the conversation.
 For a walkthrough using public GitHub repositories, see [Use your first plugin](getting-started.md#what-do-you-want-to-do).

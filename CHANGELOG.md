@@ -24,8 +24,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
-- A first-channel welcome points newcomers to the conversation and its tools. **Plugins** in a
-  channel lets you find workspace recommendations, review their permissions and open a tool
+- A first-channel welcome points newcomers to the conversation and its tools. **Discover
+  plugins…** under **Plugins** in the top bar lets you find workspace recommendations, review their permissions and open a tool
   beside the chat. On a narrow screen you can return to the conversation from the panel.
 
 ## [0.0.15] - 2026-12-06

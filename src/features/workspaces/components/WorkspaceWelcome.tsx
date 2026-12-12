@@ -96,7 +96,7 @@ function WelcomeGuidance({
 
   return (
     <p className="text-xs text-rim-text-muted">
-      Open Plugins beside the conversation to discover tools for this workspace.
+      Choose Plugins in the top bar to discover tools for this workspace.
       {thread && " Reply to a message to join the conversation."}
     </p>
   );

@@ -40,7 +40,7 @@ describe("WorkspaceWelcome", () => {
     const first = render(<WorkspaceWelcome workspaceId="dismiss-workspace" conversationId="c1" />);
 
     expect(screen.getByRole("heading", { name: "Welcome to RIM Community" })).toBeVisible();
-    expect(screen.getByText(/Open Plugins beside the conversation/)).toHaveTextContent(
+    expect(screen.getByText(/Choose Plugins in the top bar/)).toHaveTextContent(
       "Reply to a message to join the conversation.",
     );
     await user.click(screen.getByRole("button", { name: "Dismiss welcome" }));
