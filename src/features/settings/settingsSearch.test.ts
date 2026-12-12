@@ -138,4 +138,8 @@ describe("searchSettings", () => {
       expect(result?.matchedKeyword).toBe("mute");
     });
   });
+  it("puts a typo in a section's own label before a typo in a tab's keywords", () => {
+    const results = searchSettings("keybindz", SETTINGS_TABS);
+    expect(results.map((r) => r.label).slice(0, 2)).toEqual(["Keybinds", "Keyboard & shortcuts"]);
+  });
 });

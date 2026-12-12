@@ -84,7 +84,7 @@ function matchWord(q: string, w: string, kind: FieldKind, labelStart: boolean): 
     if (at >= 0) return { score: 1, range: [at, at + q.length] };
   }
   if (q.length >= 5 && (withinOneEdit(q, w) || withinOneEdit(q, w.slice(0, q.length)))) {
-    return { score: 0.5 };
+    return { score: kind === "label" ? 0.75 : 0.5 };
   }
   return null;
 }
