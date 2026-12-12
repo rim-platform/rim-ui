@@ -71,7 +71,12 @@ function AgentSessionDisplaySection() {
   const setShowPlanLimits = useAgentSessionDisplayStore((s) => s.setShowPlanLimits);
   return (
     <>
-      <h3 className="text-base font-semibold text-rim-text">Agent sessions</h3>
+      <h3
+        data-settings-anchor="agents.agent-sessions"
+        className="text-base font-semibold text-rim-text"
+      >
+        Agent sessions
+      </h3>
       <DisplayRow
         label="Show context use in the sessions list"
         description="Running sessions show how much of the agent's context is in use, when the agent reports it."
@@ -279,7 +284,12 @@ export function AgentsSettings() {
       </div>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h3 className="text-base font-semibold text-rim-text">Agents that connect to RIM</h3>
+        <h3
+          data-settings-anchor="agents.connect-to-rim"
+          className="text-base font-semibold text-rim-text"
+        >
+          Agents that connect to RIM
+        </h3>
         <Button
           type="button"
           variant="secondary"

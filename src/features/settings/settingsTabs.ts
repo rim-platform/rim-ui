@@ -58,34 +58,146 @@ export interface SettingsTabEntry {
   key: SettingsTab;
   label: string;
   group: SettingsGroup;
+  /** Other words people type for this tab, found by the Settings search. */
+  keywords?: readonly string[];
 }
 
 /** The tabs listed in the settings navigation, in display order. */
 export const SETTINGS_TABS: SettingsTabEntry[] = [
-  { key: "profile", label: "Profile", group: "You" },
-  { key: "account", label: "Account", group: "You" },
-  { key: "security", label: "Security", group: "You" },
-  { key: "desktop", label: "Desktop", group: "You" },
-  { key: "contacts", label: "Contacts", group: "You" },
-  { key: "messages", label: "Messages", group: "Messaging" },
-  { key: "direct-messages", label: "Direct messages", group: "Messaging" },
-  { key: "notifications", label: "Notifications", group: "Messaging" },
-  { key: "history", label: "History", group: "Messaging" },
-  { key: "emoji", label: "Emoji", group: "Messaging" },
-  { key: "keyboard", label: "Keyboard", group: "Shortcuts & automation" },
-  { key: "keybinds", label: "Keybinds", group: "Shortcuts & automation" },
-  { key: "commands", label: "Commands", group: "Shortcuts & automation" },
-  { key: "macros", label: "Macros", group: "Shortcuts & automation" },
-  { key: "pipelines", label: "Pipelines", group: "Shortcuts & automation" },
-  { key: "state", label: "State", group: "Shortcuts & automation" },
-  { key: "plugins", label: "Plugins", group: "Tools & AI" },
-  { key: "agent", label: "Assistant", group: "Tools & AI" },
-  { key: "agents", label: "Agents", group: "Tools & AI" },
-  { key: "workspace", label: "Workspace", group: "Workspace" },
-  { key: "workspace-moderation", label: "Moderation", group: "Workspace" },
-  { key: "bots", label: "Bots & webhooks", group: "Workspace" },
-  { key: "moderation", label: "Instance moderation", group: "Instance" },
-  { key: "about", label: "About", group: "About" },
+  {
+    key: "profile",
+    label: "Profile",
+    group: "You",
+    keywords: ["name", "avatar", "picture", "photo", "bio"],
+  },
+  {
+    key: "account",
+    label: "Account",
+    group: "You",
+    keywords: ["sign out", "log out", "session", "status"],
+  },
+  {
+    key: "security",
+    label: "Security",
+    group: "You",
+    keywords: ["password", "2fa", "key", "identity", "backup", "device", "session"],
+  },
+  {
+    key: "desktop",
+    label: "Desktop",
+    group: "You",
+    keywords: ["tray", "autostart", "startup", "window", "badge"],
+  },
+  { key: "contacts", label: "Contacts", group: "You", keywords: ["people", "friends", "relay"] },
+  {
+    key: "messages",
+    label: "Messages",
+    group: "Messaging",
+    keywords: ["dark", "theme", "media", "images", "time", "clock", "unread"],
+  },
+  {
+    key: "direct-messages",
+    label: "Direct messages",
+    group: "Messaging",
+    keywords: ["dm", "privacy", "strangers", "who can message me"],
+  },
+  {
+    key: "notifications",
+    label: "Notifications",
+    group: "Messaging",
+    keywords: ["sound", "mute", "alerts", "mentions", "push"],
+  },
+  {
+    key: "history",
+    label: "History",
+    group: "Messaging",
+    keywords: ["archive", "backup", "export"],
+  },
+  { key: "emoji", label: "Emoji", group: "Messaging", keywords: ["custom emoji", "reactions"] },
+  {
+    key: "keyboard",
+    label: "Keyboard",
+    group: "Shortcuts & automation",
+    keywords: ["shortcuts", "hotkeys", "vim", "keys"],
+  },
+  {
+    key: "keybinds",
+    label: "Keybinds",
+    group: "Shortcuts & automation",
+    keywords: ["shortcut", "hotkey", "keystroke", "key binding"],
+  },
+  {
+    key: "commands",
+    label: "Commands",
+    group: "Shortcuts & automation",
+    keywords: ["slash", "custom commands"],
+  },
+  {
+    key: "macros",
+    label: "Macros",
+    group: "Shortcuts & automation",
+    keywords: ["automation", "snippets"],
+  },
+  {
+    key: "pipelines",
+    label: "Pipelines",
+    group: "Shortcuts & automation",
+    keywords: ["automation", "triggers"],
+  },
+  {
+    key: "state",
+    label: "State",
+    group: "Shortcuts & automation",
+    keywords: ["variables", "values", "counter"],
+  },
+  {
+    key: "plugins",
+    label: "Plugins",
+    group: "Tools & AI",
+    keywords: ["extensions", "install", "marketplace", "add-ons"],
+  },
+  {
+    key: "agent",
+    label: "Assistant",
+    group: "Tools & AI",
+    keywords: ["ai", "assistant", "model", "api key", "token"],
+  },
+  {
+    key: "agents",
+    label: "Agents",
+    group: "Tools & AI",
+    keywords: ["claude", "codex", "copilot", "mcp", "coding agent", "token", "pairing"],
+  },
+  {
+    key: "workspace",
+    label: "Workspace",
+    group: "Workspace",
+    keywords: ["invite", "owner", "delete", "name", "public link", "rename"],
+  },
+  {
+    key: "workspace-moderation",
+    label: "Moderation",
+    group: "Workspace",
+    keywords: ["ban", "report", "join requests", "kick"],
+  },
+  {
+    key: "bots",
+    label: "Bots & webhooks",
+    group: "Workspace",
+    keywords: ["webhook", "integration", "token"],
+  },
+  {
+    key: "moderation",
+    label: "Instance moderation",
+    group: "Instance",
+    keywords: ["operator", "instance", "abuse"],
+  },
+  {
+    key: "about",
+    label: "About",
+    group: "About",
+    keywords: ["version", "update", "licenses", "logs", "notices"],
+  },
 ];
 
 /**
