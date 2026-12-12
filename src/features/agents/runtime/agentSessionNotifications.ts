@@ -6,6 +6,7 @@
  * workspace's pause and quiet hours.
  */
 
+import { currentStatusText, isStatusDndActive } from "../../settings/state/statusDnd";
 import { logger } from "../../../core/logger";
 import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
@@ -88,6 +89,7 @@ export function inQuietHours(
  * open workspace is paused or in its quiet hours.
  */
 export function agentNoticesQuiet(now: Date = new Date()): boolean {
+  if (isStatusDndActive(currentStatusText(queryClient), now.getTime())) return true;
   if (!useNotificationSettingsStore.getState().enabled) return true;
   const workspaceId = useWorkspaceStore.getState().workspaceId;
   if (!workspaceId) return false;
