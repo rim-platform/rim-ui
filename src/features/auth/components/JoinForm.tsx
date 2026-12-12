@@ -180,7 +180,7 @@ export function JoinForm({
    */
   function accountCreated(userId: string) {
     setCreatedUserId(userId);
-    useShellStore.getState().setOpenFirstChannelOnce(true);
+    useShellStore.getState().setOpenHomeOnce(true);
     if (!joinAfter || joinStarted.current) return;
     joinStarted.current = true;
     setJoinOutcome({ state: "pending" });

@@ -47,6 +47,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Getting started on Home has three steps that tick themselves off as you go, and joining a
+  workspace opens Home first.
 - Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
 - After you create a workspace RIM opens its first channel, and owners can invite people from
   the conversation list and from an empty channel.

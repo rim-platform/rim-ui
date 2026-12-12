@@ -33,6 +33,11 @@ vi.mock("../../../core/graphql/client", () => ({
 vi.mock("../../../shared/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
 }));
+// Getting started's own tests cover when it hides; here it is shown as the layout places it.
+vi.mock("../boxes/GettingStartedBox", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../boxes/GettingStartedBox")>()),
+  GettingStartedGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("../../relay/api/useDmRequests", () => ({
   usePendingDmRequestCounts: () => new Map(),
 }));
