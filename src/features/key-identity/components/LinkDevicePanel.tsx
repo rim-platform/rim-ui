@@ -1,3 +1,4 @@
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, Laptop } from "lucide-react";
@@ -181,9 +182,14 @@ export function LinkDevicePanel({
         <div>
           <p className="text-sm font-medium text-rim-text">Link a device</p>
           <p className="mt-1 text-xs text-rim-text-muted">
-            Give another device its own key for this account. On it, choose &quot;Link this
-            device&quot; on the sign-in screen and paste the code shown here.
+            Give another device its own key for this account.
           </p>
+          <MoreInfo>
+            <p>
+              On it, choose &quot;Link this device&quot; on the sign-in screen and paste the code
+              shown here.
+            </p>
+          </MoreInfo>
         </div>
       </div>
 

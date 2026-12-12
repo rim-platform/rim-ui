@@ -241,7 +241,7 @@ describe("PublicLinkSettings", () => {
     const user = userEvent.setup();
     renderSettings();
 
-    expect(await screen.findByText(PUBLIC_LINK_PAUSE_NOTE)).toBeVisible();
+    expect((await screen.findByText(PUBLIC_LINK_PAUSE_NOTE)).closest("details")).not.toBeNull();
     expect(await linkUrl()).toBe(`https://rim.example.org/join/${TOKEN}`);
 
     await user.click(linkSwitch());
@@ -290,7 +290,7 @@ describe("PublicLinkSettings", () => {
       name: "Accounts from other servers can join",
     });
     expect(remote).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(ALLOW_REMOTE_NOTE)).toBeInTheDocument();
+    expect(screen.getByText(ALLOW_REMOTE_NOTE).closest("details")).not.toBeNull();
 
     await user.click(remote);
     await waitFor(() => expect(remote).toHaveAttribute("aria-checked", "false"));
