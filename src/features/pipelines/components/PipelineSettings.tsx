@@ -27,6 +27,7 @@ import {
   type PipelineActionInput,
 } from "../../../core/graphql/generated/schema-types";
 import { cn } from "../../../shared/ui/cn";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { toast } from "../../../shared/toast";
@@ -815,11 +816,16 @@ export function PipelineSettings() {
       </div>
 
       <p className="text-sm text-rim-text-muted">
-        A pipeline does something when something happens in this workspace. When a new message
-        matches a filter, someone joins or a state entry changes, it runs commands that need no
-        confirmation, or posts a welcome as a bot. A cooldown keeps it from running too often. Any
-        member can create a pipeline, and it runs as the person who created it.
+        A pipeline runs commands when something happens in this workspace, as the person who created
+        it.
       </p>
+      <MoreInfo>
+        <p>
+          When a new message matches a filter, someone joins or a state entry changes, it runs
+          commands that need no confirmation, or posts a welcome as a bot. A cooldown keeps it from
+          running too often. Any member can create a pipeline.
+        </p>
+      </MoreInfo>
 
       <LimitNote limit={pipelineLimit} />
 

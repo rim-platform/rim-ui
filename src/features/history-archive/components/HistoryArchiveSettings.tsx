@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cloud, Database, FolderOpen, Server } from "lucide-react";
 
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import type { SafeInvokeError, SafeInvokeResult } from "../../../core/tauri/safeInvoke";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import {
@@ -86,11 +87,16 @@ export function HistoryArchiveSettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">History</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Keep an encrypted copy of your message history in a folder you choose, in your own Google
-          Drive, Dropbox or OneDrive, in an S3 bucket, or on a server of your own, and get it back
-          on another device. A folder that iCloud Drive or Syncthing keeps in sync carries it to
-          your other computers too. RIM has no copy of it.
+          Keep an encrypted copy of your message history where you choose, and get it back on
+          another device.
         </p>
+        <MoreInfo>
+          <p>
+            The copy can live in a folder, in your own Google Drive, Dropbox or OneDrive, in an S3
+            bucket, or on a server of your own. A folder that iCloud Drive or Syncthing keeps in
+            sync carries it to your other computers too. RIM has no copy of it.
+          </p>
+        </MoreInfo>
       </div>
 
       {!account ? (

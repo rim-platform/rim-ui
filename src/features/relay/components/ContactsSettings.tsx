@@ -3,6 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import {
   useAddContact,
   useContacts,
@@ -35,8 +36,11 @@ export function ContactsSettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">Contacts</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          People you can message on any RIM server. Share your link, or add someone from theirs.
+          People you can message on any RIM server.
         </p>
+        <MoreInfo>
+          <p>Share your link, or add someone from theirs.</p>
+        </MoreInfo>
       </div>
       {!relayOn || !principalId ? (
         <p className="text-sm text-rim-text-muted">

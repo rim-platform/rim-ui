@@ -47,6 +47,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Every Settings tab starts with one sentence, with longer explanations under More about this, and About shows the version, the server and the links without the technology list.
 - Add an agent is one step-by-step window: pick the tool, let RIM start it or run it yourself, choose what it reads, and see when it connects. Closing early leaves one unfinished agent you can finish later, never a pile of duplicates.
 - Getting started on Home has three steps that tick themselves off as you go, and joining a
   workspace opens Home first.

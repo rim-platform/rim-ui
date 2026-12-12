@@ -475,7 +475,19 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("about-updates")).toBeInTheDocument();
     expect(screen.getByTestId("about-notices")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open log folder" })).toBeInTheDocument();
-    expect(screen.getByText("A programmable communication workspace.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The version of this app and of the server it is connected to."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Website" })).toHaveAttribute(
+      "href",
+      "https://rim-platform.github.io/",
+    );
+    expect(screen.getByRole("link", { name: "Source" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Licence (Apache-2.0)" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Security policy" })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Rust \+ Actix|Tailwind|not another chat app/),
+    ).not.toBeInTheDocument();
   });
 
   it("close button navigates to conversation surface", async () => {

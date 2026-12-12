@@ -19,25 +19,15 @@ import { agentAvailable } from "../../agent/agentAvailability";
 import { ProfileSettings } from "./ProfileSettings";
 import { AccountSettings } from "./AccountSettings";
 import { LanguageTimeSettings } from "./LanguageTimeSettings";
+import { AboutRim } from "./AboutRim";
 import { cn } from "../../../shared/ui/cn";
 import { SettingsSearch } from "./SettingsSearch";
 import { useSettingsSearchStore } from "../state/useSettingsSearchStore";
 import { handleVerticalStripKeys } from "../../../shared/ui/focusNavigation";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
-import { AboutLogFolder } from "../../updater/components/AboutLogFolder";
-import { AboutNotices } from "../../updater/components/AboutNotices";
-import { AboutUpdates, AboutVersion } from "../../updater/components/AboutUpdates";
-import {
-  AboutServerApiBanner,
-  AboutServerFeatures,
-  AboutServerVersion,
-} from "../../updater/components/AboutServer";
-import { InstanceNotice } from "../../updater/components/InstanceNotice";
 import { useServerFeature } from "../../updater/hooks/useServerFeature";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { useIsInstanceOperator } from "../../instance-moderation/api/instanceModeration";
-import { RimMark } from "../../../shared/brand/RimLogo";
-import { OperatorDmPolicy } from "../../dm-policy/components/OperatorDmPolicy";
 import { joinRequestBadge, useJoinRequestCount } from "../../workspaces/api/publicJoinLink";
 import { useCanHavePublicLink } from "../../workspaces/hooks/useCanHavePublicLink";
 import { desktopShellAvailable } from "../../desktop-shell/availability";
@@ -176,91 +166,6 @@ function SettingsLoadingSpinner() {
   return (
     <div className="flex items-center justify-center py-12">
       <Loader2 className="h-5 w-5 animate-spin text-rim-accent" />
-    </div>
-  );
-}
-
-/** What each part of RIM is for, one line each, as About lists them. */
-const WHATS_IN_RIM: readonly string[] = [
-  "Commands: everything you can click, also from Ctrl+K or a key",
-  "Macros: your own actions, made of commands",
-  "Pipelines: do something when something happens in a workspace",
-  "Lenses: filtered views of a channel",
-  "Plugins: tools beside the conversation, with only the permissions you grant",
-  "Assistant: an AI panel with your own key (desktop)",
-  "Agents: programs on your computer, such as Claude Code, with the access you grant (desktop)",
-];
-
-function AboutRim() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-rim-text">About RIM</h2>
-        <p className="mt-1 text-sm text-rim-text-muted">A programmable communication workspace.</p>
-      </div>
-
-      <InstanceNotice />
-
-      <div className="rounded-lg border border-rim-line bg-rim-panel p-5 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-rim-void text-rim-text">
-            <RimMark className="h-7 w-7" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-rim-text">RIM</p>
-            <AboutVersion />
-            <AboutServerVersion />
-            <AboutLogFolder />
-          </div>
-        </div>
-
-        <AboutServerFeatures />
-
-        <OperatorDmPolicy />
-
-        <AboutServerApiBanner />
-
-        <p className="text-sm text-rim-text-muted leading-relaxed">
-          RIM is not another chat app. Chat is the communication layer &mdash; commands, keybinds,
-          macros, and plugins are the product. Built for teams that think in workflows, not just
-          messages.
-        </p>
-
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-md bg-rim-void px-3 py-2">
-            <span className="text-rim-text-faint">Backend</span>
-            <p className="font-medium text-rim-text">Rust + Actix + GraphQL</p>
-          </div>
-          <div className="rounded-md bg-rim-void px-3 py-2">
-            <span className="text-rim-text-faint">UI</span>
-            <p className="font-medium text-rim-text">TypeScript + Tailwind CSS</p>
-          </div>
-          <div className="rounded-md bg-rim-void px-3 py-2">
-            <span className="text-rim-text-faint">License</span>
-            <p className="font-medium text-rim-text">Apache-2.0</p>
-          </div>
-        </div>
-      </div>
-
-      <AboutUpdates />
-
-      <AboutNotices />
-
-      <div className="rounded-lg border border-rim-line bg-rim-panel p-5 space-y-3">
-        <p className="text-sm font-medium text-rim-text">What&apos;s in RIM</p>
-        <ul className="space-y-1.5 text-sm text-rim-text-muted">
-          {WHATS_IN_RIM.map((line) => (
-            <li key={line} className="flex items-center gap-2">
-              <span className="h-1 w-1 shrink-0 rounded-full bg-rim-accent" />
-              {line}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <p className="text-xs text-rim-text-faint">
-        Built with obsessive attention to developer workflows.
-      </p>
     </div>
   );
 }

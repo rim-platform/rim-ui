@@ -171,7 +171,9 @@ describe("PipelineSettings list states", () => {
     handlers.Pipelines = () => ({ pipelines: [] });
     render(<PipelineSettings />);
     expect(
-      screen.getByText(/A pipeline does something when something happens in this workspace/),
+      screen.getByText(
+        /A pipeline runs commands when something happens in this workspace, as the person who created it/,
+      ),
     ).toBeInTheDocument();
     expect(await screen.findByText(/No pipelines yet/)).toBeInTheDocument();
   });

@@ -6,6 +6,7 @@ import {
 import { useClockFormatStore, type ClockFormat } from "../../../shared/state/useClockFormatStore";
 import { cn } from "../../../shared/ui/cn";
 import { formatDateAs } from "../../../shared/utils/formatTime";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 
 const EXAMPLE_DATE = new Date(2026, 2, 31);
 
@@ -18,6 +19,12 @@ export function LanguageTimeSettings() {
 
   return (
     <div className="space-y-6">
+      <div>
+        <h2 className="text-base font-semibold text-rim-text">Language &amp; time</h2>
+        <p className="mt-1 text-sm text-rim-text-muted">
+          The language, the dates and the clock this device shows.
+        </p>
+      </div>
       <section aria-labelledby="language-heading">
         <h3 id="language-heading" className="text-sm font-semibold text-rim-text">
           Language
@@ -79,7 +86,7 @@ export function LanguageTimeSettings() {
             <div>
               <div className="text-sm font-medium text-rim-text">Clock</div>
               <div className="text-xs text-rim-text-muted">
-                How times of day are shown on this device. Automatic follows the browser's language.
+                How times of day are shown on this device.
               </div>
             </div>
             <select
@@ -93,6 +100,11 @@ export function LanguageTimeSettings() {
               <option value="24h">24-hour (21:05)</option>
             </select>
           </div>
+        </div>
+        <div className="mt-2">
+          <MoreInfo>
+            <p>Automatic follows the browser&apos;s language.</p>
+          </MoreInfo>
         </div>
       </section>
     </div>
