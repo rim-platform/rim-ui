@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import { detectOs, detectPlatform } from "../core/runtime/runtime";
+import { cn } from "../shared/ui/cn";
 import { WindowControls } from "../shared/ui/WindowControls";
 
 type Props = { children: ReactNode };
@@ -8,16 +9,30 @@ type State = { error: Error | null };
 
 /**
  * Title bar for the crash screen. The boundary sits outside `RuntimeProvider`, so it reads the
- * platform directly; the desktop window has no system frame and needs it to move and close.
+ * platform directly. The desktop window needs it to move; outside macOS it also holds the window
+ * controls, and on macOS it leaves its left end to the system's window buttons, as the app's own
+ * title bar does.
  */
 function CrashTitleBar() {
   if (detectPlatform() !== "desktop") return null;
+  const mac = detectOs() === "macos";
   return (
     <div
       data-tauri-drag-region
-      className="flex h-8 shrink-0 items-center justify-end border-b border-rim-line bg-rim-void"
+      className={cn(
+        "flex shrink-0 items-center justify-end border-b border-rim-line bg-rim-void",
+        mac ? "h-12" : "h-8",
+      )}
     >
-      {detectOs() !== "macos" && <WindowControls />}
+      {mac ? (
+        <div
+          data-tauri-drag-region
+          data-testid="window-buttons-inset"
+          className="mr-auto h-full w-[78px] shrink-0"
+        />
+      ) : (
+        <WindowControls />
+      )}
     </div>
   );
 }

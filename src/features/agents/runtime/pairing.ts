@@ -43,8 +43,11 @@ export interface PairAnswer {
 export interface PairingDeps {
   now: () => number;
   random: RandomFill;
-  /** Adds an agent to the store, once it has collected its token. */
-  connect: (agent: ConnectedAgent) => void;
+  /**
+   * Adds an agent to the store, once it has collected its token. When `replaceId` is given, the
+   * agent with that id is removed after the new one was added.
+   */
+  connect: (agent: ConnectedAgent, replaceId?: string) => void;
   /** Says what the dialog shows, `null` for nothing. */
   onPendingChanged: (view: PendingView | null) => void;
   setTimeout: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -57,8 +60,8 @@ export interface Pairing {
   request: (rawName: unknown) => Promise<PairAnswer>;
   /** Says how the request named in `body` stands, and hands over the token once, connecting the agent. */
   poll: (body: unknown) => Promise<PairAnswer>;
-  /** Mints the token, for the program to collect. */
-  approve: (requestId: string) => Promise<void>;
+  /** Mints the token, for the program to collect; `replaceId` names an unused agent it replaces. */
+  approve: (requestId: string, replaceId?: string) => Promise<void>;
   refuse: (requestId: string) => void;
   /** Forgets everything, including a token not collected, and tells the UI. */
   reset: () => void;
@@ -76,6 +79,8 @@ interface PairRequest {
   deadline: number;
   /** The plain token and its agent, only between approval and the poll that collects it. */
   approved: { token: string; agent: ConnectedAgent } | null;
+  /** The agent to remove once the new one is connected. */
+  replaceId?: string;
 }
 
 const BAD_NAME: PairAnswer = { status: 400, body: { error: "bad_name" } };
@@ -251,18 +256,19 @@ export function createPairing(deps: PairingDeps): Pairing {
           return statusAnswer("expired");
         case "approved": {
           const { token, agent } = request.approved!;
-          connect(agent);
+          connect(agent, request.replaceId);
           forget();
           return statusAnswer("approved", { token });
         }
       }
     },
 
-    async approve(requestId) {
+    async approve(requestId, replaceId) {
       settle();
       const request = current;
       if (!request || request.view.requestId !== requestId || request.phase !== "pending") return;
       request.phase = "approving";
+      request.replaceId = replaceId;
       onPendingChanged(null);
       const minted = await mintAgent(request.view.name, { now, random });
       if (current !== request || request.phase !== "approving" || minted === null) return;
