@@ -24,7 +24,7 @@ const WHATS_IN_RIM: readonly string[] = [
 
 /** The places About links to: the project's site, its source, its licence and its security policy. */
 const ABOUT_LINKS: readonly { label: string; href: string }[] = [
-  { label: "Website", href: "https://rim-platform.github.io/" },
+  { label: "Website", href: "https://rim-platform.org/" },
   { label: "Source", href: "https://github.com/rim-platform/rim-ui" },
   {
     label: "Licence (Apache-2.0)",
