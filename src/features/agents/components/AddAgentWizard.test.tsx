@@ -355,6 +355,17 @@ describe("AddAgentWizard", () => {
       expect(agents()).toEqual([]);
     });
 
+    it("makes no token while the bridge is on but not listening, and says why", async () => {
+      const user = userEvent.setup();
+      open({ ...ON, listening: false, error: "address in use" });
+      await pickTool(user, "Cursor");
+      expect(
+        await within(dialog()).findByText(/RIM could not start listening: address in use/),
+      ).toBeInTheDocument();
+      expect(within(dialog()).queryByLabelText("Token")).toBeNull();
+      expect(agents()).toEqual([]);
+    });
+
     it("keeps the one agent whose token was shown, as not set up", async () => {
       const user = userEvent.setup();
       open();

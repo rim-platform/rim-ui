@@ -373,6 +373,14 @@ function SelfConnect({
       </div>
     );
   }
+  if (!status.listening) {
+    return (
+      <p role="alert" className="text-sm text-rim-danger">
+        RIM could not start listening: {status.error}. Close whatever else is using port{" "}
+        {status.port}, then turn {BRIDGE_SWITCH_LABEL} off and on again in Settings › Agents.
+      </p>
+    );
+  }
   if (shown) {
     return (
       <ConnectedStep
@@ -630,7 +638,7 @@ export function AddAgentWizard({
     finishingHere ? s.agents.find((agent) => agent.id === finishing.id) : undefined,
   );
   const { state: presetState, profile } = usePresetProfile(preset, facts);
-  const bridgeOn = status?.enabled === true;
+  const bridgeOn = status?.enabled === true && status.listening;
 
   const getToken = useCallback(
     (reuseId: string | null) => {
