@@ -49,7 +49,10 @@ vi.mock("../../updater/hooks/useServerInfo", () => ({
   useServerInfo: () => ({ info: { defaultWorkspace: serverInfo.defaultWorkspace } }),
 }));
 const available = vi.hoisted(() => ({ agent: true }));
-vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => available.agent }));
+vi.mock("../../agent/agentAvailability", () => ({
+  agentAvailable: () => available.agent,
+  commandOfferedHere: () => available.agent,
+}));
 const jump = vi.hoisted(() => vi.fn());
 vi.mock("../../notifications/runtime/jumpToNotification", () => ({
   jumpToNotification: (...args: unknown[]) => jump(...args),
