@@ -22,6 +22,7 @@ import { spansWorkspaces } from "../navigation/spansWorkspaces";
 import { useShellStore } from "../state/useShellStore";
 import { NavMenuButton } from "./NavMenuButton";
 import { PluginPanelMenu } from "./PluginPanelMenu";
+import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /** The search field's accessible name below 400 px, where it says only "Search". */
 export const SEARCH_BOX_NAME = "Search or run a command";
@@ -132,7 +133,7 @@ function HistoryButton({
     <HoverTooltip
       content={
         <span className="text-xs text-rim-text whitespace-nowrap">
-          {keystroke ? `${label} (${keystroke})` : label}
+          {keystroke ? `${label} (${keystrokeLabel(keystroke)})` : label}
         </span>
       }
     >
@@ -179,7 +180,7 @@ function SearchField({ narrow }: { narrow: boolean }) {
           aria-hidden
           className="shrink-0 rounded border border-rim-line px-1.5 py-0.5 font-mono text-[11px] text-rim-text-faint"
         >
-          {keystroke}
+          {keystrokeLabel(keystroke)}
         </kbd>
       )}
     </button>

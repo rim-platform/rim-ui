@@ -23,6 +23,7 @@ import {
   useActiveKeybindProfile,
   useKeybindProfileStore,
 } from "../state/useKeybindProfileStore";
+import { keystrokeLabel } from "../runtime/keystrokeLabel";
 
 type Notice = { kind: "info"; text: string } | { kind: "errors"; title: string; lines: string[] };
 
@@ -200,7 +201,8 @@ export function KeyboardSettings() {
         <div>
           <p className="text-sm font-medium text-rim-text">Shortcuts</p>
           <p className="mt-1 text-xs text-rim-text-muted">
-            Every shortcut that works right now; press ? or Ctrl+/ outside a text field.
+            Every shortcut that works right now; press ? or {keystrokeLabel("Ctrl+/")} outside a
+            text field.
           </p>
         </div>
         <button
@@ -226,8 +228,8 @@ export function KeyboardSettings() {
               <p className="mt-1 text-xs text-rim-text-muted">
                 Normal mode: h and l move between panes, j and k through lists, gg and G to either
                 end, / searches, : opens the command palette, i or Enter goes to the composer.
-                Insert mode leaves typing alone; Esc or Ctrl+[ goes back. Keys inside a plugin are
-                the plugin's.
+                Insert mode leaves typing alone; Esc or {keystrokeLabel("Ctrl+[")} goes back. Keys
+                inside a plugin are the plugin's.
               </p>
             </div>
             <ToggleSwitch checked={profile.vimMode} onChange={setVimMode} label="Vim mode" />

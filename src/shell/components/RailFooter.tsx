@@ -13,6 +13,7 @@ import { DropdownMenu } from "../../shared/ui/DropdownMenu";
 import { HoverTooltip } from "../../shared/ui/HoverTooltip";
 import { formatDateTime, formatTimeOfDay } from "../../shared/utils/formatTime";
 import { useShellStore } from "../state/useShellStore";
+import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /**
  * The foot of the workspace rail: the audit log for a workspace's Owners and Moderators, Settings, and the
@@ -47,7 +48,7 @@ function RailButton({
   children: ReactNode;
 }) {
   const keystroke = useKeybindLabel(commandId);
-  const tooltip = keystroke ? `${label} (${keystroke})` : label;
+  const tooltip = keystroke ? `${label} (${keystrokeLabel(keystroke)})` : label;
   return (
     <HoverTooltip
       content={<span className="text-xs text-rim-text whitespace-nowrap">{tooltip}</span>}

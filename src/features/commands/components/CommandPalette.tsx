@@ -54,6 +54,7 @@ import type {
   CommandSourceKind,
   CommandResult,
 } from "../types";
+import { keystrokeLabel } from "../runtime/keystrokeLabel";
 
 /** Id of the toast that shows a running pipe. */
 const PIPE_PROGRESS_TOAST_ID = "pipe-progress";
@@ -646,7 +647,7 @@ function CommandPaletteDialog() {
                           </span>
                           {keybindMap.has(cmd.id) && (
                             <kbd className="rounded border border-rim-line bg-rim-void px-1.5 py-0.5 text-[11px] font-mono text-rim-text-muted">
-                              {keybindMap.get(cmd.id)}
+                              {keystrokeLabel(keybindMap.get(cmd.id) ?? "")}
                             </kbd>
                           )}
                         </div>

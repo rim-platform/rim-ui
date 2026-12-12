@@ -10,6 +10,7 @@ import { VIM_KEYS } from "../runtime/vimLayer";
 import { useCommandStore } from "../state/useCommandStore";
 import { useKeybindProfileStore } from "../state/useKeybindProfileStore";
 import type { KeybindContext } from "../types";
+import { keystrokeLabel } from "../runtime/keystrokeLabel";
 
 const CONTEXT_LABELS: Readonly<Record<KeybindContext, string>> = {
   GLOBAL: "Everywhere",
@@ -66,7 +67,10 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
       label: CONTEXT_LABELS[context],
       rows: keybinds
         .filter((kb) => kb.context === context && kb.isEnabled)
-        .map((kb) => ({ keys: kb.keystroke, title: titles.get(kb.commandId) ?? kb.commandId }))
+        .map((kb) => ({
+          keys: keystrokeLabel(kb.keystroke),
+          title: titles.get(kb.commandId) ?? kb.commandId,
+        }))
         .filter((row) => !needle || matches(row, needle)),
     }));
     if (vimMode) {
