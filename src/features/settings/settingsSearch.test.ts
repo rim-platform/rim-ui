@@ -64,6 +64,78 @@ describe("searchSettings", () => {
 
   it("lists at most twelve results", () => {
     expect(SETTINGS_ANCHORS.length + ALL.length).toBeGreaterThan(SETTINGS_SEARCH_LIMIT);
-    expect(searchSettings("e", ALL)).toHaveLength(SETTINGS_SEARCH_LIMIT);
+    expect(searchSettings("s", ALL)).toHaveLength(SETTINGS_SEARCH_LIMIT);
+  });
+
+  describe("matching words", () => {
+    const ids = (query: string) => searchSettings(query, ALL).map((r) => r.id);
+
+    it("matches the words of a query in any order", () => {
+      expect(ids("rules workspace")).toContain("notifications.workspace-rules");
+      expect(ids("workspace rules")).toContain("notifications.workspace-rules");
+      expect(ids("rules for this workspace")).toContain("notifications.workspace-rules");
+    });
+
+    it("needs every word to match", () => {
+      expect(ids("password zebra")).toEqual([]);
+      expect(ids("rules zebra")).toEqual([]);
+    });
+
+    it("matches the start of a word", () => {
+      expect(ids("noti")).toContain("notifications");
+    });
+
+    it("matches inside a word only from four characters", () => {
+      expect(ids("ownersh")).toContain("workspace.transfer-ownership");
+      expect(ids("ship")).toContain("workspace.transfer-ownership");
+      expect(ids("hip")).not.toContain("workspace.transfer-ownership");
+    });
+
+    it("forgives one typo only from five characters", () => {
+      expect(ids("notifcations")).toContain("notifications");
+      expect(ids("transfre")).toContain("workspace.transfer-ownership");
+      expect(ids("tarnsfer")).toContain("workspace.transfer-ownership");
+      expect(ids("clok")).not.toContain("language.clock");
+      expect(ids("sond")).toEqual([]);
+    });
+
+    it("drops stop words unless the query is only stop words", () => {
+      expect(ids("the clock")).toContain("language.clock");
+      expect(ids("the")).toContain("messages");
+    });
+
+    it("puts a label that starts with the word before a keyword match", () => {
+      const result = ids("clock");
+      expect(result[0]).toBe("language.clock");
+      const keyword = ids("time");
+      expect(keyword).toContain("language.clock");
+    });
+
+    it("puts an exact label first", () => {
+      expect(ids("clock")[0]).toBe("language.clock");
+      expect(ids("sign out")[0]).toBe("account.sign-out");
+    });
+
+    it("keeps accent folding with several words", () => {
+      expect(ids("RULES for THÍS workspace")).toContain("notifications.workspace-rules");
+    });
+
+    it("reports the label ranges that matched", () => {
+      const result = searchSettings("rules workspace", ALL).find(
+        (r) => r.id === "notifications.workspace-rules",
+      );
+      expect(result?.labelMatches).toEqual([
+        [0, 5],
+        [15, 24],
+      ]);
+    });
+
+    it("reports a keyword when only a keyword matched", () => {
+      const result = searchSettings("mute", ALL).find(
+        (r) => r.id === "notifications.workspace-rules",
+      );
+      expect(result?.labelMatches).toEqual([]);
+      expect(result?.matchedKeyword).toBe("mute");
+    });
   });
 });

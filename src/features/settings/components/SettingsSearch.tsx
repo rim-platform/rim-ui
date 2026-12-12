@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { cn } from "../../../shared/ui/cn";
@@ -6,6 +6,23 @@ import { searchSettings, type SettingsSearchResult } from "../settingsSearch";
 import { revealSettingsAnchor } from "../settingsReveal";
 import { useSettingsSearchStore } from "../state/useSettingsSearchStore";
 import type { SettingsTabEntry } from "../settingsTabs";
+
+/** `label` with the given `[start, end)` ranges set in `<mark>`. */
+function highlighted(label: string, ranges: readonly [number, number][]) {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const [start, end] of ranges) {
+    if (start > at) parts.push(label.slice(at, start));
+    parts.push(
+      <mark key={start} className="bg-transparent font-semibold text-rim-text">
+        {label.slice(start, end)}
+      </mark>,
+    );
+    at = end;
+  }
+  if (at < label.length) parts.push(label.slice(at));
+  return parts;
+}
 
 /**
  * The search field at the top of Settings: lists the tabs and sections that match what is typed
@@ -101,8 +118,11 @@ export function SettingsSearch({ visibleTabs }: { visibleTabs: readonly Settings
               index === activeIndex ? "bg-rim-panel-soft" : "hover:bg-white/5",
             )}
           >
-            <span className="block">{result.label}</span>
-            <span className="block text-[13px] text-rim-text-muted">{result.context}</span>
+            <span className="block">{highlighted(result.label, result.labelMatches)}</span>
+            <span className="block text-[13px] text-rim-text-muted">
+              {result.context}
+              {result.matchedKeyword && ` · matches “${result.matchedKeyword}”`}
+            </span>
           </li>
         ))}
       </ul>
