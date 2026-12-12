@@ -38,6 +38,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   handoff note and the project's new messages, which RIM reads as the project's identity and
   records first; the last brief stays on the page, with the messages it was given. Add a Project
   box to Home to see a project's brief or note, what is new in it and whether it needs you.
+  Choose the model a project's agent runs, from the models the agent offers, even before its
+  first session; the project's sessions and briefs start with it.
 
 ### Changed
 

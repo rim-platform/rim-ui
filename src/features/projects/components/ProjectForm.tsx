@@ -1,8 +1,14 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "../../../shared/ui/Button";
+import { agentAvailable } from "../../agent/agentAvailability";
+import { knownModelsStale, probeAgentModels } from "../../agents/acp/agentModels";
 import { isFullPath } from "../../agents/acp/agentPrograms";
 import { AgentFolderField } from "../../agents/components/AgentFolderField";
+import {
+  modelChoiceExplanation,
+  modelChoiceLabel,
+} from "../../agents/components/sessions/modelChoice";
 import { FOLDER_NEEDED } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
@@ -68,10 +74,65 @@ export function ProjectForm({
   const [places, setPlaces] = useState(initial.places);
   const [folder, setFolder] = useState(initial.folder ?? "");
   const [profileId, setProfileId] = useState(initial.profileId);
+  const [model, setModel] = useState(initial.model);
+  const [retry, setRetry] = useState(0);
+  const [probeResult, setProbeResult] = useState<{ key: string; error: string | null } | null>(
+    null,
+  );
   const [agentsRead, setAgentsRead] = useState(initial.agentsRead);
   const [problems, setProblems] = useState<Problems>({});
   const [saved, setSaved] = useState(false);
   const [prompt, setPrompt] = useState(briefPrompt ?? "");
+
+  const chosenProfile = profiles.find((profile) => profile.id === profileId) ?? null;
+  const known = chosenProfile?.knownModels ?? null;
+  const desktop = agentAvailable();
+  const [openedAt] = useState(() => Date.now());
+  // The programs' models are asked for again when they are older than a day.
+  const probing = desktop && chosenProfile !== null && knownModelsStale(known, openedAt);
+  const probeKey = `${chosenProfile?.id ?? ""}:${retry}`;
+  const failure = probeResult?.key === probeKey ? probeResult.error : null;
+  const loading = probing && probeResult?.key !== probeKey;
+  const listed = known?.options ?? [];
+  // A model the project kept stays choosable after the program stopped offering it.
+  const offered =
+    model !== null && !listed.some((item) => item.value === model.value)
+      ? [...listed, { value: model.value, name: model.value, description: null }]
+      : listed;
+  // Without a choice of its own, the project takes the model the agent starts with.
+  const preselected =
+    known?.current ??
+    (listed.some((item) => item.value === chosenProfile?.preferredModel?.value)
+      ? chosenProfile?.preferredModel?.value
+      : undefined) ??
+    listed[0]?.value ??
+    null;
+  const shown = model?.value ?? preselected;
+  const explanation = chosenProfile
+    ? modelChoiceExplanation(
+        offered.find((item) => item.value === shown),
+        chosenProfile.name,
+      )
+    : null;
+  const modelInput =
+    model ??
+    (preselected === null ? null : { configId: known?.configId ?? null, value: preselected });
+
+  useEffect(() => {
+    if (!probing || chosenProfile === null) return;
+    const key = probeKey;
+    const folderPath = folder.trim();
+    probeAgentModels(chosenProfile, isFullPath(folderPath) ? folderPath : null).then(
+      () => setProbeResult({ key, error: null }),
+      (error: unknown) =>
+        setProbeResult({
+          key,
+          error: error instanceof Error ? error.message : "it could not be started.",
+        }),
+    );
+    // Only the agent and a retry start a probe, not each letter typed in the folder.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [probing, probeKey]);
 
   // A program removed since it was chosen reads as none.
   const programOf = (id: string | null) =>
@@ -81,6 +142,7 @@ export function ProjectForm({
     places,
     folder: folder.trim() === "" ? null : folder.trim(),
     profileId: programOf(profileId),
+    model: programOf(profileId) === null ? null : modelInput,
     agentsRead: readCheck ? agentsRead : initial.agentsRead,
   };
   const promptInput =
@@ -91,6 +153,8 @@ export function ProjectForm({
     samePlaces(input.places, initial.places) &&
     input.folder === initial.folder &&
     input.profileId === programOf(initial.profileId) &&
+    model?.value === initial.model?.value &&
+    model?.configId === initial.model?.configId &&
     input.agentsRead === initial.agentsRead;
 
   /** Notes a change to `field`, whose problem no longer stands. */
@@ -186,6 +250,7 @@ export function ProjectForm({
           value={input.profileId ?? ""}
           onChange={(event) => {
             setProfileId(event.target.value === "" ? null : event.target.value);
+            setModel(null);
             edited();
           }}
           className={FIELD_CLASS}
@@ -198,6 +263,52 @@ export function ProjectForm({
           ))}
         </select>
       </div>
+      {desktop && chosenProfile && (loading || offered.length > 0) && (
+        <div>
+          <label htmlFor={`${baseId}-model`} className={LABEL_CLASS}>
+            Model
+          </label>
+          <select
+            id={`${baseId}-model`}
+            disabled={offered.length === 0}
+            value={offered.length === 0 ? "" : (shown ?? "")}
+            onChange={(event) => {
+              const picked = offered.find((item) => item.value === event.target.value);
+              setModel(picked ? { configId: known?.configId ?? null, value: picked.value } : null);
+              edited();
+            }}
+            className={FIELD_CLASS}
+          >
+            {offered.length === 0 ? (
+              <option value="">
+                Loading {showInvisibleCharacters(chosenProfile.name)}&apos;s models…
+              </option>
+            ) : (
+              offered.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {showInvisibleCharacters(modelChoiceLabel(item))}
+                </option>
+              ))
+            )}
+          </select>
+          {explanation && (
+            <p className="mt-1 text-sm text-rim-text-muted">
+              {showInvisibleCharacters(explanation)}
+            </p>
+          )}
+        </div>
+      )}
+      {desktop && chosenProfile && !loading && offered.length === 0 && failure !== null && (
+        <div className="flex items-center gap-2">
+          <p role="status" className="text-sm text-rim-text-muted">
+            Couldn&apos;t list {showInvisibleCharacters(chosenProfile.name)}&apos;s models:{" "}
+            {failure}
+          </p>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setRetry(retry + 1)}>
+            Try again
+          </Button>
+        </div>
+      )}
       {readCheck && (
         <div className="border-t border-rim-line pt-4">
           <ProjectReadCheck

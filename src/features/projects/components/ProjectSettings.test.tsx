@@ -7,6 +7,12 @@ vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
 
+vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => true }));
+vi.mock("../../agents/acp/agentModels", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/acp/agentModels")>()),
+  probeAgentModels: () => new Promise(() => {}),
+}));
+
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { renderWithProviders } from "../../../test/utils";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
@@ -62,6 +68,49 @@ describe("ProjectSettings", () => {
     await user.type(name, "!");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(save()).toBeEnabled();
+  });
+
+  it("changes the model, keeping the saved one selected", async () => {
+    useAgentProgramsStore.setState({
+      profiles: [
+        {
+          id: "claude",
+          name: "Claude Code",
+          program: "claude",
+          resolvedProgram: "/usr/bin/claude",
+          args: [],
+          defaultFolder: null,
+          presetId: null,
+          agentId: "a1",
+          token: "t",
+          addedAt: "2026-12-01T00:00:00Z",
+          knownModels: {
+            configId: "model",
+            current: "sonnet",
+            seenAt: new Date().toISOString(),
+            options: [
+              { value: "sonnet", name: "Sonnet" },
+              { value: "opus", name: "Opus" },
+            ],
+          },
+        },
+      ],
+    });
+    useProjectsStore.getState().change("a", {
+      name: "Relay",
+      places: { w1: { all: false, channelIds: ["c1"] } },
+      folder: null,
+      profileId: "claude",
+      model: { configId: "model", value: "sonnet" },
+      agentsRead: false,
+    });
+    const user = show();
+    const model = screen.getByRole("combobox", { name: "Model" });
+    expect(model).toHaveDisplayValue("Sonnet");
+    await user.selectOptions(model, "Opus");
+    await user.click(save());
+    expect(project().local.model).toEqual({ configId: "model", value: "opus" });
+    expect(save()).toBeDisabled();
   });
 
   it("changes the places", async () => {

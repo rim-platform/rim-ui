@@ -145,7 +145,8 @@ export function BriefCard({ project }: { project: Project }) {
         </h2>
         {brief?.readyAt && (
           <span className="text-xs text-rim-text-muted">
-            {showInvisibleCharacters(brief.agentName) || "The agent"}, ready since{" "}
+            {showInvisibleCharacters(brief.agentName) || "The agent"}
+            {brief.modelName ? ` (${showInvisibleCharacters(brief.modelName)})` : ""}, ready since{" "}
             <time dateTime={brief.readyAt} title={formatEditedAt(brief.readyAt)}>
               {formatTime(brief.readyAt)}
             </time>

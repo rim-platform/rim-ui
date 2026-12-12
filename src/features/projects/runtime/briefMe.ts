@@ -10,7 +10,11 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { toast } from "../../../shared/toast";
 import { isFullPath } from "../../agents/acp/agentPrograms";
 import { DESKTOP_ONLY_MESSAGE } from "../../agents/acp/agentRunner";
-import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";
+import {
+  sessionModelName,
+  type AgentSession,
+  type AgentSessionStatus,
+} from "../../agents/acp/agentSession";
 import {
   agentSessionOf,
   startAgentSession,
@@ -74,6 +78,12 @@ export function setBriefSourcesForTests(next: BriefSources | null): void {
 
 function projectOf(projectId: string): Project | undefined {
   return useProjectsStore.getState().projects.find((project) => project.id === projectId);
+}
+
+/** The model the session answered with, as a field for a brief; empty when it reports none. */
+function modelNameOf(session: AgentSession): { modelName?: string } {
+  const name = sessionModelName(session.getSnapshot());
+  return name === null || name === "" ? {} : { modelName: name };
 }
 
 /** The project's agent program and folder, when both are set and usable. */
@@ -163,6 +173,7 @@ export function turnOnReadsAndBriefMe(projectId: string): void {
     places: about.places,
     folder: local.folder,
     profileId: local.profileId,
+    model: local.model,
     agentsRead: true,
   });
   briefMe(projectId);
@@ -245,6 +256,7 @@ async function runBrief(projectId: string, key: string, agentName: string): Prom
     readyAt: new Date().toISOString(),
     sessionKey: key,
     agentName: snapshot.name,
+    ...modelNameOf(session),
     text: answer.slice(0, BRIEF_LENGTH),
     given: gathered.messages.map(({ workspaceId, channelId, messageId }) => ({
       workspaceId,

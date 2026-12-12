@@ -16,6 +16,7 @@ import {
 } from "../runtime/askContext";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
 import {
+  type AgentSessionDeps,
   ADD_AGAIN,
   AgentSession,
   cannotReopenSentence,
@@ -41,8 +42,12 @@ const PROFILE: AgentProgramProfile = {
 
 const BRIDGE_ON: AgentBridgeStatus = { enabled: true, listening: true, error: null, port: 47821 };
 
-function session(bridge: AgentBridgeStatus | Error = BRIDGE_ON) {
+function session(
+  bridge: AgentBridgeStatus | Error = BRIDGE_ON,
+  extra: Partial<AgentSessionDeps> = {},
+) {
   return new AgentSession({
+    ...extra,
     bridgeStatus: () =>
       bridge instanceof Error ? Promise.reject(bridge) : Promise.resolve(bridge),
   });
@@ -908,6 +913,75 @@ describe("AgentSession", () => {
       });
       expect(current(subject, "model")).toBe("sonnet");
       expect(agent.requests("session/set_config_option")).toHaveLength(0);
+    });
+
+    it("uses a project's model instead of the remembered one", async () => {
+      scriptOptions();
+      const subject = session();
+      await subject.start({
+        profile: { ...PROFILE, preferredModel: { configId: "model", value: "sonnet" } },
+        cwd: "/p",
+        model: { configId: "model", value: "opus" },
+      });
+      expect(agent.requests("session/set_config_option")).toHaveLength(1);
+      expect(current(subject, "model")).toBe("opus");
+      expect(subject.transcript).toEqual([]);
+    });
+
+    it("says so when the agent no longer offers a project's model", async () => {
+      scriptOptions();
+      const subject = session();
+      await subject.start({
+        profile: { ...PROFILE, preferredModel: { configId: "model", value: "opus" } },
+        cwd: "/p",
+        model: { configId: "model", value: "gpt-9" },
+      });
+      expect(agent.requests("session/set_config_option")).toHaveLength(0);
+      expect(current(subject, "model")).toBe("sonnet");
+      expect(subject.transcript).toMatchObject([
+        {
+          kind: "notice",
+          tone: "info",
+          text: "gpt-9 isn't offered any more, so the session uses Fake Agent's default.",
+        },
+      ]);
+      expect(subject.status).toBe("ready");
+    });
+
+    it("reports the models a session offers, from the option or the older list", async () => {
+      scriptOptions();
+      const offered = vi.fn();
+      const first = session(BRIDGE_ON, { modelsOffered: offered });
+      await first.start({ profile: PROFILE, cwd: "/p" });
+      expect(offered).toHaveBeenCalledWith(
+        PROFILE.id,
+        "model",
+        [
+          { value: "sonnet", name: "SONNET", description: null },
+          { value: "opus", name: "OPUS", description: null },
+        ],
+        "sonnet",
+      );
+
+      agent.reset();
+      agent
+        .on("initialize", () => helloAnswer())
+        .on("session/new", () => ({
+          sessionId: "sess_1",
+          models: {
+            currentModelId: "m1",
+            availableModels: [{ modelId: "m1", name: "One", description: "The first" }],
+          },
+        }));
+      offered.mockClear();
+      const second = session(BRIDGE_ON, { modelsOffered: offered });
+      await second.start({ profile: PROFILE, cwd: "/p" });
+      expect(offered).toHaveBeenCalledWith(
+        PROFILE.id,
+        null,
+        [{ value: "m1", name: "One", description: "The first" }],
+        "m1",
+      );
     });
 
     it("uses the older model list of an agent without config options", async () => {

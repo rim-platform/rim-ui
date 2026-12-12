@@ -68,6 +68,7 @@ export function ProjectAgentsSection({ project }: { project: Project }) {
       places: about.places,
       folder: local.folder,
       profileId: local.profileId,
+      model: local.model,
       agentsRead,
     });
 

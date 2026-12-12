@@ -19,7 +19,11 @@ import {
 } from "../runtime/agentSessionNotifications";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
-import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
+import {
+  cleanKnownModels,
+  useAgentProgramsStore,
+  type AgentProgramProfile,
+} from "./useAgentProgramsStore";
 
 /**
  * A session the person had with an agent program: what RIM keeps of it once it stops, so it can
@@ -233,6 +237,24 @@ export function setAgentSessionDepsForTests(deps: Partial<AgentSessionDeps>): vo
   sessionDeps = deps;
 }
 
+/** Keeps the models a program's session offered, for the project form to list. */
+function keepModels(
+  profileId: string,
+  configId: string | null,
+  options: { value: string; name: string }[],
+  current: string | null,
+): void {
+  const programs = useAgentProgramsStore.getState();
+  if (!programs.profiles.some((profile) => profile.id === profileId)) return;
+  const known = cleanKnownModels(configId, options, new Date().toISOString(), current);
+  if (known !== null) programs.update(profileId, { knownModels: known });
+}
+
+/** A session that reports the models it is offered, with what tests replaced. */
+function newSession(): AgentSession {
+  return new AgentSession({ modelsOffered: keepModels, ...sessionDeps });
+}
+
 /** The title a session has now: the agent's, else the person's first prompt shortened. */
 function titleOf(snapshot: AgentSessionSnapshot, before: string | null): string | null {
   if (snapshot.title !== null) return shortenTitle(snapshot.title, AGENT_TITLE_LENGTH);
@@ -336,7 +358,8 @@ function hold(
  * Starts `session`, first finding the full path of a stored profile that has none, so a session
  * started before Settings > Agents looked it up still starts the program that was allowed. A
  * session in a project reads RIM with the program's identity in that project, and with none at
- * all when the project is gone; never with the program's own.
+ * all when the project is gone; never with the program's own. A new session of the project's own
+ * program uses the project's model, if it has one, instead of the program's remembered model.
  *
  * @param projectId - The project the session belongs to, or `null`.
  */
@@ -360,6 +383,8 @@ async function begin(
     await session.start({ profile: current, cwd, reopen });
     return;
   }
+  const project = useProjectsStore.getState().projects.find((item) => item.id === projectId);
+  const model = project?.local.profileId === current.id ? (project.local.model ?? null) : null;
   const identity = await ensureProjectIdentity(projectId, current).catch(() => {
     logger.warn("[RIM:agents] could not make the program's identity in the project");
     return null;
@@ -371,6 +396,7 @@ async function begin(
     reopen,
     identity: identity === null ? "none" : identity,
     projectSession: true,
+    model,
   });
   const { ownRimConnectionsOff, claudeSettingsReadable } = session.getSnapshot();
   if (ownRimConnectionsOff !== null && claudeSettingsReadable !== null) {
@@ -392,7 +418,7 @@ export function startAgentSession(
   projectId: string | null = null,
 ): string {
   const key = crypto.randomUUID();
-  const session = new AgentSession(sessionDeps);
+  const session = newSession();
   hold(key, session, new Date().toISOString(), projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   void begin(session, profile, cwd, projectId);
@@ -417,7 +443,7 @@ export function reopenAgentSession(key: string): ReopenRefusal | null {
     .getState()
     .profiles.find((candidate) => candidate.id === entry.profileId);
   if (!profile) return "profile_gone";
-  const session = new AgentSession(sessionDeps);
+  const session = newSession();
   hold(key, session, entry.startedAt, entry.projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId).then(() => {
@@ -456,7 +482,7 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
   const projectId =
     entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null;
-  const session = new AgentSession(sessionDeps);
+  const session = newSession();
   hold(key, session, entry?.startedAt ?? new Date().toISOString(), projectId);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   void begin(session, profile, cwd, projectId).then(() => {
