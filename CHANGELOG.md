@@ -48,6 +48,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- macOS: the window has the standard close, minimize and zoom buttons again.
 - An agent session nothing was sent in is no longer offered to reopen: the agent never kept it,
   and reopening it failed with a bare "Resource not found". When an agent has no record of a
   session, reopening now says so and stops offering it.
