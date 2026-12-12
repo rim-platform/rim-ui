@@ -4,7 +4,9 @@ import { Button } from "../../../shared/ui/Button";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { REFUSE_AGENT_PAIRING } from "../../commands/runtime/appCommands/agentCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
-import type { PendingView } from "../runtime/pairing";
+import { cleanName, type PendingView } from "../runtime/pairing";
+import { useAgentRecordStore } from "../state/useAgentRecordStore";
+import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
 
 function secondsLeft(expiresAt: number): number {
@@ -18,9 +20,22 @@ function AgentPairQuestion({
   onRefuse,
 }: {
   view: PendingView;
-  onApprove: () => void;
+  onApprove: (replaceId?: string) => void;
   onRefuse: () => void;
 }) {
+  const unused = useConnectedAgentsStore((s) =>
+    s.agents.find(
+      (agent) =>
+        agent.projectId === null &&
+        agent.lastSeenAt === undefined &&
+        cleanName(agent.name) === view.name,
+    ),
+  );
+  const used = useAgentRecordStore((s) =>
+    unused === undefined ? false : s.entries.some((entry) => entry.agentId === unused.id),
+  );
+  const offered = unused !== undefined && !used ? unused : undefined;
+  const [replace, setReplace] = useState(true);
   const [left, setLeft] = useState(() => secondsLeft(view.expiresAt));
 
   useEffect(() => {
@@ -46,11 +61,41 @@ function AgentPairQuestion({
         Another program running as you can still do what you can, so connect only programs you
         trust.
       </p>
+      {offered && (
+        <fieldset className="mt-3">
+          <legend className="break-words text-sm text-rim-text">
+            There&apos;s already an unused agent called {offered.name}.
+          </legend>
+          <label className="mt-1 flex items-center gap-2 text-sm text-rim-text">
+            <input
+              type="radio"
+              name="pair-replace"
+              checked={replace}
+              onChange={() => setReplace(true)}
+              className="accent-rim-accent"
+            />
+            Replace the old one
+          </label>
+          <label className="flex items-center gap-2 text-sm text-rim-text">
+            <input
+              type="radio"
+              name="pair-replace"
+              checked={!replace}
+              onChange={() => setReplace(false)}
+              className="accent-rim-accent"
+            />
+            Keep both
+          </label>
+        </fieldset>
+      )}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" autoFocus onClick={onRefuse}>
           Don&apos;t connect
         </Button>
-        <Button type="button" onClick={onApprove}>
+        <Button
+          type="button"
+          onClick={() => onApprove(offered && replace ? offered.id : undefined)}
+        >
           The code matches, connect
         </Button>
       </div>
@@ -80,7 +125,7 @@ export function AgentPairDialogHost() {
         <AgentPairQuestion
           key={view.requestId}
           view={view}
-          onApprove={() => approve(view.requestId)}
+          onApprove={(replaceId) => approve(view.requestId, replaceId)}
           onRefuse={() => void runCommandFromClick(REFUSE_AGENT_PAIRING)}
         />
       )}

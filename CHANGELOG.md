@@ -43,6 +43,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Choosing what an agent reads starts with nothing ticked and marks channels that sound like engineering work as Suggested; the window says plainly that reads go to the agent's model provider and that posting always asks you first. Reconnecting an agent can replace the unused one it left behind.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
 
