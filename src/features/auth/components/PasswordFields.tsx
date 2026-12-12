@@ -83,15 +83,14 @@ export function NewPasswordFields({
     <fieldset className="space-y-2" disabled={disabled}>
       <legend className={labelClass}>{label}</legend>
       <p className="text-xs text-rim-text-muted">{PASSWORD_EXPLANATION}</p>
-      <p className="text-xs text-rim-text-muted">
-        {pin
-          ? `At least ${PIN_MIN_DIGITS} digits.`
-          : `At least ${PASSPHRASE_MIN_CHARS} characters.`}
-      </p>
       <input
         type="password"
         aria-label={pin ? "PIN" : "Passphrase"}
-        placeholder={pin ? "PIN" : "Passphrase"}
+        placeholder={
+          pin
+            ? `PIN (at least ${PIN_MIN_DIGITS} digits)`
+            : `Passphrase (at least ${PASSPHRASE_MIN_CHARS} characters)`
+        }
         inputMode={pin ? "numeric" : undefined}
         autoComplete="new-password"
         value={value.password}
