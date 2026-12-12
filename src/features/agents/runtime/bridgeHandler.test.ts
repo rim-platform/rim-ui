@@ -16,6 +16,7 @@ let agents: ConnectedAgent[];
 let pairing: Pairing;
 
 const listWorkspaces = vi.fn();
+const seen = vi.fn();
 const mcp = {
   version: "1.2.3",
   reads: {
@@ -30,7 +31,7 @@ const mcp = {
 };
 
 function deps(overrides: Partial<BridgeDeps> = {}): BridgeDeps {
-  return { unlocked: () => unlocked, pairing, agents: () => agents, mcp, ...overrides };
+  return { unlocked: () => unlocked, pairing, agents: () => agents, seen, mcp, ...overrides };
 }
 
 async function ask(
@@ -224,6 +225,32 @@ describe("handleBridgeRequest", () => {
         `Bearer ${token}`,
       );
       expect(listWorkspaces).toHaveBeenCalledWith(agents[0]);
+    });
+
+    it("notes the agent for an initialize and a tool call, and for nothing else", async () => {
+      const token = await pairedToken();
+      const id = agents[0].id;
+      await ask(
+        "/mcp",
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+        `Bearer ${token}`,
+      );
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(seen).toHaveBeenLastCalledWith(id);
+      listWorkspaces.mockResolvedValue({ isError: false, payload: {} });
+      await ask(
+        "/mcp",
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "rim_list_workspaces" } },
+        `Bearer ${token}`,
+      );
+      expect(seen).toHaveBeenCalledTimes(2);
+      expect(seen).toHaveBeenLastCalledWith(id);
+      seen.mockClear();
+      await ask("/mcp", {}, `Bearer rimagent_${"a".repeat(43)}`);
+      await ask("/mcp", {}, null);
+      unlocked = false;
+      await ask("/mcp", {}, `Bearer ${token}`);
+      expect(seen).not.toHaveBeenCalled();
     });
 
     it("looks at no body without a paired token", async () => {
