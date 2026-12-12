@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { currentStatusText, isStatusDndActive } from "../../settings/state/statusDnd";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { eventBus } from "../../../core/events/eventBus";
@@ -86,6 +87,7 @@ export async function renderNotificationDue(
 ): Promise<void> {
   // Inside do-not-disturb the notification is stored (inbox, digest) but not announced.
   if (payload.quiet) return;
+  if (isStatusDndActive(currentStatusText(qc))) return;
   const device = useNotificationSettingsStore.getState();
   if (!device.enabled || isWatching(payload.conversationId)) return;
 

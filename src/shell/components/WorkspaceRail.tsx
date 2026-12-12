@@ -35,7 +35,13 @@ function UnreadBadge({ count }: { count: number }) {
   );
 }
 
-export function WorkspaceRail() {
+/**
+ * The rail of Home, Projects, Direct messages and the workspaces down the window's left edge.
+ *
+ * @param windowButtonsAbove - Leaves an empty square that drags the window above the rail, level
+ *   with the top bar, for the macOS window buttons over the window's top-left corner.
+ */
+export function WorkspaceRail({ windowButtonsAbove = false }: { windowButtonsAbove?: boolean }) {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const { data: servers } = useMyServers();
   const directSpaceId = useRelayStore((s) => s.info?.directSpaceId ?? null);
@@ -76,108 +82,120 @@ export function WorkspaceRail() {
   const counts = useUnreadStore((s) => s.counts);
   const spaceOf = useUnreadStore((s) => s.spaceOf);
 
-  return (
-    <>
-      <aside
-        data-panel="workspaceRail"
-        tabIndex={-1}
-        onFocus={() => useShellStore.getState().setFocusedSurface("workspaceRail")}
-        onKeyDown={handleVerticalStripKeys}
-        className="flex w-12 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-rim-line bg-rim-void py-3 outline-none [scrollbar-width:none] *:shrink-0"
+  const rail = (
+    <aside
+      data-panel="workspaceRail"
+      tabIndex={-1}
+      onFocus={() => useShellStore.getState().setFocusedSurface("workspaceRail")}
+      onKeyDown={handleVerticalStripKeys}
+      className={cn(
+        "flex w-12 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-rim-line bg-rim-void py-3 outline-none [scrollbar-width:none] *:shrink-0",
+        windowButtonsAbove && "min-h-0 flex-1",
+      )}
+    >
+      <button
+        type="button"
+        title="Home"
+        aria-label={homeCount > 0 ? `Home (${homeCount} mentions and replies)` : "Home"}
+        aria-current={homeSurface ? "page" : undefined}
+        onClick={() => void runCommandFromClick("workspace.open_home")}
+        className={cn(
+          "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
+          homeSurface
+            ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
+            : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
+        )}
       >
+        <House className="h-4 w-4" />
+        {homeCount > 0 && <UnreadBadge count={homeCount} />}
+      </button>
+
+      {agentAvailable() && (
         <button
           type="button"
-          title="Home"
-          aria-label={homeCount > 0 ? `Home (${homeCount} mentions and replies)` : "Home"}
-          aria-current={homeSurface ? "page" : undefined}
-          onClick={() => void runCommandFromClick("workspace.open_home")}
+          title="Projects"
+          aria-label="Projects"
+          aria-current={projectSurface ? "page" : undefined}
+          onClick={() => void runCommandFromClick(OPEN_PROJECTS)}
           className={cn(
             "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
-            homeSurface
+            projectSurface
               ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
               : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
           )}
         >
-          <House className="h-4 w-4" />
-          {homeCount > 0 && <UnreadBadge count={homeCount} />}
+          <FolderKanban className="h-4 w-4" />
         </button>
+      )}
 
-        {agentAvailable() && (
-          <button
-            type="button"
-            title="Projects"
-            aria-label="Projects"
-            aria-current={projectSurface ? "page" : undefined}
-            onClick={() => void runCommandFromClick(OPEN_PROJECTS)}
-            className={cn(
-              "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
-              projectSurface
-                ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
-                : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
-            )}
-          >
-            <FolderKanban className="h-4 w-4" />
-          </button>
-        )}
-
-        {directSpaceId && (
-          <button
-            type="button"
-            title="Direct messages"
-            aria-label={
-              directUnread > 0 ? `Direct messages (${directUnread} unread)` : "Direct messages"
-            }
-            aria-pressed={inDirectSpace}
-            onClick={() => void runCommandFromClick("workspace.open_direct_messages")}
-            className={cn(
-              "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
-              inDirectSpace
-                ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
-                : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
-            )}
-          >
-            <MessagesSquare className="h-4 w-4" />
-            {directUnread > 0 && <UnreadBadge count={directUnread} />}
-          </button>
-        )}
-
-        {directSpaceId && <div aria-hidden className="h-px w-6 shrink-0 bg-rim-line" />}
-
-        {workspaces.map((server, index) => {
-          const active = server.id === workspaceId && !acrossWorkspaces;
-          const label = labels[index];
-          // The open workspace's unread messages show in its conversation list instead.
-          const unread = active ? 0 : unreadTotal(counts, spaceOf, (space) => space === server.id);
-          return (
-            <WorkspaceRailButton
-              key={server.id}
-              workspaceId={server.id}
-              name={server.name}
-              label={label}
-              unread={unread}
-              active={active}
-              onSelect={() => chooseWorkspace(server.id)}
-            />
-          );
-        })}
-
+      {directSpaceId && (
         <button
           type="button"
-          title="Add workspace"
-          aria-label="Add workspace"
-          onClick={() => void runCommandFromClick("workspace.add")}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rim-text-muted transition hover:bg-white/10 hover:text-rim-text"
+          title="Direct messages"
+          aria-label={
+            directUnread > 0 ? `Direct messages (${directUnread} unread)` : "Direct messages"
+          }
+          aria-pressed={inDirectSpace}
+          onClick={() => void runCommandFromClick("workspace.open_direct_messages")}
+          className={cn(
+            "relative flex h-9 w-9 items-center justify-center rounded-xl transition",
+            inDirectSpace
+              ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
+              : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
+          )}
         >
-          <Plus className="h-4 w-4" />
+          <MessagesSquare className="h-4 w-4" />
+          {directUnread > 0 && <UnreadBadge count={directUnread} />}
         </button>
+      )}
 
-        <div className="mt-auto pt-2">
-          <RailFooter
-            auditLog={moderates && Boolean(workspaceId) && !directSpaceOpen && !acrossWorkspaces}
+      {directSpaceId && <div aria-hidden className="h-px w-6 shrink-0 bg-rim-line" />}
+
+      {workspaces.map((server, index) => {
+        const active = server.id === workspaceId && !acrossWorkspaces;
+        const label = labels[index];
+        // The open workspace's unread messages show in its conversation list instead.
+        const unread = active ? 0 : unreadTotal(counts, spaceOf, (space) => space === server.id);
+        return (
+          <WorkspaceRailButton
+            key={server.id}
+            workspaceId={server.id}
+            name={server.name}
+            label={label}
+            unread={unread}
+            active={active}
+            onSelect={() => chooseWorkspace(server.id)}
           />
-        </div>
-      </aside>
-    </>
+        );
+      })}
+
+      <button
+        type="button"
+        title="Add workspace"
+        aria-label="Add workspace"
+        onClick={() => void runCommandFromClick("workspace.add")}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rim-text-muted transition hover:bg-white/10 hover:text-rim-text"
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+
+      <div className="mt-auto pt-2">
+        <RailFooter
+          auditLog={moderates && Boolean(workspaceId) && !directSpaceOpen && !acrossWorkspaces}
+        />
+      </div>
+    </aside>
+  );
+  if (!windowButtonsAbove) return rail;
+  return (
+    <div className="flex w-12 shrink-0 flex-col">
+      <div
+        data-tauri-drag-region
+        data-testid="window-buttons-inset"
+        className="h-12 shrink-0 border-b border-r border-rim-line bg-rim-void"
+      />
+      {rail}
+    </div>
   );
 }
 

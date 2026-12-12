@@ -3,6 +3,7 @@ import { act, cleanup, createEvent, fireEvent, screen, within } from "@testing-l
 
 import { renderWithProviders as render } from "../../../test/utils";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
@@ -116,7 +117,9 @@ vi.mock("../hooks/useMessageContextMenu", async (importOriginal) => {
 vi.mock("../../workspaces/api/useMyServerRole", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../workspaces/api/useMyServerRole")>()),
   useCanModerate: () => true,
+  useIsOwner: () => viewerRole.owner,
 }));
+const viewerRole = vi.hoisted(() => ({ owner: false }));
 const allRights = { message: true, thread: true, reaction: true, pin: true };
 const posting = vi.hoisted(() => ({
   rights: { message: true, thread: true, reaction: true, pin: true },
@@ -1353,6 +1356,44 @@ describe("MessageTimeline — an empty conversation", () => {
     dmRequest.conversation = group(null);
     render(<MessageTimeline />);
     expect(screen.queryByTestId("timeline-empty-encrypted")).toBeNull();
+  });
+});
+
+describe("MessageTimeline — the invite card in an empty channel", () => {
+  beforeEach(() => {
+    viewerRole.owner = true;
+    dmRequest.conversation = makeConversation({
+      id: "conv-1",
+      conversationType: ConversationTypeEnum.CHANNEL,
+    });
+  });
+
+  it("shows an owner a card that opens the invite dialog", async () => {
+    render(<MessageTimeline />);
+    expect(screen.getByText("Invite your team")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    expect(useConversationDialogStore.getState().inviteTo).toBe("ws-1");
+  });
+
+  it("shows a member no card", () => {
+    viewerRole.owner = false;
+    render(<MessageTimeline />);
+    expect(screen.queryByText("Invite your team")).not.toBeInTheDocument();
+  });
+
+  it("shows no card in a conversation that is not a channel", () => {
+    dmRequest.conversation = makeConversation({
+      id: "conv-1",
+      conversationType: ConversationTypeEnum.GROUP,
+    });
+    render(<MessageTimeline />);
+    expect(screen.queryByText("Invite your team")).not.toBeInTheDocument();
+  });
+
+  it("shows no card once the channel has messages", () => {
+    setMessages(range(0, 2));
+    render(<MessageTimeline />);
+    expect(screen.queryByText("Invite your team")).not.toBeInTheDocument();
   });
 });
 
