@@ -5,6 +5,7 @@
 //! script in the page can neither draw nor answer.
 
 mod allow_list;
+mod claude_config_write;
 mod claude_settings;
 mod lookup;
 mod process;
@@ -32,6 +33,7 @@ use crate::desktop_shell::MAIN_WINDOW;
 pub(crate) use allow_list::write_private;
 use allow_list::AllowList;
 pub use allow_list::AllowedProgram;
+pub use claude_config_write::{ClaudeCodeProbe, ClaudeCodeWrite};
 pub use claude_settings::ClaudeRimServers;
 use process::{StdoutEnd, StopGraces, WriteRequest};
 use stderr_log::StderrLog;
@@ -1071,4 +1073,60 @@ pub async fn claude_code_rim_servers<R: Runtime>(
     tauri::async_runtime::spawn_blocking(move || claude_settings::rim_servers(&cwd, port))
         .await
         .map_err(|_| "RIM couldn't read Claude Code's settings.".to_owned())
+}
+
+/// What RIM finds of Claude Code on this computer: whether its `claude` program is on the `PATH`
+/// agents are looked up in, where its global settings file is, whether that file is there and
+/// could be read, and the address of a `rim` server already in it. Nothing else in the file is
+/// returned.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window or the file could
+/// not be looked at.
+#[tauri::command]
+pub async fn claude_code_probe<R: Runtime>(webview: Webview<R>) -> Result<ClaudeCodeProbe, String> {
+    from_main_window(&webview)?;
+    let dirs = lookup::search_dirs().await;
+    let extensions = lookup::path_extensions();
+    let cli_found =
+        lookup::find_in(claude_config_write::CLI_NAME, &dirs, extensions.as_deref()).is_some();
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = dirs::home_dir();
+        let config_dir = claude_settings::config_dir_from_env();
+        claude_config_write::probe_in(home.as_deref(), config_dir.as_deref(), cli_found)
+    })
+    .await
+    .map_err(|_| "RIM couldn't look at Claude Code's settings.".to_owned())
+}
+
+/// Asks the person, in a native dialog, whether RIM may add an MCP server called `rim` with the
+/// bridge address `url` and the agent token `token` to Claude Code's global settings file, or
+/// with `replace`, update the one there; then writes it, keeping a copy of the old file.
+///
+/// # Errors
+///
+/// `cancelled` when the person says no; otherwise a sentence for the page saying why nothing
+/// was written.
+#[tauri::command]
+pub async fn claude_code_add_rim<R: Runtime>(
+    webview: Webview<R>,
+    url: String,
+    token: String,
+    replace: bool,
+) -> Result<ClaudeCodeWrite, String> {
+    from_main_window(&webview)?;
+    claude_config_write::check_entry(&url, &token)?;
+    let path = claude_config_write::config_path()
+        .ok_or_else(|| "RIM can't find your home folder.".to_owned())?;
+    let confirm = NativeConfirm(webview.app_handle().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let (title, message, ok) = claude_config_write::confirm_text(&path, replace);
+        if !confirm.confirm(title, &message, ok) {
+            return Err("cancelled".to_owned());
+        }
+        claude_config_write::write_rim_entry(&path, &url, &token, replace)
+    })
+    .await
+    .map_err(|_| "RIM couldn't change Claude Code's settings.".to_owned())?
 }

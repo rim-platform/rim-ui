@@ -225,3 +225,48 @@ export interface ClaudeRimServers {
 export function claudeCodeRimServers(cwd: string, port: number): Promise<ClaudeRimServers> {
   return call("claude_code_rim_servers", { cwd, port });
 }
+
+/** What RIM found of Claude Code on this computer. */
+export interface ClaudeCodeProbe {
+  /** Whether the `claude` program is on the `PATH` agents are looked up in. */
+  cliFound: boolean;
+  /** Claude Code's global settings file, `null` when the home folder is unknown. */
+  configPath: string | null;
+  /** Whether that file is there. */
+  configExists: boolean;
+  /** The address of the `rim` server already in it, or `null`. */
+  rimEntry: { url: string } | null;
+  /** `false` when the file is there but isn't a JSON object RIM can read. */
+  readable: boolean;
+}
+
+/** Where the `rim` server was written, and the copy of the old file, when there was one. */
+export interface ClaudeCodeWrite {
+  configPath: string;
+  backupPath: string | null;
+}
+
+/** The error message of {@link claudeCodeAddRim} when the person says no in the dialog. */
+export const CLAUDE_CODE_WRITE_CANCELLED = "cancelled";
+
+/** Looks for Claude Code's command line and its settings file. */
+export function claudeCodeProbe(): Promise<ClaudeCodeProbe> {
+  return call("claude_code_probe");
+}
+
+/**
+ * Asks the person in a system dialog, then adds an MCP server called `rim` to Claude Code's
+ * settings file, keeping a copy of the old file. Rejects with
+ * {@link CLAUDE_CODE_WRITE_CANCELLED} when they say no.
+ *
+ * @param url - The bridge's address, `http://127.0.0.1:<port>/mcp`.
+ * @param token - The agent's token.
+ * @param replace - Whether to replace a `rim` server already there.
+ */
+export function claudeCodeAddRim(
+  url: string,
+  token: string,
+  replace: boolean,
+): Promise<ClaudeCodeWrite> {
+  return call("claude_code_add_rim", { url, token, replace });
+}

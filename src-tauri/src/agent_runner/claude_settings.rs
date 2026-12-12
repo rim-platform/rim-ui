@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
 /// The largest settings file read; a larger one counts as unreadable.
-const MAX_FILE: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 64 * 1024 * 1024;
 /// The path of the bridge's MCP endpoint.
 const MCP_PATH: &str = "/mcp";
 
@@ -81,7 +81,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Option<T>, Rea
 
 /// Whether `address` is the bridge's MCP endpoint on `port`: host `127.0.0.1`, `localhost` or
 /// `[::1]`, that port and the path `/mcp`.
-fn is_bridge(address: &str, port: u16) -> bool {
+pub(crate) fn is_bridge(address: &str, port: u16) -> bool {
     let Ok(url) = Url::parse(address.trim()) else {
         return false;
     };
@@ -110,7 +110,7 @@ fn collect(servers: Option<&BTreeMap<String, ServerAddress>>, port: u16, names: 
 
 /// Where Claude Code keeps its global settings: `.config.json` in its config folder when that
 /// file is there, else `.claude.json` in `CLAUDE_CONFIG_DIR` or the home folder.
-fn global_settings_path(home: &Path, config_dir: Option<&Path>) -> PathBuf {
+pub(crate) fn global_settings_path(home: &Path, config_dir: Option<&Path>) -> PathBuf {
     let folder = config_dir.map_or_else(|| home.join(".claude"), Path::to_path_buf);
     let legacy = folder.join(".config.json");
     if legacy.is_file() {
@@ -171,10 +171,15 @@ pub(crate) fn rim_servers_in(
 /// bridge on `port`.
 pub(crate) fn rim_servers(cwd: &str, port: u16) -> ClaudeRimServers {
     let home = dirs::home_dir();
-    let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from);
+    let config_dir = config_dir_from_env();
     rim_servers_in(home.as_deref(), config_dir.as_deref(), cwd, port)
+}
+
+/// The folder `CLAUDE_CONFIG_DIR` names, when it is set and not empty.
+pub(crate) fn config_dir_from_env() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
 }
 
 #[cfg(test)]

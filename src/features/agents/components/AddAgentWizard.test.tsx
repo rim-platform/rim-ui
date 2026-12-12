@@ -4,7 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ fetchChannels: vi.fn(), fetchMyServers: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  fetchChannels: vi.fn(),
+  fetchMyServers: vi.fn(),
+  claudeCodeProbe: vi.fn(),
+  claudeCodeAddRim: vi.fn(),
+}));
+vi.mock("../acp/agentRunner", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../acp/agentRunner")>()),
+  claudeCodeProbe: mocks.claudeCodeProbe,
+  claudeCodeAddRim: mocks.claudeCodeAddRim,
+}));
 vi.mock("../../conversations/api/useChannels", () => ({
   BROWSE_FILTER: { joinedOnly: false, includeArchived: false },
   fetchChannels: mocks.fetchChannels,
@@ -25,6 +35,7 @@ vi.mock("./AgentSignInDialog", () => ({
 }));
 
 import type { AcpPreset } from "../acp/acpPresets";
+import type { ClaudeCodeProbe } from "../acp/agentRunner";
 import type { CatalogInstalledAgent, InstallerCatalog } from "../acp/agentInstaller";
 import type { AgentBridgeStatus } from "../api/agentBridge";
 import { sha256Base64Url } from "../runtime/agentCrypto";
@@ -101,9 +112,11 @@ const onChooseReads = vi.fn<(agentId: string) => void>();
 function Harness({
   status,
   finishing,
+  web = false,
 }: {
   status: AgentBridgeStatus | null;
   finishing?: ConnectedAgent;
+  web?: boolean;
 }) {
   const [installed, setInstalled] = useState<CatalogInstalledAgent | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -132,7 +145,7 @@ function Harness({
     <AddAgentWizard
       status={status}
       onTurnOn={onTurnOn}
-      facts={{ installer, found: new Map() }}
+      facts={web ? null : { installer, found: new Map() }}
       finishing={finishing}
       onClose={onClose}
       onChooseReads={onChooseReads}
@@ -140,11 +153,11 @@ function Harness({
   );
 }
 
-function open(status: AgentBridgeStatus | null = ON, finishing?: ConnectedAgent) {
+function open(status: AgentBridgeStatus | null = ON, finishing?: ConnectedAgent, web = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <Harness status={status} finishing={finishing} />
+      <Harness status={status} finishing={finishing} web={web} />
     </QueryClientProvider>,
   );
   const rerender = (next: AgentBridgeStatus | null) =>
@@ -166,6 +179,36 @@ function agents() {
 
 type User = ReturnType<typeof userEvent.setup>;
 
+const CONFIG = "/home/someone/.claude.json";
+const BACKUP = `${CONFIG}.rim-backup`;
+
+/** What the Claude Code probe answers: the command line and its settings, no rim server. */
+function probeResult(overrides: Partial<ClaudeCodeProbe> = {}): ClaudeCodeProbe {
+  return {
+    cliFound: true,
+    configPath: CONFIG,
+    configExists: true,
+    rimEntry: null,
+    readable: true,
+    ...overrides,
+  };
+}
+
+/** The "Do it by hand" section of the Connect step. */
+function byHand(): HTMLDetailsElement {
+  const details = within(dialog()).getByText("Do it by hand").closest("details");
+  if (!details) throw new Error("no Do it by hand section");
+  return details;
+}
+
+/** Opens the Connect step for Claude Code run by the person. */
+async function selfClaudeCode(user: User) {
+  await pickTool(user, "Claude Code");
+  await user.click(within(dialog()).getByRole("radio", { name: /I run it myself/ }));
+  await next(user);
+  await within(dialog()).findByLabelText("Token");
+}
+
 async function next(user: User) {
   await user.click(within(dialog()).getByRole("button", { name: "Continue" }));
 }
@@ -184,6 +227,7 @@ async function shownToken(user: User): Promise<string> {
 
 beforeEach(() => {
   installFails = null;
+  mocks.claudeCodeProbe.mockResolvedValue(probeResult());
   useRelayStore.setState({ info: null, spaces: {} });
   mocks.fetchMyServers.mockReturnValue({
     data: [{ id: "w1", name: "Acme" }],
@@ -469,5 +513,210 @@ describe("AddAgentWizard", () => {
     rerender(ON);
     await waitFor(() => expect(within(dialog()).getByLabelText("Token")).toBeInTheDocument());
     expect(agents()).toHaveLength(1);
+  });
+  describe("adding it to Claude Code", () => {
+    it("writes the rim server, waits for Claude Code, and goes on when it connects", async () => {
+      mocks.claudeCodeAddRim.mockResolvedValue({ configPath: CONFIG, backupPath: BACKUP });
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(
+        await within(dialog()).findByText(
+          `Found Claude Code's command line and its settings, ${CONFIG}.`,
+        ),
+      ).toBeInTheDocument();
+      expect(dialog()).toHaveTextContent(
+        "RIM writes the entry and keeps a backup, you start or restart Claude Code, and this step waits for it.",
+      );
+      expect(byHand().open).toBe(false);
+      expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
+      const token = await shownToken(user);
+
+      await user.click(
+        within(dialog()).getByRole("button", { name: "Add it to Claude Code for me" }),
+      );
+      expect(mocks.claudeCodeAddRim).toHaveBeenCalledWith(
+        "http://127.0.0.1:47999/mcp",
+        token,
+        false,
+      );
+      expect(
+        await within(dialog()).findByText(
+          `Added rim to ${CONFIG}. A copy of the old file is ${BACKUP}.`,
+        ),
+      ).toBeInTheDocument();
+      expect(dialog()).toHaveTextContent(
+        "Now start or restart Claude Code; a session that's already open won't see it.",
+      );
+      expect(dialog()).toHaveTextContent("Waiting for Claude Code… 0:00");
+      expect(mocks.claudeCodeProbe).toHaveBeenCalledTimes(1);
+
+      const [agent] = agents();
+      act(() => useConnectedAgentsStore.getState().touch(agent.id, new Date().toISOString()));
+      expect(
+        await within(dialog()).findByRole("heading", { name: "What can Claude Code read?" }),
+      ).toBeInTheDocument();
+    });
+
+    it("says when Claude Code hasn't connected after two minutes, and checks again", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        mocks.claudeCodeAddRim.mockResolvedValue({ configPath: CONFIG, backupPath: null });
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        open();
+        await selfClaudeCode(user);
+        await user.click(
+          await within(dialog()).findByRole("button", { name: "Add it to Claude Code for me" }),
+        );
+        expect(await within(dialog()).findByText(`Added rim to ${CONFIG}.`)).toBeInTheDocument();
+
+        act(() => vi.advanceTimersByTime(42_000));
+        expect(dialog()).toHaveTextContent("Waiting for Claude Code… 0:42");
+        expect(byHand().open).toBe(false);
+
+        act(() => vi.advanceTimersByTime(80_000));
+        expect(within(dialog()).getByRole("alert")).toHaveTextContent(
+          "Claude Code hasn't connected yet.",
+        );
+        expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
+        expect(byHand().open).toBe(true);
+
+        mocks.claudeCodeProbe.mockResolvedValue(
+          probeResult({ rimEntry: { url: "http://127.0.0.1:47999/mcp" } }),
+        );
+        await user.click(within(dialog()).getByRole("button", { name: "Check again" }));
+        expect(await within(dialog()).findByText(/Waiting for Claude Code… 0:0/)).toBeVisible();
+        expect(mocks.claudeCodeProbe).toHaveBeenCalledTimes(2);
+        expect(within(dialog()).queryByRole("alert")).toBeNull();
+      } finally {
+        vi.runOnlyPendingTimers();
+        vi.useRealTimers();
+      }
+    });
+
+    it("offers to update a rim server that is already there", async () => {
+      mocks.claudeCodeProbe.mockResolvedValue(
+        probeResult({ rimEntry: { url: "http://127.0.0.1:47821/mcp" } }),
+      );
+      mocks.claudeCodeAddRim.mockResolvedValue({ configPath: CONFIG, backupPath: BACKUP });
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(
+        await within(dialog()).findByText(
+          "Claude Code already has a rim server (http://127.0.0.1:47821/mcp).",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog()).queryByRole("button", { name: "Add it to Claude Code for me" }),
+      ).toBeNull();
+      const token = await shownToken(user);
+      await user.click(within(dialog()).getByRole("button", { name: "Update it" }));
+      expect(mocks.claudeCodeAddRim).toHaveBeenCalledWith(
+        "http://127.0.0.1:47999/mcp",
+        token,
+        true,
+      );
+      expect(
+        await within(dialog()).findByText(
+          `Updated rim in ${CONFIG}. A copy of the old file is ${BACKUP}.`,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("won't change a settings file it can't read", async () => {
+      mocks.claudeCodeProbe.mockResolvedValue(probeResult({ readable: false }));
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(
+        await within(dialog()).findByText(`RIM can't read ${CONFIG}, so it won't change it.`),
+      ).toBeInTheDocument();
+      expect(within(dialog()).queryByRole("button", { name: /Add it|Update it/ })).toBeNull();
+      expect(byHand().open).toBe(true);
+    });
+
+    it("points to RIM starts it when Claude Code isn't found", async () => {
+      mocks.claudeCodeProbe.mockResolvedValue(
+        probeResult({ cliFound: false, configExists: false }),
+      );
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(
+        await within(dialog()).findByText(
+          "RIM didn't find Claude Code's command line. If you use Claude Code inside the Claude app, choose RIM starts it instead.",
+        ),
+      ).toBeInTheDocument();
+      expect(within(dialog()).queryByRole("button", { name: /Add it|Update it/ })).toBeNull();
+      expect(byHand().open).toBe(true);
+    });
+
+    it("offers it when only the settings file is found", async () => {
+      mocks.claudeCodeProbe.mockResolvedValue(probeResult({ cliFound: false }));
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(
+        await within(dialog()).findByText(
+          `Found Claude Code's settings, ${CONFIG}, but not its command line.`,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog()).getByRole("button", { name: "Add it to Claude Code for me" }),
+      ).toBeInTheDocument();
+    });
+
+    it("says nothing changed when the person cancels", async () => {
+      mocks.claudeCodeAddRim.mockRejectedValue(new Error("cancelled"));
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      await user.click(
+        await within(dialog()).findByRole("button", { name: "Add it to Claude Code for me" }),
+      );
+      expect(
+        await within(dialog()).findByText("You said no, so nothing was changed."),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog()).getByRole("button", { name: "Add it to Claude Code for me" }),
+      ).toBeEnabled();
+      expect(byHand().open).toBe(false);
+      expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
+    });
+
+    it("shows why a write was refused and opens Do it by hand", async () => {
+      mocks.claudeCodeAddRim.mockRejectedValue(
+        new Error(`${CONFIG} isn't valid JSON, so RIM won't change it.`),
+      );
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      await user.click(
+        await within(dialog()).findByRole("button", { name: "Add it to Claude Code for me" }),
+      );
+      expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
+        `${CONFIG} isn't valid JSON, so RIM won't change it.`,
+      );
+      expect(byHand().open).toBe(true);
+      expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
+    });
+
+    it("is not offered on the web or for other tools", async () => {
+      const user = userEvent.setup();
+      const view = open(ON, undefined, true);
+      await pickTool(user, "Claude Code");
+      expect(await shownToken(user)).toMatch(TOKEN_SHAPE);
+      expect(within(dialog()).queryByText("Do it by hand")).toBeNull();
+      view.unmount();
+
+      open();
+      await pickTool(user, "Codex");
+      await user.click(within(dialog()).getByRole("radio", { name: /I run it myself/ }));
+      await next(user);
+      await shownToken(user);
+      expect(within(dialog()).queryByText("Do it by hand")).toBeNull();
+      expect(mocks.claudeCodeProbe).not.toHaveBeenCalled();
+    });
   });
 });
