@@ -21,6 +21,8 @@ import { ProfileSettings } from "./ProfileSettings";
 import { AccountSettings } from "./AccountSettings";
 import { LanguageTimeSettings } from "./LanguageTimeSettings";
 import { cn } from "../../../shared/ui/cn";
+import { SettingsSearch } from "./SettingsSearch";
+import { useSettingsSearchStore } from "../state/useSettingsSearchStore";
 import { handleVerticalStripKeys } from "../../../shared/ui/focusNavigation";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
 import { AboutLogFolder } from "../../updater/components/AboutLogFolder";
@@ -316,9 +318,11 @@ export function SettingsPage() {
     if (mainSurface.kind === "settings") {
       setActiveTab(resolveTab(mainSurface));
       setSection(resolveSection(mainSurface));
-      // Tab starts on the page, not wherever focus was before the tab was opened.
+      // Settings starts at its search field, not wherever focus was before it was opened.
       const panel = rootRef.current?.closest<HTMLElement>('[data-panel="mainSurface"]');
-      if (panel && !panel.contains(document.activeElement)) panel.focus();
+      if (!panel?.contains(document.activeElement)) {
+        useSettingsSearchStore.getState().requestFocus();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainSurface]);
@@ -350,6 +354,7 @@ export function SettingsPage() {
         {/* Section navigation: a list beside the content, or one menu above it in a narrow window */}
         {narrow ? (
           <div className="shrink-0 border-b border-rim-line bg-rim-void px-3 py-2">
+            <SettingsSearch visibleTabs={visibleTabs} />
             <select
               aria-label="Settings sections"
               value={shownTab}
@@ -373,50 +378,52 @@ export function SettingsPage() {
         ) : (
           <nav
             aria-label="Settings sections"
-            onKeyDown={handleVerticalStripKeys}
             className="w-52 shrink-0 overflow-y-auto border-r border-rim-line bg-rim-void px-2 pb-4"
           >
-            {visibleGroups.map(({ group, items }) => {
-              // An id holds no spaces, which would make aria-labelledby name several ids.
-              const labelId = `${groupIdPrefix}-${group.replace(/[^A-Za-z0-9]+/g, "-")}`;
-              return (
-                <div key={group} role="group" aria-labelledby={labelId}>
-                  <p
-                    id={labelId}
-                    className="px-3 pt-4 pb-1 text-[11px] uppercase tracking-wide text-rim-text-faint"
-                  >
-                    {group}
-                  </p>
-                  {items.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => openTab(tab.key)}
-                      aria-current={shownTab === tab.key ? "page" : undefined}
-                      className={cn(
-                        "block w-full rounded-md px-3 py-1.5 text-left text-sm transition-colors",
-                        shownTab === tab.key
-                          ? "bg-rim-panel-soft text-rim-text"
-                          : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
-                      )}
+            <SettingsSearch visibleTabs={visibleTabs} />
+            <div onKeyDown={handleVerticalStripKeys}>
+              {visibleGroups.map(({ group, items }) => {
+                // An id holds no spaces, which would make aria-labelledby name several ids.
+                const labelId = `${groupIdPrefix}-${group.replace(/[^A-Za-z0-9]+/g, "-")}`;
+                return (
+                  <div key={group} role="group" aria-labelledby={labelId}>
+                    <p
+                      id={labelId}
+                      className="px-3 pt-4 pb-1 text-[11px] uppercase tracking-wide text-rim-text-faint"
                     >
-                      {tab.label}
-                      {tab.key === "workspace-moderation" && moderationBadge && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="ml-2 rounded-full bg-rim-accent px-1.5 text-[10px] font-semibold text-rim-void"
-                          >
-                            {moderationBadge}
-                          </span>
-                          <span className="sr-only">, {moderationBadge} join requests</span>
-                        </>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
+                      {group}
+                    </p>
+                    {items.map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => openTab(tab.key)}
+                        aria-current={shownTab === tab.key ? "page" : undefined}
+                        className={cn(
+                          "block w-full rounded-md px-3 py-1.5 text-left text-sm transition-colors",
+                          shownTab === tab.key
+                            ? "bg-rim-panel-soft text-rim-text"
+                            : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
+                        )}
+                      >
+                        {tab.label}
+                        {tab.key === "workspace-moderation" && moderationBadge && (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="ml-2 rounded-full bg-rim-accent px-1.5 text-[10px] font-semibold text-rim-void"
+                            >
+                              {moderationBadge}
+                            </span>
+                            <span className="sr-only">, {moderationBadge} join requests</span>
+                          </>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
           </nav>
         )}
 

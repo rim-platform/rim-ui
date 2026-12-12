@@ -49,7 +49,11 @@ export function DmSettings() {
       {settings.data && (
         <>
           <section aria-labelledby="dm-outside-heading" className="space-y-2">
-            <h3 id="dm-outside-heading" className="text-sm font-semibold text-rim-text">
+            <h3
+              data-settings-anchor="direct-messages.outside"
+              id="dm-outside-heading"
+              className="text-sm font-semibold text-rim-text"
+            >
               Outside your workspaces
             </h3>
             <ChoiceGroup
@@ -67,7 +71,11 @@ export function DmSettings() {
           </section>
 
           <section aria-labelledby="dm-members-heading" className="space-y-2">
-            <h3 id="dm-members-heading" className="text-sm font-semibold text-rim-text">
+            <h3
+              data-settings-anchor="direct-messages.members"
+              id="dm-members-heading"
+              className="text-sm font-semibold text-rim-text"
+            >
               Members of your workspaces
             </h3>
             <p className="text-xs text-rim-text-muted">

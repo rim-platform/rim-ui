@@ -113,7 +113,11 @@ function InvitesSection({ serverId }: { serverId: string }) {
     <section className="space-y-4" aria-labelledby="invites-heading">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 id="invites-heading" className="text-base font-semibold text-rim-text">
+          <h2
+            data-settings-anchor="workspace.invites"
+            id="invites-heading"
+            className="text-base font-semibold text-rim-text"
+          >
             Invites
           </h2>
           <p className="mt-1 text-sm text-rim-text-muted">

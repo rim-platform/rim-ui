@@ -275,6 +275,16 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("button", { name: "Security" })).toHaveFocus();
   });
 
+  it("puts the cursor in the search field when Settings opens, and keeps the tab strip's keys", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    expect(search).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(search).toHaveFocus();
+    expect(screen.getByRole("navigation", { name: "Settings sections" })).toContainElement(search);
+  });
+
   it("shows Profile tab content by default", () => {
     renderSettings();
     expect(screen.getByTestId("profile-settings")).toBeInTheDocument();
@@ -733,7 +743,7 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("profile-settings")).toBeInTheDocument();
   });
 
-  it("moves focus to the main panel when a settings tab is opened, unless it is already inside", () => {
+  it("moves focus to the search field when a settings tab is opened, unless it is already inside the panel", () => {
     const panel = () => (
       <main data-panel="mainSurface" tabIndex={-1} data-testid="panel">
         <SettingsPage />
@@ -742,7 +752,7 @@ describe("SettingsPage", () => {
     mockShellState.mainSurface = { kind: "settings", tab: "agents" };
     const wrapper = withServerInfo();
     const { rerender } = render(panel(), { wrapper });
-    expect(screen.getByTestId("panel")).toHaveFocus();
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
 
     screen.getByRole("button", { name: "Close settings" }).focus();
     mockShellState.mainSurface = { kind: "settings", tab: "bots" };

@@ -1,0 +1,150 @@
+import type { SettingsTab } from "./settingsTabs";
+
+/** A section of a settings tab that the Settings search can jump to. */
+export interface SettingsAnchor {
+  /** `<tab>.<kebab-slug>`; the section's heading carries it as `data-settings-anchor`. */
+  id: string;
+  label: string;
+  tab: SettingsTab;
+  /** Other words people type for the section. */
+  keywords?: readonly string[];
+}
+
+/** The sections of every settings tab worth finding by name, in tab order. */
+export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
+  { id: "account.session", label: "Session", tab: "account", keywords: ["signed in", "device"] },
+  {
+    id: "account.sign-out",
+    label: "Sign out",
+    tab: "account",
+    keywords: ["log out", "logout"],
+  },
+  {
+    id: "messages.media",
+    label: "Media",
+    tab: "messages",
+    keywords: ["images", "inline", "video"],
+  },
+  {
+    id: "messages.unread",
+    label: "Unread",
+    tab: "messages",
+    keywords: ["read marker", "new messages"],
+  },
+  {
+    id: "language.date-format",
+    label: "Dates look like",
+    tab: "language",
+    keywords: ["date", "format", "day", "month", "year"],
+  },
+  {
+    id: "language.clock",
+    label: "Clock",
+    tab: "language",
+    keywords: ["time", "24 hour", "12 hour"],
+  },
+  {
+    id: "direct-messages.outside",
+    label: "Outside your workspaces",
+    tab: "direct-messages",
+    keywords: ["strangers", "dm requests"],
+  },
+  {
+    id: "direct-messages.members",
+    label: "Members of your workspaces",
+    tab: "direct-messages",
+    keywords: ["colleagues"],
+  },
+  {
+    id: "notifications.this-device",
+    label: "This device",
+    tab: "notifications",
+    keywords: ["sound", "desktop notifications", "alerts"],
+  },
+  {
+    id: "notifications.workspace-rules",
+    label: "Rules for this workspace",
+    tab: "notifications",
+    keywords: ["mute", "mentions", "channels"],
+  },
+  {
+    id: "keyboard.profile",
+    label: "Shortcut profile",
+    tab: "keyboard",
+    keywords: ["shortcuts", "hotkeys", "vim"],
+  },
+  { id: "emoji.upload", label: "Upload emoji", tab: "emoji", keywords: ["custom emoji", "image"] },
+  {
+    id: "plugins.add-a-plugin",
+    label: "Add a plugin",
+    tab: "plugins",
+    keywords: ["install", "git url", "extension"],
+  },
+  {
+    id: "agents.agent-sessions",
+    label: "Agent sessions",
+    tab: "agents",
+    keywords: ["cost", "context", "plan limits", "claude", "codex"],
+  },
+  {
+    id: "agents.connect-to-rim",
+    label: "Agents that connect to RIM",
+    tab: "agents",
+    keywords: ["claude", "codex", "mcp", "pair", "token"],
+  },
+  {
+    id: "agent.plugin-commands",
+    label: "Plugin commands the assistant may run",
+    tab: "agent",
+    keywords: ["permissions", "approve", "ai"],
+  },
+  { id: "workspace.name", label: "Workspace name", tab: "workspace", keywords: ["rename"] },
+  {
+    id: "workspace.invites",
+    label: "Invites",
+    tab: "workspace",
+    keywords: ["invite link", "add people"],
+  },
+  {
+    id: "workspace.public-link",
+    label: "Public link",
+    tab: "workspace",
+    keywords: ["join link", "share"],
+  },
+  {
+    id: "workspace.direct-messages",
+    label: "Direct messages in this workspace",
+    tab: "workspace",
+    keywords: ["dm policy"],
+  },
+  {
+    id: "workspace.ownership",
+    label: "Ownership",
+    tab: "workspace",
+    keywords: ["owner"],
+  },
+  {
+    id: "workspace.transfer-ownership",
+    label: "Transfer ownership",
+    tab: "workspace",
+    keywords: ["new owner", "hand over"],
+  },
+  {
+    id: "workspace.delete",
+    label: "Delete workspace",
+    tab: "workspace",
+    keywords: ["remove"],
+  },
+  {
+    id: "workspace-moderation.bans",
+    label: "Bans",
+    tab: "workspace-moderation",
+    keywords: ["banned", "unban"],
+  },
+  {
+    id: "bots.in-this-workspace",
+    label: "Bots in this workspace",
+    tab: "bots",
+    keywords: ["webhook", "token", "integration"],
+  },
+];
