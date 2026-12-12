@@ -36,6 +36,11 @@ vi.mock("../../../shared/toast", () => ({
 }));
 
 const dmRequestCounts = vi.hoisted(() => ({ value: new Map<string | null, number>() }));
+// Getting started's own tests cover when it hides; here it is shown as the layout places it.
+vi.mock("../boxes/GettingStartedBox", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../boxes/GettingStartedBox")>()),
+  GettingStartedGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("../../relay/api/useDmRequests", () => ({
   usePendingDmRequestCounts: () => dmRequestCounts.value,
 }));

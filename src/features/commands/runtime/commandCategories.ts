@@ -17,6 +17,7 @@ export const COMMAND_CATEGORIES = [
   "Notifications",
   "Moderation",
   "Workspace",
+  "Assistant",
   "Agents",
   "Projects",
   "Bots & Webhooks",
@@ -30,13 +31,10 @@ export const COMMAND_CATEGORIES = [
 export type CommandCategory = (typeof COMMAND_CATEGORIES)[number];
 
 /** Names shown for categories whose name in the command list is not the one people read. */
-const CATEGORY_LABELS: Readonly<Record<string, string>> = {
-  Agents: "Assistant & Agents",
-};
+const CATEGORY_LABELS: Readonly<Record<string, string>> = {};
 
 /**
- * The name shown for a command category: "Assistant & Agents" for "Agents", which holds the
- * assistant's commands as well as those of agents, else the category's own name.
+ * The name shown for a command category: its label when it has one, else the category's own name.
  *
  * @param category - The category as a command carries it.
  * @returns The name to show.

@@ -224,14 +224,15 @@ describe("AgentsSettings", () => {
   });
 
   describe("the page", () => {
-    it("says what agents are in one sentence, and links to the Assistant tab", async () => {
+    it("says what agents are in one sentence, and points to the Assistant tab on its own line", async () => {
       await renderedSwitch();
       const headings = screen.getAllByRole("heading");
       expect(headings[0]).toHaveTextContent("Agents");
       expect(
         screen.getByText(/Coding agents on this computer that can read the channels you choose\./),
-      ).toHaveTextContent(
-        "Coding agents on this computer that can read the channels you choose. The built-in assistant is in Assistant.",
+      ).toHaveTextContent("Coding agents on this computer that can read the channels you choose.");
+      expect(screen.getByText(/Looking for the assistant built into RIM\?/)).toHaveTextContent(
+        "Looking for the assistant built into RIM? It's under Assistant.",
       );
     });
 

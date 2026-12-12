@@ -68,7 +68,7 @@ function endAtExpiry({
 }
 
 /**
- * Shows an outside agent's request unless a confirmation is open, brings the window forward and
+ * Shows an agent's request unless a confirmation is open, brings the window forward and
  * ends the request when it expires.
  *
  * @returns How the person answered, or "busy" at once when a confirmation is open.
@@ -110,7 +110,7 @@ function confirm(request: AgentConfirmation): Promise<"approved" | "discarded" |
 }
 
 /**
- * Runs a command on the server for an outside agent: initiator AGENT, with the agent's run when the
+ * Runs a command on the server for an agent: initiator AGENT, with the agent's run when the
  * server keeps runs, and with the proof when the call re-sends a confirmed one.
  *
  * @returns The server's result.

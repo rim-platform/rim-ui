@@ -174,7 +174,7 @@ function getStaticModelsForProvider(providerId: string): AiModelDef[] {
 const ASSISTANT_INTRO =
   "The assistant built into RIM: a panel (Ctrl+Shift+A) that searches, summarizes and runs " +
   "commands for you with your own AI provider key. The key stays in your secret vault on this " +
-  "device. Programs on this computer, such as Claude Code, are set up in";
+  "device.";
 
 interface AgentSettingsPanelProps {
   /** Whether to scroll to the plugin commands the assistant may run when the panel opens. */
@@ -351,8 +351,9 @@ export function AgentSettingsPanel({ showPluginCommands = false }: AgentSettings
       {/* Heading */}
       <div>
         <h2 className="text-base font-semibold text-rim-text">Assistant</h2>
-        <p className="mt-1 text-sm text-rim-text-muted">
-          {ASSISTANT_INTRO}{" "}
+        <p className="mt-1 text-sm text-rim-text-muted">{ASSISTANT_INTRO}</p>
+        <p className="mt-1 text-[13px] text-rim-text-muted">
+          Looking for Claude Code or Codex? They're under{" "}
           <button
             type="button"
             onClick={() => void runCommandFromClick(settingsTabCommandId("agents"))}
