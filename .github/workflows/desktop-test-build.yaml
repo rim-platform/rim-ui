@@ -115,7 +115,9 @@ jobs:
             exit 1
           fi
           cp "${files[@]}" test-build/
-          commit=$(git rev-parse --short HEAD)
+          # In the Linux container the checkout belongs to another user, which git refuses by
+          # default.
+          commit=$(git -c safe.directory="$PWD" rev-parse --short HEAD)
           printf 'Built from %s (%s) for %s, debug, identifier com.rim.rim-ui.dev\n' \
             "$REF" "$commit" "$NAME" > test-build/BUILD.txt
           ls -l test-build
