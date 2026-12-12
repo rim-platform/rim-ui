@@ -465,7 +465,10 @@ function AccessStep({
   );
 }
 
-/** The Done step: what was set up, whether the agent has connected, and what to do next. */
+/**
+ * The Done step: what was set up, what to do next, and for an agent the person runs, whether it
+ * has connected; one RIM starts connects when a session starts.
+ */
 function DoneStep({
   tool,
   mode,
@@ -498,9 +501,11 @@ function DoneStep({
         <dd className="text-rim-text">{agent ? grantSummary(agent) : "Can't read anything yet"}</dd>
       </dl>
       <p role="status" className="mt-3 text-sm text-rim-text">
-        {agent?.lastSeenAt !== undefined
-          ? `Connected ${formatRelativeTime(agent.lastSeenAt)}`
-          : `Waiting for ${tool.label} to connect…`}
+        {mode === "rim"
+          ? `Ready. RIM starts ${tool.label} when you start a session.`
+          : agent?.lastSeenAt !== undefined
+            ? `Connected ${formatRelativeTime(agent.lastSeenAt)}`
+            : `Waiting for ${tool.label} to connect…`}
       </p>
       {nothing ? (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-rim-line bg-rim-panel px-3 py-2">

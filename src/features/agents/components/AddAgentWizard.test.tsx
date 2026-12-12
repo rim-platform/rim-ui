@@ -257,7 +257,12 @@ describe("AddAgentWizard", () => {
     expect(dialog()).toHaveTextContent("Step 5 of 5");
     expect(dialog()).toHaveTextContent("How it runsRIM starts it");
     expect(dialog()).toHaveTextContent("What it reads1 channel granted");
-    expect(within(dialog()).getByText("Waiting for Claude Code to connect…")).toBeInTheDocument();
+    expect(
+      within(dialog()).getByText("Ready. RIM starts Claude Code when you start a session."),
+    ).toBeInTheDocument();
+    expect(dialog()).not.toHaveTextContent("Waiting for");
+    act(() => useConnectedAgentsStore.getState().touch(RIM_AGENT.id, new Date().toISOString()));
+    expect(dialog()).not.toHaveTextContent("Connected just now");
     expect(agents().filter((agent) => agent.setupPending)).toEqual([]);
     await user.click(within(dialog()).getByRole("button", { name: "Start a session" }));
     expect(onClose).toHaveBeenCalled();
