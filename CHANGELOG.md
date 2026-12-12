@@ -46,6 +46,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
 - **Upgrade:** the clock setting moved from Messages to Language & time.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.

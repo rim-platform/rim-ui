@@ -11,7 +11,7 @@ import { ChangePassword } from "./ChangePassword";
 async function fill(current: string, next: string, repeat = next) {
   await userEvent.click(screen.getByRole("button", { name: "Change password" }));
   await userEvent.type(screen.getByLabelText(/current password/i), current);
-  await userEvent.click(screen.getByRole("radio", { name: /PIN/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Use a PIN instead" }));
   await userEvent.type(screen.getByLabelText("PIN"), next);
   await userEvent.type(screen.getByLabelText("PIN again"), repeat);
   await userEvent.click(screen.getByRole("button", { name: "Change password" }));
@@ -33,6 +33,17 @@ describe("ChangePassword", () => {
       "Other devices will ask for the new password.",
     );
     expect(screen.queryByLabelText(/current password/i)).toBeNull();
+  });
+
+  it("starts with a passphrase and switches to a PIN and back", async () => {
+    render(<ChangePassword principalId="rimp1_ada" />);
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(screen.getByLabelText("Passphrase")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use a PIN instead" }));
+    expect(screen.getByLabelText("PIN")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use a passphrase instead" }));
+    expect(screen.getByLabelText("Passphrase")).toBeInTheDocument();
   });
 
   it("checks the new PIN before anything is sent", async () => {
