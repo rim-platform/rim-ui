@@ -81,7 +81,7 @@ export const BOX_KINDS: readonly BoxKind[] = [
   {
     kind: "start",
     name: "Getting started",
-    description: "A few first things to try, each a click away",
+    description: "Three first steps that tick themselves off",
     unavailableReason: () => null,
     fromServer: false,
     count: () => null,

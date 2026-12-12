@@ -179,14 +179,14 @@ describe("JoinForm — the key signup", () => {
 
   it("asks the shell to open the first channel once the account exists", async () => {
     const user = userEvent.setup();
-    useShellStore.getState().setOpenFirstChannelOnce(false);
+    useShellStore.getState().setOpenHomeOnce(false);
     renderVariant("CODE", null);
-    expect(useShellStore.getState().openFirstChannelOnce).toBe(false);
+    expect(useShellStore.getState().openHomeOnce).toBe(false);
 
     await user.click(screen.getByRole("button", { name: /create key account/i }));
 
-    expect(useShellStore.getState().openFirstChannelOnce).toBe(true);
-    useShellStore.getState().setOpenFirstChannelOnce(false);
+    expect(useShellStore.getState().openHomeOnce).toBe(true);
+    useShellStore.getState().setOpenHomeOnce(false);
   });
 
   it("hands no token to the key form on a relay that takes key signups with a proof-of-work", () => {
