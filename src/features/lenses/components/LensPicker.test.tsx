@@ -58,7 +58,8 @@ beforeEach(() => {
         return Promise.reject(new Error(`unexpected ${operationName(doc)}`));
     }
   });
-  useLensStore.setState({ activeLenses: {}, lensPickerOpen: false });
+  useLensStore.setState({ activeLenses: {}, lensPickerOpen: false, lensUsed: false });
+  localStorage.removeItem("rim:lens-used");
   useAuthStore.setState({ session: { userId: "me" } });
   useToastStore.setState({ toasts: [] });
 });
@@ -179,5 +180,19 @@ describe("LensPicker", () => {
     fireEvent.click(await screen.findByLabelText("Edit Links"));
     expect(screen.getByText("Edit Lens")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Links")).toBeInTheDocument();
+  });
+
+  it("notes that a lens was used once one is applied", async () => {
+    openPicker();
+    fireEvent.click(await screen.findByText("Links"));
+    expect(useLensStore.getState().lensUsed).toBe(true);
+    expect(localStorage.getItem("rim:lens-used")).toBe("1");
+  });
+
+  it("opens from the store without its button when the header hides it", async () => {
+    render(<LensPicker serverId="ws-1" conversationId="conv-1" showButton={false} />);
+    expect(screen.queryByLabelText("Lenses: filtered views of this channel")).toBeNull();
+    useLensStore.getState().setLensPickerOpen(true);
+    expect(await screen.findByText("Create lens")).toBeInTheDocument();
   });
 });
