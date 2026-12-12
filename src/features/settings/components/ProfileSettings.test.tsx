@@ -33,6 +33,7 @@ vi.mock("../utils/resizeImage", () => ({
 
 import { resizeImageToBlob } from "../utils/resizeImage";
 import { ProfileSettings } from "./ProfileSettings";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 function renderProfile(client: QueryClient) {
   function Providers({ children }: { children: ReactNode }) {
@@ -163,7 +164,7 @@ describe("ProfileSettings during probation and a lock", () => {
     const { container } = renderProfile(restrictedClient({ lockedUntil }));
 
     expect(screen.getByTestId("profile-restriction")).toHaveTextContent(
-      `This server's operators locked your profile until ${new Date(lockedUntil).toLocaleString()}.`,
+      `This server's operators locked your profile until ${formatDateTime(lockedUntil)}.`,
     );
     expect(screen.getByTitle("Change avatar")).toBeDisabled();
     expect(filePicker(container)).toBeDisabled();

@@ -12,6 +12,7 @@ import { useMyServers } from "../../workspaces/api/useMyServers";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { CLEARED_TOOL, useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const SHOWN = 200;
 const LIST_PLUGIN_COMMANDS = "rim_list_plugin_commands";
@@ -63,7 +64,7 @@ function entryLine(
   workspaceName: (id: string) => string,
   pluginName: (id: string) => string,
 ): string {
-  const time = new Date(entry.at).toLocaleString();
+  const time = formatDateTime(entry.at);
   if (entry.tool === CLEARED_TOOL) return `${time} · You cleared the record`;
   if (entry.plugin) {
     const { pluginId, commandId } = entry.plugin;

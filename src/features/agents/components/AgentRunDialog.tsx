@@ -17,6 +17,7 @@ import type { RecordEntry } from "../state/useAgentRecordStore";
 import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { CHANGE_LABELS, channelLabel } from "./AgentRecordDialog";
 import { AgentGrantsDialog } from "./AgentGrantsDialog";
+import { formatDateTime, formatTimeOfDay } from "../../../shared/utils/formatTime";
 
 const OUTSIDE_RIM = "What the agent did between these is outside RIM.";
 const LIST_TOOLS: Record<string, string> = {
@@ -212,7 +213,7 @@ function HostLines({
         <ul className="space-y-1 text-sm text-rim-text">
           {data.items.map((item) => (
             <li key={item.id} className="break-words">
-              {new Date(item.createdAt).toLocaleTimeString()} ·{" "}
+              {formatTimeOfDay(item.createdAt)} ·{" "}
               <span className="font-mono">{item.commandId}</span> · {item.outcome}
             </li>
           ))}
@@ -277,7 +278,7 @@ export function AgentRunDialog({
   return (
     <Dialog
       open
-      title={`Run at ${new Date(run.startedAt).toLocaleString()}`}
+      title={`Run at ${formatDateTime(run.startedAt)}`}
       maxWidth="max-w-2xl"
       onClose={onClose}
     >
@@ -299,13 +300,11 @@ export function AgentRunDialog({
                     className="p-2.5"
                     state={step.state}
                     title={step.text}
-                    detail={new Date(step.at).toLocaleTimeString()}
+                    detail={formatTimeOfDay(step.at)}
                   />
                 ) : (
                   <>
-                    <span className="text-rim-text-muted">
-                      {new Date(step.at).toLocaleTimeString()} ·{" "}
-                    </span>
+                    <span className="text-rim-text-muted">{formatTimeOfDay(step.at)} · </span>
                     {step.text}
                   </>
                 )}

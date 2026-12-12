@@ -131,7 +131,7 @@ describe("the general app commands", () => {
   });
 
   it("has one command per Settings tab, workspace tabs in Workspace", () => {
-    expect(SETTINGS_TABS).toHaveLength(24);
+    expect(SETTINGS_TABS).toHaveLength(25);
     for (const tab of SETTINGS_TABS) {
       const id = settingsTabCommandId(tab.key);
       expect(id).toMatch(/^settings\.open\.[a-z0-9_]+$/);

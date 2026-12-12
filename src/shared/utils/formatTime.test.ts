@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forceEnUsTimes } from "../../test/forceEnUsTimes";
 import { useClockFormatStore } from "../state/useClockFormatStore";
-import { formatEditedAt, formatTime, hourCycleOptions } from "./formatTime";
+import { useDateFormatStore, type DateFormat } from "../state/useDateFormatStore";
+import {
+  formatDate,
+  formatDateTime,
+  formatEditedAt,
+  formatTime,
+  formatTimeOfDay,
+  hourCycleOptions,
+} from "./formatTime";
 
 describe("formatTime", () => {
   afterEach(() => {
@@ -112,10 +120,10 @@ describe("formatTime with a clock choice", () => {
 
 describe("formatEditedAt", () => {
   it("applies the choice to the tooltip", () => {
-    expect(formatEditedAt(evening)).toBe("Jan 5, 2026, 9:05 PM");
+    expect(formatEditedAt(evening)).toBe("1/5/2026 9:05 PM");
     useClockFormatStore.getState().setClockFormat("24h");
-    expect(formatEditedAt(evening)).toBe("Jan 5, 2026, 21:05");
-    expect(formatEditedAt(morning)).toBe("Jan 5, 2026, 09:05");
+    expect(formatEditedAt(evening)).toBe("1/5/2026 21:05");
+    expect(formatEditedAt(morning)).toBe("1/5/2026 09:05");
   });
 });
 
@@ -125,5 +133,53 @@ describe("clock format storage", () => {
     expect(JSON.parse(localStorage.getItem("rim:clock-format") ?? "{}")).toEqual({
       clockFormat: "12h",
     });
+  });
+});
+
+describe("date and time helpers", () => {
+  afterEach(() => {
+    useDateFormatStore.setState({ dateFormat: "auto" });
+    useClockFormatStore.setState({ clockFormat: "auto" });
+  });
+
+  const march31 = new Date(2026, 2, 31, 14, 5);
+  const jan5 = new Date(2026, 0, 5, 9, 7);
+  const cases: [DateFormat, string, string][] = [
+    ["D. M. YYYY", "31. 3. 2026", "5. 1. 2026"],
+    ["DD/MM/YYYY", "31/03/2026", "05/01/2026"],
+    ["MM/DD/YYYY", "03/31/2026", "01/05/2026"],
+    ["YYYY-MM-DD", "2026-03-31", "2026-01-05"],
+    ["MMM D, YYYY", "Mar 31, 2026", "Jan 5, 2026"],
+  ];
+
+  it.each(cases)("writes dates as %s", (format, long, short) => {
+    useDateFormatStore.setState({ dateFormat: format });
+    expect(formatDate(march31)).toBe(long);
+    expect(formatDate(jan5)).toBe(short);
+    expect(formatDate(jan5.toISOString())).toBe(short);
+    expect(formatDate(jan5.getTime())).toBe(short);
+  });
+
+  it("follows the computer's locale under auto", () => {
+    expect(formatDate(march31)).toBe("3/31/2026");
+  });
+
+  it("answers a dash for an unreadable date", () => {
+    expect(formatDate("nope")).toBe("—");
+    expect(formatDateTime("nope")).toBe("—");
+  });
+
+  it("applies the clock to the time of day", () => {
+    useClockFormatStore.setState({ clockFormat: "12h" });
+    expect(formatTimeOfDay(march31)).toMatch(/^2:05\sPM$/);
+    useClockFormatStore.setState({ clockFormat: "24h" });
+    expect(formatTimeOfDay(march31)).toBe("14:05");
+    expect(formatTimeOfDay(jan5)).toBe("09:07");
+  });
+
+  it("joins the date and the time of day", () => {
+    useDateFormatStore.setState({ dateFormat: "DD/MM/YYYY" });
+    useClockFormatStore.setState({ clockFormat: "24h" });
+    expect(formatDateTime(march31)).toBe("31/03/2026 14:05");
   });
 });

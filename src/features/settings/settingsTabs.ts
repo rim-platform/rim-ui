@@ -23,6 +23,7 @@ export type SettingsTab =
   | "desktop"
   | "contacts"
   | "account"
+  | "language"
   | "workspace-moderation"
   | "moderation"
   | "about";
@@ -64,6 +65,7 @@ export interface SettingsTabEntry {
 export const SETTINGS_TABS: SettingsTabEntry[] = [
   { key: "profile", label: "Profile", group: "You" },
   { key: "account", label: "Account", group: "You" },
+  { key: "language", label: "Language & time", group: "You" },
   { key: "security", label: "Security", group: "You" },
   { key: "desktop", label: "Desktop", group: "You" },
   { key: "contacts", label: "Contacts", group: "You" },
