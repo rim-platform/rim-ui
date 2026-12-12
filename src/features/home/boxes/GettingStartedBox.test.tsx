@@ -17,6 +17,7 @@ vi.mock("../../commands/runtime/runFromClick", () => ({
 const facts = vi.hoisted(() => ({
   desktop: false,
   moderator: false,
+  projects: false,
   searchKeystroke: null as string | null,
   servers: undefined as { id: string; name: string; owner: { id: string } | null }[] | undefined,
   invites: [] as unknown[],
@@ -27,7 +28,10 @@ const facts = vi.hoisted(() => ({
 vi.mock("../../commands/hooks/useKeybindLabel", () => ({
   useKeybindLabel: () => facts.searchKeystroke,
 }));
-vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => facts.desktop }));
+vi.mock("../../agent/agentAvailability", () => ({
+  agentAvailable: () => facts.desktop,
+  commandOfferedHere: (id: string) => id === "workspace.open_projects" && facts.projects,
+}));
 vi.mock("../../bots/availability", () => ({ useCanManageBots: () => facts.moderator }));
 vi.mock("../../workspaces/api/useMyServers", () => ({
   useMyServers: () => ({ data: facts.servers, isPending: facts.servers === undefined }),
@@ -65,6 +69,7 @@ describe("the Getting started box", () => {
     localStorage.clear();
     facts.desktop = false;
     facts.moderator = false;
+    facts.projects = false;
     facts.searchKeystroke = null;
     facts.servers = [];
     facts.invites = [];
@@ -169,7 +174,7 @@ describe("the Getting started box", () => {
     expect(screen.queryByRole("button", { name: "Set up an agent" })).not.toBeInTheDocument();
   });
 
-  it("folds the rest under More to try, with the bot and assistant rows where they apply", async () => {
+  it("folds the rest under More to try, with the projects, bot and assistant rows where they apply", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<GettingStartedBody />);
     const details = screen.getByText("More to try").closest("details")!;
@@ -187,10 +192,12 @@ describe("the Getting started box", () => {
     unmount();
     facts.moderator = true;
     facts.desktop = true;
+    facts.projects = true;
     render(<GettingStartedBody />);
     expect(rows()).toEqual([
       "Search and run anything",
       "Catch up on Unreads",
+      "Keep a piece of work together",
       "Add a tool beside the conversation",
       "Bring alerts into a channel",
       "Ask the assistant",
@@ -200,6 +207,8 @@ describe("the Getting started box", () => {
     run.mockClear();
     await user.click(screen.getByText("Ask the assistant").closest("button")!);
     expect(run).toHaveBeenCalledWith("settings.open.agent");
+    await user.click(screen.getByText("Keep a piece of work together").closest("button")!);
+    expect(run).toHaveBeenCalledWith("workspace.open_projects");
   });
 
   it("shows the search keystroke in the hint, the default until one is bound", () => {

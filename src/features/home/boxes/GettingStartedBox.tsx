@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 
-import { agentAvailable } from "../../agent/agentAvailability";
+import { agentAvailable, commandOfferedHere } from "../../agent/agentAvailability";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCanManageBots } from "../../bots/availability";
 import { useKeybindLabel } from "../../commands/hooks/useKeybindLabel";
+import { OPEN_PROJECTS } from "../../commands/runtime/appCommands/projectCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useWorkspaceInvites } from "../../settings/api/useWorkspaceInvites";
 import { settingsTabCommandId } from "../../settings/settingsTabs";
@@ -117,9 +118,15 @@ function useStartProgress(): StartProgress {
  *
  * @param canManageBots - Whether the person is an Owner or Moderator who is offered Bots.
  * @param desktop - Whether this is the desktop app, which has the Assistant.
+ * @param projects - Whether this app offers Projects.
  * @param searchKeystroke - The keystroke bound to search, shown on the search row.
  */
-function tryRows(canManageBots: boolean, desktop: boolean, searchKeystroke: string): TryRow[] {
+function tryRows(
+  canManageBots: boolean,
+  desktop: boolean,
+  projects: boolean,
+  searchKeystroke: string,
+): TryRow[] {
   const rows: TryRow[] = [
     {
       id: "search",
@@ -134,6 +141,16 @@ function tryRows(canManageBots: boolean, desktop: boolean, searchKeystroke: stri
       hint: "Everything you haven't read, across workspaces",
       commandId: OPEN_UNREADS_COMMAND_ID,
     },
+    ...(projects
+      ? [
+          {
+            id: "projects",
+            title: "Keep a piece of work together",
+            hint: "A project gathers its channels and links, with what's new in them",
+            commandId: OPEN_PROJECTS,
+          },
+        ]
+      : []),
     {
       id: "plugins",
       title: "Add a tool beside the conversation",
@@ -314,23 +331,25 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
           More to try
         </summary>
         <ul className="mt-1 space-y-1" aria-label="More to try">
-          {tryRows(canManageBots, desktop, searchKeystroke).map((row) => (
-            <li key={row.id}>
-              <button
-                type="button"
-                onClick={() => void runCommandFromClick(row.commandId)}
-                className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-              >
-                <span className="text-sm text-rim-text">{row.title}</span>
-                <span className="text-xs text-rim-text-muted">
-                  {row.hint}
-                  {row.keystroke && (
-                    <span className="max-[399px]:hidden"> ({keystrokeLabel(row.keystroke)})</span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
+          {tryRows(canManageBots, desktop, commandOfferedHere(OPEN_PROJECTS), searchKeystroke).map(
+            (row) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  onClick={() => void runCommandFromClick(row.commandId)}
+                  className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+                >
+                  <span className="text-sm text-rim-text">{row.title}</span>
+                  <span className="text-xs text-rim-text-muted">
+                    {row.hint}
+                    {row.keystroke && (
+                      <span className="max-[399px]:hidden"> ({keystrokeLabel(row.keystroke)})</span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
         </ul>
       </details>
       {onDone && (

@@ -52,7 +52,10 @@ vi.mock("../../updater/api/serverCapabilities", async (importOriginal) => ({
   serverHasCapability: async (capability: string) => server.capabilities.includes(capability),
 }));
 const available = vi.hoisted(() => ({ agent: true }));
-vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => available.agent }));
+vi.mock("../../agent/agentAvailability", () => ({
+  agentAvailable: () => available.agent,
+  commandOfferedHere: () => available.agent,
+}));
 
 vi.mock("../../commands/runtime/runFromClick", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../commands/runtime/runFromClick")>();
