@@ -1,6 +1,3 @@
-import { useId } from "react";
-
-import { cn } from "../../../shared/ui/cn";
 import {
   PASSPHRASE_MIN_CHARS,
   PIN_MIN_DIGITS,
@@ -76,7 +73,6 @@ export function NewPasswordFields({
   disabled?: boolean;
   label?: string;
 }) {
-  const name = useId();
   const pin = value.kind === "pin";
 
   function choose(kind: PasswordKind) {
@@ -87,37 +83,14 @@ export function NewPasswordFields({
     <fieldset className="space-y-2" disabled={disabled}>
       <legend className={labelClass}>{label}</legend>
       <p className="text-xs text-rim-text-muted">{PASSWORD_EXPLANATION}</p>
-      <div role="radiogroup" className="flex gap-2">
-        {(
-          [
-            ["pin", `PIN (at least ${PIN_MIN_DIGITS} digits)`],
-            ["passphrase", `Passphrase (at least ${PASSPHRASE_MIN_CHARS} characters)`],
-          ] as const
-        ).map(([kind, text]) => (
-          <label
-            key={kind}
-            className={cn(
-              "flex flex-1 cursor-pointer items-center gap-2 rounded-[9px] border px-3 py-2 text-xs",
-              value.kind === kind
-                ? "border-rim-accent bg-rim-void text-rim-text"
-                : "border-rim-line text-rim-text-muted",
-            )}
-          >
-            <input
-              type="radio"
-              className="accent-rim-accent-strong"
-              name={name}
-              checked={value.kind === kind}
-              onChange={() => choose(kind)}
-            />
-            {text}
-          </label>
-        ))}
-      </div>
       <input
         type="password"
         aria-label={pin ? "PIN" : "Passphrase"}
-        placeholder={pin ? "PIN" : "Passphrase"}
+        placeholder={
+          pin
+            ? `PIN (at least ${PIN_MIN_DIGITS} digits)`
+            : `Passphrase (at least ${PASSPHRASE_MIN_CHARS} characters)`
+        }
         inputMode={pin ? "numeric" : undefined}
         autoComplete="new-password"
         value={value.password}
@@ -134,6 +107,13 @@ export function NewPasswordFields({
         onChange={(e) => onChange({ ...value, repeat: e.currentTarget.value })}
         className={inputClass}
       />
+      <button
+        type="button"
+        onClick={() => choose(pin ? "passphrase" : "pin")}
+        className="rounded text-xs text-rim-accent underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+      >
+        {pin ? "Use a passphrase instead" : "Use a PIN instead"}
+      </button>
       {problem && <p className="text-xs text-rim-danger">{problem}</p>}
     </fieldset>
   );

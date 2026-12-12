@@ -47,6 +47,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
 - After you create a workspace RIM opens its first channel, and owners can invite people from
   the conversation list and from an empty channel.
 - Choosing what an agent reads starts with nothing ticked and marks channels that sound like engineering work as Suggested; the window says plainly that reads go to the agent's model provider and that posting always asks you first. Reconnecting an agent can replace the unused one it left behind.
