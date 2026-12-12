@@ -136,8 +136,7 @@ More: [The Assistant](ai-agent.md). The web app has no Assistant.
 1. Open **Settings > Agents** and turn on **Let agents on this computer connect**.
 2. In a terminal, install RIM's plugin for Claude Code, then type "connect to RIM" in Claude Code
    and check that the two codes match.
-3. Select the agent under **Agents on this computer**, choose **Choose what it can read** and pick
-   the channels.
+3. Find the agent in the list and choose **Choose what it reads**, then pick the channels.
 
 To give a conversation to an agent session started from RIM instead, choose **Ask an agent** in
 a channel's header.

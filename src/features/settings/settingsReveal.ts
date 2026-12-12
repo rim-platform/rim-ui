@@ -6,7 +6,8 @@ const POLL_LIMIT = 60;
 
 /**
  * Scrolls the section marked `data-settings-anchor="<anchorId>"` to the top and highlights it
- * for a moment. A tab loads on demand, so the section is looked for until it shows up.
+ * for a moment, opening any folded `<details>` around it. A tab loads on demand, so the section
+ * is looked for until it shows up.
  *
  * @param anchorId - The anchor's id.
  * @returns A function that stops the wait.
@@ -27,6 +28,13 @@ export function revealSettingsAnchor(anchorId: string): () => void {
       return;
     }
     clearInterval(poll);
+    for (
+      let fold = element.closest("details");
+      fold;
+      fold = fold.parentElement?.closest("details") ?? null
+    ) {
+      fold.open = true;
+    }
     element.scrollIntoView({ block: "start" });
     element.setAttribute("data-settings-highlight", "");
     highlighted = element;
