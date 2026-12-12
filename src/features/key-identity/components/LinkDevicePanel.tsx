@@ -49,7 +49,7 @@ function timeLeft(expiresAt: string, now: number): string {
 }
 
 /**
- * Settings > Security > "Link a device": the code as a QR code and as text, then the new
+ * Settings > Account & devices > "Link a device": the code as a QR code and as text, then the new
  * device's name and fingerprint to confirm. Shown only where the identity key is held. `full`
  * says why no device can be linked while the account has as many as the instance allows.
  */
@@ -180,7 +180,12 @@ export function LinkDevicePanel({
       <div className="flex items-start gap-3">
         <Laptop className="mt-0.5 h-5 w-5 text-rim-accent" />
         <div>
-          <p className="text-sm font-medium text-rim-text">Link a device</p>
+          <p
+            data-settings-anchor="account.link-device"
+            className="text-sm font-medium text-rim-text"
+          >
+            Link a device
+          </p>
           <p className="mt-1 text-xs text-rim-text-muted">
             Give another device its own key for this account.
           </p>

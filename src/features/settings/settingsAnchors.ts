@@ -20,10 +20,37 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["device", "computer", "phone", "remove", "revoke"],
   },
   {
+    id: "account.link-device",
+    label: "Link a device",
+    tab: "account",
+    keywords: [
+      "link",
+      "new device",
+      "add device",
+      "second device",
+      "phone",
+      "laptop",
+      "qr code",
+      "pair",
+    ],
+  },
+  {
     id: "account.sign-out",
     label: "Sign out",
     tab: "account",
     keywords: ["log out", "logout"],
+  },
+  {
+    id: "security.password",
+    label: "Password",
+    tab: "security",
+    keywords: ["change password", "sign-in password"],
+  },
+  {
+    id: "security.identity-key",
+    label: "Identity key",
+    tab: "security",
+    keywords: ["replace key", "rotate", "copied key", "compromised"],
   },
   {
     id: "messages.media",
