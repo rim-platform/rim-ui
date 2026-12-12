@@ -24,6 +24,8 @@ export type SettingsTab =
   | "contacts"
   | "account"
   | "language"
+  | "relay-identity"
+  | "plugin-dev"
   | "workspace-moderation"
   | "moderation"
   | "about";
@@ -49,10 +51,14 @@ export const SETTINGS_GROUPS = [
   "Tools & AI",
   "Workspace",
   "Instance",
+  "Advanced",
   "About",
 ] as const;
 
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+
+/** The group folded by default in the settings navigation. */
+export const ADVANCED_GROUP: SettingsGroup = "Advanced";
 
 /** One entry of the settings navigation. */
 export interface SettingsTabEntry {
@@ -123,15 +129,9 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
   { key: "emoji", label: "Emoji", group: "Messaging", keywords: ["custom emoji", "reactions"] },
   {
     key: "keyboard",
-    label: "Keyboard",
+    label: "Keyboard & shortcuts",
     group: "Shortcuts & automation",
-    keywords: ["shortcuts", "hotkeys", "vim", "keys"],
-  },
-  {
-    key: "keybinds",
-    label: "Keybinds",
-    group: "Shortcuts & automation",
-    keywords: ["shortcut", "hotkey", "keystroke", "key binding"],
+    keywords: ["keybinds", "hotkeys", "vim", "keys", "keystroke", "key binding"],
   },
   {
     key: "commands",
@@ -150,12 +150,6 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
     label: "Pipelines",
     group: "Shortcuts & automation",
     keywords: ["automation", "triggers"],
-  },
-  {
-    key: "state",
-    label: "State",
-    group: "Shortcuts & automation",
-    keywords: ["variables", "values", "counter"],
   },
   {
     key: "plugins",
@@ -200,6 +194,24 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
     keywords: ["operator", "instance", "abuse"],
   },
   {
+    key: "state",
+    label: "State",
+    group: "Advanced",
+    keywords: ["variables", "values", "counter"],
+  },
+  {
+    key: "relay-identity",
+    label: "Relay & identity",
+    group: "Advanced",
+    keywords: ["relay", "move", "backup", "identity key", "card"],
+  },
+  {
+    key: "plugin-dev",
+    label: "Plugin development",
+    group: "Advanced",
+    keywords: ["folder", "git", "develop", "sign", "publish", "build"],
+  },
+  {
     key: "about",
     label: "About",
     group: "About",
@@ -227,6 +239,12 @@ export const SETTINGS_SECTION_TABS: readonly SettingsSectionTab[] = [
     description: "Open Settings > Assistant at the plugin commands it may run",
     shownIn: "agent",
   },
+  {
+    key: "keybinds",
+    label: "Keybinds",
+    description: "Open Settings > Keyboard & shortcuts at your keybinds",
+    shownIn: "keyboard",
+  },
 ];
 
 /**
@@ -250,6 +268,8 @@ export interface SettingsTabAccess {
   inDirectSpace: boolean;
   /** Whether the home server keeps the person's macros as their own commands, which Macros edits. */
   accountMacros: boolean;
+  /** Whether this app runs plugins as local processes, which Plugin development installs. */
+  pluginHost: boolean;
 }
 
 /**
@@ -266,6 +286,7 @@ export function visibleSettingsTabs(access: SettingsTabAccess): SettingsTabEntry
       (tab.key !== "bots" || access.botsManageable) &&
       (!AGENT_TABS.includes(tab.key) || access.agentAvailable) &&
       (tab.key !== "desktop" || access.desktopShellAvailable) &&
+      (tab.key !== "plugin-dev" || access.pluginHost) &&
       (tab.key !== "commands" || !access.accountMacros) &&
       !(access.inDirectSpace && WORKSPACE_ONLY_TABS.includes(tab.key)),
   );

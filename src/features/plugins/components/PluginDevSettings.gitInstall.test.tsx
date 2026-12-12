@@ -35,7 +35,7 @@ vi.mock("../../commands/api/useCommands", () => ({
 }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { PluginSettingsPage } from "./PluginSettingsPage";
+import { PluginDevSettings } from "./PluginDevSettings";
 
 const mockInvoke = vi.mocked(invoke);
 
@@ -71,7 +71,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PluginSettingsPage />
+      <PluginDevSettings />
     </QueryClientProvider>,
   );
 }
@@ -86,7 +86,7 @@ function installCalls() {
   return mockInvoke.mock.calls.filter(([cmd]) => cmd === "plugin_install_from_git");
 }
 
-describe("PluginSettingsPage — git install consent flow", () => {
+describe("PluginDevSettings — git install consent flow", () => {
   beforeEach(() => {
     mockInvoke.mockReset();
   });

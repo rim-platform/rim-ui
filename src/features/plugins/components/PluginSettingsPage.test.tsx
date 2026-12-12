@@ -44,15 +44,10 @@ vi.mock("../../commands/api/useCommands", () => ({
 }));
 
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
-import { safeInvoke } from "../../../core/tauri/safeInvoke";
-import {
-  usePluginDisable,
-  usePluginEnable,
-  usePluginInstallFromLocal,
-  usePluginUninstall,
-} from "../api/usePluginActions";
+import { usePluginDisable, usePluginEnable, usePluginUninstall } from "../api/usePluginActions";
 import { useApproveCapabilities } from "../api/usePluginCapabilities";
 import { usePluginList } from "../api/usePluginList";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { usePluginFingerprintDismissStore } from "../state/usePluginFingerprintDismissStore";
 import { PluginSettingsPage, PluginDesktopOnlyCard } from "./PluginSettingsPage";
 import { openPluginRows } from "./openPluginRows";
@@ -176,6 +171,7 @@ describe("PluginSettingsPage — web build (webPlugins only)", () => {
     expect(screen.queryByRole("button", { name: /install from local folder/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /install from git url/i })).toBeNull();
     expect(screen.getByText(/install a web plugin from its link/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Plugin development" })).toBeNull();
     const more = screen.getByText("More about this").closest("details")!;
     expect(more).not.toHaveAttribute("open");
     fireEvent.click(screen.getByText("More about this"));
@@ -247,15 +243,15 @@ describe("PluginSettingsPage — desktop build (pluginHost: true)", () => {
     });
   });
 
-  it("renders install affordance buttons", () => {
+  it("offers Install from link and leaves folders and git URLs to Plugin development", () => {
     vi.mocked(usePluginList).mockReturnValue({ data: [], isLoading: false } as ReturnType<
       typeof usePluginList
     >);
     render(<PluginSettingsPage />);
 
-    expect(screen.getByRole("button", { name: /install from local folder/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /install from git url/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /install from link/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /install from local folder/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /install from git url/i })).toBeNull();
   });
 
   it("renders the empty state with the ways to install when no plugins are installed", () => {
@@ -266,13 +262,16 @@ describe("PluginSettingsPage — desktop build (pluginHost: true)", () => {
 
     expect(screen.getByText("No plugins installed")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Install from a folder, a git URL or a link, or from your workspace's registry.",
-      ),
-    ).toBeInTheDocument();
+      screen.getByText(/^Install from a link or from your workspace's registry\. To load a plugin/),
+    ).toHaveTextContent(
+      "Install from a link or from your workspace's registry. To load a plugin you're building, see Plugin development.",
+    );
     expect(screen.queryByText(/marketplace/i)).toBeNull();
     // Normal plugin list heading must NOT be present
     expect(screen.queryByText("Installed Plugins")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Plugin development" }));
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "plugin-dev" });
   });
 
   it("renders installed plugin list when plugins exist", () => {
@@ -582,38 +581,6 @@ describe("PluginSettingsPage — desktop build (pluginHost: true)", () => {
 
     clickUninstall();
     expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
-  });
-
-  it("shows what an installed plugin does and asks for its permissions right away", async () => {
-    const k8s = makePlugin({
-      plugin_id: "chat.rim.k8s-pods",
-      display_name: "Kubernetes Pods",
-      description: "Your cluster credentials never leave this device.",
-      capabilities: ["ui.panel"],
-    });
-    vi.mocked(usePluginList).mockReturnValue({ data: [k8s], isLoading: false } as ReturnType<
-      typeof usePluginList
-    >);
-    vi.mocked(usePluginInstallFromLocal).mockReturnValue({
-      mutate: (_path: string, options: { onSuccess: (r: { plugin_id: string }) => void }) =>
-        options.onSuccess({ plugin_id: "chat.rim.k8s-pods" }),
-      isPending: false,
-    } as unknown as ReturnType<typeof usePluginInstallFromLocal>);
-
-    vi.mocked(safeInvoke).mockResolvedValue({ ok: true, value: "/home/me/k8s-pods" });
-    render(<PluginSettingsPage />);
-    expect(screen.queryByText("Plugin Permissions")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /install from local folder/i }));
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Plugin Permissions")).toBeInTheDocument();
-    // Right after an install, approving also turns the plugin on.
-    expect(within(dialog).getByRole("button", { name: "Approve and turn on" })).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Your cluster credentials never leave this device."),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText("Render UI Panels")).toBeInTheDocument();
   });
 
   describe("View details", () => {

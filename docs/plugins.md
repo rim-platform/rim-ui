@@ -71,13 +71,14 @@ The web app installs one from the link in that release's notes, under Install fr
 
 ## Installing
 
-Settings → Plugins has three install buttons.
+Settings → Plugins installs from a link. In the desktop app, Settings → Plugin development, in
+the folded Advanced group, installs from a local folder or a git URL.
 
-- **Install from local folder** (desktop) opens a folder picker. The app copies the plugin from
-  the chosen folder into its plugins folder; for a sandboxed plugin it copies only the bundle's
-  files.
-- **Install from git URL** (desktop) takes an `https://`, `ssh://` or `user@host:owner/repo`
-  URL, then **Install**. For a sandboxed plugin the app keeps only `rim-plugin.json`, the entry
+- **Install from local folder** (desktop, Plugin development) opens a folder picker. The app
+  copies the plugin from the chosen folder into its plugins folder; for a sandboxed plugin it
+  copies only the bundle's files.
+- **Install from git URL** (desktop, Plugin development) takes an `https://`, `ssh://` or
+  `user@host:owner/repo` URL, then **Install**. For a sandboxed plugin the app keeps only `rim-plugin.json`, the entry
   module and `panels/` from the checkout. For a plugin that runs on this computer, a
   `package.json` that declares dependencies or a `requirements.txt` means install steps. Before
   any of them runs, the **Run plugin install scripts?** dialog lists each command exactly as it
@@ -185,8 +186,7 @@ Plugins names.
   and state (Running, Stopped, Crashed or Timed out), the first two lines of its description,
   and chips for its kind, its signature and where it came from. Beside them are **Update** (a
   plugin from git), **Settings** (a plugin that declares settings), the switch, and **⋯**, a
-  menu with **Permissions**, **Activity**, **Sign and publish…** (where offered) and
-  **Uninstall…**. **View details** under the description opens a dialog named after the plugin with the whole
+  menu with **Permissions**, **Activity** and **Uninstall…**. **View details** under the description opens a dialog named after the plugin with the whole
   description under "From the plugin author:", shown as the author wrote it, as plain text
   with no formatting or links; its id, version, author, kind, source (the git repository, the
   link with its SHA-256, the workspace registry, or a folder) and signature; each permission
@@ -238,8 +238,8 @@ Plugins names.
   confirm.", shows the arguments, and offers **Run it** or **Cancel**.
 - **Context actions.** A plugin's context actions appear at the end of a message's context menu.
   None of the official plugins declares one.
-- **Keybinds.** On the desktop, Settings → Keybinds lists the suggestions of turned-on plugins
-  that are not bound yet under **Plugin Suggestions**; **Assign** binds one. A plugin command
+- **Keybinds.** On the desktop, the keybinds in Settings → Keyboard & shortcuts list the
+  suggestions of turned-on plugins that are not bound yet under **Plugin Suggestions**; **Assign** binds one. A plugin command
   marked keybind-capable can also be bound like any other command. Bindings to plugin commands
   stay on this device, marked **This device**; [Keyboard](keyboard.md) explains the layers.
 - **The assistant and agents.** On the desktop, Settings > Assistant lists, under "Plugin
@@ -318,7 +318,8 @@ it. If the publisher later recovers their key, the installed copy keeps running,
 that statement.
 
 **Signing and publishing.** On a desktop that holds the account's identity key (Settings →
-Security shows it), each row's **⋯** menu has **Sign and publish…**. It signs the plugin as installed. An
+Security shows it), Settings → Plugin development has **Sign and publish…** for each installed
+plugin. It signs the plugin as installed. An
 Owner or Moderator of the open workspace then picks Recommended or Required and chooses
 **Publish**; anyone can **Export…** a `.rimsig.json` to send to one of them, who adds it in
 Workspace settings → Plugins with "Add from files".

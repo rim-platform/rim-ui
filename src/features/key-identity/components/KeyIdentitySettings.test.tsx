@@ -23,6 +23,11 @@ const api = vi.hoisted(() => ({
   profileCardRelays: vi.fn(),
 }));
 const desktop = vi.hoisted(() => ({ value: true }));
+const backup = vi.hoisted(() => ({ on: false, sync: vi.fn() }));
+vi.mock("../api/identityBackup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/identityBackup")>()),
+  syncIdentityBackup: backup.sync,
+}));
 const runtime = vi.hoisted(() => ({ platform: "desktop" as "desktop" | "web" }));
 
 vi.mock("../api/keyIdentity", () => api);
@@ -36,7 +41,11 @@ vi.mock("../../relay/state/serverOrigin", async (importOriginal) => ({
 vi.mock("../../../core/runtime/RuntimeProvider", () => ({
   useRuntime: () => ({
     platform: runtime.platform,
-    capabilities: { deviceKeys: desktop.value, identityKeys: desktop.value },
+    capabilities: {
+      deviceKeys: desktop.value,
+      identityKeys: desktop.value,
+      identityBackup: backup.on,
+    },
   }),
 }));
 vi.mock("../../workspaces/api/useCurrentUser", () => ({
@@ -97,6 +106,8 @@ function renderSettings(caps?: Partial<ServerLimits>) {
 describe("KeyIdentitySettings", () => {
   beforeEach(() => {
     desktop.value = true;
+    backup.on = false;
+    backup.sync.mockReset().mockResolvedValue(null);
     runtime.platform = "desktop";
     own.view = { origin: "http://localhost:8080", failed: false };
     Object.values(api).forEach((fn) => fn.mockReset());
@@ -218,9 +229,40 @@ describe("KeyIdentitySettings", () => {
     renderSettings();
 
     expect(await screen.findByText(/holds the account's identity key/i)).toBeInTheDocument();
-    expect(screen.getByText(/could not read this server's address/i)).toBeInTheDocument();
     expect(api.profileCardIsStale).not.toHaveBeenCalled();
     expect(api.publishProfileCard).not.toHaveBeenCalled();
+  });
+
+  it("leaves the relays, the profile card and the identity key backup to Relay & identity", async () => {
+    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
+    api.syncKeyLog.mockResolvedValue({
+      principalId: "rimp1_alice",
+      seq: 0,
+      holdsIdentityKey: true,
+    });
+    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
+    renderSettings();
+
+    expect(await screen.findByRole("button", { name: /link a device/i })).toBeInTheDocument();
+    expect(screen.queryByText("Switch relays")).toBeNull();
+    expect(screen.queryByText("Spaces through this relay")).toBeNull();
+    expect(screen.queryByText(/profile card/i)).toBeNull();
+    expect(screen.queryByText("Identity key backup")).toBeNull();
+  });
+
+  it("keeps the identity key backup up to date where this app has one", async () => {
+    backup.on = true;
+    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
+    api.syncKeyLog.mockResolvedValue({
+      principalId: "rimp1_alice",
+      seq: 0,
+      holdsIdentityKey: true,
+    });
+    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
+    renderSettings();
+
+    await waitFor(() => expect(backup.sync).toHaveBeenCalledWith(enrolled));
+    expect(screen.queryByText("Identity key backup")).toBeNull();
   });
 
   it("offers no device management without the identity key", async () => {

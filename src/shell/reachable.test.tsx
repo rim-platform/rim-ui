@@ -20,6 +20,7 @@ import {
   visibleSettingsTabs,
   type SettingsTabAccess,
 } from "../features/settings/components/SettingsPage";
+import { listedSettingsTab } from "../features/settings/settingsTabs";
 import { useMemberDirectoryStore } from "../features/workspaces/state/useMemberDirectoryStore";
 import { BUILT_IN_PROFILES, DEFAULT_BINDINGS } from "../features/commands/profiles/builtInProfiles";
 import { useWorkspaceStore } from "../features/workspaces/state/useWorkspaceStore";
@@ -37,6 +38,7 @@ const EVERYTHING: SettingsTabAccess = {
   desktopShellAvailable: true,
   inDirectSpace: false,
   accountMacros: false,
+  pluginHost: true,
 };
 
 const NOTHING: SettingsTabAccess = {
@@ -48,6 +50,7 @@ const NOTHING: SettingsTabAccess = {
   desktopShellAvailable: false,
   inDirectSpace: false,
   accountMacros: false,
+  pluginHost: false,
 };
 
 /** The command that opens each kind of main surface; a new kind must name one here. */
@@ -120,10 +123,28 @@ describe("every way into the app is reachable", () => {
     expect(shown).toContain("macros");
   });
 
+  it("lists the Advanced tabs, and opens the keyboard tab for the keybinds", () => {
+    const shown = visibleSettingsTabs(EVERYTHING).map((tab) => tab.key);
+    expect(shown).toEqual(expect.arrayContaining(["state", "relay-identity", "plugin-dev"]));
+    expect(shown).not.toContain("keybinds");
+    expect(listedSettingsTab("keybinds")).toBe("keyboard");
+    runDesktopLocalCommand("settings.open.keybinds");
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "keybinds" });
+    runDesktopLocalCommand("settings.open.relay_identity");
+    expect(useShellStore.getState().mainSurface).toEqual({
+      kind: "settings",
+      tab: "relay-identity",
+    });
+    // Plugin development is offered in the desktop app only, where its command opens it.
+    expect(isKnownCommand("settings.open.plugin_dev")).toBe(true);
+  });
+
   it("keeps the tabs that need a role out of the list for everyone else", () => {
     const shown = visibleSettingsTabs(NOTHING).map((tab) => tab.key);
     expect(shown).toContain("profile");
     expect(shown).toContain("plugins");
+    expect(shown).toContain("relay-identity");
+    expect(shown).not.toContain("plugin-dev");
     expect(shown).not.toContain("workspace");
     expect(shown).not.toContain("bots");
     expect(shown).not.toContain("moderation");

@@ -31,17 +31,18 @@ The code:
   webview passes the server's key log and, for a takeover or turning the backup on, the phrase
   once; seeds, the backup key and the wrap key never reach it.
 - `src/features/key-identity/api/identityBackup.ts` and `components/IdentityKeyBackup.tsx`:
-  Settings > Security, "Identity key backup".
+  Settings > Relay & identity (in the Advanced group), "Identity key backup".
 - `src/features/history-archive/components/HistoryArchiveSettings.tsx`: "Unlock with this
   device's keys" when the archive is locked here and this computer's identity key opens a wrap,
   and a backup right after the archive is set up or unlocked.
 
 ## When the backup is written
 
-Whenever Settings > Security checks the key log on the computer that holds the identity key,
-and right after the archive is set up, joined or unlocked there. Nothing that is already in the
-archive is written again, so a rewrite happens only after enrollment, a rotation (the backup
-then carries the new key, and the wrap under the old key is replaced), a recovery or a takeover.
+Whenever Settings > Security or Settings > Relay & identity checks the key log on the computer
+that holds the identity key, and right after the archive is set up, joined or unlocked there.
+Nothing that is already in the archive is written again, so a rewrite happens only after
+enrollment, a rotation (the backup then carries the new key, and the wrap under the old key is
+replaced), a recovery or a takeover.
 A computer that holds the identity key but enrolled before the backup existed asks for the
 recovery phrase once ("Turn on backup") and keeps the backup key from then on.
 
@@ -52,11 +53,11 @@ both can reach (a shared folder, the same Google Drive, Dropbox or OneDrive acco
 bucket, or the same backup endpoint):
 
 1. On computer A, sign up and save the recovery kit.
-2. On A, set up the history archive in Settings > History. Back in Settings > Security,
+2. On A, set up the history archive in Settings > History. In Settings > Relay & identity,
    "Identity key backup" says the archive holds a copy.
 3. Link computer B from A ("Link a device"), and on B join the same archive with its passphrase
    in Settings > History.
-4. On B, open Settings > Security, choose "Take over the identity key...", and type the
+4. On B, open Settings > Relay & identity, choose "Take over the identity key...", and type the
    recovery phrase. B now says it holds the identity key: "Link a device", "Replace identity
    key..." and the profile card are available there. A keeps its copy.
 

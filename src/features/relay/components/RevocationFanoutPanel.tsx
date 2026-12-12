@@ -158,8 +158,8 @@ function FollowedFanout({ entry }: { entry: FollowedRevocation }) {
 }
 
 /**
- * Settings > Security, under the devices: how each removal reached the other servers that
- * hold this account, which confirmed, and which could not be reached and until when the
+ * Settings > Account & devices, under the devices: how each removal reached the other servers
+ * that hold this account, which confirmed, and which could not be reached and until when the
  * removed device may keep access there.
  */
 export function RevocationFanoutPanel() {

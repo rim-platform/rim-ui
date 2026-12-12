@@ -249,6 +249,18 @@ describe("plugin commands", () => {
     expect(useSettingsIntentStore.getState().intent).toEqual({ kind: "plugin", action: "install" });
   });
 
+  it("opens Plugin development for a folder or a git URL in the desktop app", async () => {
+    await run("plugins.install", { source: "git" });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "plugin-dev" });
+    expect(useSettingsIntentStore.getState().intent).toMatchObject({ source: "git" });
+  });
+
+  it("keeps a folder or git source on the plugins page where plugins cannot run as programs", async () => {
+    vi.mocked(detectPlatform).mockReturnValue("web");
+    await run("plugins.install", { source: "folder" });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "plugins" });
+  });
+
   it("opens the install choices on the plugins page", async () => {
     await run("plugins.install");
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "plugins" });

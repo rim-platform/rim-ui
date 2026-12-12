@@ -8,6 +8,7 @@ import {
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
 import type { MessagesPage } from "../../../../core/types/messages";
+import { detectPlatform, getRuntimeCapabilities } from "../../../../core/runtime/runtime";
 import { toast } from "../../../../shared/toast";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { useAuthStore } from "../../../auth/state/useAuthStore";
@@ -429,7 +430,10 @@ export const MANAGE_HANDLERS: Record<string, LocalHandler> = {
   "plugins.install": (args) => {
     if (refuseManage("plugins.install")) return;
     const source = args?.source === "folder" || args?.source === "git" ? args.source : undefined;
-    openSettings("plugins", { kind: "plugin", action: "install", ...(source && { source }) });
+    // Installing from a folder or a git URL is in Plugin development, which only the desktop has.
+    const tab =
+      source && getRuntimeCapabilities(detectPlatform()).pluginHost ? "plugin-dev" : "plugins";
+    openSettings(tab, { kind: "plugin", action: "install", ...(source && { source }) });
   },
   "plugins.toggle": opens("plugins.toggle", { kind: "plugin", action: "toggle" }),
   "plugins.update": opens("plugins.update", { kind: "plugin", action: "update" }),

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { queryKeys } from "../../../core/query/keys";
@@ -9,11 +9,11 @@ import { ArchiveErrorCode } from "../../history-archive/api/historyArchive";
 import {
   IdentityBackupErrorCode,
   enableIdentityBackup,
-  syncIdentityBackup,
   takeOverIdentityKey,
   type IdentityBackupStatus,
 } from "../api/identityBackup";
 import type { MyKeyIdentity } from "../api/keyIdentity";
+import { identityBackupStatusKey, useIdentityBackupSync } from "./keySettingsShared";
 
 const inputClass =
   "mt-2 w-full rounded-md border border-rim-line bg-rim-void px-3 py-2 font-mono text-sm text-rim-text outline-none placeholder:text-rim-text-faint focus:border-rim-accent/40";
@@ -22,9 +22,9 @@ function takeoverErrorText(error: SafeInvokeError): string {
   if (error.kind === "backend_error") {
     switch (error.code) {
       case IdentityBackupErrorCode.NOT_FOUND:
-        return "Your history archive holds no copy of the identity key yet. Open Settings > Security on the computer that holds it, with the archive set up there.";
+        return "Your history archive holds no copy of the identity key yet. Open Settings > Relay & identity on the computer that holds it, with the archive set up there.";
       case IdentityBackupErrorCode.STALE:
-        return "The copy in your history archive is of an older identity key. Open Settings > Security on the computer that holds the current one so it backs it up.";
+        return "The copy in your history archive is of an older identity key. Open Settings > Relay & identity on the computer that holds the current one so it backs it up.";
       case ArchiveErrorCode.LOCKED:
         return "The history archive is locked on this computer. Unlock it in Settings > History first.";
       case ArchiveErrorCode.UNAVAILABLE:
@@ -35,10 +35,10 @@ function takeoverErrorText(error: SafeInvokeError): string {
 }
 
 /**
- * Settings > Security: the identity key's backup in the history archive. On the computer that
- * holds the identity key it says whether the archive holds a copy (and turns the backup on with
- * the recovery phrase where this computer cannot seal one yet); on a computer that holds only a
- * device key it offers to take the identity key over from that copy.
+ * Settings > Relay & identity: the identity key's backup in the history archive. On the computer
+ * that holds the identity key it says whether the archive holds a copy (and turns the backup on
+ * with the recovery phrase where this computer cannot seal one yet); on a computer that holds
+ * only a device key it offers to take the identity key over from that copy.
  */
 export function IdentityKeyBackup({
   identity,
@@ -50,16 +50,7 @@ export function IdentityKeyBackup({
   holdsIdentityKey: boolean;
 }) {
   const qc = useQueryClient();
-  // Also keyed on whether this computer holds the identity key, so a takeover checks again.
-  const statusKey = [
-    ...queryKeys.identityBackupStatus(principalId, identity.keySeq),
-    holdsIdentityKey,
-  ] as const;
-  const status = useQuery({
-    queryKey: statusKey,
-    retry: false,
-    queryFn: () => syncIdentityBackup(identity),
-  });
+  const status = useIdentityBackupSync(identity, principalId, holdsIdentityKey);
   const [form, setForm] = useState(false);
 
   async function tookOver() {
@@ -98,7 +89,9 @@ export function IdentityKeyBackup({
         <HolderBackup
           identity={identity}
           backup={backup}
-          onEnabled={(next) => qc.setQueryData(statusKey, next)}
+          onEnabled={(next) =>
+            qc.setQueryData(identityBackupStatusKey(identity, principalId, holdsIdentityKey), next)
+          }
         />
       ) : backup.archive === "ready" ? (
         <>

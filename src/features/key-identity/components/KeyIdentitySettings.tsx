@@ -2,18 +2,14 @@ import { useState } from "react";
 
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
 import { Button } from "../../../shared/ui/Button";
-import { RelaySpacesSettings } from "../../relay/components/RelaySpacesSettings";
-import { RelaySwitchPanel } from "../../relay/components/RelaySwitchPanel";
 import { ChangePassword } from "../../auth/components/ChangePassword";
 import { rotateIdentityKey, type MyKeyIdentity } from "../api/keyIdentity";
 import { BrowserHistoryNotice } from "./BrowserHistoryNotice";
-import { CardRelays } from "./CardRelays";
-import { IdentityKeyBackup } from "./IdentityKeyBackup";
 import { LinkDevicePanel } from "./LinkDevicePanel";
 import {
   errorText,
-  formatDate,
   useDeviceLimit,
+  useIdentityBackupSync,
   useLocalDeviceKeys,
   useMe,
   useMyKeyIdentity,
@@ -23,9 +19,10 @@ import {
 } from "./keySettingsShared";
 
 /**
- * Settings > Security: the account's key identity. Its password, linking a device, identity key
- * rotation and the profile card live here; the keys themselves stay with the key backend (the
- * desktop's Tauri side, or the browser's key store).
+ * Settings > Security: the account's key identity. Its password, linking a device and identity
+ * key rotation live here; the relays, the profile card and the identity key backup are in
+ * Relay & identity. The keys themselves stay with the key backend (the desktop's Tauri side, or
+ * the browser's key store).
  */
 export function KeyIdentitySettings() {
   const { capabilities } = useRuntime();
@@ -78,7 +75,7 @@ function KeyIdentityOverview({
   principalId: string;
   me: Me;
   canSign: boolean;
-  /** The identity key backup in the history archive is offered here. */
+  /** This app keeps the identity key's backup in the history archive, which is kept current here. */
   canBackUp: boolean;
 }) {
   const here = useRuntime().platform === "web" ? "browser" : "computer";
@@ -90,6 +87,13 @@ function KeyIdentityOverview({
   const refresh = useRefreshKeyIdentity();
   const deviceLimit = useDeviceLimit(identity);
   const cardError = useProfileCardUpkeep(identity, me, holdsIdentityKey);
+  // The backup is shown in Relay & identity; it is still brought up to date here, after a rotation.
+  useIdentityBackupSync(
+    identity,
+    principalId,
+    holdsIdentityKey,
+    canBackUp && canSign && Boolean(local.data?.deviceId),
+  );
 
   async function run(action: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -135,10 +139,6 @@ function KeyIdentityOverview({
 
       {canSign && local.data?.deviceId && <ChangePassword principalId={principalId} />}
 
-      <RelaySpacesSettings />
-
-      {holdsIdentityKey && <RelaySwitchPanel identity={identity} displayName={me.displayName} />}
-
       {holdsIdentityKey && (
         <LinkDevicePanel
           identity={identity}
@@ -179,32 +179,13 @@ function KeyIdentityOverview({
               Replace identity key...
             </Button>
           )}
-          <p className="text-xs text-rim-text-faint">
-            Profile card:{" "}
-            {identity.profileCard
-              ? `version ${identity.profileCard.version}, published ${formatDate(identity.profileCard.updatedAt)}`
-              : "not published yet"}
-          </p>
-          {cardError && (
-            <p role="alert" className="text-xs text-rim-danger">
-              {cardError}
-            </p>
-          )}
-          <CardRelays
-            key={identity.profileCard?.version ?? 0}
-            identity={identity}
-            displayName={me.displayName}
-            onPublished={() => void refresh()}
-          />
         </section>
       )}
 
-      {canBackUp && canSign && local.data?.deviceId && (
-        <IdentityKeyBackup
-          identity={identity}
-          principalId={principalId}
-          holdsIdentityKey={holdsIdentityKey}
-        />
+      {cardError && (
+        <p role="alert" className="text-xs text-rim-danger">
+          {cardError}
+        </p>
       )}
 
       {error && (
