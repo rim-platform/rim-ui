@@ -480,7 +480,7 @@ describe("SettingsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Website" })).toHaveAttribute(
       "href",
-      "https://rim-platform.github.io/",
+      "https://rim-platform.org/",
     );
     expect(screen.getByRole("link", { name: "Source" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Licence (Apache-2.0)" })).toBeInTheDocument();
