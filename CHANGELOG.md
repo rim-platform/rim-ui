@@ -24,6 +24,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Your status shows on your picture at the foot of the rail, with how long it lasts.
 - Settings has a search field: type what you're looking for and jump to it. Ctrl+F in Settings goes
   to the field.
 - Projects in the desktop app: keep the workspaces, channels, folder and links of one piece of
@@ -62,6 +63,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Do not disturb now pauses notifications on this device until it ends or you change your status.
 - macOS: the window has the standard close, minimize and zoom buttons again.
 - Settings › Profile: Save turns on only after a change, "Saved" goes away when you edit again, typing is no longer lost when the profile reloads, and an emptied field is cleared. Status is set from the status menu.
 - The status menu's ready-made statuses and durations are in English.
