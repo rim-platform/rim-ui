@@ -94,7 +94,7 @@ describe("ConfirmCommandModal for one of the person's macros", () => {
     expect(within(steps[1]).getByText("2. Mark All as Read", { exact: false })).toBeInTheDocument();
   });
 
-  it("lists them on an outside agent's card too", () => {
+  it("lists them on an agent's card too", () => {
     keepsMacros();
     show({
       outsideAgent: {

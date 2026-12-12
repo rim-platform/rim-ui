@@ -266,7 +266,10 @@ export function AgentsSettings() {
         <h2 className="text-base font-semibold text-rim-text">Agents</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
           Programs on this computer, such as Claude Code or Codex, that RIM connects to or starts.
-          Optional: RIM works the same without them. The assistant built into RIM is set up in{" "}
+          Optional: RIM works the same without them.
+        </p>
+        <p className="mt-1 text-[13px] text-rim-text-muted">
+          Looking for the assistant built into RIM? It's under{" "}
           <button
             type="button"
             onClick={() => void runCommandFromClick(settingsTabCommandId("agent"))}

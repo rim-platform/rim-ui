@@ -724,12 +724,15 @@ describe("AgentsSettings", () => {
     const headings = screen.getAllByRole("heading");
     expect(headings[0]).toHaveTextContent("Agents");
     expect(headings[0]!.nextElementSibling).toHaveTextContent(
-      "Programs on this computer, such as Claude Code or Codex, that RIM connects to or starts. Optional: RIM works the same without them. The assistant built into RIM is set up in Assistant.",
+      "Programs on this computer, such as Claude Code or Codex, that RIM connects to or starts. Optional: RIM works the same without them.",
     );
     expect(
-      within(headings[0]!.nextElementSibling as HTMLElement).getByRole("button", {
-        name: "Assistant",
-      }),
+      within(headings[0]!.parentElement as HTMLElement).getByText(
+        /Looking for the assistant built into RIM\? It's under/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(headings[0]!.parentElement as HTMLElement).getByRole("button", { name: "Assistant" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/has its own tab/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open AI Agent" })).not.toBeInTheDocument();
