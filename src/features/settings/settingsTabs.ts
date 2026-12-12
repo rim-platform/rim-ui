@@ -23,6 +23,7 @@ export type SettingsTab =
   | "desktop"
   | "contacts"
   | "account"
+  | "language"
   | "workspace-moderation"
   | "moderation"
   | "about";
@@ -77,6 +78,12 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
     keywords: ["sign out", "log out", "session", "status"],
   },
   {
+    key: "language",
+    label: "Language & time",
+    group: "You",
+    keywords: ["date", "time", "clock", "12-hour", "24-hour", "format", "locale"],
+  },
+  {
     key: "security",
     label: "Security",
     group: "You",
@@ -93,7 +100,7 @@ export const SETTINGS_TABS: SettingsTabEntry[] = [
     key: "messages",
     label: "Messages",
     group: "Messaging",
-    keywords: ["dark", "theme", "media", "images", "time", "clock", "unread"],
+    keywords: ["dark", "theme", "media", "images", "unread"],
   },
   {
     key: "direct-messages",

@@ -42,14 +42,22 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   box to Home to see a project's brief or note, what is new in it and whether it needs you.
   Choose the model a project's agent runs, from the models the agent offers, even before its
   first session; the project's sessions and briefs start with it.
+- Settings › Language & time: choose how dates look; every date in the app follows it and the 12- or 24-hour clock.
 
 ### Changed
 
+- **Upgrade:** the clock setting moved from Messages to Language & time.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
 
+### Removed
+
+- Account no longer shows a session start date, which was always today's date.
+
 ### Fixed
 
+- Settings › Profile: Save turns on only after a change, "Saved" goes away when you edit again, typing is no longer lost when the profile reloads, and an emptied field is cleared. Status is set from the status menu.
+- The status menu's ready-made statuses and durations are in English.
 - An agent session nothing was sent in is no longer offered to reopen: the agent never kept it,
   and reopening it failed with a bare "Resource not found". When an agent has no record of a
   session, reopening now says so and stops offering it.

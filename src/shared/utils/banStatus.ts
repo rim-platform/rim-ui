@@ -1,5 +1,5 @@
 import type { User } from "../../core/graphql/generated/schema-types";
-import { hourCycleOptions } from "./formatTime";
+import { formatDateTime } from "./formatTime";
 
 export type AuthorBan = Partial<Pick<User, "banned" | "bannedUntil" | "banReason">>;
 
@@ -11,7 +11,5 @@ export function activeBan(author: AuthorBan | null | undefined): boolean {
 
 export function banLabel(author: AuthorBan | null | undefined): string {
   if (!activeBan(author)) return "";
-  return author?.bannedUntil
-    ? `banned until ${new Date(author.bannedUntil).toLocaleString(undefined, hourCycleOptions())}`
-    : "banned";
+  return author?.bannedUntil ? `banned until ${formatDateTime(author.bannedUntil)}` : "banned";
 }

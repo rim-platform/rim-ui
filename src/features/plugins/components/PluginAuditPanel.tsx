@@ -4,7 +4,7 @@ import { LOCAL_COMMANDS } from "../../commands/runtime/localCommands";
 import { EMPTY_AUDIT } from "../audit";
 import type { PluginInfo } from "../types";
 import { capabilityLabel, plainCapabilityOf } from "./consentText";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 /** Grant events the panel lists, newest first. */
 const SHOWN_EVENTS = 20;
@@ -27,7 +27,7 @@ function runOutcome(outcome: string, code: string | undefined): string {
 
 function when(at: string): string {
   const date = new Date(at);
-  return Number.isNaN(date.getTime()) ? at : date.toLocaleString(undefined, hourCycleOptions());
+  return Number.isNaN(date.getTime()) ? at : formatDateTime(date);
 }
 
 /**

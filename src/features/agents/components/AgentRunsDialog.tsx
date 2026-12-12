@@ -7,6 +7,7 @@ import { durationOf, groupRuns, RUN_GAP_MS, runCounts, type AgentRun } from "../
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { AgentRunDialog } from "./AgentRunDialog";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const SHOWN = 100;
 
@@ -82,7 +83,7 @@ export function AgentRunsDialog({
                   }}
                   className="w-full break-words rounded-lg border border-rim-line bg-rim-panel px-3 py-2 text-left text-sm text-rim-text hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
                 >
-                  <span className="font-medium">{new Date(run.startedAt).toLocaleString()}</span>
+                  <span className="font-medium">{formatDateTime(run.startedAt)}</span>
                   <span className="text-rim-text-muted">
                     {" · "}
                     {going ? "Still going" : durationOf(run)}

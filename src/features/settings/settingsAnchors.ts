@@ -32,10 +32,16 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["read marker", "new messages"],
   },
   {
-    id: "messages.time",
-    label: "Time",
-    tab: "messages",
-    keywords: ["clock", "24 hour", "12 hour", "date"],
+    id: "language.date-format",
+    label: "Dates look like",
+    tab: "language",
+    keywords: ["date", "format", "day", "month", "year"],
+  },
+  {
+    id: "language.clock",
+    label: "Clock",
+    tab: "language",
+    keywords: ["time", "24 hour", "12 hour"],
   },
   {
     id: "direct-messages.outside",

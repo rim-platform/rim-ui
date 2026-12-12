@@ -18,6 +18,8 @@ export interface BridgeDeps {
   unlocked: () => boolean;
   pairing: Pairing;
   agents: () => ConnectedAgent[];
+  /** Notes that a connected agent made an authenticated request. */
+  seen: (agentId: string) => void;
   mcp: McpDeps;
 }
 
@@ -49,9 +51,9 @@ async function answerMcp(request: BridgeRequest, deps: BridgeDeps): Promise<Brid
   if (token === undefined) return encoded(failure(401, "not_paired"));
   const hash = await sha256Base64Url(token);
   const agent = deps.agents().find((candidate) => candidate.tokenHash === hash);
-  return agent
-    ? answerMcpMessage(request.body, agent, deps.mcp)
-    : encoded(failure(401, "not_paired"));
+  if (!agent) return encoded(failure(401, "not_paired"));
+  deps.seen(agent.id);
+  return answerMcpMessage(request.body, agent, deps.mcp);
 }
 
 async function route(request: BridgeRequest, deps: BridgeDeps): Promise<BridgeAnswer> {

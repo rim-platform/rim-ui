@@ -67,16 +67,6 @@ export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps)
             Logged in as:{" "}
             <span className="text-rim-text font-medium">{user?.username ?? "Unknown"}</span>
           </p>
-          <p>
-            Session started:{" "}
-            <span className="text-rim-text">
-              {new Date().toLocaleDateString([], {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
-            </span>
-          </p>
         </div>
         <div className="mt-4">
           <SignOutOtherSessions description="Ends every other session of your account, on other devices and browsers. This one stays signed in." />
