@@ -17,7 +17,6 @@ const api = vi.hoisted(() => ({
   confirmRecoveryKitSaved: vi.fn(),
   syncKeyLog: vi.fn(),
   settleDeviceKeys: vi.fn(),
-  revokeDevice: vi.fn(),
   rotateIdentityKey: vi.fn(),
   publishProfileCard: vi.fn(),
   profileCardIsStale: vi.fn(),
@@ -111,7 +110,7 @@ describe("KeyIdentitySettings", () => {
     api.publishProfileCard.mockResolvedValue(undefined);
   });
 
-  it("lets the device holding the identity key remove other devices, not itself", async () => {
+  it("shows the account id and linking but leaves the device list to Account & devices", async () => {
     api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
     api.syncKeyLog.mockResolvedValue({
       principalId: "rimp1_alice",
@@ -119,25 +118,19 @@ describe("KeyIdentitySettings", () => {
       holdsIdentityKey: true,
     });
     api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
-    api.revokeDevice.mockResolvedValue(undefined);
     renderSettings();
 
     expect(await screen.findByText("rimp1_alice")).toBeInTheDocument();
-    const remove = await screen.findAllByRole("button", { name: /^remove$/i });
-    expect(remove).toHaveLength(1);
-    expect(screen.getByText(/this device$/i)).toBeInTheDocument();
-
-    await userEvent.click(remove[0]);
-    await userEvent.click(screen.getByRole("button", { name: /remove device/i }));
-
-    expect(api.revokeDevice).toHaveBeenCalledWith(enrolled, "d-other");
-    expect(screen.getByRole("button", { name: /link a device/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /link a device/i })).toBeInTheDocument();
+    expect(screen.queryByText("Devices")).toBeNull();
+    expect(screen.queryByText("Desktop")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^remove$/i })).toBeNull();
   });
 
   it.each([
-    [5, "2 of 5 devices", true],
-    [2, "2 of 2 devices. This instance allows 2 devices per user.", false],
-  ])("counts the active devices against a cap of %i", async (devicesPerUser, note, canLink) => {
+    [5, true],
+    [2, false],
+  ])("counts the active devices against a cap of %i", async (devicesPerUser, canLink) => {
     const removed = {
       ...enrolled.devices[1],
       deviceId: "d-old",
@@ -156,7 +149,6 @@ describe("KeyIdentitySettings", () => {
     renderSettings({ devicesPerUser });
 
     const link = await screen.findByRole("button", { name: /link a device/i });
-    expect(screen.getByTestId("limit-note")).toHaveTextContent(note);
     if (canLink) {
       expect(link).toBeEnabled();
     } else {
@@ -165,7 +157,7 @@ describe("KeyIdentitySettings", () => {
     }
   });
 
-  it("shows no device count on a server that reports no cap", async () => {
+  it("lets a device be linked on a server that reports no cap", async () => {
     api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
     api.syncKeyLog.mockResolvedValue({
       principalId: "rimp1_alice",
@@ -176,7 +168,6 @@ describe("KeyIdentitySettings", () => {
     renderSettings();
 
     expect(await screen.findByRole("button", { name: /link a device/i })).toBeEnabled();
-    expect(screen.queryByTestId("limit-note")).not.toBeInTheDocument();
   });
 
   it("replaces the identity key after a confirmation", async () => {

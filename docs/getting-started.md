@@ -479,9 +479,9 @@ plugins**; it shows while a running plugin has a panel. [Plugins](plugins.md) co
 
 When a device is lost:
 
-1. **You still have the device with the identity key.** In Settings > Security, under Devices,
-   choose **Remove** beside the lost one, then **Remove device**. It is signed out at once and its
-   key never signs in again.
+1. **You still have the device with the identity key.** In Settings > Account & devices, under
+   Devices, choose **Remove** beside the lost one, then **Remove device**. It is signed out at
+   once and its key never signs in again.
 2. **You lost the device with the identity key, but another computer of yours has the backup.**
    Take the identity key over there, then remove the lost device.
 3. **You lost every device.** On the sign-in page, choose "Lost your devices? Recover an account

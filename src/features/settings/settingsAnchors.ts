@@ -14,6 +14,12 @@ export interface SettingsAnchor {
 export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
   { id: "account.session", label: "Session", tab: "account", keywords: ["signed in", "device"] },
   {
+    id: "account.devices",
+    label: "Devices",
+    tab: "account",
+    keywords: ["device", "computer", "phone", "remove", "revoke"],
+  },
+  {
     id: "account.sign-out",
     label: "Sign out",
     tab: "account",

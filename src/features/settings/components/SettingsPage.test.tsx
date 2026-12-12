@@ -218,7 +218,7 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Plugin AI")).not.toBeInTheDocument();
     expect(screen.queryByText("Assistant")).not.toBeInTheDocument();
     expect(screen.queryByText("AI Keys")).not.toBeInTheDocument();
-    expect(screen.getByText("Account")).toBeInTheDocument();
+    expect(screen.getByText("Account & devices")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "About" })).toBeInTheDocument();
   });
 
@@ -255,7 +255,7 @@ describe("SettingsPage", () => {
     const keyboard = screen.getByRole("button", { name: "Keyboard" });
     await expectReachableByKeyboard(user, [
       screen.getByRole("button", { name: "Close settings" }),
-      ...["Profile", "Keybinds", "Commands", "Plugins", "Account", "About"].map((name) =>
+      ...["Profile", "Keybinds", "Commands", "Plugins", "Account & devices", "About"].map((name) =>
         screen.getByRole("button", { name }),
       ),
       keyboard,
@@ -414,7 +414,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.click(screen.getByText("Account"));
+    await user.click(screen.getByText("Account & devices"));
     expect(screen.getByTestId("account-settings")).toBeInTheDocument();
   });
 

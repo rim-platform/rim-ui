@@ -2,6 +2,7 @@ import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { SignOutOtherSessions } from "../../auth/components/SignOutOtherSessions";
 import { AccountDeletionSection } from "../../account-deletion/components/AccountDeletionSection";
+import { DeviceKeysSection } from "../../key-identity/components/DeviceKeysSection";
 
 interface AccountSettingsProps {
   /** Opens Settings → Workspace, where an owned workspace is handed over or deleted. */
@@ -9,12 +10,11 @@ interface AccountSettingsProps {
 }
 
 /**
- * Settings → Account: the person's status, this session, signing out and deleting the account.
- * Set status runs `people.set_status` and Sign out… runs `app.sign_out`, as the palette does.
+ * Settings → Account & devices: this session, the account's devices, signing out and deleting
+ * the account. Sign out… runs `app.sign_out`, as the palette does.
  */
 export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps) {
   const { data: user, isPending: userLoading } = useCurrentUser();
-  const setStatus = () => void runCommandFromClick("people.set_status");
 
   if (userLoading) {
     return <p className="text-sm text-rim-text-muted">Loading account...</p>;
@@ -22,37 +22,7 @@ export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps)
 
   return (
     <div className="space-y-0">
-      <h2 className="text-lg font-semibold text-rim-text mb-6">Account</h2>
-
-      {/* Current Status */}
-      <section>
-        <h3 className="text-sm font-medium text-rim-text mb-2">Current Status</h3>
-        {user?.statusText ? (
-          <div className="flex items-center gap-3">
-            <p className="text-sm text-rim-text">{user.statusText}</p>
-            <button
-              type="button"
-              onClick={setStatus}
-              className="text-xs text-rim-accent hover:underline"
-            >
-              Change
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3">
-            <p className="text-sm text-rim-text-muted">No status set</p>
-            <button
-              type="button"
-              onClick={setStatus}
-              className="rounded-lg border border-rim-line bg-rim-void px-3 py-1 text-xs text-rim-text-muted transition hover:text-rim-text"
-            >
-              Set status
-            </button>
-          </div>
-        )}
-      </section>
-
-      <hr className="border-rim-line my-6" />
+      <h2 className="text-lg font-semibold text-rim-text mb-6">Account &amp; devices</h2>
 
       {/* Session */}
       <section>
@@ -72,6 +42,8 @@ export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps)
           <SignOutOtherSessions description="Ends every other session of your account, on other devices and browsers. This one stays signed in." />
         </div>
       </section>
+
+      <DeviceKeysSection />
 
       <hr className="border-rim-line my-6" />
 
