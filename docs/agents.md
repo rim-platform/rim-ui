@@ -15,7 +15,7 @@ and the other ways.
    Supported agents**, choose **Install** next to an agent such as Claude Code, or **Add** next to
    one that shows **Found on this computer**. Sign in to the agent itself if it asks.
 3. Choose **Open agent sessions**, then **Start a session**: pick the agent and the folder it
-   works in.
+   works in. Each agent RIM runs also has **Start a session** in **Settings > Agents**.
 4. In a channel's header choose **Ask an agent** (or **Ask agent about #channel** in its menu),
    pick the session, and answer **Let it read #channel**. Until you do, the agent can read
    nothing in RIM.

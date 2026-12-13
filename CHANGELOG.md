@@ -24,6 +24,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Settings › Agents has a Start a session button on each agent RIM runs, opening the start window
+  with that agent chosen.
 - Getting started's More to try offers Projects where the app has them: "Keep a piece of work
   together" opens the Projects page.
 - Add an agent can add RIM to Claude Code's settings for you, after asking, keeping a backup of
