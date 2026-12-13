@@ -77,6 +77,7 @@ import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequest
 import { useAgentProgramsStore, type AgentProgramProfile } from "../state/useAgentProgramsStore";
 import { useRunningAgentSessionsStore } from "../state/useAgentSessionsStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { useStartAgentSessionStore } from "../state/useStartAgentSessionStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
 import { AgentsSettings } from "./AgentsSettings";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -638,6 +639,51 @@ describe("AgentsSettings", () => {
       await waitFor(() =>
         expect(toast.success).toHaveBeenCalledWith("Disconnected Claude Code in Relay"),
       );
+    });
+  });
+
+  describe("starting a session", () => {
+    const START = { name: "Start a session with Claude Code" };
+
+    beforeEach(() => useStartAgentSessionStore.getState().close());
+    afterEach(() => useStartAgentSessionStore.getState().close());
+
+    it("opens the start window with the row's program chosen", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/usr/bin/claude-agent-acp" };
+      await renderedSwitch();
+      await userEvent.setup().click(await screen.findByRole("button", START));
+      expect(useStartAgentSessionStore.getState().open).toBe(true);
+      expect(useStartAgentSessionStore.getState().start).toEqual({
+        projectId: null,
+        profileId: PROFILE.id,
+        folder: null,
+      });
+    });
+
+    it("is not offered for an agent that connects itself", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      await renderedSwitch();
+      expect(screen.queryByRole("button", { name: /Start a session with/ })).toBeNull();
+    });
+
+    it("is not offered when RIM can't find the program", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/opt/elsewhere/claude-agent-acp" };
+      await renderedSwitch();
+      await screen.findByText(/RIM can't find claude-agent-acp/);
+      expect(screen.queryByRole("button", START)).toBeNull();
+    });
+
+    it("is not offered while setup is not finished", async () => {
+      useConnectedAgentsStore.setState({ agents: [{ ...AGENT, setupPending: true }] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/usr/bin/claude-agent-acp" };
+      await renderedSwitch();
+      await screen.findByRole("button", { name: "Finish setting up Claude Code" });
+      expect(screen.queryByRole("button", START)).toBeNull();
     });
   });
 

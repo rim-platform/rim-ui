@@ -26,6 +26,7 @@ import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import { useAgentSessionDisplayStore } from "../state/useAgentSessionDisplayStore";
 import { isLiveStatus, useRunningAgentSessionsStore } from "../state/useAgentSessionsStore";
 import { useAgentsSettingsRequestStore } from "../state/useAgentsSettingsRequestStore";
+import { useStartAgentSessionStore } from "../state/useStartAgentSessionStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../state/usePendingPairingStore";
 import { AddAgentWizard } from "./AddAgentWizard";
@@ -337,6 +338,10 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
     },
     disconnectInProject,
     finishSetup: (agent) => setAdding({ finishing: agent }),
+    startSession: (profile) =>
+      useStartAgentSessionStore
+        .getState()
+        .showFor({ projectId: null, profileId: profile.id, folder: null }),
   };
 
   const hasAgents = rows.some((row) => row.agent !== null);

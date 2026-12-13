@@ -23,6 +23,8 @@ export interface AgentRowActions {
   disconnectInProject: (agentId: string, name: string, projectName: string) => void;
   /** Opens adding an agent again for one whose setup was not finished, with a new token. */
   finishSetup: (agent: ConnectedAgent) => void;
+  /** Opens the start window with the row's program chosen. */
+  startSession: (profile: AgentProgramProfile) => void;
 }
 
 /**
@@ -115,7 +117,17 @@ export function AgentRow({
               <RowHead name={name} row={row} />
             </div>
           )}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {profile && !programMissing && !pending && (
+              <Button
+                type="button"
+                size="sm"
+                aria-label={`Start a session with ${name}`}
+                onClick={() => actions.startSession(profile)}
+              >
+                Start a session
+              </Button>
+            )}
             {agent && pending && (
               <Button
                 type="button"
