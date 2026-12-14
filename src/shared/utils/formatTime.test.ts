@@ -11,6 +11,7 @@ import {
   formatTime,
   formatTimeOfDay,
   hourCycleOptions,
+  resetSystemDateCache,
 } from "./formatTime";
 
 describe("formatTime", () => {
@@ -236,6 +237,7 @@ describe("English words under another system language", () => {
 
   /** Makes every request for the computer's own locale ([] or undefined) answer as `locale`. */
   function systemLocale(locale: string): void {
+    resetSystemDateCache();
     const own = (l: unknown) => (Array.isArray(l) && l.length === 0) || l === undefined;
     vi.spyOn(Date.prototype, "toLocaleTimeString").mockImplementation(function (
       this: Date,

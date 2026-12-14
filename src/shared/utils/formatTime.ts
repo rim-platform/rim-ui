@@ -70,23 +70,36 @@ export function formatShortDate(value: Date | string | number): string {
   }
 }
 
+let cachedDayFirst: boolean | undefined;
+let cachedSystem12Hour: boolean | undefined;
+
+/** Forgets the computer's date order and clock, for tests that change the system locale. */
+export function resetSystemDateCache(): void {
+  cachedDayFirst = undefined;
+  cachedSystem12Hour = undefined;
+}
+
 /** Whether the computer's date pattern puts the day before the month. */
 function dayComesFirst(): boolean {
+  if (cachedDayFirst !== undefined) return cachedDayFirst;
   const parts = new Intl.DateTimeFormat([], {
     year: "numeric",
     month: "numeric",
     day: "numeric",
   }).formatToParts(new Date(2026, 2, 31));
   const order = parts.map((part) => part.type);
-  return order.indexOf("day") < order.indexOf("month");
+  cachedDayFirst = order.indexOf("day") < order.indexOf("month");
+  return cachedDayFirst;
 }
 
 /** Whether the computer shows times on a 12-hour clock. */
 function systemUses12Hour(): boolean {
+  if (cachedSystem12Hour !== undefined) return cachedSystem12Hour;
   const { hourCycle: cycle } = new Intl.DateTimeFormat([], {
     hour: "numeric",
   }).resolvedOptions() as { hourCycle?: string };
-  return cycle === "h11" || cycle === "h12";
+  cachedSystem12Hour = cycle === "h11" || cycle === "h12";
+  return cachedSystem12Hour;
 }
 
 /** The time of day alone, with the device's clock choice applied; "—" when unreadable. */

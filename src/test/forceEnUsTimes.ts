@@ -1,7 +1,10 @@
 import { vi } from "vitest";
 
+import { resetSystemDateCache } from "../shared/utils/formatTime";
+
 /** Makes Date's locale-sensitive formatters and the computer's own locale use en-US, so time assertions do not depend on the machine. */
 export function forceEnUsTimes(): void {
+  resetSystemDateCache();
   const DateTimeFormat = Intl.DateTimeFormat;
   vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
     locales?: Intl.LocalesArgument,
