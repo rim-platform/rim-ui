@@ -16,7 +16,7 @@ export const TOKEN_WARNING =
 /** What the token reads as until the person shows it. */
 const HIDDEN_TOKEN = "•".repeat(24);
 
-/** A value in a box, with a Copy button that copies `copy`. */
+/** A value in a box, with a Copy button that copies `copy` and then calls `onCopy`. */
 function CopyBox({
   label,
   copyLabel,
@@ -24,6 +24,7 @@ function CopyBox({
   copy,
   multiline = false,
   extra,
+  onCopy,
 }: {
   label: string;
   /** The Copy button's accessible name. */
@@ -32,6 +33,7 @@ function CopyBox({
   copy: string;
   multiline?: boolean;
   extra?: React.ReactNode;
+  onCopy?: () => void;
 }) {
   return (
     <div className="flex items-start gap-2">
@@ -51,7 +53,10 @@ function CopyBox({
           variant="secondary"
           size="sm"
           aria-label={copyLabel}
-          onClick={() => copyToClipboard(copy)}
+          onClick={() => {
+            copyToClipboard(copy);
+            onCopy?.();
+          }}
         >
           Copy
         </Button>
@@ -69,17 +74,26 @@ function CopyBox({
  * @param address - The bridge's address.
  * @param toolId - The id of the setup tab to open first, from `TOOL_SETUPS`; the first tab
  *   when it names none.
+ * @param single - Shows only the setup of `toolId`, without tabs, when it names one.
+ * @param onTokenOut - Called when the token is shown or copied, alone or in a setup.
+ * @param afterToken - Shown under the token.
  */
 export function ConnectedStep({
   name,
   token,
   address,
   toolId,
+  single = false,
+  onTokenOut,
+  afterToken,
 }: {
   name: string;
   token: string;
   address: string;
   toolId?: string;
+  single?: boolean;
+  onTokenOut?: () => void;
+  afterToken?: React.ReactNode;
 }) {
   const [showToken, setShowToken] = useState(false);
   const [tab, setTab] = useState(() =>
@@ -92,6 +106,7 @@ export function ConnectedStep({
   const baseId = useId();
   const shownToken = showToken ? token : HIDDEN_TOKEN;
   const setup = TOOL_SETUPS[tab];
+  const alone = single && TOOL_SETUPS.some((candidate) => candidate.id === toolId);
 
   const moveTab = (event: KeyboardEvent<HTMLDivElement>) => {
     const last = TOOL_SETUPS.length - 1;
@@ -138,65 +153,85 @@ export function ConnectedStep({
           copyLabel="Copy token"
           shown={shownToken}
           copy={token}
+          onCopy={onTokenOut}
           extra={
             <Button
               type="button"
               variant="secondary"
               size="sm"
               aria-pressed={showToken}
-              onClick={() => setShowToken((shown) => !shown)}
+              onClick={() => {
+                if (!showToken) onTokenOut?.();
+                setShowToken((shown) => !shown);
+              }}
             >
               {showToken ? "Hide" : "Show"}
             </Button>
           }
         />
+        {afterToken}
       </div>
 
-      <div>
-        <div
-          ref={tabsRef}
-          role="tablist"
-          aria-label="Setup for your tool"
-          onKeyDown={moveTab}
-          className="flex flex-wrap gap-1 border-b border-rim-line"
-        >
-          {TOOL_SETUPS.map((candidate, index) => (
-            <button
-              key={candidate.id}
-              type="button"
-              role="tab"
-              id={`${baseId}-tab-${candidate.id}`}
-              aria-selected={index === tab}
-              aria-controls={`${baseId}-panel`}
-              tabIndex={index === tab ? 0 : -1}
-              onClick={() => setTab(index)}
-              className={cn(
-                "-mb-px rounded-t-md border-b-2 px-2.5 py-1.5 text-xs transition-colors",
-                index === tab
-                  ? "border-rim-accent text-rim-text"
-                  : "border-transparent text-rim-text-muted hover:text-rim-text",
-              )}
-            >
-              {candidate.label}
-            </button>
-          ))}
-        </div>
-        <div
-          role="tabpanel"
-          id={`${baseId}-panel`}
-          aria-labelledby={`${baseId}-tab-${setup.id}`}
-          className="space-y-2 pt-3"
-        >
-          <p className="text-xs text-rim-text-muted">{setup.where}</p>
+      {alone ? (
+        <div className="space-y-2">
+          <p className="text-[13px] text-rim-text-muted">{setup.where}</p>
           <CopyBox
             label={`${setup.label} setup`}
             copyLabel={`Copy ${setup.label} setup`}
             shown={setup.snippet(address, shownToken)}
             copy={setup.snippet(address, token)}
             multiline
+            onCopy={onTokenOut}
           />
         </div>
-      </div>
+      ) : (
+        <div>
+          <div
+            ref={tabsRef}
+            role="tablist"
+            aria-label="Setup for your tool"
+            onKeyDown={moveTab}
+            className="flex flex-wrap gap-1 border-b border-rim-line"
+          >
+            {TOOL_SETUPS.map((candidate, index) => (
+              <button
+                key={candidate.id}
+                type="button"
+                role="tab"
+                id={`${baseId}-tab-${candidate.id}`}
+                aria-selected={index === tab}
+                aria-controls={`${baseId}-panel`}
+                tabIndex={index === tab ? 0 : -1}
+                onClick={() => setTab(index)}
+                className={cn(
+                  "-mb-px rounded-t-md border-b-2 px-2.5 py-1.5 text-xs transition-colors",
+                  index === tab
+                    ? "border-rim-accent text-rim-text"
+                    : "border-transparent text-rim-text-muted hover:text-rim-text",
+                )}
+              >
+                {candidate.label}
+              </button>
+            ))}
+          </div>
+          <div
+            role="tabpanel"
+            id={`${baseId}-panel`}
+            aria-labelledby={`${baseId}-tab-${setup.id}`}
+            className="space-y-2 pt-3"
+          >
+            <p className="text-[13px] text-rim-text-muted">{setup.where}</p>
+            <CopyBox
+              label={`${setup.label} setup`}
+              copyLabel={`Copy ${setup.label} setup`}
+              shown={setup.snippet(address, shownToken)}
+              copy={setup.snippet(address, token)}
+              multiline
+              onCopy={onTokenOut}
+            />
+          </div>
+        </div>
+      )}
 
       <p
         role="note"
@@ -204,7 +239,7 @@ export function ConnectedStep({
       >
         {TOKEN_WARNING}
       </p>
-      <p className="text-xs text-rim-text-muted">
+      <p className="text-[13px] text-rim-text-muted">
         Connection fails? The tool must use streamable HTTP. RIM doesn&apos;t serve the older SSE
         transport.
       </p>

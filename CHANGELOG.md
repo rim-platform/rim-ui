@@ -69,6 +69,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Add an agent lists its steps at the top with what you chose in each, explains the two ways an
+  agent can run, shows only the setup of the tool you picked, and points to letting RIM start
+  Claude Code when only the Claude app has it.
 - Settings search finds Status, Show keyboard status and the 24-hour clock.
 - Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
   reads, and an unfinished setup stands out with a Remove button.
@@ -117,6 +120,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Add an agent: updating an existing Claude Code setup keeps the same agent and its channels,
+  going back no longer leaves an unfinished agent behind, and the last step no longer says an
+  agent is connected before it is.
 - Times and dates use English words everywhere, also with Automatic: a Czech or German computer
   no longer shows "odp." or "März".
 - Settings search: Escape in the search field and in the workspace name field no longer closes

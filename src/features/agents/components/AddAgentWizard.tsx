@@ -12,6 +12,7 @@ import { addAgentProgram } from "../acp/agentPrograms";
 import type { AgentBridgeStatus } from "../api/agentBridge";
 import {
   ALL_ADD_AGENT_TOOLS,
+  OTHER_TOOL,
   toolNamed,
   toolPreset,
   type AddAgentTool,
@@ -19,6 +20,7 @@ import {
 import type { AgentGrants } from "../runtime/grants";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { cleanName, mintAgent } from "../runtime/pairing";
+import { plural } from "../runtime/runs";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../state/useAgentProgramsStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { useStartAgentSessionStore } from "../state/useStartAgentSessionStore";
@@ -27,7 +29,7 @@ import { AgentGrantsPicker } from "./AgentGrantsPicker";
 import { REFUSED_LINE } from "./AgentProgramDialog";
 import { AgentSignInDialog } from "./AgentSignInDialog";
 import { offerLine, presetRowState, type PresetRowState } from "./catalogRows";
-import { ClaudeCodeAutoAdd } from "./ClaudeCodeAutoAdd";
+import { ClaudeCodeAutoAdd, type UpdatedAgent } from "./ClaudeCodeAutoAdd";
 import { BRIDGE_SWITCH_LABEL, ConnectedStep } from "./ConnectedStep";
 import { useGrantSources, useGrantsToSave } from "./grantsPickerData";
 import type { ProgramFacts } from "./programLookup";
@@ -52,15 +54,47 @@ interface Reads {
   example: string | null;
 }
 
-/** What the How it runs step says of each choice. */
-const RIM_STARTS_LINE = "Installs it if missing, then signs in. No token, no terminal.";
-const SELF_RUNS_LINE = "RIM gives it a token to connect with.";
+/** What each step is called in the list of steps. */
+const STEP_LABELS: Record<Step, string> = {
+  tool: "Tool",
+  how: "How it runs",
+  connect: "Connect",
+  access: "Access",
+  done: "Done",
+};
+
+/** What the How it runs step says of letting RIM start `tool`. */
+function rimStartsLine(tool: AddAgentTool): string {
+  return `RIM installs ${tool.label}, you sign in once, and its sessions open right here in RIM. No token, no terminal.`;
+}
+
+/** What the How it runs step says of running `tool` oneself; `autoAdd` when RIM can add it. */
+function selfRunsLine(tool: AddAgentTool, autoAdd: boolean): string {
+  return autoAdd
+    ? `You keep using ${tool.label} in your terminal. RIM gives it a token and can add it to ${tool.label}'s settings for you.`
+    : `You keep using ${tool.label} where you use it now. RIM gives it a token to connect with.`;
+}
+
+/** What the Connect step says under the token of an agent that closing the window keeps. */
+const KEPT_LINE =
+  "Closing keeps it as Setup not finished in Settings › Agents, where you can finish or remove it.";
 
 const HEADING_CLASS = "text-base font-semibold text-rim-text";
+
+/** Secondary text in the window. */
+const NOTE_CLASS = "text-[13px] text-rim-text-muted";
 
 /** Whether a set of grants lets the agent read anything. */
 function readsSomething(grants: AgentGrants | undefined): boolean {
   return Object.values(grants ?? {}).some((grant) => grant.all || grant.channelIds.length > 0);
+}
+
+/** What a set of grants lets the agent read, in a few words for the list of steps. */
+function readsInBrief(grants: AgentGrants | undefined): string {
+  const granted = Object.values(grants ?? {});
+  if (granted.some((grant) => grant.all)) return "Every channel";
+  const channels = granted.reduce((sum, grant) => sum + grant.channelIds.length, 0);
+  return channels > 0 ? plural(channels, "channel", "channels") : "Nothing yet";
 }
 
 /**
@@ -96,7 +130,66 @@ async function tokenFor(
   }
 }
 
-/** The step counter and the Back, Cancel and Continue buttons under a step. */
+/**
+ * The list of steps, after a step counter for screen readers: the current one marked, and
+ * finished ones with what was chosen in them.
+ *
+ * @param steps - The steps of this path, in order.
+ * @param current - The index of the current step.
+ * @param chosen - What was chosen in a step, or `null`.
+ */
+function StepList({
+  steps,
+  current,
+  chosen,
+}: {
+  steps: readonly Step[];
+  current: number;
+  chosen: (step: Step) => string | null;
+}) {
+  return (
+    <>
+      <p className="sr-only">
+        Step {current + 1} of {steps.length}
+      </p>
+      <ol aria-label="Steps" className="mb-4 flex gap-2">
+        {steps.map((item, at) => {
+          const value = at < current ? chosen(item) : null;
+          return (
+            <li
+              key={item}
+              aria-current={at === current ? "step" : undefined}
+              className="flex min-w-0 flex-1 flex-col gap-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "h-[3px] rounded-sm",
+                  at < current
+                    ? "bg-rim-success"
+                    : at === current
+                      ? "bg-rim-accent"
+                      : "bg-rim-line",
+                )}
+              />
+              <span
+                className={cn(
+                  "break-words text-[13px]",
+                  at === current ? "font-semibold text-rim-text" : "text-rim-text-muted",
+                )}
+              >
+                {at + 1} {STEP_LABELS[item]}
+                {value !== null && ` · ${value}`}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+/** The Back, Cancel and Continue buttons under a step. */
 function StepFooter({
   onBack,
   onCancel,
@@ -157,9 +250,7 @@ function ChoiceCard({
       />
       <span className="min-w-0">
         <span className="block font-medium">{title}</span>
-        {detail !== undefined && (
-          <span className="block text-xs text-rim-text-muted">{detail}</span>
-        )}
+        {detail !== undefined && <span className={cn("block", NOTE_CLASS)}>{detail}</span>}
       </span>
     </label>
   );
@@ -270,8 +361,8 @@ function RimConnect({
           <p className="text-sm text-rim-text">
             {preset.name} isn&apos;t on this computer yet. RIM installs it for you.
           </p>
-          <p className="text-xs text-rim-text-muted">{offerLine(state.available)}</p>
-          <p className="break-all text-xs text-rim-text-faint">From {state.available.source}</p>
+          <p className={NOTE_CLASS}>{offerLine(state.available)}</p>
+          <p className={cn("break-all", NOTE_CLASS)}>From {state.available.source}</p>
           <Button
             type="button"
             size="sm"
@@ -305,11 +396,11 @@ function RimConnect({
           <p className="text-sm text-rim-text">
             RIM can&apos;t install {preset.name} on this computer.
           </p>
-          {state.problem !== null && <p className="text-xs text-rim-warm">{state.problem}</p>}
+          {state.problem !== null && <p className="text-[13px] text-rim-warm">{state.problem}</p>}
         </div>
       )}
       {installing && (
-        <p role="status" className="text-xs text-rim-text-muted">
+        <p role="status" className={NOTE_CLASS}>
           {heard === null ? "Starting…" : (progressLine(heard) ?? "Finishing…")}
         </p>
       )}
@@ -345,25 +436,46 @@ function SelfConnect({
   status,
   onTurnOn,
   shown,
+  kept,
   candidate,
   onGetToken,
+  onTokenOut,
   autoAdd,
+  updateTarget,
+  onUpdatedAgent,
+  onRimStarts,
+  onOffering,
   onConnected,
 }: {
   tool: AddAgentTool;
   status: AgentBridgeStatus | null;
   onTurnOn: (enabled: boolean) => void;
   shown: ShownToken | null;
+  /** Whether closing the window keeps the agent of `shown`. */
+  kept: boolean;
   /** An unfinished agent of this tool the person may reuse, or `undefined`. */
   candidate: ConnectedAgent | undefined;
   /** Shows a token: a new one for `reuseId`, or for a new agent when it is `null`. */
   onGetToken: (reuseId: string | null) => void;
+  /** Called with the agent's id once its token was shown, copied or written for the tool. */
+  onTokenOut: (agentId: string) => void;
   /** Whether to offer adding the agent to the tool's settings file for the person. */
   autoAdd: boolean;
+  /** A connected agent of the tool that updating its settings gives a new token to. */
+  updateTarget: ConnectedAgent | undefined;
+  /** Called once updating the tool's settings moved `updateTarget` to a new token. */
+  onUpdatedAgent: (updated: UpdatedAgent) => void;
+  /** Lets RIM start the tool instead. */
+  onRimStarts: (() => void) | undefined;
+  /** Called with whether the offer to add the agent to the tool's settings is showing. */
+  onOffering: (offering: boolean) => void;
   /** Goes on to Access once the agent has connected after that. */
   onConnected: () => void;
 }) {
   const [reuse, setReuse] = useState(true);
+  const pending = useConnectedAgentsStore(
+    (s) => s.agents.find((agent) => agent.id === shown?.agentId)?.setupPending === true,
+  );
   if (status === null) {
     return (
       <p className="text-sm text-rim-text-muted">
@@ -394,8 +506,17 @@ function SelfConnect({
   }
   if (shown) {
     const address = `http://127.0.0.1:${status.port}/mcp`;
+    const keptLine = kept && pending ? <p className={cn("pt-1", NOTE_CLASS)}>{KEPT_LINE}</p> : null;
     const manual = (
-      <ConnectedStep name={shown.name} token={shown.token} address={address} toolId={tool.id} />
+      <ConnectedStep
+        name={shown.name}
+        token={shown.token}
+        address={address}
+        toolId={tool.id}
+        single={tool.id !== OTHER_TOOL.id}
+        onTokenOut={() => onTokenOut(shown.agentId)}
+        afterToken={keptLine}
+      />
     );
     if (!autoAdd) return manual;
     return (
@@ -403,7 +524,13 @@ function SelfConnect({
         address={address}
         token={shown.token}
         agentId={shown.agentId}
+        updateTarget={updateTarget}
+        onUpdatedAgent={onUpdatedAgent}
+        onWritten={onTokenOut}
+        onRimStarts={onRimStarts}
+        onOffering={onOffering}
         onConnected={onConnected}
+        note={keptLine}
         manual={manual}
       />
     );
@@ -437,26 +564,55 @@ function SelfConnect({
   return <p className="text-sm text-rim-text-muted">Making a token…</p>;
 }
 
-/** The Access step: what the new agent reads, saved only on Continue. */
-function AccessStep({
+/** The Access step's content: what the new agent reads, as ticked in `draft`. */
+function AccessBody({
   agent,
+  draft,
+  onChange,
+  connectedLine,
+}: {
+  agent: ConnectedAgent;
+  draft: AgentGrants;
+  onChange: (draft: AgentGrants) => void;
+  /** Says that the agent just connected, or `null`. */
+  connectedLine: string | null;
+}) {
+  const heading = `What can ${showInvisibleCharacters(agent.name)} read?`;
+  return (
+    <>
+      {connectedLine !== null && (
+        <p role="status" className="mb-2 text-sm text-rim-success">
+          {connectedLine}
+        </p>
+      )}
+      <h4 className={cn(HEADING_CLASS, "truncate")} title={heading}>
+        {heading}
+      </h4>
+      <div className="mt-2">
+        <AgentGrantsPicker draft={draft} onChange={onChange} />
+      </div>
+    </>
+  );
+}
+
+/** The Access step's buttons: `draft` is saved for the agent only on Continue. */
+function AccessFooter({
+  agent,
+  draft,
   onBack,
   onCancel,
   onSaved,
   onSkip,
-  counter,
 }: {
   agent: ConnectedAgent;
+  draft: AgentGrants;
   onBack: () => void;
   onCancel: () => void;
   onSaved: (reads: Reads) => void;
   onSkip: () => void;
-  counter: React.ReactNode;
 }) {
-  const [draft, setDraft] = useState<AgentGrants>(() => agent.grants ?? {});
   const { ready, toGrants } = useGrantsToSave();
   const { workspaces, lists } = useGrantSources();
-  const ticked = readsSomething(draft);
 
   const save = () => {
     const grants = toGrants(draft);
@@ -472,33 +628,25 @@ function AccessStep({
   };
 
   return (
-    <>
-      {counter}
-      <h3 className={HEADING_CLASS}>What can {showInvisibleCharacters(agent.name)} read?</h3>
-      <div className="mt-2">
-        <AgentGrantsPicker draft={draft} onChange={setDraft} />
-      </div>
-      <StepFooter onBack={onBack} onCancel={onCancel}>
-        <Button type="button" variant="secondary" onClick={onSkip}>
-          Skip for now
-        </Button>
-        <Button type="button" disabled={!ready || !ticked} onClick={save}>
-          Continue
-        </Button>
-      </StepFooter>
-    </>
+    <StepFooter onBack={onBack} onCancel={onCancel}>
+      <Button type="button" variant="secondary" onClick={onSkip}>
+        Skip for now
+      </Button>
+      <Button type="button" disabled={!ready || !readsSomething(draft)} onClick={save}>
+        Continue
+      </Button>
+    </StepFooter>
   );
 }
 
 /**
- * The Done step: what was set up, what to do next, and for an agent the person runs, whether it
- * has connected; one RIM starts connects when a session starts.
+ * The Done step's content: what was set up, what to do next, and for an agent the person runs,
+ * whether it has connected; one RIM starts connects when a session starts.
  */
-function DoneStep({
+function DoneBody({
   tool,
   mode,
   agentId,
-  profileId,
   reads,
   onClose,
   onChooseReads,
@@ -506,17 +654,17 @@ function DoneStep({
   tool: AddAgentTool;
   mode: Mode;
   agentId: string;
-  profileId: string | null;
   reads: Reads | null;
   onClose: () => void;
   onChooseReads: (agentId: string) => void;
 }) {
   const agent = useConnectedAgentsStore((s) => s.agents.find((item) => item.id === agentId));
   const nothing = !readsSomething(agent?.grants);
+  const seen = agent?.lastSeenAt !== undefined;
   const example = reads?.example ?? null;
   return (
     <>
-      <h3 className={HEADING_CLASS}>{tool.label} is set up</h3>
+      <h4 className={HEADING_CLASS}>{tool.label} is set up</h4>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-rim-text-muted">Tool</dt>
         <dd className="text-rim-text">{tool.label}</dd>
@@ -535,7 +683,9 @@ function DoneStep({
       {nothing ? (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-rim-line bg-rim-panel px-3 py-2">
           <p className="min-w-0 flex-[1_1_16rem] text-sm text-rim-text">
-            {tool.label} is connected, but it can&apos;t read any channels yet.
+            {seen
+              ? `${tool.label} is connected, but it can't read any channels yet.`
+              : `${tool.label} can't read any channels yet. Choose what it reads now or later in Settings › Agents.`}
           </p>
           <Button
             type="button"
@@ -558,25 +708,6 @@ function DoneStep({
           </p>
         )
       )}
-      <StepFooter>
-        {mode === "rim" && profileId !== null && (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              onClose();
-              useStartAgentSessionStore
-                .getState()
-                .showFor({ projectId: null, profileId, folder: null });
-            }}
-          >
-            Start a session
-          </Button>
-        )}
-        <Button type="button" autoFocus onClick={onClose}>
-          Done
-        </Button>
-      </StepFooter>
     </>
   );
 }
@@ -584,8 +715,9 @@ function DoneStep({
 /**
  * Adds an agent step by step: the tool, whether RIM starts it or the person runs it, connecting
  * it, what it reads, and whether it has connected. An agent the person runs is added only when
- * its token is shown, marked as not set up until it first reaches RIM; closing before that adds
- * nothing.
+ * its token is shown, marked as not set up until it first reaches RIM. One added here whose token
+ * never left the window and that never connected is removed again when the person goes back
+ * from Connect, lets RIM start the tool instead, or closes the window before Done.
  *
  * @param status - The bridge's status, `null` while it is not known.
  * @param onTurnOn - Turns on letting agents connect, as the Settings > Agents switch does.
@@ -617,10 +749,17 @@ export function AddAgentWizard({
   const [toolId, setToolId] = useState<string | null>(finishingTool?.id ?? null);
   const [mode, setMode] = useState<Mode>(finishing ? "self" : "rim");
   const [shownToken, setShownToken] = useState<ShownToken | null>(null);
+  const [mintedId, setMintedId] = useState<string | null>(null);
+  const [handedOut, setHandedOut] = useState<ReadonlySet<string>>(() => new Set());
+  const [offering, setOffering] = useState(false);
+  const [justConnected, setJustConnected] = useState(false);
   const [agentId, setAgentId] = useState<string | null>(null);
   const [reads, setReads] = useState<Reads | null>(null);
+  const [draft, setDraft] = useState<AgentGrants>({});
   const minting = useRef(false);
   const live = useRef(true);
+  const wantsToken = useRef(false);
+  const closed = useRef(false);
 
   useEffect(() => {
     live.current = true;
@@ -632,7 +771,7 @@ export function AddAgentWizard({
   const tool = ALL_ADD_AGENT_TOOLS.find((candidate) => candidate.id === toolId) ?? null;
   const preset = tool && facts ? toolPreset(tool) : undefined;
   const startable = preset !== undefined;
-  // Before a tool is chosen, the counter counts the longer path.
+  // Before a tool is chosen, the list counts the longer path.
   const steps: Step[] =
     startable || tool === null
       ? ["tool", "how", "connect", "access", "done"]
@@ -654,16 +793,46 @@ export function AddAgentWizard({
   const finishingAgent = useConnectedAgentsStore((s) =>
     finishingHere ? s.agents.find((agent) => agent.id === finishing.id) : undefined,
   );
+  const profiles = useAgentProgramsStore((s) => s.profiles);
+  // The connected agent of this tool, run by the person, seen most recently.
+  const updateTarget = useConnectedAgentsStore((s) => {
+    if (tool === null) return undefined;
+    let latest: ConnectedAgent | undefined;
+    for (const agent of s.agents) {
+      if (
+        agent.projectId !== null ||
+        agent.setupPending === true ||
+        cleanName(agent.name) !== tool.agentName ||
+        profiles.some((profile) => profile.agentId === agent.id)
+      ) {
+        continue;
+      }
+      if (!latest || (agent.lastSeenAt ?? "") > (latest.lastSeenAt ?? "")) latest = agent;
+    }
+    return latest;
+  });
   const { state: presetState, profile } = usePresetProfile(preset, facts);
+  let presetProfileId: string | null = null;
+  for (const candidateProfile of profiles) {
+    if (preset !== undefined && candidateProfile.presetId === preset.id) {
+      presetProfileId = candidateProfile.id;
+    }
+  }
   const bridgeOn = status?.enabled === true && status.listening;
+
+  useEffect(() => {
+    wantsToken.current = step === "connect" && mode === "self";
+  }, [step, mode]);
 
   const getToken = useCallback(
     (reuseId: string | null) => {
-      if (tool === null || minting.current) return;
+      if (tool === null || minting.current || closed.current) return;
       minting.current = true;
-      void tokenFor(tool, reuseId, () => live.current)
+      void tokenFor(tool, reuseId, () => live.current && wantsToken.current && !closed.current)
         .then((made) => {
-          if (made !== null && live.current) setShownToken(made);
+          if (made === null || !live.current) return;
+          setShownToken(made);
+          if (reuseId === null) setMintedId(made.agentId);
         })
         .finally(() => {
           minting.current = false;
@@ -686,32 +855,92 @@ export function AddAgentWizard({
     if (autoToken !== undefined) getToken(autoToken);
   }, [autoToken, getToken]);
 
+  /** Removes the agent added in this window, unless its token left it or it has connected. */
+  const dropUnused = () => {
+    if (mintedId === null) return;
+    const store = useConnectedAgentsStore.getState();
+    const agent = store.agents.find((item) => item.id === mintedId);
+    if (agent && (handedOut.has(mintedId) || agent.lastSeenAt !== undefined)) return;
+    if (agent) store.revoke(mintedId);
+    setMintedId(null);
+    setShownToken(null);
+  };
+
+  const close = () => {
+    closed.current = true;
+    if (step !== "done") dropUnused();
+    onClose();
+  };
+
+  const tokenOut = (id: string) =>
+    setHandedOut((before) => (before.has(id) ? before : new Set(before).add(id)));
+
+  const updatedAgent = (updated: UpdatedAgent) => {
+    dropUnused();
+    if (tool === null) return;
+    setShownToken({ toolId: tool.id, ...updated });
+  };
+
   const goTo = (next: Step) => setStep(next);
-  const back = index > 0 ? () => goTo(steps[index - 1]) : undefined;
+  const back =
+    index > 0
+      ? () => {
+          if (step === "connect") dropUnused();
+          goTo(steps[index - 1]);
+        }
+      : undefined;
   const connectedAgentId = mode === "self" ? (shown?.agentId ?? null) : (profile?.agentId ?? null);
   const accessAgent = useConnectedAgentsStore((s) =>
     agentId === null ? undefined : s.agents.find((agent) => agent.id === agentId),
   );
 
+  /** Goes on to Access for the agent `id`, starting from what it reads now. */
+  const toAccess = useCallback((id: string, connected: boolean) => {
+    const agent = useConnectedAgentsStore.getState().agents.find((item) => item.id === id);
+    setAgentId(id);
+    setDraft(agent?.grants ?? {});
+    setJustConnected(connected);
+    setStep("access");
+  }, []);
+
   const shownAgentId = shown?.agentId ?? null;
   const autoConnected = useCallback(() => {
-    if (shownAgentId === null) return;
-    setAgentId(shownAgentId);
-    setStep("access");
-  }, [shownAgentId]);
+    if (shownAgentId !== null) toAccess(shownAgentId, true);
+  }, [shownAgentId, toAccess]);
 
-  const counter = (
-    <p className="mb-1 text-xs text-rim-text-faint">
-      Step {index + 1} of {steps.length}
-    </p>
-  );
+  const chosen = (item: Step): string | null => {
+    if (item === "tool") return tool?.label ?? null;
+    if (item === "how") return mode === "rim" ? "RIM starts it" : "You run it";
+    if (item === "access") return accessAgent ? readsInBrief(accessAgent.grants) : null;
+    return null;
+  };
+  const autoAdd = facts !== null && tool !== null && tool.id === AUTO_ADD_TOOL_ID;
 
   let body: React.ReactNode;
+  let footer: React.ReactNode;
+  let listed = true;
   if (step === "tool") {
+    footer = (
+      <StepFooter onCancel={close}>
+        <Button
+          type="button"
+          disabled={tool === null}
+          onClick={() => {
+            if (startable) {
+              goTo("how");
+            } else {
+              setMode("self");
+              goTo("connect");
+            }
+          }}
+        >
+          Continue
+        </Button>
+      </StepFooter>
+    );
     body = (
       <>
-        {counter}
-        <h3 className={HEADING_CLASS}>Which tool do you want to add?</h3>
+        <h4 className={HEADING_CLASS}>Which tool do you want to add?</h4>
         <div
           role="radiogroup"
           aria-label="Tool"
@@ -735,57 +964,59 @@ export function AddAgentWizard({
             />
           ))}
         </div>
-        <StepFooter onCancel={onClose}>
-          <Button
-            type="button"
-            disabled={tool === null}
-            onClick={() => {
-              if (startable) {
-                goTo("how");
-              } else {
-                setMode("self");
-                goTo("connect");
-              }
-            }}
-          >
-            Continue
-          </Button>
-        </StepFooter>
       </>
     );
   } else if (step === "how" && tool !== null) {
+    footer = (
+      <StepFooter onBack={back} onCancel={close}>
+        <Button type="button" onClick={() => goTo("connect")}>
+          Continue
+        </Button>
+      </StepFooter>
+    );
     body = (
       <>
-        {counter}
-        <h3 className={HEADING_CLASS}>How does {tool.label} run?</h3>
+        <h4 className={HEADING_CLASS}>How does {tool.label} run?</h4>
         <div role="radiogroup" aria-label="How it runs" className="mt-3 space-y-2">
           <ChoiceCard
             name="add-agent-mode"
             checked={mode === "rim"}
             onChange={() => setMode("rim")}
             title="RIM starts it (recommended)"
-            detail={RIM_STARTS_LINE}
+            detail={rimStartsLine(tool)}
           />
           <ChoiceCard
             name="add-agent-mode"
             checked={mode === "self"}
             onChange={() => setMode("self")}
             title="I run it myself"
-            detail={SELF_RUNS_LINE}
+            detail={selfRunsLine(tool, autoAdd)}
           />
         </div>
-        <StepFooter onBack={back} onCancel={onClose}>
-          <Button type="button" onClick={() => goTo("connect")}>
-            Continue
-          </Button>
-        </StepFooter>
+        <p className={cn("mt-3", NOTE_CLASS)}>
+          Nothing is shared yet. You choose what it can read in step {steps.indexOf("access") + 1}.
+        </p>
       </>
     );
   } else if (step === "connect" && tool !== null) {
+    const waitable = mode === "self" && autoAdd && offering;
+    footer = (
+      <StepFooter onBack={back} onCancel={close}>
+        <Button
+          type="button"
+          variant={waitable ? "secondary" : "primary"}
+          disabled={connectedAgentId === null}
+          onClick={() => {
+            if (connectedAgentId !== null) toAccess(connectedAgentId, false);
+          }}
+        >
+          {waitable ? "Continue without waiting" : "Continue"}
+        </Button>
+      </StepFooter>
+    );
     body = (
       <>
-        {counter}
-        <h3 className={HEADING_CLASS}>Connect {tool.label}</h3>
+        <h4 className={HEADING_CLASS}>Connect {tool.label}</h4>
         <div className="mt-3">
           {mode === "rim" && preset && facts && presetState ? (
             <RimConnect
@@ -801,36 +1032,37 @@ export function AddAgentWizard({
               status={status}
               onTurnOn={onTurnOn}
               shown={shown}
+              kept={shown !== null && (shown.agentId !== mintedId || handedOut.has(shown.agentId))}
               candidate={candidate}
               onGetToken={getToken}
-              autoAdd={facts !== null && tool.id === AUTO_ADD_TOOL_ID}
+              onTokenOut={tokenOut}
+              autoAdd={autoAdd}
+              updateTarget={updateTarget}
+              onUpdatedAgent={updatedAgent}
+              onRimStarts={
+                startable
+                  ? () => {
+                      dropUnused();
+                      setMode("rim");
+                    }
+                  : undefined
+              }
+              onOffering={setOffering}
               onConnected={autoConnected}
             />
           )}
         </div>
-        <StepFooter onBack={back} onCancel={onClose}>
-          <Button
-            type="button"
-            disabled={connectedAgentId === null}
-            onClick={() => {
-              setAgentId(connectedAgentId);
-              goTo("access");
-            }}
-          >
-            Continue
-          </Button>
-        </StepFooter>
       </>
     );
-  } else if (step === "access" && accessAgent) {
-    body = (
-      <AccessStep
+  } else if (step === "access" && tool !== null && accessAgent) {
+    footer = (
+      <AccessFooter
         agent={accessAgent}
-        counter={counter}
+        draft={draft}
         onBack={() => goTo("connect")}
-        onCancel={onClose}
-        onSaved={(chosen) => {
-          setReads(chosen);
+        onCancel={close}
+        onSaved={(picked) => {
+          setReads(picked);
           goTo("done");
         }}
         onSkip={() => {
@@ -839,41 +1071,68 @@ export function AddAgentWizard({
         }}
       />
     );
-  } else if (step === "done" && tool !== null && agentId !== null) {
     body = (
-      <>
-        {counter}
-        <DoneStep
-          tool={tool}
-          mode={mode}
-          agentId={agentId}
-          profileId={mode === "rim" ? (profile?.id ?? null) : null}
-          reads={reads}
-          onClose={onClose}
-          onChooseReads={onChooseReads}
-        />
-      </>
+      <AccessBody
+        agent={accessAgent}
+        draft={draft}
+        onChange={setDraft}
+        connectedLine={justConnected ? `${tool.label} is connected.` : null}
+      />
+    );
+  } else if (step === "done" && tool !== null && agentId !== null) {
+    const profileId = mode === "rim" ? (profile?.id ?? null) : presetProfileId;
+    footer = (
+      <StepFooter>
+        {profileId !== null && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              onClose();
+              useStartAgentSessionStore
+                .getState()
+                .showFor({ projectId: null, profileId, folder: null });
+            }}
+          >
+            {mode === "rim" ? "Start a session" : "Start a session in RIM"}
+          </Button>
+        )}
+        <Button type="button" autoFocus onClick={onClose}>
+          Done
+        </Button>
+      </StepFooter>
+    );
+    body = (
+      <DoneBody
+        tool={tool}
+        mode={mode}
+        agentId={agentId}
+        reads={reads}
+        onClose={onClose}
+        onChooseReads={onChooseReads}
+      />
     );
   } else {
-    body = (
-      <>
-        <p className="text-sm text-rim-text-muted">This agent is no longer connected.</p>
-        <StepFooter>
-          <Button type="button" onClick={onClose}>
-            Close
-          </Button>
-        </StepFooter>
-      </>
+    listed = false;
+    footer = (
+      <StepFooter>
+        <Button type="button" onClick={onClose}>
+          Close
+        </Button>
+      </StepFooter>
     );
+    body = <p className="text-sm text-rim-text-muted">This agent is no longer connected.</p>;
   }
 
   return (
     <Dialog
       open
       title={finishing ? "Finish setting up the agent" : "Add an agent"}
-      maxWidth="max-w-xl"
-      onClose={onClose}
+      maxWidth="max-w-2xl"
+      onClose={close}
+      footer={footer}
     >
+      {listed && <StepList steps={steps} current={index} chosen={chosen} />}
       {body}
     </Dialog>
   );

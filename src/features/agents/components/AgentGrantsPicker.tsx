@@ -96,9 +96,9 @@ function WorkspaceGrants({
   const [openAtStart] = useState(grant.all || grant.channelIds.length > 0);
   return (
     <section aria-labelledby={headingId}>
-      <h3 id={headingId} className="break-words text-sm font-medium text-rim-text">
+      <h5 id={headingId} className="break-words text-sm font-medium text-rim-text">
         {workspace.name}
-      </h3>
+      </h5>
       <Check checked={grant.all} onChange={(next) => onChange({ ...grant, all: next })}>
         All channels you can see
         <span className="block text-xs text-rim-text-muted">
