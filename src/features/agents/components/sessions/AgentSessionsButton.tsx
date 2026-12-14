@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import { Bot } from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 
 import { cn } from "../../../../shared/ui/cn";
 import { HoverTooltip } from "../../../../shared/ui/HoverTooltip";
@@ -61,7 +61,7 @@ function SessionsButton() {
               : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
           )}
         >
-          <Bot aria-hidden className="h-4 w-4" />
+          <SquareTerminal aria-hidden className="h-4 w-4" />
           {waiting > 0 ? (
             <span
               aria-hidden

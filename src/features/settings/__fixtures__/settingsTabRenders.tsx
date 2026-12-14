@@ -103,6 +103,24 @@ vi.mock("../../../shared/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
 }));
 
+vi.mock("../../agents/components/AgentProgramsSection", () => ({
+  AgentProgramsSection: () => null,
+}));
+vi.mock("../../agents/cloud/CloudAgentsSection", () => ({ CloudAgentsSection: () => null }));
+vi.mock("../../agents/components/useAgentInstaller", () => ({
+  useAgentInstaller: () => ({
+    catalog: null,
+    catalogError: null,
+    busy: null,
+    progress: null,
+    errors: {},
+    justInstalled: null,
+    install: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
+    dismissJustInstalled: () => undefined,
+  }),
+}));
+
 import { PluginSettingsPage } from "../../plugins/components/PluginSettingsPage";
 import { usePluginList } from "../../plugins/api/usePluginList";
 import type { PluginInfo } from "../../plugins/types";
@@ -143,6 +161,9 @@ import { LanguageTimeSettings } from "../components/LanguageTimeSettings";
 import { ModerationSettings } from "../components/ModerationSettings";
 import { ProfileSettings } from "../components/ProfileSettings";
 import { AgentsSettings } from "../../agents/components/AgentsSettings";
+import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
+import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
+import { invoke } from "@tauri-apps/api/core";
 import { AgentSettingsPanel } from "../../agent/settings/AgentSettingsPanel";
 import { KeyboardShortcutsSettings } from "../../commands/components/KeyboardShortcutsSettings";
 import { UserCommandSettings } from "../../commands/components/UserCommandSettings";
@@ -643,7 +664,65 @@ export const ROWS: Row[] = [
     role: "button",
     name: "New Pipeline",
   }),
-  tabRow("agents", TAB_BUDGET, () => <AgentsSettings />),
+  {
+    tab: "agents, on the desktop with one program RIM starts",
+    budget: TAB_BUDGET,
+    render: async () => {
+      const agentId = "agent-1";
+      const paired = "2026-11-06T10:00:00.000Z";
+      Object.assign(window, { __TAURI_INTERNALS__: {} });
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        if (command === "agent_bridge_status") {
+          return { enabled: true, listening: true, error: null, port: 47821 };
+        }
+        if (command === "agent_runner_find") {
+          const { names } = args as { names: string[] };
+          return names.map((name) => `/usr/bin/${name}`);
+        }
+        return null;
+      });
+      useConnectedAgentsStore.setState({
+        agents: [
+          {
+            id: agentId,
+            name: "Claude Code",
+            tokenHash: "hash-1",
+            pairedAt: paired,
+            grants: { "ws-1": { all: false, channelIds: ["c1", "c2"] } },
+            pluginApprovals: {},
+            commandApprovals: [],
+            projectId: null,
+          },
+        ],
+      });
+      useAgentProgramsStore.setState({
+        profiles: [
+          {
+            id: "profile-1",
+            name: "Claude Code",
+            program: "claude-agent-acp",
+            resolvedProgram: "/usr/bin/claude-agent-acp",
+            args: [],
+            defaultFolder: null,
+            presetId: "claude-code",
+            agentId,
+            token: "rimagent_fixture-token",
+            addedAt: paired,
+          },
+        ],
+      });
+      try {
+        return await renderTab(<AgentsSettings />, {
+          settled: { role: "button", name: "Start a session with Claude Code" },
+        });
+      } finally {
+        delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+        useConnectedAgentsStore.setState({ agents: [] });
+        useAgentProgramsStore.setState({ profiles: [] });
+        vi.mocked(invoke).mockImplementation(async () => null);
+      }
+    },
+  },
   tabRow("assistant", TAB_BUDGET, () => <AgentSettingsPanel />, {
     role: "heading",
     name: "Plugin commands it may run",

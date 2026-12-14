@@ -30,7 +30,7 @@ describe("RailFooter avatar", () => {
 
   it("shows the presence dot and the bare name without a status", () => {
     render(<RailFooter auditLog={false} />);
-    expect(button()).toHaveAttribute("title", "alice");
+    expect(button()).toHaveAccessibleName("alice, Online");
     expect(button().querySelector(".bg-rim-success")).not.toBeNull();
   });
 
@@ -41,11 +41,14 @@ describe("RailFooter avatar", () => {
     expect(badge?.textContent).toBe("\u{1F355}");
   });
 
-  it("has no badge when the status starts with a letter", () => {
+  it("shows a neutral badge when the status has no emoji, and says the availability", () => {
     user = { ...user, statusText: "Busy" };
+    usePresenceStore.setState({ presenceMap: { me: "AWAY" as never }, selfId: "me" });
     render(<RailFooter auditLog={false} />);
-    expect(button().querySelector("span[aria-hidden='true'].ring-2")).toBeNull();
-    expect(button()).toHaveAttribute("title", "alice · Busy");
+    expect(button().querySelector("span[aria-hidden='true'].ring-2")?.textContent).toBe(
+      "\u{1F4AC}",
+    );
+    expect(button()).toHaveAccessibleName("alice, Away \u00B7 Busy");
   });
 
   it("names the status and when it ends today", () => {
@@ -54,9 +57,8 @@ describe("RailFooter avatar", () => {
     end.setHours(23, 0, 0, 0);
     localStorage.setItem("rim_status_expires_at", end.toISOString());
     render(<RailFooter auditLog={false} />);
-    expect(button()).toHaveAttribute(
-      "title",
-      `alice · \u{1F355} Out for lunch · until ${formatTimeOfDay(end)}`,
+    expect(button()).toHaveAccessibleName(
+      `alice, Online \u00B7 \u{1F355} Out for lunch \u00B7 until ${formatTimeOfDay(end)}`,
     );
   });
 });
