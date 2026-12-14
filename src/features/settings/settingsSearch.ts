@@ -33,6 +33,13 @@ interface Word {
   folded: string;
 }
 
+interface Best {
+  score: number;
+  field: Field;
+  inside: boolean;
+  range?: [number, number];
+}
+
 interface Scored {
   score: number;
   labelMatches: [number, number][];
@@ -73,6 +80,8 @@ interface WordMatch {
   score: number;
   /** The folded range matched in the field word, when it is not a typo. */
   range?: [number, number];
+  /** Whether the query only matched inside the word, not at its start or as a typo of it. */
+  inside?: boolean;
 }
 
 /** How well the query word `q` matches the field word `w`, or null. */
@@ -81,9 +90,14 @@ function matchWord(q: string, w: string, kind: FieldKind, labelStart: boolean): 
   if (w.startsWith(q)) return { score: strong + (labelStart ? 1 : 0), range: [0, q.length] };
   if (q.length >= 4) {
     const at = w.indexOf(q);
-    if (at >= 0) return { score: 1, range: [at, at + q.length] };
+    if (at >= 0) return { score: 1, range: [at, at + q.length], inside: true };
   }
-  if (q.length >= 5 && (withinOneEdit(q, w) || withinOneEdit(q, w.slice(0, q.length)))) {
+  if (
+    q.length >= 5 &&
+    [q.length - 1, q.length, q.length + 1].some(
+      (length) => withinOneEdit(q, w) || withinOneEdit(q, w.slice(0, length)),
+    )
+  ) {
     return { score: kind === "label" ? 0.75 : 0.5 };
   }
   return null;
@@ -101,7 +115,7 @@ function score(
   let labelOrTabMatched = false;
   let keyword: string | undefined;
   for (const q of queryWords) {
-    let best: { score: number; field: Field; range?: [number, number] } | null = null;
+    let best: Best | null = null;
     for (const { field, words: fieldWords } of parsed) {
       fieldWords.forEach((word, index) => {
         const labelStart = field.kind === "label" && index === 0;
@@ -112,15 +126,17 @@ function score(
         best = {
           score: m.score,
           field,
+          inside: m.inside === true,
           range: m.range && [word.start + m.range[0], word.start + m.range[1]],
         };
       });
     }
     if (!best) return null;
-    const found = best as { score: number; field: Field; range?: [number, number] };
+    const found = best as Best;
     total += found.score;
-    if (found.field.kind === "keyword") keyword ??= found.field.text;
-    else labelOrTabMatched = true;
+    if (found.field.kind === "keyword") {
+      if (!found.inside) keyword ??= found.field.text;
+    } else labelOrTabMatched = true;
     if (found.field.kind === "label" && found.range) ranges.push(found.range);
   }
   const label = fields.find((field) => field.kind === "label");
@@ -156,10 +172,12 @@ function queryWords(query: string): string[] {
  *
  * @param query - What was typed; an empty or blank query finds nothing.
  * @param visibleTabs - The tabs offered now, as `visibleSettingsTabs` returns them.
+ * @param desktop - Whether this is the desktop app; sections only it has are left out otherwise.
  */
 export function searchSettings(
   query: string,
   visibleTabs: readonly SettingsTabEntry[],
+  desktop = true,
 ): SettingsSearchResult[] {
   const wordsTyped = queryWords(query);
   if (wordsTyped.length === 0) return [];
@@ -191,7 +209,7 @@ export function searchSettings(
   for (const anchor of SETTINGS_ANCHORS) {
     order += 1;
     const tab = offered.get(listedSettingsTab(anchor.tab));
-    if (!tab) continue;
+    if (!tab || (anchor.desktopOnly && !desktop)) continue;
     const scored = score(wordsTyped, fullQuery, [
       { kind: "label", text: anchor.label },
       { kind: "tabLabel", text: tab.label },

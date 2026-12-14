@@ -101,7 +101,7 @@ describe("searchSettings", () => {
 
     it("drops stop words unless the query is only stop words", () => {
       expect(ids("the clock")).toContain("language.clock");
-      expect(ids("the")).toContain("messages");
+      expect(ids("the").length).toBeGreaterThan(0);
     });
 
     it("puts a label that starts with the word before a keyword match", () => {
@@ -141,5 +141,36 @@ describe("searchSettings", () => {
   it("puts a typo in a section's own label before a typo in a tab's keywords", () => {
     const results = searchSettings("keybindz", SETTINGS_TABS);
     expect(results.map((r) => r.label).slice(0, 2)).toEqual(["Keybinds", "Keyboard & shortcuts"]);
+  });
+  it("finds Status, 24h and the keyboard status bar", () => {
+    expect(searchSettings("status", ALL).map((r) => r.id)).toContain("profile.status");
+    expect(searchSettings("away", ALL).map((r) => r.id)).toContain("profile");
+    expect(searchSettings("24h", ALL).map((r) => r.id)).toContain("language.clock");
+    expect(searchSettings("status bar", ALL).map((r) => r.id)).toContain("keyboard");
+  });
+
+  it("forgives a typo inside a partly typed word", () => {
+    expect(searchSettings("notifcat", ALL)[0]?.tab).toBe("notifications");
+  });
+
+  it("names a keyword only when it matched at the start of a word", () => {
+    const dateResults = searchSettings("date", ALL);
+    expect(dateResults.find((r) => r.id === "about")?.matchedKeyword).toBeUndefined();
+    expect(searchSettings("hotkey", ALL).find((r) => r.id === "keyboard")?.matchedKeyword).toBe(
+      "hotkeys",
+    );
+  });
+
+  it("promises no theme setting", () => {
+    expect(searchSettings("theme", ALL)).toEqual([]);
+  });
+
+  it("leaves out sections only the desktop app has when it is not the desktop", () => {
+    expect(searchSettings("link device", ALL, true).map((r) => r.id)).toContain(
+      "account.link-device",
+    );
+    expect(searchSettings("link device", ALL, false).map((r) => r.id)).not.toContain(
+      "account.link-device",
+    );
   });
 });

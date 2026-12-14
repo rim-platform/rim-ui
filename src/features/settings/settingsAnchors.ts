@@ -8,10 +8,18 @@ export interface SettingsAnchor {
   tab: SettingsTab;
   /** Other words people type for the section. */
   keywords?: readonly string[];
+  /** Whether the section exists only in the desktop app, so the web search leaves it out. */
+  desktopOnly?: true;
 }
 
 /** The sections of every settings tab worth finding by name, in tab order. */
 export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
+  {
+    id: "profile.status",
+    label: "Status",
+    tab: "profile",
+    keywords: ["away", "do not disturb", "presence", "availability", "emoji"],
+  },
   { id: "account.session", label: "Session", tab: "account", keywords: ["signed in", "device"] },
   {
     id: "account.devices",
@@ -33,6 +41,7 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
       "qr code",
       "pair",
     ],
+    desktopOnly: true,
   },
   {
     id: "account.sign-out",
@@ -51,12 +60,14 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     label: "Password",
     tab: "security",
     keywords: ["change password", "sign-in password"],
+    desktopOnly: true,
   },
   {
     id: "security.identity-key",
     label: "Identity key",
     tab: "security",
     keywords: ["replace key", "rotate", "copied key", "compromised"],
+    desktopOnly: true,
   },
   {
     id: "security.key-sign-in",
@@ -104,7 +115,7 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     id: "language.clock",
     label: "Clock",
     tab: "language",
-    keywords: ["time", "24 hour", "12 hour"],
+    keywords: ["time", "24 hour", "12 hour", "24h", "12h", "24-hour", "am pm"],
   },
   {
     id: "direct-messages.outside",
@@ -174,7 +185,7 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
   },
   {
     id: "keyboard.plugin-suggestions",
-    label: "Plugin Suggestions",
+    label: "Plugin suggestions",
     tab: "keyboard",
     keywords: ["plugin commands", "unbound", "suggested shortcuts"],
   },
@@ -196,6 +207,7 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     label: "Local process · this desktop",
     tab: "plugins",
     keywords: ["program", "native", "installed", "permissions"],
+    desktopOnly: true,
   },
   {
     id: "agents.your-agents",

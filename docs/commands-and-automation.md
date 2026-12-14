@@ -253,7 +253,7 @@ Composer, Message list and so on.
 - Bindings to plugin commands, to "Open \<panel\>" commands and to the app's own commands, such
   as Zen mode or the Vim switch, stay on this device and carry the **This device** tag. The rest
   are kept on the server and follow you to every device.
-- On the desktop, **Plugin Suggestions** lists the keys turned-on plugins suggest that are not
+- On the desktop, **Plugin suggestions** lists the keys turned-on plugins suggest that are not
   bound yet; **Assign** binds one on this device.
 
 **A shortcut to a place.** Hover a conversation in the list or a workspace in the rail, press

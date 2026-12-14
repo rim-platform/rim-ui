@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 
 // ─── Lean mocks: the provider only needs its keybinds and the dispatcher ──────
 
@@ -97,6 +97,8 @@ import { trackOpenDialog } from "../../../shared/ui/hostDialogs";
 import { useConfirmationModalStore } from "../../agent/state/confirmationModalStore";
 import { useAgentApprovalWarningStore } from "../../agents/state/useAgentApprovalWarningStore";
 import { OverlayPanel } from "../../../shell/components/OverlayPanel";
+import { SettingsSearch } from "../../settings/components/SettingsSearch";
+import { SETTINGS_TABS } from "../../settings/settingsTabs";
 
 const REFRESH = "plugin.chat.rim.k8s-pods.refresh";
 
@@ -502,6 +504,28 @@ describe("KeybindProvider with the default profile", () => {
       button.focus();
       expect(press(button, "Escape").defaultPrevented).toBe(false);
       expect(dispatchCommand).not.toHaveBeenCalled();
+    } finally {
+      shell.mainSurface = { kind: "conversation" };
+    }
+  });
+  it("clears the Settings search with Escape and closes Settings only once it is empty", () => {
+    const shell = useShellStore.getState() as unknown as { mainSurface: { kind: string } };
+    shell.mainSurface = { kind: "settings" };
+    try {
+      const { getByRole } = renderWith(<SettingsSearch visibleTabs={SETTINGS_TABS} />);
+      const input = getByRole("combobox", { name: "Search settings" }) as HTMLInputElement;
+      input.focus();
+      fireEvent.change(input, { target: { value: "clock" } });
+      let event!: KeyboardEvent;
+      act(() => {
+        event = press(input, "Escape");
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(dispatchCommand).not.toHaveBeenCalled();
+      expect(input.value).toBe("");
+
+      press(input, "Escape");
+      expect(dispatched()).toEqual(["workspace.close_panel"]);
     } finally {
       shell.mainSurface = { kind: "conversation" };
     }
