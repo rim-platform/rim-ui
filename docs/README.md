@@ -14,7 +14,7 @@ them.
 - `ai-agent.md`: the assistant built into the desktop app, and which one you need, the assistant
   or an agent: setting up a provider and key, using it, the plugin commands it may run, its
   confirmations, encrypted conversations, privacy and troubleshooting.
-- `agents.md`: connecting an AI agent such as Claude Code that runs on this computer: pairing,
+- `agents.md`: connecting an agent such as Claude Code that runs on this computer: pairing,
   what it can read, approving its posts, its record and runs, disconnecting, and what RIM can't
   promise.
 - `webhooks.md`: posting alerts from GitHub, Grafana or any service into a channel: making a

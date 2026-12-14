@@ -75,7 +75,7 @@ export function resolveEffectiveKeybinds(
 }
 
 /**
- * The keybinds Settings → Keybinds lists: every binding of this device, the user's app command
+ * The keybinds Settings → Keyboard & shortcuts lists: every binding of this device, the user's app command
  * bindings of the connected server (`homeApp`) and the user's and workspace's from the
  * workspace's server, each shown even when another holds its keys, then the defaults in force
  * (the active profile's, then the server's), each once and only where no binding above holds
@@ -106,7 +106,7 @@ export interface UnboundCommand {
 }
 
 /**
- * The commands Settings → Keybinds lists with no key: a default of theirs (the active
+ * The commands Settings → Keyboard & shortcuts lists with no key: a default of theirs (the active
  * profile's or the server's) lost its keys to a binding of this device, the user or the
  * workspace, and no listed binding runs them. `homeApp` is as {@link listedKeybinds} takes it. Each command once, in default order.
  */

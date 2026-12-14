@@ -39,8 +39,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Add an agent can add RIM to Claude Code's settings for you, after asking, keeping a backup of
   the file it changes.
 - Your status shows on your picture at the foot of the rail, with how long it lasts.
-- Settings has a search field: type what you're looking for and jump to it. Ctrl+F in Settings goes
-  to the field.
+- Settings has a search field: type what you're looking for and jump to it. It matches word by
+  word, puts the best matches first, forgives a small typo and shows what matched ("link device"
+  finds Link a device, "pasword" finds Password), and it finds every section of every tab, such as
+  Password and Identity key under Security. Ctrl+F in Settings goes to the field.
 - Projects in the desktop app: keep the workspaces, channels, folder and links of one piece of
   work together, and see what is new in all of them on one page. Open Projects from the workspace
   rail, under Home. A project stays on your device and reaches no server. Switch between
@@ -72,6 +74,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- The Browse plugins command says it installs from a link or the workspace registry, which is what Settings › Plugins does; folder and git installs are under Plugin development.
+
 - Add an agent lists its steps at the top with what you chose in each, explains the two ways an
   agent can run, shows only the setup of the tool you picked, and points to letting RIM start
   Claude Code when only the Claude app has it.
@@ -79,9 +83,6 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
   reads, and an unfinished setup stands out with a Remove button.
 - Your picture shows a badge for any status and its label says whether you're online; agents have their own icon.
-- Settings search finds every section of every tab, such as Password and Identity key under
-  Security.
-- Settings search matches word by word, puts the best matches first, forgives a small typo and shows what matched: "link device" finds Link a device, "pasword" finds Password.
 - Link a device moved from Settings › Security to Account & devices, beside the device list, and
   the settings search finds it, the password and the identity key.
 - Command titles are in sentence case, like the rest of the app; command ids are unchanged, so
@@ -111,7 +112,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   Settings tab points to the other.
 - Settings › Plugins and Bots show less text at once: the longer explanations sit under
   More about this.
-- Settings › Security, Workspace and Relay & identity show less text at once: the longer
+- Settings › Security and Workspace show less text at once: the longer
   explanations sit under More about this.
 - Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
   reads, when it was last used, and its actions. Installers, cloud agents and connection details

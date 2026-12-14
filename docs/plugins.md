@@ -255,7 +255,7 @@ Plugins names.
   command without asking each time. **Revoke all** on a plugin and **Revoke all grants** for
   every plugin take the approvals back. A plugin's row in Settings > Plugins has the same under
   "What the assistant and agents can do with it". Programs connected from outside are approved per
-  agent, in Settings > Agents ([Connect an AI agent](agents.md)).
+  agent, in Settings > Agents ([Connect an agent](agents.md)).
 
 ## Trust and permissions
 

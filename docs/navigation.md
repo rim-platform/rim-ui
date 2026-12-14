@@ -94,9 +94,29 @@ gestures and no bottom bar.
 | A webhook's format, and what a service sends to it | Edit format on the webhook's row in Settings > Bots & webhooks, or Custom in New webhook | none |
 | The conversation list, or the drawer in a narrow window | Menu button in the top bar of a narrow window | `workspace.toggle_sidebar` |
 
-Settings tabs, by group: You (Profile, Account, Security, Desktop, Contacts); Messaging
-(Messages, Direct messages, Notifications, History, Emoji); Shortcuts & automation (Keyboard,
-Keybinds, Commands, Macros, Pipelines, State); Tools & AI (Plugins, Assistant, Agents);
-Workspace (Workspace, Moderation, Bots & webhooks); Instance (Instance moderation); About. Some are
+Settings tabs, by group: You (Profile, Account & devices, Language & time, Security, Desktop,
+Contacts); Messaging (Messages, Direct messages, Notifications, History, Emoji); Shortcuts &
+automation (Keyboard & shortcuts, Commands, Macros, Pipelines); Tools & AI (Plugins, Assistant,
+Agents); Workspace (Workspace, Moderation, Bots & webhooks); Instance (Instance moderation);
+Advanced (State, Relay & identity, Plugin development), folded until opened; About. Some are
 shown only to a role, a server feature or the desktop app, as the Settings page decides;
 `src/shell/reachable.test.tsx` checks that every tab is listed for someone who may see it.
+
+### Settings search
+
+The field at the top of the Settings navigation (`settings.find`, **Find a setting**) finds a tab or
+a section of a tab, such as Password under Security. It matches word by word: every typed word must
+match the start of a word in the result's name, its tab's name or its keywords, so "notif sound"
+works; a word of four letters or more also matches inside a word, and one of five or more forgives a
+single typo. A result whose name is not what you typed says which keyword it matched, in the line
+under it. Results are ranked best first, an exact name above a partial one and a tab above a
+section, and at most 12 are listed. Arrow keys move through them, Enter opens the one marked, and
+the page scrolls to a section and highlights it.
+
+Choosing a section the page does not show, such as the identity-key backup on a device without
+the key, opens its tab and says that the section is not shown here and appears only where it applies.
+
+<kbd>Esc</kbd> in the field clears what you typed; with the field empty, <kbd>Esc</kbd> closes
+Settings as everywhere else. <kbd>Ctrl+F</kbd> in Settings does not open message search but moves
+to this field and selects its text (`workspace.search_in_channel` does this while Settings is the
+page shown).

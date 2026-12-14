@@ -157,6 +157,6 @@ For a bot that reads, reacts or answers, use the bot API in rim-server's
 ## Next
 
 - [Bots in the client](bots.md): how bots are marked, and everything in Settings > Bots & webhooks.
-- [Connect an AI agent](agents.md): letting a program on your computer read and post, with your
+- [Connect an agent](agents.md): letting a program on your computer read and post, with your
   approval.
 - [Commands and automation](commands-and-automation.md): pipelines that post as a bot.

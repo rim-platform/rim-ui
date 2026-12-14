@@ -88,7 +88,7 @@ Focusing the composer or a thread's reply box shows COMPOSE.
 
 ## Back from a direct message
 
-<kbd>Alt+ArrowLeft</kbd> (**Back to Workspace**) returns from a DM or group opened in a
+<kbd>Alt+ArrowLeft</kbd> (**Back to workspace**) returns from a DM or group opened in a
 workspace to that workspace and its conversation. On macOS a text field keeps Option+Arrow
 for word jumps, so press it outside the composer there.
 

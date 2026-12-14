@@ -107,8 +107,8 @@ Its badge counts unread messages before you open it. The rail shows once a works
 ## What do you want to do?
 
 Eight things people come to RIM for, each as a few steps. Every step uses the name the app shows;
-the page at the end of each task says more. The **Getting started** box on **Home** has a button
-for several of them.
+the page at the end of each task says more. The **Getting started** box on **Home** ticks off the first three steps (a workspace, an
+invite, a first message) and lists more to try.
 
 **Bring GitHub or Grafana alerts into a channel.** You need to be the workspace's Owner or a
 Moderator.
@@ -147,7 +147,7 @@ More: [Agents](agents.md).
 
 1. Open **Settings > Macros** and choose **New macro**.
 2. Give it a **Title** and add **Steps**, each a command with its arguments.
-3. Run it from the command palette (**Run Macro…**), with `/macro` in the composer, or from a
+3. Run it from the command palette (**Run macro…**), with `/macro` in the composer, or from a
    keybind or a Quick actions box on Home.
 
 More: [Macros](commands-and-automation.md#macros).
@@ -156,7 +156,7 @@ More: [Macros](commands-and-automation.md#macros).
 
 1. Make a bot in **Settings > Bots & webhooks** if the workspace has none.
 2. Open **Settings > Pipelines** and choose **New Pipeline**.
-3. Set the **Trigger** to Member Joined and add an action that posts as the bot in a channel, with
+3. Set the **Trigger** to Member joined and add an action that posts as the bot in a channel, with
    text such as "Welcome, {name}!". Only commands that need no confirmation run.
 
 More: [Pipelines](commands-and-automation.md#pipelines).
@@ -426,8 +426,7 @@ agents can read in it.
 
 **Agent sessions.** In the desktop app, an agent program such as Claude Code can be started from
 RIM in a folder you choose, and you direct it there. **Agent sessions** in the top bar lists the
-running ones, and the Agent sessions box on Home shows them with **New session**. See [Connect an
-AI agent](agents.md#sessions) for starting one and [Home](home.md) for the box.
+running ones, and the Agent sessions box on Home shows them with **New session**. See [Connect an agent](agents.md#sessions) for starting one and [Home](home.md) for the box.
 
 Right-click a workspace, a conversation or a section heading of the sidebar for its actions;
 the conversation's are also under **…** in its header.
@@ -438,7 +437,7 @@ The keys that matter on the first day, as a new device has them:
 |---|---|
 | <kbd>Ctrl+K</kbd> | Open the command palette |
 | <kbd>Ctrl+Shift+F</kbd> | Search the workspace |
-| <kbd>Ctrl+F</kbd> | Search in this conversation |
+| <kbd>Ctrl+F</kbd> | Search in this conversation; in Settings, go to the settings search |
 | <kbd>Ctrl+Shift+G</kbd> | New message |
 | <kbd>Ctrl+Shift+C</kbd> | Create a channel |
 | <kbd>Alt+ArrowUp</kbd>, <kbd>Alt+ArrowDown</kbd> | Previous or next conversation |
@@ -501,7 +500,7 @@ When a device is lost:
 ## Next
 
 - [Home](home.md): making Home your own.
-- [Connect an AI agent](agents.md): letting a program such as Claude Code read the channels you
+- [Connect an agent](agents.md): letting a program such as Claude Code read the channels you
   choose and post with your approval.
 - [Post alerts from other services](webhooks.md): GitHub, Grafana or any service posting into a
   channel.
