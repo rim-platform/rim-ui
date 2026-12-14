@@ -101,6 +101,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Creating a workspace from Home opens its first channel; Getting started ticks Say hello for any
+  message you send and is clearer to screen readers; Invite your team hides once someone is
+  invited.
 - Do not disturb is kept only when the status saved and also quiets plugin notifications; macOS shortcut hints in the channel header; Lenses show in channels that have them.
 - Long windows such as Add an agent scroll instead of cutting off their buttons on a small
   window, and Escape closes only the window on top.
