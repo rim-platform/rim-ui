@@ -393,6 +393,25 @@ describe("Composer — slow mode and timeouts", () => {
     await waitFor(() => expect(hasSaidHello("me")).toBe(true));
   });
 
+  it("notes that the account has said hello after a thread reply", async () => {
+    serve(makeConversation(), ServerMemberRoleGql.MEMBER, {
+      "mutation ReplyToMessage": () => ({ replyToMessage: { id: "m-2" } }),
+    });
+    localStorage.clear();
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <ThreadComposer
+          workspaceId="ws-1"
+          conversationId="conv-1"
+          thread={{ rootMessageId: "root-1", threadId: "t-1" }}
+        />
+      </QueryClientProvider>,
+    );
+    await send("hello");
+    await waitFor(() => expect(callsTo(requestMock, "mutation ReplyToMessage")).toHaveLength(1));
+    await waitFor(() => expect(hasSaidHello("me")).toBe(true));
+  });
+
   it("marks owners and moderators as exempt, without a countdown", async () => {
     serve(makeConversation({ slowModeSeconds: 60 }), ServerMemberRoleGql.MODERATOR, {
       "mutation SendMessage": () => ({ sendMessage: { id: "m-1" } }),
