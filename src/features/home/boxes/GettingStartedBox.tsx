@@ -1,5 +1,9 @@
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 
+import { Button } from "../../../shared/ui/Button";
+import { toast } from "../../../shared/toast/useToastStore";
+import type { MessagesPage } from "../../../core/types/messages";
 import { agentAvailable, commandOfferedHere } from "../../agent/agentAvailability";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
@@ -7,16 +11,17 @@ import { useCanManageBots } from "../../bots/availability";
 import { useKeybindLabel } from "../../commands/hooks/useKeybindLabel";
 import { OPEN_PROJECTS } from "../../commands/runtime/appCommands/projectCommandIds";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
-import { useWorkspaceInvites } from "../../settings/api/useWorkspaceInvites";
 import { settingsTabCommandId } from "../../settings/settingsTabs";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { usePublicJoinLink } from "../../workspaces/api/publicJoinLink";
 import { useMyServers } from "../../workspaces/api/useMyServers";
-import { useServerMembers } from "../../workspaces/api/useServerMembers";
 import { useWorkspaceCreationLimit } from "../../workspaces/hooks/useWorkspaceCreationLimit";
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
+import { useInviteSignals } from "../useWorkspaceInvited";
 import { hasSaidHello } from "../saidHello";
+import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
+import { useChannels } from "../../conversations/api/useChannels";
+import { openFirstChannel } from "../../workspaces/api/openFirstChannel";
 import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
 /** One more thing to try: what it is called, one muted line, and the command a click runs. */
@@ -41,6 +46,8 @@ const ADD_WORKSPACE_COMMAND_ID = "workspace.add";
 const INVITE_COMMAND_ID = "admin.invite_member";
 /** The command that connects an agent from the app. */
 const CONNECT_AGENT_COMMAND_ID = "agents.connect_agent";
+/** The Home page heading, which takes focus once this box is hidden. */
+const HOME_HEADING_SELECTOR = "h1";
 
 /** What the three steps of Getting started know about the person's progress. */
 export interface StartProgress {
@@ -68,6 +75,17 @@ export interface StartStep {
   done: boolean;
 }
 
+/** Whether a message of `userId` is in any timeline this session has loaded. */
+function hasLoadedMessageBy(
+  entries: [unknown, InfiniteData<MessagesPage> | undefined][],
+  userId: string | undefined,
+): boolean {
+  if (!userId) return false;
+  return entries.some(([, data]) =>
+    (data?.pages ?? []).some((page) => page.items.some((m) => m.authorId === userId)),
+  );
+}
+
 /** Reads the signals that tick the counted steps off, each from data the app already holds. */
 function useStartProgress(): StartProgress {
   const userId = useAuthStore((s) => s.session?.userId);
@@ -85,22 +103,25 @@ function useStartProgress(): StartProgress {
     : owner
       ? `You created ${owned[0]!.name}`
       : "Your workspace";
-  const invites = useWorkspaceInvites(ownedWorkspaceId, owner);
-  const link = usePublicJoinLink(ownedWorkspaceId, owner);
-  const members = useServerMembers(ownedWorkspaceId ?? undefined);
+  const { invited, pending: invitePending } = useInviteSignals(ownedWorkspaceId, owner);
+  const qc = useQueryClient();
+  const savedLayout = useHomeLayoutStore((s) => s.copy !== null);
   const { blocked } = useWorkspaceCreationLimit();
   const agentConnected = useConnectedAgentsStore((s) =>
     s.agents.some((agent) => agent.lastSeenAt !== undefined),
   );
 
-  const invited =
-    (invites.data?.pages ?? []).some((page) => page.items.length > 0) ||
-    link.data?.enabled === true ||
-    (members.data?.length ?? 0) > 1;
   const steps: StartStep[] = [{ id: "workspace", done: workspaces.length > 0 }];
   if (owner) steps.push({ id: "invite", done: invited });
-  steps.push({ id: "hello", done: hasSaidHello(userId) });
-  const loading = servers.isPending || (owner && (invites.isPending || members.isPending));
+  const hello =
+    hasSaidHello(userId) ||
+    savedLayout ||
+    hasLoadedMessageBy(
+      qc.getQueriesData<InfiniteData<MessagesPage>>({ queryKey: ["messages"] }),
+      userId,
+    );
+  steps.push({ id: "hello", done: hello });
+  const loading = servers.isPending || invitePending;
   return {
     loading,
     steps,
@@ -184,8 +205,16 @@ function tryRows(
 }
 
 const ROW_CLASS = "flex items-start gap-2 rounded-lg px-2 py-1.5";
-const ACTION_CLASS =
-  "shrink-0 rounded border border-rim-line px-2 py-0.5 text-xs text-rim-text transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent";
+const HINT_CLASS = "block text-[13px] text-rim-text-muted";
+
+/** A step's action: the shared secondary button. */
+function ActionButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <Button variant="secondary" size="sm" className="shrink-0" onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
 
 /** The tick or empty circle in front of a step. */
 function Check({ done }: { done: boolean }) {
@@ -194,8 +223,8 @@ function Check({ done }: { done: boolean }) {
       aria-hidden="true"
       className={
         done
-          ? "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rim-accent text-[10px] text-white"
-          : "mt-0.5 h-4 w-4 shrink-0 rounded-full border border-rim-line"
+          ? "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rim-accent text-[10px] text-rim-void"
+          : "mt-0.5 h-4 w-4 shrink-0 rounded-full border border-rim-text-faint"
       }
     >
       {done ? "✓" : null}
@@ -219,8 +248,13 @@ function StepRow({
     <li className={ROW_CLASS} data-done={done ? "true" : "false"}>
       <Check done={done} />
       <div className="min-w-0 flex-1">
-        <span className="block text-sm text-rim-text">{title}</span>
-        {hint && <span className="block text-xs text-rim-text-muted">{hint}</span>}
+        <span className="block text-sm text-rim-text">
+          <span className="sr-only">{done ? "Done: " : "To do: "}</span>
+          <span title={title} className="block truncate">
+            {title}
+          </span>
+        </span>
+        {hint && <span className={HINT_CLASS}>{hint}</span>}
       </div>
       {!done && action}
     </li>
@@ -237,6 +271,8 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const canManageBots = useCanManageBots(workspaceId);
   const searchKeystroke = useKeybindLabel(OPEN_SEARCH_COMMAND_ID) ?? DEFAULT_SEARCH_KEYSTROKE;
+  const channels = useChannels(workspaceId ?? undefined);
+  const firstChannel = channels.data?.items.find((c) => !c.archivedAt);
   const progress = useStartProgress();
   const desktop = agentAvailable();
   const byId = new Map(progress.steps.map((step) => [step.id, step.done]));
@@ -244,7 +280,7 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-rim-text-muted">
+      <p className="text-[13px] text-rim-text-muted">
         {progress.done} of {progress.total} done
       </p>
       <ul className="space-y-1" aria-label="Getting started">
@@ -258,13 +294,9 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
           }
           action={
             progress.creationBlocked ? undefined : (
-              <button
-                type="button"
-                className={ACTION_CLASS}
-                onClick={() => void runCommandFromClick(ADD_WORKSPACE_COMMAND_ID)}
-              >
+              <ActionButton onClick={() => void runCommandFromClick(ADD_WORKSPACE_COMMAND_ID)}>
                 Create a workspace
-              </button>
+              </ActionButton>
             )
           }
         />
@@ -274,9 +306,7 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
             title="Invite your team"
             hint="Send an invite or share a join link"
             action={
-              <button
-                type="button"
-                className={ACTION_CLASS}
+              <ActionButton
                 onClick={() =>
                   void runCommandFromClick(INVITE_COMMAND_ID, {
                     server_id: progress.ownedWorkspaceId,
@@ -284,7 +314,7 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
                 }
               >
                 Invite people
-              </button>
+              </ActionButton>
             }
           />
         )}
@@ -292,6 +322,13 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
           done={byId.get("hello") === true}
           title="Say hello"
           hint="Post a message in any channel."
+          action={
+            workspaceId && firstChannel ? (
+              <ActionButton onClick={() => void openFirstChannel(workspaceId, { force: true })}>
+                Open #{firstChannel.title}
+              </ActionButton>
+            ) : undefined
+          }
         />
       </ul>
       {desktop && (
@@ -300,7 +337,7 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
           aria-label="Optional"
           className="rounded-lg border border-dashed border-rim-line px-3 py-2"
         >
-          <p className="text-xs text-rim-text-muted">Optional</p>
+          <p className="text-[13px] text-rim-text-muted">Optional</p>
           <div className="mt-1 flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <span className="block text-sm text-rim-text">
@@ -309,25 +346,21 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
                   : "Give your coding agent your team's context"}
               </span>
               {!progress.agentConnected && (
-                <span className="block text-xs text-rim-text-muted">
+                <span className={HINT_CLASS}>
                   Connect Claude Code or another agent, then ask it about a channel
                 </span>
               )}
             </div>
             {!progress.agentConnected && (
-              <button
-                type="button"
-                className={ACTION_CLASS}
-                onClick={() => void runCommandFromClick(CONNECT_AGENT_COMMAND_ID)}
-              >
-                Set up an agent
-              </button>
+              <ActionButton onClick={() => void runCommandFromClick(CONNECT_AGENT_COMMAND_ID)}>
+                Add an agent
+              </ActionButton>
             )}
           </div>
         </div>
       )}
       <details className="group">
-        <summary className="cursor-pointer text-xs text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent">
+        <summary className="cursor-pointer text-[13px] text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent">
           More to try
         </summary>
         <ul className="mt-1 space-y-1" aria-label="More to try">
@@ -340,7 +373,7 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
                   className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
                 >
                   <span className="text-sm text-rim-text">{row.title}</span>
-                  <span className="text-xs text-rim-text-muted">
+                  <span className="text-[13px] text-rim-text-muted">
                     {row.hint}
                     {row.keystroke && (
                       <span className="max-[399px]:hidden"> ({keystrokeLabel(row.keystroke)})</span>
@@ -353,14 +386,17 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
         </ul>
       </details>
       {onDone && (
-        <button
-          type="button"
-          onClick={onDone}
-          title="Hidden. Edit Home brings it back."
-          className="rounded border border-rim-line px-2 py-0.5 text-xs text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            onDone();
+            toast.info("Getting started is hidden. Edit Home brings it back.");
+            document.querySelector<HTMLElement>(HOME_HEADING_SELECTOR)?.focus();
+          }}
         >
           I&apos;m done with this
-        </button>
+        </Button>
       )}
     </div>
   );

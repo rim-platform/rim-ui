@@ -105,6 +105,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Settings search: Escape in the search field and in the workspace name field no longer closes
   Settings while there is something to clear, a result that cannot be shown here now says so, and the field works with a screen
   reader (result count, the opened section takes focus).
+- Creating a workspace from Home opens its first channel; Getting started ticks Say hello for any
+  message you send and is clearer to screen readers; Invite your team hides once someone is
+  invited.
 - Do not disturb is kept only when the status saved and also quiets plugin notifications; macOS shortcut hints in the channel header; Lenses show in channels that have them.
 - Long windows such as Add an agent scroll instead of cutting off their buttons on a small
   window, and Escape closes only the window on top.

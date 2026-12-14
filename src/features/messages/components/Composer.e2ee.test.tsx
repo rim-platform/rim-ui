@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createTestQueryClient } from "../../../test/utils";
 import { ServerMemberRoleGql } from "../../../core/graphql/generated/schema-types";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { hasSaidHello } from "../../home/saidHello";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useReplyTargetStore } from "../state/useReplyTargetStore";
 import {
@@ -95,6 +96,17 @@ describe("Composer in an encrypted conversation", () => {
     expect(draft.author).toMatchObject({ id: "me", principalId: "rimp1_me" });
     expect(draft.threadRootId).toBeUndefined();
     expect(requested("mutation SendMessage")).toBe(false);
+  });
+
+  it("notes that the account has said hello after an encrypted send", async () => {
+    localStorage.clear();
+    renderComposer(null);
+    await waitFor(() => expect(requestMock).toHaveBeenCalled());
+    const textbox = await screen.findByRole("textbox");
+    fireEvent.change(textbox, { target: { value: "hi" } });
+    fireEvent.submit(textbox.closest("form")!);
+    await waitFor(() => expect(sendEncrypted).toHaveBeenCalled());
+    await waitFor(() => expect(hasSaidHello("me")).toBe(true));
   });
 
   it("sends a command line as an encrypted message after Esc closes the command list", async () => {
