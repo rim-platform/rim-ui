@@ -463,7 +463,7 @@ describe("AgentsSettings", () => {
       expect(
         screen.queryByRole("button", { name: "Choose what Cursor reads" }),
       ).not.toBeInTheDocument();
-      expect(await menuOf("Cursor")).toEqual(["Disconnect"]);
+      expect(await menuOf("Cursor")).toEqual(["Rename…", "Remove"]);
       await user.keyboard("{Escape}");
 
       await user.click(screen.getByRole("button", { name: "Finish setting up Cursor" }));
@@ -473,6 +473,90 @@ describe("AgentsSettings", () => {
       expect(useConnectedAgentsStore.getState().agents).toHaveLength(1);
       expect(agent.id).toBe(pending.id);
       expect(agent.tokenHash).not.toBe(pending.tokenHash);
+    });
+  });
+
+  describe("renaming and unfinished setups", () => {
+    it("renames an agent started outside RIM from its menu", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Rename…" }));
+      const dialog = screen.getByRole("dialog", { name: "Rename agent" });
+      const field = within(dialog).getByRole("textbox", { name: "Name" });
+      await user.clear(field);
+      await user.type(field, "Claude Code (work)");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      expect(screen.queryByRole("dialog", { name: "Rename agent" })).not.toBeInTheDocument();
+      expect(useConnectedAgentsStore.getState().agents[0].name).toBe("Claude Code (work)");
+    });
+
+    it("renames the program with its agent, and refuses a name with nothing visible", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Rename…" }));
+      const dialog = screen.getByRole("dialog", { name: "Rename agent" });
+      const field = within(dialog).getByRole("textbox", { name: "Name" });
+      await user.clear(field);
+      await user.type(field, "   ");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      expect(within(dialog).getByRole("alert")).toHaveTextContent("at least one visible character");
+      expect(useConnectedAgentsStore.getState().agents[0].name).toBe("Claude Code");
+      await user.clear(field);
+      await user.type(field, "Reviewer");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(useAgentProgramsStore.getState().profiles[0].name).toBe("Reviewer"),
+      );
+      expect(useConnectedAgentsStore.getState().agents[0].name).toBe("Reviewer");
+    });
+
+    it("shows an unfinished setup in the warm style with a visible Remove that says the token stops working", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [{ ...AGENT, name: "Cursor", setupPending: true }],
+      });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      expect(rows()[0].firstElementChild).toHaveClass("border-rim-card-failed-line");
+      expect(within(rows()[0]).getByText("Setup not finished")).toHaveClass("text-rim-warm");
+      await user.click(screen.getByRole("button", { name: "Remove Cursor" }));
+      const dialog = screen.getByRole("dialog", { name: "Remove Cursor?" });
+      expect(dialog).toHaveTextContent("Its token stops working.");
+      await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+    });
+  });
+
+  describe("the add button", () => {
+    it("is the page's primary button in the header, and Start a session is secondary", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/usr/bin/claude-agent-acp" };
+      await renderedSwitch();
+      const add = screen.getByRole("button", { name: "Add an agent" });
+      expect(add.closest("li")).toBeNull();
+      expect(add).toHaveClass("bg-rim-text");
+      const start = await screen.findByRole("button", { name: "Start a session with Claude Code" });
+      expect(start).not.toHaveClass("bg-rim-text");
+    });
+
+    it("says before anything else that agents read only what is chosen, and where it goes", async () => {
+      await renderedSwitch();
+      expect(
+        screen.getByText(
+          "Agents read only what you choose. What they read goes to their model provider.",
+        ),
+      ).toBeVisible();
+    });
+
+    it("offers it in the empty state", async () => {
+      await renderedSwitch();
+      expect(screen.getByText(EMPTY)).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Add an agent" })).toHaveLength(1);
     });
   });
 
@@ -703,6 +787,7 @@ describe("AgentsSettings", () => {
           "What it was given",
           "Its runs",
           "Sign in",
+          "Rename…",
           "Edit program…",
           "Remove",
         ]);
@@ -718,6 +803,7 @@ describe("AgentsSettings", () => {
       expect(await menuOf("Claude Code")).toEqual([
         "What it was given",
         "Its runs",
+        "Rename…",
         "Edit program…",
         "Remove",
       ]);
@@ -726,7 +812,12 @@ describe("AgentsSettings", () => {
     it("offers an agent started outside RIM its record, runs and Disconnect", async () => {
       useConnectedAgentsStore.setState({ agents: [AGENT] });
       await renderedSwitch();
-      expect(await menuOf("Claude Code")).toEqual(["What it was given", "Its runs", "Disconnect"]);
+      expect(await menuOf("Claude Code")).toEqual([
+        "What it was given",
+        "Its runs",
+        "Rename…",
+        "Disconnect",
+      ]);
     });
 
     it("opens what it reads, its record and its runs for that agent", async () => {
@@ -916,7 +1007,7 @@ describe("AgentsSettings", () => {
       await user.click(screen.getByRole("button", { name: /^Claude Code/ }));
       for (const [name, kind] of [
         ["Disconnect Claude Code", "disconnect"],
-        ["Choose what Claude Code can read", "chooseReads"],
+        ["Choose what it reads", "chooseReads"],
         ["Choose the commands of Claude Code", "choosePlugins"],
         ["What Claude Code was given", "record"],
         ["Runs of Claude Code", "runs"],

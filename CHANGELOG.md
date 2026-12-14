@@ -24,6 +24,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Rename an agent from its ⋯ menu.
 - Settings › Agents has a Start a session button on each agent RIM runs, opening the start window
   with that agent chosen.
 - Getting started's More to try offers Projects where the app has them: "Keep a piece of work
@@ -56,6 +57,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Add an agent lists its steps at the top with what you chose in each, explains the two ways an
   agent can run, shows only the setup of the tool you picked, and points to letting RIM start
   Claude Code when only the Claude app has it.
+- Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
+  reads, and an unfinished setup stands out with a Remove button.
 - Your picture shows a badge for any status and its label says whether you're online; agents have their own icon.
 - Settings search finds every section of every tab, such as Password and Identity key under
   Security.
