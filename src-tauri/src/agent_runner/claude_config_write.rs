@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use url::Url;
 
 use super::claude_settings::{config_dir_from_env, global_settings_path, is_bridge, MAX_FILE};
 
@@ -35,17 +34,18 @@ pub struct ClaudeCodeProbe {
     config_path: Option<String>,
     /// Whether that file is there.
     config_exists: bool,
-    /// The `rim` server already in it, when it has one with an address.
+    /// The `rim` server already in it, whatever kind of server it is.
     rim_entry: Option<RimEntry>,
     /// `false` when the file is there but could not be read or is not a JSON object.
     readable: bool,
 }
 
-/// The `rim` server in Claude Code's settings, as far as it is read: its address.
+/// The `rim` server in Claude Code's settings, as far as it is read: its address, `None` when it
+/// has no string `url`, such as a server RIM's agent bridge did not write.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RimEntry {
-    url: String,
+    url: Option<String>,
 }
 
 /// Where the `rim` server was written, and the copy of the old file, when there was one.
@@ -107,17 +107,12 @@ fn parse_object(bytes: &[u8]) -> Option<Map<String, Value>> {
     }
 }
 
-/// The `rim` server's address in `settings`, when it is an object with a string `url`.
+/// The `rim` server in `settings`, when `mcpServers` has one, with its `url` when that is a
+/// string.
 fn rim_entry_of(settings: &Map<String, Value>) -> Option<RimEntry> {
-    let url = settings
-        .get("mcpServers")?
-        .get(SERVER_NAME)?
-        .as_object()?
-        .get("url")?
-        .as_str()?;
-    Some(RimEntry {
-        url: url.to_owned(),
-    })
+    let entry = settings.get("mcpServers")?.as_object()?.get(SERVER_NAME)?;
+    let url = entry.get("url").and_then(Value::as_str).map(str::to_owned);
+    Some(RimEntry { url })
 }
 
 /// What RIM finds of Claude Code's settings for `home` and `config_dir`, with `cli_found` as the
@@ -163,19 +158,21 @@ pub(crate) fn probe_in(
     }
 }
 
-/// Checks that `url` is the bridge's MCP endpoint, `http://127.0.0.1:<port>/mcp`, and that
-/// `token` is an agent token: [`TOKEN_PREFIX`] and URL-safe characters only.
+/// Checks that `url` is the bridge's MCP endpoint, `http://127.0.0.1:<port>/mcp` with the port
+/// the bridge listens on, `bridge_port`, and that `token` is an agent token: [`TOKEN_PREFIX`]
+/// and URL-safe characters only.
 ///
 /// # Errors
 ///
-/// A sentence saying which of the two is wrong.
-pub(crate) fn check_entry(url: &str, token: &str) -> Result<(), String> {
-    let bridge = Url::parse(url).ok().and_then(|parsed| {
-        let port = parsed.port()?;
-        let exact = format!("http://127.0.0.1:{port}/mcp");
-        (url == exact && is_bridge(url, port)).then_some(())
-    });
-    if bridge.is_none() {
+/// A sentence saying that the bridge is not listening, or which of the two is wrong.
+pub(crate) fn check_entry(url: &str, token: &str, bridge_port: Option<u16>) -> Result<(), String> {
+    let Some(port) = bridge_port else {
+        return Err(
+            "RIM's agent bridge isn't listening, so Claude Code couldn't reach it.".to_owned(),
+        );
+    };
+    let exact = format!("http://127.0.0.1:{port}/mcp");
+    if url != exact || !is_bridge(url, port) {
         return Err("That isn't the address of RIM's agent bridge on this computer.".to_owned());
     }
     let rest = token.strip_prefix(TOKEN_PREFIX).unwrap_or_default();
@@ -593,7 +590,7 @@ mod tests {
         assert_eq!(
             probe.rim_entry,
             Some(RimEntry {
-                url: URL.to_owned()
+                url: Some(URL.to_owned())
             })
         );
     }
@@ -640,15 +637,25 @@ mod tests {
         assert_eq!(
             probe.rim_entry,
             Some(RimEntry {
-                url: URL.to_owned()
+                url: Some(URL.to_owned())
             })
         );
         let answer = serde_json::to_string(&probe).unwrap();
         assert!(!answer.contains(TOKEN));
         assert!(!answer.contains("Bearer"));
 
-        fs::write(&path, r#"{"mcpServers":{"rim":{"command":"x"}}}"#).unwrap();
-        assert_eq!(probe_in(Some(home.path()), None, true).rim_entry, None);
+        for other in [
+            r#"{"mcpServers":{"rim":{"command":"x"}}}"#,
+            r#"{"mcpServers":{"rim":{"httpUrl":"http://127.0.0.1:47999/mcp"}}}"#,
+            r#"{"mcpServers":{"rim":"x"}}"#,
+        ] {
+            fs::write(&path, other).unwrap();
+            assert_eq!(
+                probe_in(Some(home.path()), None, true).rim_entry,
+                Some(RimEntry { url: None }),
+                "{other}"
+            );
+        }
 
         fs::write(&path, "not json").unwrap();
         assert_eq!(
@@ -674,7 +681,11 @@ mod tests {
 
     #[test]
     fn accepts_only_the_bridge_address_and_an_agent_token() {
-        assert!(check_entry(URL, TOKEN).is_ok());
+        const PORT: Option<u16> = Some(47999);
+        assert!(check_entry(URL, TOKEN, PORT).is_ok());
+        assert!(check_entry(URL, TOKEN, Some(47821)).is_err());
+        assert!(check_entry("http://127.0.0.1:47821/mcp", TOKEN, PORT).is_err());
+        assert!(check_entry(URL, TOKEN, None).is_err());
         for url in [
             "http://localhost:47999/mcp",
             "http://[::1]:47999/mcp",
@@ -687,7 +698,7 @@ mod tests {
             "http://example.com:47999/mcp",
             " http://127.0.0.1:47999/mcp",
         ] {
-            assert!(check_entry(url, TOKEN).is_err(), "{url}");
+            assert!(check_entry(url, TOKEN, PORT).is_err(), "{url}");
         }
         for token in [
             "",
@@ -698,10 +709,10 @@ mod tests {
             "rimagent_ab\"cd",
             "Bearer rimagent_abcd",
         ] {
-            assert!(check_entry(URL, token).is_err(), "{token:?}");
+            assert!(check_entry(URL, token, PORT).is_err(), "{token:?}");
         }
         let long = format!("rimagent_{}", "a".repeat(MAX_TOKEN));
-        assert!(check_entry(URL, &long).is_err());
+        assert!(check_entry(URL, &long, PORT).is_err());
     }
 
     #[test]

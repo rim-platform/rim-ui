@@ -194,6 +194,20 @@ function probeResult(overrides: Partial<ClaudeCodeProbe> = {}): ClaudeCodeProbe 
   };
 }
 
+/** The list of the window's steps. */
+function stepList() {
+  return within(dialog()).getByRole("list", { name: "Steps" });
+}
+
+/** The step the list marks as the current one. */
+function currentStep() {
+  const current = within(stepList())
+    .getAllByRole("listitem")
+    .filter((item) => item.getAttribute("aria-current") === "step");
+  expect(current).toHaveLength(1);
+  return current[0];
+}
+
 /** The "Do it by hand" section of the Connect step. */
 function byHand(): HTMLDetailsElement {
   const details = within(dialog()).getByText("Do it by hand").closest("details");
@@ -273,9 +287,18 @@ describe("AddAgentWizard", () => {
     await pickTool(user, "Claude Code");
 
     expect(dialog()).toHaveTextContent("Step 2 of 5");
+    expect(currentStep()).toHaveTextContent("2 How it runs");
+    expect(stepList()).toHaveTextContent("1 Tool · Claude Code");
+    expect(stepList()).toHaveTextContent("3 Connect4 Access5 Done");
     expect(within(dialog()).getByRole("radio", { name: /RIM starts it/ })).toBeChecked();
     expect(dialog()).toHaveTextContent(
-      "Installs it if missing, then signs in. No token, no terminal.",
+      "RIM installs Claude Code, you sign in once, and its sessions open right here in RIM. No token, no terminal.",
+    );
+    expect(dialog()).toHaveTextContent(
+      "You keep using Claude Code in your terminal. RIM gives it a token and can add it to Claude Code's settings for you.",
+    );
+    expect(dialog()).toHaveTextContent(
+      "Nothing is shared yet. You choose what it can read in step 4.",
     );
     await next(user);
 
@@ -299,6 +322,9 @@ describe("AddAgentWizard", () => {
     });
 
     expect(dialog()).toHaveTextContent("Step 5 of 5");
+    expect(currentStep()).toHaveTextContent("5 Done");
+    expect(stepList()).toHaveTextContent("2 How it runs · RIM starts it");
+    expect(stepList()).toHaveTextContent("4 Access · 1 channel");
     expect(dialog()).toHaveTextContent("How it runsRIM starts it");
     expect(dialog()).toHaveTextContent("What it reads1 channel granted");
     expect(
@@ -339,10 +365,8 @@ describe("AddAgentWizard", () => {
 
     const token = await shownToken(user);
     expect(token).toMatch(TOKEN_SHAPE);
-    expect(within(dialog()).getByRole("tab", { name: "Codex" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(within(dialog()).queryByRole("tablist")).toBeNull();
+    expect(within(dialog()).getByLabelText("Codex setup")).toBeInTheDocument();
     expect(within(dialog()).getByLabelText("Address")).toHaveTextContent(
       "http://127.0.0.1:47999/mcp",
     );
@@ -366,6 +390,18 @@ describe("AddAgentWizard", () => {
     expect(agents()[0].setupPending).toBeUndefined();
     await user.click(within(dialog()).getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows every tool's setup only for Other (MCP)", async () => {
+    const user = userEvent.setup();
+    open();
+    await pickTool(user, "Other \\(MCP\\)");
+    await shownToken(user);
+    expect(within(dialog()).getByRole("tab", { name: "Generic" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(dialog()).getByRole("tab", { name: "Codex" })).toBeInTheDocument();
   });
 
   it("skips How it runs for a tool RIM can't start", async () => {
@@ -407,6 +443,52 @@ describe("AddAgentWizard", () => {
         await within(dialog()).findByText(/RIM could not start listening: address in use/),
       ).toBeInTheDocument();
       expect(within(dialog()).queryByLabelText("Token")).toBeNull();
+      expect(agents()).toEqual([]);
+    });
+
+    it("removes the agent it added when its token was never shown", async () => {
+      const user = userEvent.setup();
+      open();
+      await pickTool(user, "Cursor");
+      await within(dialog()).findByLabelText("Token");
+      expect(agents()).toHaveLength(1);
+      expect(dialog()).not.toHaveTextContent("Closing keeps it");
+      await user.click(within(dialog()).getByRole("button", { name: "Back" }));
+      expect(agents()).toEqual([]);
+
+      await next(user);
+      await within(dialog()).findByLabelText("Token");
+      expect(agents()).toHaveLength(1);
+      await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(agents()).toEqual([]);
+    });
+
+    it("keeps the agent once its token was copied", async () => {
+      const user = userEvent.setup();
+      open();
+      await pickTool(user, "Cursor");
+      await within(dialog()).findByLabelText("Token");
+      await user.click(within(dialog()).getByRole("button", { name: "Copy Cursor setup" }));
+      expect(dialog()).toHaveTextContent(
+        "Closing keeps it as Setup not finished in Settings › Agents, where you can finish or remove it.",
+      );
+      await user.keyboard("{Escape}");
+      expect(agents()).toMatchObject([{ name: "Cursor", setupPending: true }]);
+    });
+
+    it("removes the agent it added when the person goes back and lets RIM start it", async () => {
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(agents()).toHaveLength(1);
+      await user.click(within(dialog()).getByRole("button", { name: "Back" }));
+      expect(agents()).toEqual([]);
+      await user.click(within(dialog()).getByRole("radio", { name: /RIM starts it/ }));
+      await next(user);
+      expect(
+        await within(dialog()).findByRole("button", { name: "Install Claude Code" }),
+      ).toBeInTheDocument();
       expect(agents()).toEqual([]);
     });
 
@@ -490,8 +572,14 @@ describe("AddAgentWizard", () => {
     expect(agents()[0].grants).toEqual({});
     expect(agents()[0].scopeChangedAt).toBeUndefined();
     expect(dialog()).toHaveTextContent("What it readsCan't read anything yet");
-    expect(dialog()).toHaveTextContent("Cursor is connected, but it can't read any channels yet.");
+    expect(stepList()).toHaveTextContent("3 Access · Nothing yet");
+    expect(dialog()).toHaveTextContent(
+      "Cursor can't read any channels yet. Choose what it reads now or later in Settings › Agents.",
+    );
+    expect(dialog()).not.toHaveTextContent("is connected");
     expect(dialog()).not.toHaveTextContent("Open Cursor where you use it");
+    act(() => useConnectedAgentsStore.getState().touch(agents()[0].id, new Date().toISOString()));
+    expect(dialog()).toHaveTextContent("Cursor is connected, but it can't read any channels yet.");
     await user.click(within(dialog()).getByRole("button", { name: "Choose what it reads" }));
     expect(onClose).toHaveBeenCalled();
     expect(onChooseReads).toHaveBeenCalledWith(agents()[0].id);
@@ -523,6 +611,8 @@ describe("AddAgentWizard", () => {
       expect(
         await within(dialog()).findByText(
           `Found Claude Code's command line and its settings, ${CONFIG}.`,
+          {},
+          { timeout: 4000 },
         ),
       ).toBeInTheDocument();
       expect(dialog()).toHaveTextContent(
@@ -530,6 +620,9 @@ describe("AddAgentWizard", () => {
       );
       expect(byHand().open).toBe(false);
       expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
+      const waitless = within(dialog()).getByRole("button", { name: "Continue without waiting" });
+      expect(waitless).toBeEnabled();
+      expect(within(dialog()).queryByRole("button", { name: "Continue" })).toBeNull();
       const token = await shownToken(user);
 
       await user.click(
@@ -543,19 +636,112 @@ describe("AddAgentWizard", () => {
       expect(
         await within(dialog()).findByText(
           `Added rim to ${CONFIG}. A copy of the old file is ${BACKUP}.`,
+          {},
+          { timeout: 4000 },
         ),
       ).toBeInTheDocument();
       expect(dialog()).toHaveTextContent(
         "Now start or restart Claude Code; a session that's already open won't see it.",
       );
-      expect(dialog()).toHaveTextContent("Waiting for Claude Code… 0:00");
+      expect(dialog()).toHaveTextContent(/Waiting for Claude Code… 0:0\d/);
+      expect(
+        within(dialog()).getByRole("button", { name: "Continue without waiting" }),
+      ).toBeInTheDocument();
       expect(mocks.claudeCodeProbe).toHaveBeenCalledTimes(1);
 
       const [agent] = agents();
       act(() => useConnectedAgentsStore.getState().touch(agent.id, new Date().toISOString()));
+      const heading = await within(dialog()).findByRole(
+        "heading",
+        {
+          name: "What can Claude Code read?",
+        },
+        { timeout: 4000 },
+      );
+      expect(heading).toHaveAttribute("title", "What can Claude Code read?");
+      expect(within(dialog()).getByText("Claude Code is connected.")).toHaveAttribute(
+        "role",
+        "status",
+      );
+      expect(currentStep()).toHaveTextContent("4 Access");
+    });
+
+    it("gives the connected Claude Code agent a new token on Update, adding no other", async () => {
+      const address = "http://127.0.0.1:47999/mcp";
+      const grants = { w1: { all: false, channelIds: ["c2"] } };
+      const older: ConnectedAgent = {
+        ...RIM_AGENT,
+        id: "agent-older",
+        tokenHash: "hash-older",
+        lastSeenAt: "2026-12-01T10:00:00.000Z",
+      };
+      const latest: ConnectedAgent = {
+        ...RIM_AGENT,
+        id: "agent-latest",
+        tokenHash: "hash-latest",
+        grants,
+        lastSeenAt: "2026-12-13T10:00:00.000Z",
+      };
+      // RIM starts this one, so its token is the profile's and must not change.
+      const started: ConnectedAgent = { ...RIM_AGENT, lastSeenAt: "2026-12-14T09:00:00.000Z" };
+      useConnectedAgentsStore.setState({ agents: [older, latest, started] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      mocks.claudeCodeProbe.mockResolvedValue(probeResult({ rimEntry: { url: address } }));
+      mocks.claudeCodeAddRim.mockResolvedValue({ configPath: CONFIG, backupPath: BACKUP });
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(agents()).toHaveLength(4);
+      expect(
+        await within(dialog()).findByText(
+          `Claude Code already has a rim server (${address}). Updating it gives Claude Code a new token; it keeps what it can read.`,
+        ),
+      ).toBeInTheDocument();
+      await user.click(within(dialog()).getByRole("button", { name: "Update it" }));
+      expect(
+        await within(dialog()).findByText(
+          `Updated rim in ${CONFIG}. A copy of the old file is ${BACKUP}.`,
+        ),
+      ).toBeInTheDocument();
+
+      expect(agents().map((agent) => agent.id)).toEqual([older.id, latest.id, started.id]);
+      const written = mocks.claudeCodeAddRim.mock.calls[0];
+      expect(written[0]).toBe(address);
+      expect(written[2]).toBe(true);
+      const updated = agents()[1];
+      expect(updated).toMatchObject({ grants, setupPending: true });
+      expect(updated.tokenHash).toBe(await sha256Base64Url(written[1] as string));
+      expect(agents()[0]).toEqual(older);
+      expect(agents()[2]).toEqual(started);
+
+      act(() => useConnectedAgentsStore.getState().touch(latest.id, new Date().toISOString()));
       expect(
         await within(dialog()).findByRole("heading", { name: "What can Claude Code read?" }),
       ).toBeInTheDocument();
+      expect(await within(dialog()).findByRole("checkbox", { name: /engineering/ })).toBeChecked();
+      expect(agents()).toHaveLength(3);
+    });
+
+    it("offers to update a server called rim that has no address", async () => {
+      mocks.claudeCodeProbe.mockResolvedValue(probeResult({ rimEntry: { url: null } }));
+      mocks.claudeCodeAddRim.mockResolvedValue({ configPath: CONFIG, backupPath: BACKUP });
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      expect(
+        await within(dialog()).findByText(
+          "Claude Code already has a server called rim that isn't RIM's. Updating it replaces that server.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog()).queryByRole("button", { name: "Add it to Claude Code for me" }),
+      ).toBeNull();
+      await user.click(within(dialog()).getByRole("button", { name: "Update it" }));
+      expect(mocks.claudeCodeAddRim).toHaveBeenCalledWith(
+        "http://127.0.0.1:47999/mcp",
+        expect.stringMatching(TOKEN_SHAPE),
+        true,
+      );
     });
 
     it("says when Claude Code hasn't connected after two minutes, and checks again", async () => {
@@ -652,19 +838,26 @@ describe("AddAgentWizard", () => {
       expect(byHand().open).toBe(true);
     });
 
-    it("offers it when only the settings file is found", async () => {
+    it("points to RIM starts it when only the settings file is found", async () => {
       mocks.claudeCodeProbe.mockResolvedValue(probeResult({ cliFound: false }));
       const user = userEvent.setup();
       open();
       await selfClaudeCode(user);
       expect(
         await within(dialog()).findByText(
-          `Found Claude Code's settings, ${CONFIG}, but not its command line.`,
+          "RIM didn't find Claude Code's command line. If you use Claude Code inside the Claude app, choose RIM starts it instead.",
         ),
       ).toBeInTheDocument();
+      expect(within(dialog()).queryByRole("button", { name: /Add it|Update it/ })).toBeNull();
+      expect(byHand().open).toBe(true);
+      expect(within(dialog()).getByRole("button", { name: "Continue" })).toBeEnabled();
+      expect(agents()).toHaveLength(1);
+
+      await user.click(within(dialog()).getByRole("button", { name: "Let RIM start it" }));
       expect(
-        within(dialog()).getByRole("button", { name: "Add it to Claude Code for me" }),
+        await within(dialog()).findByRole("button", { name: "Install Claude Code" }),
       ).toBeInTheDocument();
+      expect(agents()).toEqual([]);
     });
 
     it("says nothing changed when the person cancels", async () => {
@@ -700,6 +893,24 @@ describe("AddAgentWizard", () => {
       );
       expect(byHand().open).toBe(true);
       expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
+    });
+
+    it("offers a session in RIM on Done when a program starts Claude Code", async () => {
+      useConnectedAgentsStore.setState({ agents: [RIM_AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      mocks.claudeCodeProbe.mockResolvedValue(probeResult({ readable: false }));
+      const user = userEvent.setup();
+      open();
+      await selfClaudeCode(user);
+      await shownToken(user);
+      await next(user);
+      await user.click(within(dialog()).getByRole("button", { name: "Skip for now" }));
+      await user.click(within(dialog()).getByRole("button", { name: "Start a session in RIM" }));
+      expect(onClose).toHaveBeenCalled();
+      expect(useStartAgentSessionStore.getState()).toMatchObject({
+        open: true,
+        start: { projectId: null, profileId: PROFILE.id, folder: null },
+      });
     });
 
     it("is not offered on the web or for other tools", async () => {

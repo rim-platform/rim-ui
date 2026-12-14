@@ -29,6 +29,7 @@ use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 
+use crate::agent_bridge::AgentBridge;
 use crate::desktop_shell::MAIN_WINDOW;
 pub(crate) use allow_list::write_private;
 use allow_list::AllowList;
@@ -1077,8 +1078,8 @@ pub async fn claude_code_rim_servers<R: Runtime>(
 
 /// What RIM finds of Claude Code on this computer: whether its `claude` program is on the `PATH`
 /// agents are looked up in, where its global settings file is, whether that file is there and
-/// could be read, and the address of a `rim` server already in it. Nothing else in the file is
-/// returned.
+/// could be read, and whether it already has a `rim` server, with its address. Nothing else in
+/// the file is returned.
 ///
 /// # Errors
 ///
@@ -1102,7 +1103,8 @@ pub async fn claude_code_probe<R: Runtime>(webview: Webview<R>) -> Result<Claude
 
 /// Asks the person, in a native dialog, whether RIM may add an MCP server called `rim` with the
 /// bridge address `url` and the agent token `token` to Claude Code's global settings file, or
-/// with `replace`, update the one there; then writes it, keeping a copy of the old file.
+/// with `replace`, update the one there; then writes it, keeping a copy of the old file. `url`
+/// must be the address of `bridge` while it listens.
 ///
 /// # Errors
 ///
@@ -1111,12 +1113,13 @@ pub async fn claude_code_probe<R: Runtime>(webview: Webview<R>) -> Result<Claude
 #[tauri::command]
 pub async fn claude_code_add_rim<R: Runtime>(
     webview: Webview<R>,
+    bridge: State<'_, AgentBridge>,
     url: String,
     token: String,
     replace: bool,
 ) -> Result<ClaudeCodeWrite, String> {
     from_main_window(&webview)?;
-    claude_config_write::check_entry(&url, &token)?;
+    claude_config_write::check_entry(&url, &token, bridge.listening_port())?;
     let path = claude_config_write::config_path()
         .ok_or_else(|| "RIM can't find your home folder.".to_owned())?;
     let confirm = NativeConfirm(webview.app_handle().clone());

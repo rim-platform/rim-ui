@@ -134,7 +134,9 @@ There is no code to compare: you started it inside RIM. While **Let agents on th
 connect** is off, the Connect step says so and offers **Turn on**, and shows no token until it's
 on.
 
-Closing the window before the Connect step adds nothing. Closing it after the token was shown
+Closing the window before the Connect step adds nothing. An agent whose token you never showed,
+copied or let RIM write for you is removed again when you go back from Connect, choose **Let RIM
+start it**, or close the window before the last step. Closing it after the token was shown
 keeps that one agent, listed as **Setup not finished** with **Finish setup**, which opens the
 window again at Connect with a new token. Adding the same tool again offers **Use the unfinished
 one** instead of a second entry.
@@ -147,11 +149,13 @@ settings, ~/.claude.json." Then it offers one of these:
 
 - **Add it to Claude Code for me**, when Claude Code has no server called `rim` yet.
 - **Update it**, when it has one: it shows that server's address, and updating gives it the new
-  token under the same name.
+  token under the same name. When that server is RIM's and a Claude Code agent you run is
+  already connected, updating gives that agent the new token and keeps what it can read, instead
+  of adding a second one. A server called `rim` that isn't RIM's is offered for updating too.
 - Nothing to press, when RIM can't read the settings file (it isn't JSON, it's a link to another
   file, or it's very large): RIM says so and leaves the file alone.
-- Nothing to press, when RIM finds no Claude Code. If you use Claude Code inside the Claude app,
-  choose **RIM starts it** instead.
+- **Let RIM start it**, when RIM finds no Claude Code command line, even if it finds its
+  settings file: Claude Code inside the Claude app may not read that file.
 
 **Do it by hand**, below the offer, always has the setup from the table further down.
 
