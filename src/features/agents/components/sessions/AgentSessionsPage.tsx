@@ -24,7 +24,7 @@ import {
 } from "../../state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { SessionStatusChip } from "./sessionParts";
-import { SessionRenameField } from "./SessionRename";
+import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";
 import {
@@ -308,6 +308,8 @@ function Row({
 }: RowProps) {
   const shownName = showInvisibleCharacters(name);
   const [renaming, setRenaming] = useState(false);
+  const renameRef = useRef<HTMLButtonElement>(null);
+  useRestoreRenameFocus(renaming, renameRef);
   const openButton = (
     <button
       type="button"
@@ -367,6 +369,7 @@ function Row({
         )}
         {renamable && !renaming && (
           <Button
+            ref={renameRef}
             type="button"
             size="sm"
             variant="ghost"

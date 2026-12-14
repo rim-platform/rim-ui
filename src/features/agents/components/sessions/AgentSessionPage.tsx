@@ -47,7 +47,7 @@ import { ContextUsage } from "./ContextUsage";
 import { PlanLimits } from "./PlanLimits";
 import { QueuedList } from "./QueuedList";
 import { SessionStatusChip } from "./sessionParts";
-import { SessionRenameField } from "./SessionRename";
+import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { SessionSettings } from "./SessionSettings";
 import {
   agentCannotSentence,
@@ -113,6 +113,8 @@ function SessionBar({
 }) {
   const renaming = useRunningAgentSessionsStore((s) => s.renameKey === sessionKey) && !!entry;
   const title = entry ? shownTitle(entry) : null;
+  const renameRef = useRef<HTMLButtonElement>(null);
+  useRestoreRenameFocus(renaming, renameRef);
   const project = useSessionProject(sessionKey);
   const projectName = project ? showInvisibleCharacters(project.name) : null;
   const openProject = () => {
@@ -168,6 +170,7 @@ function SessionBar({
       </h1>
       {entry && !renaming && (
         <button
+          ref={renameRef}
           type="button"
           aria-label="Rename session"
           title="Rename session"

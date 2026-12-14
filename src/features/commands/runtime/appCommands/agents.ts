@@ -307,7 +307,7 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
   localCommand(
     RENAME_AGENT_SESSION,
     "Agents",
-    "Rename Agent Session…",
+    "Rename agent session…",
     "Give the session that is open a name of your own",
   ),
   localCommand(

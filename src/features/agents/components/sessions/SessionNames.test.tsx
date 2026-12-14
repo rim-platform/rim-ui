@@ -149,6 +149,40 @@ describe("session names and project labels", () => {
       expect(useAgentSessionsStore.getState().recent[0].customTitle).toBe("By blur");
     });
 
+    it("does not save when the field loses focus with the text unchanged", async () => {
+      useAgentSessionsStore.setState({ recent: [recent("a")] });
+      const user = userEvent.setup();
+      render(<AgentSessionPage sessionKey="a" />);
+      await user.click(screen.getByRole("button", { name: "Rename session" }));
+      await user.tab();
+      expect(screen.queryByRole("textbox", { name: "Session name" })).toBeNull();
+      expect(useAgentSessionsStore.getState().recent[0].customTitle).toBeNull();
+    });
+
+    it("returns focus to the Rename button on the session page after saving or cancelling", async () => {
+      useAgentSessionsStore.setState({ recent: [recent("a")] });
+      const user = userEvent.setup();
+      render(<AgentSessionPage sessionKey="a" />);
+      await user.click(screen.getByRole("button", { name: "Rename session" }));
+      await user.keyboard("Named{Enter}");
+      expect(screen.getByRole("button", { name: "Rename session" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "Rename session" }));
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("button", { name: "Rename session" })).toHaveFocus();
+    });
+
+    it("returns focus to the Rename button in the list after saving or cancelling", async () => {
+      useAgentSessionsStore.setState({ recent: [recent("a")] });
+      const user = userEvent.setup();
+      render(<AgentSessionsPage />);
+      await user.click(screen.getByRole("button", { name: "Rename Claude: Agent title a" }));
+      await user.keyboard("Named{Enter}");
+      expect(screen.getByRole("button", { name: "Rename Claude: Named" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "Rename Claude: Named" }));
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("button", { name: "Rename Claude: Named" })).toHaveFocus();
+    });
+
     it("opens the field when the command asks for it", async () => {
       useAgentSessionsStore.setState({ recent: [recent("a")] });
       render(<AgentSessionPage sessionKey="a" />);

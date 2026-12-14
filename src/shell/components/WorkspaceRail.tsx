@@ -120,10 +120,10 @@ export function WorkspaceRail({ windowButtonsAbove = false }: { windowButtonsAbo
           projectSurface
             ? "bg-gradient-to-br from-rim-accent to-rim-accent text-rim-void"
             : "bg-rim-panel-soft text-rim-text-muted hover:bg-white/10 hover:text-rim-text",
-        >
-          <FolderKanban className="h-4 w-4" />
-        </button>
-      )}
+        )}
+      >
+        <FolderKanban className="h-4 w-4" />
+      </button>
 
       {directSpaceId && (
         <button

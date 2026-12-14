@@ -1,14 +1,32 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import { AGENT_TITLE_LENGTH } from "../../state/useAgentSessionsStore";
 
 /**
- * A text field that renames a session in place: Enter or leaving the field saves, Escape cancels.
+ * Gives focus back to the button that starts a rename once the field has closed, unless focus
+ * already moved to something the person chose.
+ *
+ * @param renaming - Whether the field is open.
+ * @param buttonRef - The button that opens the field.
+ */
+export function useRestoreRenameFocus(renaming: boolean, buttonRef: RefObject<HTMLElement | null>) {
+  const wasRenaming = useRef(false);
+  useEffect(() => {
+    if (wasRenaming.current && !renaming) {
+      const active = document.activeElement;
+      if (!active || active === document.body) buttonRef.current?.focus();
+    }
+    wasRenaming.current = renaming;
+  }, [renaming, buttonRef]);
+}
+
+/**
+ * A text field that renames a session in place: Enter or leaving the field saves a changed name, Escape cancels.
  * It takes focus with its text selected.
  *
  * @param value - The name the field starts with.
- * @param onSave - Receives the text as written, empty when the person cleared it.
- * @param onCancel - Runs when the person pressed Escape.
+ * @param onSave - Receives the text as written, empty when the person cleared it; not called when the text is unchanged.
+ * @param onCancel - Runs when the person pressed Escape or left the text unchanged.
  * @param label - The field's accessible name.
  */
 export function SessionRenameField({
@@ -31,7 +49,8 @@ export function SessionRenameField({
   const finish = (save: boolean) => {
     if (finished.current) return;
     finished.current = true;
-    if (save) onSave(ref.current?.value ?? value);
+    const text = ref.current?.value ?? value;
+    if (save && text !== value) onSave(text);
     else onCancel();
   };
   return (
