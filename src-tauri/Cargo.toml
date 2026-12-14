@@ -78,7 +78,7 @@ hex = "0.4"
 # macOS links CommonCrypto and Linux the system libcrypto; Windows has no system OpenSSL, so
 # it builds a vendored one (see the target section below). 0.42 bundles SQLCipher 4.20.0 on
 # SQLite 3.54.1, the first SQLite past CVE-2026-119375 (RUSTSEC-2026-0459 and RUSTSEC-2026-0502).
-rusqlite = { version = "0.42", features = ["bundled-sqlcipher"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher"] }
 # History archive (src/history_archive): XChaCha20-Poly1305 seals the archive files, Argon2id
 # turns the passphrase into a key, HKDF and HMAC derive subkeys and the account folder name.
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
