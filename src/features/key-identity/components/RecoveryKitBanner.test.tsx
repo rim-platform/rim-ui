@@ -99,6 +99,16 @@ describe("RecoveryKitBanner", () => {
     expect(screen.queryByLabelText("Recovery phrase")).toBeNull();
   });
 
+  it("says this computer on the desktop after Later", async () => {
+    runtime.platform = "desktop";
+    const user = userEvent.setup();
+    renderBanner();
+
+    await user.click(await screen.findByRole("button", { name: "Show recovery kit" }));
+    expect(screen.getByText(/Later keeps the kit only in this computer/)).toBeInTheDocument();
+    expect(screen.queryByText(/this browser/)).toBeNull();
+  });
+
   it("speaks of this device's data on the desktop", async () => {
     runtime.platform = "desktop";
     renderBanner();

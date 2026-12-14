@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { Button } from "../../../shared/ui/Button";
@@ -52,6 +52,10 @@ export function WorkspaceNameSettings({ serverId }: WorkspaceNameSettingsProps) 
 function NameField({ serverId, name }: { serverId: string; name: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const latestDraft = useRef(draft);
+  useEffect(() => {
+    latestDraft.current = draft;
+  }, [draft]);
   const rename = useRenameWorkspaceMutation();
   const value = draft ?? name;
   const trimmed = value.trim();
@@ -69,8 +73,9 @@ function NameField({ serverId, name }: { serverId: string; name: string }) {
       { serverId, name: trimmed },
       {
         onSuccess: () => {
-          setDraft(null);
-          setSaved(true);
+          const unchanged = latestDraft.current?.trim() === trimmed;
+          if (unchanged) setDraft(null);
+          setSaved(unchanged);
         },
       },
     );
@@ -88,6 +93,7 @@ function NameField({ serverId, name }: { serverId: string; name: string }) {
         <input
           type="text"
           aria-label="Workspace name"
+          data-owns-escape={draft !== null ? "" : undefined}
           value={value}
           maxLength={128}
           onChange={(e) => edit(e.currentTarget.value)}

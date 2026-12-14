@@ -7,12 +7,13 @@ const POLL_LIMIT = 60;
 /**
  * Scrolls the section marked `data-settings-anchor="<anchorId>"` to the top and highlights it
  * for a moment, opening any folded `<details>` around it. A tab loads on demand, so the section
- * is looked for until it shows up.
+ * is looked for until it shows up. Once found, the section takes focus so a screen reader reads it.
  *
  * @param anchorId - The anchor's id.
+ * @param onMissing - Called once when the section never showed up and the wait ended.
  * @returns A function that stops the wait.
  */
-export function revealSettingsAnchor(anchorId: string): () => void {
+export function revealSettingsAnchor(anchorId: string, onMissing?: () => void): () => void {
   let tries = 0;
   let highlighted: HTMLElement | null = null;
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
@@ -24,7 +25,10 @@ export function revealSettingsAnchor(anchorId: string): () => void {
     tries += 1;
     const element = find();
     if (!element) {
-      if (tries >= POLL_LIMIT) clearInterval(poll);
+      if (tries >= POLL_LIMIT) {
+        clearInterval(poll);
+        onMissing?.();
+      }
       return;
     }
     clearInterval(poll);
@@ -36,6 +40,8 @@ export function revealSettingsAnchor(anchorId: string): () => void {
       fold.open = true;
     }
     element.scrollIntoView({ block: "start" });
+    if (!element.hasAttribute("tabindex")) element.tabIndex = -1;
+    element.focus({ preventScroll: true });
     element.setAttribute("data-settings-highlight", "");
     highlighted = element;
     clearTimer = setTimeout(

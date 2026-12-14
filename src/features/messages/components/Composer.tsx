@@ -61,6 +61,7 @@ import { FilePreviewBar } from "./FilePreviewBar";
 import { ReplyBar } from "./ReplyBar";
 import { useReplyTargetStore, type ReplyTarget } from "../state/useReplyTargetStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { markSaidHello } from "../../home/saidHello";
 import type { SendBlock } from "../../e2ee/hooks/useE2eeConversation";
 import { EncryptedSendError, EncryptedUploadError, sendEncrypted } from "../../e2ee/runtime/send";
 import { replaceMentions, toPrincipalMentions } from "../../e2ee/utils/content";
@@ -333,6 +334,7 @@ function MessageComposer(props: ComposerProps) {
   /** Records a sent message: lifts the typing throttle and starts any slow-mode wait. */
   function noteSent() {
     markSent();
+    markSaidHello(useAuthStore.getState().session?.userId);
     if (conversationId && slowModeSeconds > 0 && !isModerator) {
       useSlowModeStore.getState().markSent(conversationId, slowModeSeconds);
     }

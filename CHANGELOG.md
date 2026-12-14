@@ -57,6 +57,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Add an agent lists its steps at the top with what you chose in each, explains the two ways an
   agent can run, shows only the setup of the tool you picked, and points to letting RIM start
   Claude Code when only the Claude app has it.
+- Settings search finds Status, Show keyboard status and the 24-hour clock.
 - Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
   reads, and an unfinished setup stands out with a Remove button.
 - Your picture shows a badge for any status and its label says whether you're online; agents have their own icon.
@@ -107,6 +108,14 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Add an agent: updating an existing Claude Code setup keeps the same agent and its channels,
   going back no longer leaves an unfinished agent behind, and the last step no longer says an
   agent is connected before it is.
+- Times and dates use English words everywhere, also with Automatic: a Czech or German computer
+  no longer shows "odp." or "März".
+- Settings search: Escape in the search field and in the workspace name field no longer closes
+  Settings while there is something to clear, a result that cannot be shown here now says so, and the field works with a screen
+  reader (result count, the opened section takes focus).
+- Creating a workspace from Home opens its first channel; Getting started ticks Say hello for any
+  message you send and is clearer to screen readers; Invite your team hides once someone is
+  invited.
 - Do not disturb is kept only when the status saved and also quiets plugin notifications; macOS shortcut hints in the channel header; Lenses show in channels that have them.
 - Long windows such as Add an agent scroll instead of cutting off their buttons on a small
   window, and Escape closes only the window on top.

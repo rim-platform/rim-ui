@@ -1,11 +1,20 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Search } from "lucide-react";
+import { detectPlatform } from "../../../core/runtime/runtime";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { cn } from "../../../shared/ui/cn";
 import { searchSettings, type SettingsSearchResult } from "../settingsSearch";
 import { revealSettingsAnchor } from "../settingsReveal";
 import { useSettingsSearchStore } from "../state/useSettingsSearchStore";
 import type { SettingsTabEntry } from "../settingsTabs";
+
+/** How long the note about a section that is not shown stays, in milliseconds. */
+const MISSING_NOTE_MS = 8000;
+
+/** "1 result" or "3 results". */
+function countText(count: number): string {
+  return count === 1 ? "1 result" : `${count} results`;
+}
 
 /** `label` with the given `[start, end)` ranges set in `<mark>`. */
 function highlighted(label: string, ranges: readonly [number, number][]) {
@@ -33,13 +42,16 @@ function highlighted(label: string, ranges: readonly [number, number][]) {
 export function SettingsSearch({ visibleTabs }: { visibleTabs: readonly SettingsTabEntry[] }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [missing, setMissing] = useState<string | null>(null);
+  const missingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const inputRef = useRef<HTMLInputElement>(null);
   const stopReveal = useRef<(() => void) | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
   const setMainSurface = useShellStore((s) => s.setMainSurface);
   const focusRequest = useSettingsSearchStore((s) => s.focusRequest);
   const seenRequest = useRef(focusRequest);
-  const results = searchSettings(query, visibleTabs);
+  const results = searchSettings(query, visibleTabs, detectPlatform() === "desktop");
   const hasQuery = query.trim().length > 0;
   const activeIndex = Math.min(active, Math.max(results.length - 1, 0));
 
@@ -50,13 +62,32 @@ export function SettingsSearch({ visibleTabs }: { visibleTabs: readonly Settings
     inputRef.current?.select();
   }, [focusRequest]);
 
-  useEffect(() => () => stopReveal.current?.(), []);
+  useEffect(
+    () => () => {
+      stopReveal.current?.();
+      clearTimeout(missingTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector(`#${CSS.escape(`${listId}-option-${activeIndex}`)}`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex, listId, query]);
 
   const open = (result: SettingsSearchResult) => {
     stopReveal.current?.();
     stopReveal.current = null;
     setMainSurface({ kind: "settings", tab: result.tab });
-    if (result.anchorId) stopReveal.current = revealSettingsAnchor(result.anchorId);
+    clearTimeout(missingTimer.current);
+    setMissing(null);
+    if (result.anchorId) {
+      stopReveal.current = revealSettingsAnchor(result.anchorId, () => {
+        setMissing(result.label);
+        missingTimer.current = setTimeout(() => setMissing(null), MISSING_NOTE_MS);
+      });
+    }
     setQuery("");
     setActive(0);
   };
@@ -91,7 +122,11 @@ export function SettingsSearch({ visibleTabs }: { visibleTabs: readonly Settings
         <input
           ref={inputRef}
           type="search"
+          role="combobox"
+          aria-expanded={hasQuery}
+          aria-autocomplete="list"
           aria-label="Search settings"
+          data-owns-escape={hasQuery ? "" : undefined}
           aria-controls={listId}
           aria-activedescendant={results.length > 0 ? optionId(activeIndex) : undefined}
           placeholder="Search settings"
@@ -104,7 +139,13 @@ export function SettingsSearch({ visibleTabs }: { visibleTabs: readonly Settings
           className="w-full rounded-md border border-rim-line bg-rim-panel py-1.5 pr-2 pl-7 text-sm text-rim-text placeholder:text-rim-text-muted"
         />
       </div>
-      <ul id={listId} role="listbox" aria-label="Settings search results" hidden={!hasQuery}>
+      <ul
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label="Settings search results"
+        hidden={!hasQuery}
+      >
         {results.map((result, index) => (
           <li
             key={result.id}
@@ -129,6 +170,15 @@ export function SettingsSearch({ visibleTabs }: { visibleTabs: readonly Settings
       {hasQuery && results.length === 0 && (
         <p role="status" className="px-3 py-2 text-[13px] text-rim-text-muted">
           No settings match
+        </p>
+      )}
+      <p aria-live="polite" className="sr-only">
+        {hasQuery && results.length > 0 ? countText(results.length) : ""}
+      </p>
+      {missing && (
+        <p role="status" className="px-3 py-2 text-[13px] text-rim-text-muted">
+          “{missing}” isn't shown here. It appears only where it applies, such as on the device that
+          holds your identity key.
         </p>
       )}
     </div>

@@ -43,7 +43,7 @@ import {
 } from "../settingsTabs";
 
 export { SETTINGS_TABS, visibleSettingsTabs };
-export type { SettingsTab, SettingsTabAccess } from "../settingsTabs";
+export type { SettingsTab } from "../settingsTabs";
 
 // Lazy-load heavier / rarely-used settings panels
 const PluginSettingsPage = lazyWithRetry(() =>

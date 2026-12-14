@@ -124,20 +124,28 @@ function sourcesUnder(dir: string): string[] {
 
 /**
  * The `<h3` and `<h4` elements of a source: their opening tags and their text. An opening tag
- * ends at the first `>` outside braces that does not close an arrow.
+ * ends at the first `>` outside braces and outside quoted strings and template literals. A tag
+ * that never ends throws.
  */
 function headingsOf(source: string): { tag: string; text: string }[] {
   const found: { tag: string; text: string }[] = [];
   for (const match of source.matchAll(/<(h[34])\b/g)) {
     let depth = 0;
+    let quote: string | null = null;
     let i = match.index + match[0].length;
     for (; i < source.length; i++) {
       const c = source[i];
-      if (c === "{") depth++;
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = null;
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "{") depth++;
       else if (c === "}") depth--;
-      else if (c === ">" && depth === 0 && source[i - 1] !== "=") break;
+      else if (c === ">" && depth === 0) break;
     }
+    if (i >= source.length) throw new Error(`Unterminated <${match[1]} tag at ${match.index}`);
     const close = source.indexOf(`</${match[1]}`, i);
+    if (close <= i) throw new Error(`<${match[1]} at ${match.index} has no closing tag`);
     const text = source
       .slice(i + 1, close)
       .replace(/<[^>]+>/g, "")
@@ -147,6 +155,38 @@ function headingsOf(source: string): { tag: string; text: string }[] {
   }
   return found;
 }
+
+describe("the heading scanner", () => {
+  it("catches an unmarked heading after a quoted brace", () => {
+    const source = `
+      <h3 title={"}"} className="x">Unmarked</h3>
+      <h3 data-settings-anchor="a.b">Marked</h3>`;
+    expect(headingsOf(source).map((h) => [h.tag.includes("data-settings-anchor"), h.text])).toEqual(
+      [
+        [false, "Unmarked"],
+        [true, "Marked"],
+      ],
+    );
+  });
+
+  it("does not end a tag at a > inside a quoted attribute", () => {
+    const [heading] = headingsOf(
+      `<h4 className="[&>svg]:h-3" data-settings-anchor="a.b">Marked</h4>`,
+    );
+    expect(heading.tag.includes("data-settings-anchor")).toBe(true);
+    expect(heading.text).toBe("Marked");
+  });
+
+  it("reads a template literal in an attribute", () => {
+    const [heading] = headingsOf("<h3 className={`a ${b ? '}' : ''}`}>Plain</h3>");
+    expect(heading.tag.includes("data-settings-anchor")).toBe(false);
+    expect(heading.text).toBe("Plain");
+  });
+
+  it("fails loudly on a tag that never ends", () => {
+    expect(() => headingsOf("<h3 title={ x>Unmarked</h3>")).toThrow(/Unterminated|no closing/);
+  });
+});
 
 describe("settings anchor coverage in the source", () => {
   const files = [

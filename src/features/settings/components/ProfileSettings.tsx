@@ -96,6 +96,7 @@ export function ProfileSettings() {
 
   const edit = useCallback((change: Partial<ProfileFields>) => {
     setSavedOk(false);
+    setSaveError(null);
     setEdits((e) => ({ ...e, ...change }));
   }, []);
 
@@ -196,7 +197,7 @@ export function ProfileSettings() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold text-rim-text">Profile</h2>
+      <h2 className="text-base font-semibold text-rim-text">Profile</h2>
 
       {restriction && (
         <p
@@ -274,7 +275,9 @@ export function ProfileSettings() {
 
       {/* Status */}
       <div className="flex items-center gap-3 text-sm">
-        <span className="font-medium text-rim-text">Status</span>
+        <span data-settings-anchor="profile.status" className="font-medium text-rim-text">
+          Status
+        </span>
         <span className="text-rim-text-muted">{user?.statusText || "No status"}</span>
         <button
           type="button"
@@ -315,11 +318,21 @@ export function ProfileSettings() {
         >
           {updateProfile.isPending ? "Saving…" : "Save"}
         </button>
-        {savedOk && !dirty && !saveError && <span className="text-sm text-rim-success">Saved</span>}
-        {dirty && !updateProfile.isPending && !saveError && (
-          <span className="text-sm text-rim-text-muted">Unsaved changes</span>
+        {savedOk && !dirty && !saveError && (
+          <span role="status" className="text-sm text-rim-success">
+            Saved
+          </span>
         )}
-        {saveError && <span className="text-sm text-rim-danger">{saveError}</span>}
+        {dirty && !updateProfile.isPending && !saveError && (
+          <span role="status" className="text-sm text-rim-text-muted">
+            Unsaved changes
+          </span>
+        )}
+        {saveError && (
+          <span role="alert" className="text-sm text-rim-danger">
+            {saveError}
+          </span>
+        )}
       </div>
     </div>
   );
