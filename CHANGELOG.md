@@ -97,6 +97,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Long windows such as Add an agent scroll instead of cutting off their buttons on a small
+  window, and Escape closes only the window on top.
 - On macOS, shortcut hints use the Mac's symbols, such as ⇧⌘F, instead of Ctrl+Shift+F. The keys
   themselves are unchanged: ⌘ works where a hint said Ctrl.
 - Do not disturb now pauses notifications on this device until it ends or you change your status.
