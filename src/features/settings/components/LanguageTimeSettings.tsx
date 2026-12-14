@@ -1,3 +1,5 @@
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
+
 import {
   DATE_FORMATS,
   useDateFormatStore,
@@ -9,6 +11,68 @@ import { formatDateAs } from "../../../shared/utils/formatTime";
 import { MoreInfo } from "../../../shared/ui/MoreInfo";
 
 const EXAMPLE_DATE = new Date(2026, 2, 31);
+const AUTOMATIC = "Automatic (follows this computer)";
+const CLOCKS: { value: ClockFormat; example: string; name: string }[] = [
+  { value: "24h", example: "21:05", name: "· 24-hour" },
+  { value: "12h", example: "9:05 PM", name: "· 12-hour" },
+  { value: "auto", example: "", name: "" },
+];
+
+interface RadioCardsProps<T extends string> {
+  labelledBy: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: ReactNode }[];
+}
+
+/** A group of option cards that works as one radio group: arrow keys move and choose. */
+function RadioCards<T extends string>({
+  labelledBy,
+  value,
+  onChange,
+  options,
+}: RadioCardsProps<T>) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight")
+      next = (index + 1) % options.length;
+    else if (event.key === "ArrowUp" || event.key === "ArrowLeft")
+      next = (index - 1 + options.length) % options.length;
+    else return;
+    event.preventDefault();
+    onChange(options[next].value);
+    refs.current[next]?.focus();
+  }
+
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className="mt-2 space-y-2">
+      {options.map((option, index) => (
+        <button
+          key={option.value}
+          ref={(node) => {
+            refs.current[index] = node;
+          }}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          tabIndex={value === option.value ? 0 : -1}
+          onClick={() => onChange(option.value)}
+          onKeyDown={(event) => onKeyDown(event, index)}
+          className={cn(
+            "block w-full rounded-lg border px-4 py-2 text-left text-sm transition",
+            value === option.value
+              ? "border-rim-accent bg-rim-accent/10"
+              : "border-rim-line hover:bg-white/5",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Settings of the language, how dates look and the clock of this device. */
 export function LanguageTimeSettings() {
@@ -45,37 +109,29 @@ export function LanguageTimeSettings() {
         >
           Dates look like
         </h3>
-        <div role="radiogroup" aria-labelledby="date-format-heading" className="mt-2 space-y-2">
-          {DATE_FORMATS.map((format: DateFormat) => {
+        <RadioCards
+          labelledBy="date-format-heading"
+          value={dateFormat}
+          onChange={setDateFormat}
+          options={DATE_FORMATS.map((format: DateFormat) => {
             const example = formatDateAs(EXAMPLE_DATE, format);
-            return (
-              <button
-                key={format}
-                type="button"
-                role="radio"
-                aria-checked={dateFormat === format}
-                onClick={() => setDateFormat(format)}
-                className={cn(
-                  "block w-full rounded-lg border px-4 py-2 text-left text-sm transition",
-                  dateFormat === format
-                    ? "border-rim-accent bg-rim-accent/10"
-                    : "border-rim-line hover:bg-white/5",
-                )}
-              >
-                {format === "auto" ? (
-                  <span className="text-rim-text">
-                    Automatic — follows your computer ({example})
-                  </span>
+            return {
+              value: format,
+              label:
+                format === "auto" ? (
+                  <>
+                    <span className="text-rim-text">{AUTOMATIC}</span>{" "}
+                    <span className="text-rim-text-muted">{example}</span>
+                  </>
                 ) : (
                   <>
                     <span className="text-rim-text">{example}</span>{" "}
                     <span className="text-rim-text-muted">{format}</span>
                   </>
-                )}
-              </button>
-            );
+                ),
+            };
           })}
-        </div>
+        />
       </section>
       <section aria-labelledby="clock-heading">
         <h3
@@ -85,29 +141,28 @@ export function LanguageTimeSettings() {
         >
           Clock
         </h3>
-        <div className="mt-2 rounded-lg border border-rim-line bg-rim-panel px-4">
-          <div className="flex items-center justify-between gap-4 py-3">
-            <div>
-              <div className="text-sm font-medium text-rim-text">Clock</div>
-              <div className="text-xs text-rim-text-muted">
-                How times of day are shown on this device.
-              </div>
-            </div>
-            <select
-              aria-label="Clock"
-              value={clockFormat}
-              onChange={(e) => setClockFormat(e.target.value as ClockFormat)}
-              className="rounded-md border border-rim-line bg-rim-void px-3 py-2 text-sm text-rim-text outline-none focus:border-rim-accent/40"
-            >
-              <option value="auto">Automatic</option>
-              <option value="12h">12-hour (9:05 PM)</option>
-              <option value="24h">24-hour (21:05)</option>
-            </select>
-          </div>
-        </div>
+        <RadioCards
+          labelledBy="clock-heading"
+          value={clockFormat}
+          onChange={setClockFormat}
+          options={CLOCKS.map(({ value, example, name }) => ({
+            value,
+            label: example ? (
+              <>
+                <span className="text-rim-text">{example}</span>{" "}
+                <span className="text-rim-text-muted">{name}</span>
+              </>
+            ) : (
+              <span className="text-rim-text">{AUTOMATIC}</span>
+            ),
+          }))}
+        />
         <div className="mt-2">
           <MoreInfo>
-            <p>Automatic follows the browser&apos;s language.</p>
+            <p>
+              Words are always English. Automatic only takes the order of day and month and the
+              12-hour or 24-hour clock from this computer.
+            </p>
           </MoreInfo>
         </div>
       </section>

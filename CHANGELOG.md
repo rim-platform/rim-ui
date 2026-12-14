@@ -102,6 +102,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Times and dates use English words everywhere, also with Automatic: a Czech or German computer
+  no longer shows "odp." or "März".
 - Settings search: Escape in the search field and in the workspace name field no longer closes
   Settings while there is something to clear, a result that cannot be shown here now says so, and the field works with a screen
   reader (result count, the opened section takes focus).
