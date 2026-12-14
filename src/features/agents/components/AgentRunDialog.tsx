@@ -380,7 +380,7 @@ export function AgentRunDialog({
                 className="mt-1"
                 onClick={() => setChoosing(true)}
               >
-                Choose what it can read
+                Choose what it reads
               </Button>
             </>
           ) : (

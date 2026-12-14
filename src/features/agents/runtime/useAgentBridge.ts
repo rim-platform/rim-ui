@@ -65,7 +65,7 @@ export function useAgentBridge(): void {
         toast.success(`“${showInvisibleCharacters(agent.name)}” is connected`, {
           description: "It can't read anything until you choose what.",
           action: {
-            label: "Choose what it can read",
+            label: "Choose what it reads",
             onClick: () => void runCommandFromClick("agents.choose_reads", { agent_id: agent.id }),
           },
           duration: 10000,
