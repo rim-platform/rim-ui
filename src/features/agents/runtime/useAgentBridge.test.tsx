@@ -252,7 +252,7 @@ describe("useAgentBridge", () => {
       expect.objectContaining({
         description: "It can't read anything until you choose what.",
         duration: 10000,
-        action: expect.objectContaining({ label: "Choose what it can read" }),
+        action: expect.objectContaining({ label: "Choose what it reads" }),
       }),
     );
   });
