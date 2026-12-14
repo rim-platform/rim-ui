@@ -1,3 +1,4 @@
+import { useDateFormatStore } from "../../../shared/state/useDateFormatStore";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -81,6 +82,7 @@ describe("PluginAuditPanel", () => {
   });
 
   it("shows the grant history newest first and the encrypted reads per day", () => {
+    useDateFormatStore.setState({ dateFormat: "DD/MM/YYYY" });
     render(<PluginAuditPanel plugin={plugin} />);
     const history = screen.getByRole("region", { name: "Permission history" });
     const items = history.querySelectorAll("li");
@@ -90,7 +92,8 @@ describe("PluginAuditPanel", () => {
 
     const reads = screen.getByRole("region", { name: "Encrypted messages read" });
     const days = [...reads.querySelectorAll("li")].map((li) => li.textContent);
-    expect(days).toEqual(["2026-10-031 message", "2026-10-0112 messages"]);
+    expect(days).toEqual(["03/10/20261 message", "01/10/202612 messages"]);
+    useDateFormatStore.setState({ dateFormat: "auto" });
   });
 
   it("revokes an encrypted grant first when its plain one is revoked", async () => {

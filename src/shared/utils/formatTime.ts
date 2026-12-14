@@ -35,10 +35,11 @@ export function formatDateAs(value: Date | string | number, dateFormat: DateForm
     case "MMM D, YYYY":
       return `${MONTHS[month - 1]} ${day}, ${year}`;
     default:
-      return date.toLocaleDateString(undefined, {
+      return date.toLocaleDateString([], {
         year: "numeric",
         month: "numeric",
         day: "numeric",
+        numberingSystem: "latn",
       });
   }
 }
@@ -65,15 +66,34 @@ export function formatShortDate(value: Date | string | number): string {
     case "MMM D, YYYY":
       return `${MONTHS[month - 1]} ${day}`;
     default:
-      return date.toLocaleDateString([], { month: "short", day: "numeric" });
+      return dayComesFirst() ? `${day} ${MONTHS[month - 1]}` : `${MONTHS[month - 1]} ${day}`;
   }
+}
+
+/** Whether the computer's date pattern puts the day before the month. */
+function dayComesFirst(): boolean {
+  const parts = new Intl.DateTimeFormat([], {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(new Date(2026, 2, 31));
+  const order = parts.map((part) => part.type);
+  return order.indexOf("day") < order.indexOf("month");
+}
+
+/** Whether the computer shows times on a 12-hour clock. */
+function systemUses12Hour(): boolean {
+  const { hourCycle: cycle } = new Intl.DateTimeFormat([], {
+    hour: "numeric",
+  }).resolvedOptions() as { hourCycle?: string };
+  return cycle === "h11" || cycle === "h12";
 }
 
 /** The time of day alone, with the device's clock choice applied; "—" when unreadable. */
 export function formatTimeOfDay(value: Date | string | number): string {
   const date = toDate(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleTimeString([], timeOfDayOptions());
+  return date.toLocaleTimeString(timeLocale(), timeOfDayOptions());
 }
 
 /** The date and the time of day, each as the device's settings say. */
@@ -83,7 +103,7 @@ export function formatDateTime(value: Date | string | number): string {
   return `${formatDate(date)} ${formatTimeOfDay(date)}`;
 }
 
-/** Intl options that apply the device's clock choice; empty when the browser's language decides. */
+/** Intl options that apply the device's clock choice; empty when the computer's clock decides. */
 export function hourCycleOptions(): Intl.DateTimeFormatOptions {
   const { clockFormat } = useClockFormatStore.getState();
   if (clockFormat === "12h") return { hourCycle: "h12" };
@@ -91,10 +111,25 @@ export function hourCycleOptions(): Intl.DateTimeFormatOptions {
   return {};
 }
 
+function uses24Hour(): boolean {
+  const { hourCycle } = hourCycleOptions();
+  return hourCycle ? hourCycle === "h23" : !systemUses12Hour();
+}
+
+/** The language a time is written in: English, 12-hour or 24-hour, never the computer's words. */
+export function timeLocale(): string {
+  return uses24Hour() ? "en-GB" : "en-US";
+}
+
 /** Options for a bare time of day: 24-hour times always have two-digit hours. */
 export function timeOfDayOptions(): Intl.DateTimeFormatOptions {
-  const cycle = hourCycleOptions();
-  return { hour: cycle.hourCycle === "h23" ? "2-digit" : "numeric", minute: "2-digit", ...cycle };
+  const h24 = uses24Hour();
+  return {
+    hour: h24 ? "2-digit" : "numeric",
+    minute: "2-digit",
+    hourCycle: h24 ? "h23" : "h12",
+    numberingSystem: "latn",
+  };
 }
 
 export function formatTime(iso: string): string {
@@ -103,7 +138,7 @@ export function formatTime(iso: string): string {
   const now = new Date();
   const isToday = date.toDateString() === now.toDateString();
   if (isToday) {
-    return date.toLocaleTimeString([], timeOfDayOptions());
+    return date.toLocaleTimeString(timeLocale(), timeOfDayOptions());
   }
   return `${formatShortDate(date)} ${formatTimeOfDay(date)}`;
 }

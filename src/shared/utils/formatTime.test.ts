@@ -43,7 +43,7 @@ describe("formatTime", () => {
     formatTime(new Date(2026, 2, 20, 9, 15).toISOString());
     expect(spy).toHaveBeenCalledTimes(2);
     for (const call of spy.mock.calls) {
-      expect(call[1]).toEqual({ hour: "numeric", minute: "2-digit" });
+      expect(call[1]).toMatchObject({ hour: "numeric", minute: "2-digit" });
     }
     spy.mockRestore();
   });
@@ -218,5 +218,83 @@ describe("date and time helpers", () => {
       useClockFormatStore.setState({ clockFormat: "24h" });
       expect(formatTime(march31.toISOString())).toBe("31. 3. 14:05");
     });
+  });
+});
+
+describe("English words under another system language", () => {
+  const original = {
+    time: Date.prototype.toLocaleTimeString,
+    date: Date.prototype.toLocaleDateString,
+    dtf: Intl.DateTimeFormat,
+  };
+
+  afterEach(() => {
+    useDateFormatStore.setState({ dateFormat: "auto" });
+    useClockFormatStore.setState({ clockFormat: "auto" });
+    vi.useRealTimers();
+  });
+
+  /** Makes every request for the computer's own locale ([] or undefined) answer as `locale`. */
+  function systemLocale(locale: string): void {
+    const own = (l: unknown) => (Array.isArray(l) && l.length === 0) || l === undefined;
+    vi.spyOn(Date.prototype, "toLocaleTimeString").mockImplementation(function (
+      this: Date,
+      l?: Intl.LocalesArgument,
+      o?: Intl.DateTimeFormatOptions,
+    ) {
+      return original.time.call(this, own(l) ? locale : l, o);
+    });
+    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (
+      this: Date,
+      l?: Intl.LocalesArgument,
+      o?: Intl.DateTimeFormatOptions,
+    ) {
+      return original.date.call(this, own(l) ? locale : l, o);
+    });
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
+      l?: Intl.LocalesArgument,
+      o?: Intl.DateTimeFormatOptions,
+    ) {
+      return new original.dtf(own(l) ? locale : l, o);
+    } as unknown as typeof Intl.DateTimeFormat);
+  }
+
+  const evening = new Date(2026, 2, 31, 21, 5);
+
+  it.each([
+    ["cs-CZ", "21:05", "31. března"],
+    ["de-DE", "21:05", "31. März"],
+    ["ja-JP", "21:05", "午後"],
+    ["ko-KR", "9:05 PM", "오후"],
+  ])("writes %s times and dates without the system's words", (locale, time, forbidden) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 1, 12, 0));
+    systemLocale(locale);
+    expect(formatTimeOfDay(evening)).toBe(time);
+    const short = formatShortDate(evening);
+    const full = formatDateTime(evening);
+    for (const text of [short, full, formatTime(evening.toISOString())]) {
+      expect(text).not.toContain(forbidden);
+      expect(text).not.toMatch(/odp\.|März|午後|오후|března/);
+      expect(text).toMatch(/^[\x20-\x7e\u202f\u00a0]+$/);
+    }
+    expect(short).toMatch(/^(31 Mar|Mar 31)$/);
+  });
+
+  it("keeps the computer's order of day and month", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 1, 12, 0));
+    systemLocale("de-DE");
+    expect(formatShortDate(evening)).toBe("31 Mar");
+    expect(formatDate(evening)).toBe("31.3.2026");
+    systemLocale("en-US");
+    expect(formatShortDate(evening)).toBe("Mar 31");
+  });
+
+  it("takes only the hour cycle from the computer when the clock is Automatic", () => {
+    systemLocale("de-DE");
+    expect(formatTimeOfDay(evening)).toBe("21:05");
+    useClockFormatStore.setState({ clockFormat: "12h" });
+    expect(formatTimeOfDay(evening)).toBe("9:05 PM");
   });
 });
