@@ -181,8 +181,24 @@ shows "Waiting for Claude Code…" with a timer and moves on to **Access** when 
 reaches RIM. After two minutes it says "Claude Code hasn't connected yet", with **Check again**
 and the steps to do it by hand.
 
-To undo it, remove `rim` from `mcpServers` in `~/.claude.json` (or put the `.rim-backup` copy
-back while Claude Code is closed), then disconnect the agent in RIM.
+To undo it, choose **Disconnect** (or **Remove**) for that agent in Settings > Agents. When
+Claude Code's settings still hold that agent's token, the confirmation adds "This also removes
+RIM from Claude Code's settings (a backup is kept).", and once the agent is disconnected RIM
+takes `rim` out of `mcpServers` (and `mcpServers` itself when nothing else is left in it), with
+the same rules as adding it: a copy first, readable only by you, the file put in place in one
+step, a link or a file RIM can't read left alone. A `rim` server with another token, such as one
+you changed by hand, is left as it is. If the file can't be changed, RIM says why and the agent
+stays disconnected; remove `rim` by hand then, or put the `.rim-backup` copy back while Claude
+Code is closed.
+
+To stop an agent for a while without losing its setup, choose **Pause** in its **⋯** menu. Its
+row then reads "Paused", and RIM refuses every tool it calls with "Claude Code is paused in RIM.
+Resume it in Settings › Agents." (with its own name), which the agent can tell you. It can still
+connect and list RIM's tools, so it needs no restart: **Resume** in the same menu lets it work
+again at once. Its token, what it can read and what it may run stay as they were, and
+Claude Code's settings are left alone. While it's paused, RIM won't start a session of its
+program: **Start a session** is off, and the start window lists it as "Paused. Resume it in
+Settings › Agents."
 
 The setup each tab gives, with your token in place of `TOKEN`:
 

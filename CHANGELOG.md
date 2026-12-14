@@ -38,6 +38,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   together" opens the Projects page.
 - Add an agent can add RIM to Claude Code's settings for you, after asking, keeping a backup of
   the file it changes.
+- Pause one agent from its ⋯ menu: RIM refuses it until you resume, and keeps its channels.
+- Removing an agent RIM added to Claude Code also takes RIM out of Claude Code's settings.
 - Your status shows on your picture at the foot of the rail, with how long it lasts.
 - Settings has a search field: type what you're looking for and jump to it. Ctrl+F in Settings goes
   to the field.
