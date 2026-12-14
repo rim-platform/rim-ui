@@ -827,7 +827,7 @@ export function KeybindSettings() {
             </button>
 
             {!isCollapsed && (
-              <div className="space-y-1 mt-1">
+              <div data-text-budget="data" className="space-y-1 mt-1">
                 {items.map((kb) => {
                   const isEditing = editingKeybindId === kb.id;
 
