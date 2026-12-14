@@ -30,6 +30,23 @@ describe("openFirstChannel", () => {
     expect(useShellStore.getState().selectedConversationId).toBe("general");
   });
 
+  it("shows the conversation when Home was open", async () => {
+    useShellStore.getState().setMainSurface({ kind: "home" });
+    fetchChannels.mockResolvedValue({ items: [{ id: "general", archivedAt: null }] });
+    await openFirstChannel("ws-1");
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
+    expect(useShellStore.getState().selectedConversationId).toBe("general");
+  });
+
+  it("replaces a selected conversation only when forced", async () => {
+    fetchChannels.mockResolvedValue({ items: [{ id: "general", archivedAt: null }] });
+    useShellStore.getState().setSelectedConversationId("other");
+    await openFirstChannel("ws-1");
+    expect(useShellStore.getState().selectedConversationId).toBe("other");
+    await openFirstChannel("ws-1", { force: true });
+    expect(useShellStore.getState().selectedConversationId).toBe("general");
+  });
+
   it("leaves the selection alone when the fetch fails", async () => {
     fetchChannels.mockRejectedValue(new Error("offline"));
     await openFirstChannel("ws-1");

@@ -3,7 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const owner = vi.hoisted(() => ({ value: true }));
+const invited = vi.hoisted(() => ({ value: false }));
 vi.mock("../../workspaces/api/useMyServerRole", () => ({ useIsOwner: () => owner.value }));
+vi.mock("../../home/useWorkspaceInvited", () => ({
+  useWorkspaceInvited: () => invited.value,
+}));
 
 import { InviteTeamCard } from "./InviteTeamCard";
 import { useInviteCardDismissStore } from "../state/useInviteCardDismissStore";
@@ -12,6 +16,7 @@ import { useConversationDialogStore } from "../../conversations/state/useConvers
 describe("InviteTeamCard", () => {
   beforeEach(() => {
     owner.value = true;
+    invited.value = false;
     useInviteCardDismissStore.setState({ dismissed: {} });
   });
 
@@ -25,6 +30,23 @@ describe("InviteTeamCard", () => {
     owner.value = false;
     render(<InviteTeamCard workspaceId="ws-1" />);
     expect(screen.queryByTestId("invite-team-card")).toBeNull();
+  });
+
+  it("shows nothing once someone is invited", () => {
+    invited.value = true;
+    render(<InviteTeamCard workspaceId="ws-1" />);
+    expect(screen.queryByTestId("invite-team-card")).toBeNull();
+  });
+
+  it("moves focus to the composer when hidden", async () => {
+    render(
+      <>
+        <textarea data-composer-input />
+        <InviteTeamCard workspaceId="ws-1" />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Hide Invite your team" }));
+    expect(document.querySelector("[data-composer-input]")).toHaveFocus();
   });
 
   it("opens the invite dialog for its workspace", async () => {

@@ -29,6 +29,7 @@ import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { toast } from "../../../shared/toast/useToastStore";
 import { NETWORK_ERROR_MESSAGE, timedOutMessage } from "../../../core/graphql/errors";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { hasSaidHello } from "../../home/saidHello";
 import { useTimeoutStore } from "../../workspaces/state/useTimeoutStore";
 import { useKnownHandles } from "../../workspaces/state/useKnownHandles";
 import { useSlowModeStore } from "../state/useSlowModeStore";
@@ -379,6 +380,17 @@ describe("Composer — slow mode and timeouts", () => {
     await waitFor(() =>
       expect(screen.getByTestId("slow-mode-indicator")).toHaveTextContent("Slow mode: 30 s"),
     );
+  });
+
+  it("notes that the account has said hello once a message is sent", async () => {
+    serve(makeConversation(), ServerMemberRoleGql.MEMBER, {
+      "mutation SendMessage": () => ({ sendMessage: { id: "m-1" } }),
+    });
+    localStorage.clear();
+    renderComposer();
+    expect(hasSaidHello("me")).toBe(false);
+    await send("hello");
+    await waitFor(() => expect(hasSaidHello("me")).toBe(true));
   });
 
   it("marks owners and moderators as exempt, without a countdown", async () => {

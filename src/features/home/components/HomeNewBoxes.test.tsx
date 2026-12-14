@@ -265,14 +265,13 @@ describe("Home's new boxes", () => {
 
   describe("the Getting started box", () => {
     it("I'm done with this saves the layout without the box", async () => {
-      stored(box("start", "start"), box("waiting", "waiting"));
       serve();
       const user = userEvent.setup();
       renderHome();
       await user.click(await screen.findByRole("button", { name: "I'm done with this" }));
       await waitFor(() => expect(saves()).toHaveLength(1));
       const layout = saves()[0].layout as HomeLayoutDoc;
-      expect(layout.boxes.map((b) => b.kind)).toEqual(["waiting"]);
+      expect(layout.boxes.map((b) => b.kind)).not.toContain("start");
       expect(screen.queryByRole("region", { name: "Getting started" })).not.toBeInTheDocument();
     });
   });

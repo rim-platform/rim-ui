@@ -1,9 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as renderBare, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { toast } from "../../../shared/toast/useToastStore";
+import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { markSaidHello } from "../saidHello";
 import { boxKind } from "./registry";
@@ -12,6 +16,14 @@ import { GettingStartedBody, GettingStartedGate } from "./GettingStartedBox";
 const run = vi.hoisted(() => vi.fn());
 vi.mock("../../commands/runtime/runFromClick", () => ({
   runCommandFromClick: (...args: unknown[]) => run(...args),
+}));
+
+const openFirstChannel = vi.hoisted(() => vi.fn());
+vi.mock("../../workspaces/api/openFirstChannel", () => ({
+  openFirstChannel: (...args: unknown[]) => openFirstChannel(...args),
+}));
+vi.mock("../../conversations/api/useChannels", () => ({
+  useChannels: () => ({ data: facts.channels }),
 }));
 
 const facts = vi.hoisted(() => ({
@@ -24,6 +36,8 @@ const facts = vi.hoisted(() => ({
   link: { enabled: false } as { enabled: boolean } | undefined,
   members: [{ userId: "me" }] as unknown[],
   blocked: null as string | null,
+  channels: undefined as
+    { items: { id: string; title: string; archivedAt: string | null }[] } | undefined,
 }));
 vi.mock("../../commands/hooks/useKeybindLabel", () => ({
   useKeybindLabel: () => facts.searchKeystroke,
@@ -49,6 +63,15 @@ vi.mock("../../workspaces/hooks/useWorkspaceCreationLimit", () => ({
   useWorkspaceCreationLimit: () => ({ limit: null, blocked: facts.blocked }),
 }));
 
+function render(ui: ReactElement) {
+  const client = new QueryClient();
+  return renderBare(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
 const OWNED = { id: "ws-1", name: "Northstar", owner: { id: "me" } };
 const JOINED = { id: "ws-2", name: "Harbor", owner: { id: "other" } };
 
@@ -56,7 +79,7 @@ function stepTitles(): string[] {
   const list = screen.getByRole("list", { name: "Getting started" });
   return within(list)
     .getAllByRole("listitem")
-    .map((row) => row.querySelector("div > span")!.textContent!);
+    .map((row) => row.querySelector("div > span [title]")!.textContent!);
 }
 
 function stepDone(title: string): string | null {
@@ -76,6 +99,9 @@ describe("the Getting started box", () => {
     facts.link = { enabled: false };
     facts.members = [{ userId: "me" }];
     facts.blocked = null;
+    facts.channels = undefined;
+    openFirstChannel.mockReset();
+    useHomeLayoutStore.setState({ copy: null });
     useAuthStore.setState({ session: { userId: "me" } });
     useWorkspaceStore.setState({ workspaceId: "ws-1" });
     useConnectedAgentsStore.setState({ agents: [] });
@@ -160,7 +186,7 @@ describe("the Getting started box", () => {
     render(<GettingStartedBody />);
     expect(screen.getByRole("group", { name: "Optional" })).toBeInTheDocument();
     expect(screen.getByText("0 of 2 done")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Set up an agent" }));
+    await user.click(screen.getByRole("button", { name: "Add an agent" }));
     expect(run).toHaveBeenCalledWith("agents.connect_agent");
   });
 
@@ -171,7 +197,7 @@ describe("the Getting started box", () => {
     });
     render(<GettingStartedBody />);
     expect(screen.getByText("Your agent is connected")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Set up an agent" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add an agent" })).not.toBeInTheDocument();
   });
 
   it("folds the rest under More to try, with the projects, bot and assistant rows where they apply", async () => {
@@ -231,9 +257,74 @@ describe("the Getting started box", () => {
     expect(screen.queryByRole("button", { name: "I'm done with this" })).not.toBeInTheDocument();
     rerender(<GettingStartedBody onDone={onDone} />);
     const button = screen.getByRole("button", { name: "I'm done with this" });
-    expect(button).toHaveAttribute("title", "Hidden. Edit Home brings it back.");
+    const info = vi.spyOn(toast, "info");
     await user.click(button);
     expect(onDone).toHaveBeenCalledOnce();
+    expect(info).toHaveBeenCalledWith("Getting started is hidden. Edit Home brings it back.");
+  });
+
+  it("moves focus to the Home heading after hiding", async () => {
+    const user = userEvent.setup();
+    renderBare(
+      <>
+        <h1 tabIndex={-1}>Home</h1>
+        <GettingStartedBody onDone={() => {}} />
+      </>,
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await user.click(screen.getByRole("button", { name: "I'm done with this" }));
+    expect(screen.getByRole("heading", { name: "Home" })).toHaveFocus();
+  });
+
+  it("tells screen readers which steps are done", () => {
+    facts.servers = [JOINED];
+    render(<GettingStartedBody />);
+    const items = within(screen.getByRole("list", { name: "Getting started" })).getAllByRole(
+      "listitem",
+    );
+    expect(items[0]!.textContent).toMatch(/Done: /);
+    expect(items[1]!.textContent).toMatch(/To do: /);
+  });
+
+  it("offers Open #channel on Say hello, which opens that channel", async () => {
+    facts.channels = {
+      items: [
+        { id: "c0", title: "old", archivedAt: "2026-01-01T00:00:00Z" },
+        { id: "c1", title: "general", archivedAt: null },
+      ],
+    };
+    const user = userEvent.setup();
+    render(<GettingStartedBody />);
+    await user.click(screen.getByRole("button", { name: "Open #general" }));
+    expect(openFirstChannel).toHaveBeenCalledWith("ws-1", { force: true });
+  });
+
+  it("counts Say hello done for an account with a saved Home layout", () => {
+    facts.servers = [JOINED];
+    useHomeLayoutStore.setState({
+      copy: { layout: {} as never, editedAt: "2026-12-01T00:00:00Z" },
+    });
+    render(<GettingStartedBody />);
+    expect(stepDone("Say hello")).toBe("true");
+  });
+
+  it("counts Say hello done when a loaded timeline holds a message by the account", () => {
+    facts.servers = [JOINED];
+    const client = new QueryClient();
+    client.setQueryData(["messages", "ws-1", "c1"], {
+      pages: [{ items: [{ id: "m1", authorId: "me" }] }],
+      pageParams: [],
+    });
+    renderBare(<GettingStartedBody />, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    expect(stepDone("Say hello")).toBe("true");
   });
 
   describe("the gate", () => {

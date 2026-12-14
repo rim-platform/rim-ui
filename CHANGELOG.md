@@ -97,6 +97,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Creating a workspace from Home opens its first channel; Getting started ticks Say hello for any
+  message you send and is clearer to screen readers; Invite your team hides once someone is
+  invited.
 - On macOS, shortcut hints use the Mac's symbols, such as ⇧⌘F, instead of Ctrl+Shift+F. The keys
   themselves are unchanged: ⌘ works where a hint said Ctrl.
 - Do not disturb now pauses notifications on this device until it ends or you change your status.
