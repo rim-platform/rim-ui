@@ -239,7 +239,7 @@ Plugins names.
 - **Context actions.** A plugin's context actions appear at the end of a message's context menu.
   None of the official plugins declares one.
 - **Keybinds.** On the desktop, the keybinds in Settings → Keyboard & shortcuts list the
-  suggestions of turned-on plugins that are not bound yet under **Plugin Suggestions**; **Assign** binds one. A plugin command
+  suggestions of turned-on plugins that are not bound yet under **Plugin suggestions**; **Assign** binds one. A plugin command
   marked keybind-capable can also be bound like any other command. Bindings to plugin commands
   stay on this device, marked **This device**; [Keyboard](keyboard.md) explains the layers.
 - **The assistant and agents.** On the desktop, Settings > Assistant lists, under "Plugin

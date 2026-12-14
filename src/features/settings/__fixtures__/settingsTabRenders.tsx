@@ -238,22 +238,30 @@ async function renderBots(bots: unknown[]): Promise<HTMLElement> {
   return container;
 }
 
+/** A heading or button that only exists once a tab has loaded what it asks for. */
+interface Settled {
+  role: "button" | "heading";
+  name: string | RegExp;
+}
+
 /**
  * Renders a tab for a signed-in moderator of workspace `ws-1` on a server that offers every
  * feature, and gives the tab time to load what it asks for.
  *
  * @param tab - The tab to render.
- * @param options - `handlers` for what the tab asks beyond the common reads, `relay` to start
- *   the relay session, and `prepare` to seed the query client.
+ * @param options - `settled` for the heading or button that only exists once the tab has loaded
+ *   (without it the render waits a fixed 400 ms), `handlers` for what the tab asks beyond the common reads, `relay` to start the relay
+ *   session, and `prepare` to seed the query client.
  * @returns The element holding the rendered tab.
  */
 async function renderTab(
   tab: ReactElement,
   options: {
+    settled?: Settled;
     handlers?: Record<string, (vars: Record<string, unknown>) => unknown>;
     relay?: boolean;
     prepare?: (qc: ReturnType<typeof serverInfoQueryClient>) => void;
-  } = {},
+  },
 ): Promise<HTMLElement> {
   useRelayStore.getState().reset();
   if (options.relay) {
@@ -302,8 +310,11 @@ async function renderTab(
         <MemoryRouter>{tab}</MemoryRouter>
       </QueryClientProvider>,
     ).container;
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    if (!options.settled) await new Promise((resolve) => setTimeout(resolve, 400));
   });
+  if (options.settled) {
+    await screen.findByRole(options.settled.role, { name: options.settled.name });
+  }
   return container;
 }
 
@@ -318,8 +329,8 @@ const SIMPLE_BUDGET = 600;
 /** The same for a tab with several sections. */
 const TAB_BUDGET = 1000;
 
-function tabRow(tab: string, budget: number, element: () => ReactElement): Row {
-  return { tab, budget, render: () => renderTab(element()) };
+function tabRow(tab: string, budget: number, element: () => ReactElement, settled?: Settled): Row {
+  return { tab, budget, render: () => renderTab(element(), { settled }) };
 }
 
 const OWN_PRINCIPAL = "rimp1_txDLbnipi5i3kCJtJwBOUixzv_MY8OnU0mcy--Tyje0";
@@ -347,7 +358,21 @@ const OWN_KEYS = {
 async function renderKeyTab(
   tab: ReactElement,
   settled: { role: "button" | "heading"; name: string },
+  relay = false,
 ): Promise<HTMLElement> {
+  useRelayStore.getState().reset();
+  if (relay) {
+    useRelayStore.getState().setStarted(
+      { serverId: "rims1_relay", roles: ["host", "relay"], directSpaceId: "direct-1" },
+      {
+        endpoint: "http://localhost:8080/api",
+        userId: "u1",
+        principalId: OWN_PRINCIPAL,
+        deviceId: "d1",
+      },
+      [],
+    );
+  }
   backup.sync.mockResolvedValue({
     archive: "ready",
     holdsIdentityKey: true,
@@ -511,17 +536,30 @@ export const ROWS: Row[] = [
       return container;
     },
   },
-  tabRow("profile", TAB_BUDGET, () => <ProfileSettings />),
-  tabRow("account & devices", TAB_BUDGET, () => (
-    <AccountSettings onNavigateToWorkspace={vi.fn()} />
-  )),
-  tabRow("language & time", SIMPLE_BUDGET, () => <LanguageTimeSettings />),
-  tabRow("desktop", SIMPLE_BUDGET, () => <DesktopSettings />),
+  tabRow("profile", TAB_BUDGET, () => <ProfileSettings />, { role: "button", name: "Change…" }),
+  tabRow(
+    "account & devices",
+    TAB_BUDGET,
+    () => <AccountSettings onNavigateToWorkspace={vi.fn()} />,
+    {
+      role: "heading",
+      name: "Delete account",
+    },
+  ),
+  tabRow("language & time", SIMPLE_BUDGET, () => <LanguageTimeSettings />, {
+    role: "heading",
+    name: "Clock",
+  }),
+  tabRow("desktop", SIMPLE_BUDGET, () => <DesktopSettings />, {
+    role: "heading",
+    name: "Desktop",
+  }),
   {
     tab: "contacts, with the relay on",
     budget: TAB_BUDGET,
     render: async () => {
       const container = await renderTab(<ContactsSettings />, {
+        settled: { role: "heading", name: "Add a contact" },
         relay: true,
         prepare: (qc) => qc.setQueryData(queryKeys.relayContacts, []),
       });
@@ -529,12 +567,16 @@ export const ROWS: Row[] = [
       return container;
     },
   },
-  tabRow("messages", TAB_BUDGET, () => <MessageDisplaySettings />),
+  tabRow("messages", TAB_BUDGET, () => <MessageDisplaySettings />, {
+    role: "heading",
+    name: "Unread",
+  }),
   {
     tab: "direct messages, with the relay on",
     budget: TAB_BUDGET,
     render: async () => {
       const container = await renderTab(<DmSettings />, {
+        settled: { role: "heading", name: "Blocked people" },
         relay: true,
         handlers: {
           "query MyDmSettings": () => ({
@@ -560,10 +602,46 @@ export const ROWS: Row[] = [
       return container;
     },
   },
-  tabRow("notifications", TAB_BUDGET, () => <NotificationSettings />),
-  tabRow("emoji", SIMPLE_BUDGET, () => <EmojiManagement serverId="ws-1" />),
-  tabRow("keyboard & shortcuts", TAB_BUDGET, () => <KeyboardShortcutsSettings />),
-  tabRow("commands", TAB_BUDGET, () => <UserCommandSettings />),
+  {
+    tab: "notifications, with a workspace",
+    budget: TAB_BUDGET,
+    render: async () => {
+      useWorkspaceStore.setState({ workspaceId: "ws-1" });
+      return renderTab(<NotificationSettings />, {
+        settled: { role: "heading", name: "Pause notifications" },
+        handlers: {
+          "query MyNotificationSettings": () => ({
+            myNotificationSettings: {
+              serverId: "ws-1",
+              defaultLevel: "ALL",
+              keywords: [],
+              dnd: null,
+              dndPaused: false,
+              dndPausedUntil: null,
+              digest: "OFF",
+            },
+          }),
+        },
+      });
+    },
+  },
+  tabRow("emoji", SIMPLE_BUDGET, () => <EmojiManagement serverId="ws-1" />, {
+    role: "heading",
+    name: "Upload Emoji",
+  }),
+  {
+    tab: "keyboard & shortcuts, keybinds loaded",
+    budget: TAB_BUDGET,
+    render: () =>
+      renderTab(<KeyboardShortcutsSettings />, {
+        settled: { role: "heading", name: "Keybinds" },
+        handlers: { "query ResolvedKeybinds": () => ({ resolvedKeybinds: [] }) },
+      }),
+  },
+  tabRow("commands", TAB_BUDGET, () => <UserCommandSettings />, {
+    role: "button",
+    name: "New command",
+  }),
   {
     tab: "macros, one that stayed in a workspace",
     budget: TAB_BUDGET,
@@ -577,12 +655,15 @@ export const ROWS: Row[] = [
           reason: "unknown command step `x.y`",
         },
       ]);
-      const container = await renderTab(<MacroSettings />);
-      await screen.findByText("Not moved yet");
-      return container;
+      return renderTab(<MacroSettings />, {
+        settled: { role: "heading", name: "Not moved yet" },
+      });
     },
   },
-  tabRow("pipelines", TAB_BUDGET, () => <PipelineSettings />),
+  tabRow("pipelines", TAB_BUDGET, () => <PipelineSettings />, {
+    role: "button",
+    name: "New Pipeline",
+  }),
   {
     tab: "agents, on the desktop with one program RIM starts",
     budget: TAB_BUDGET,
@@ -631,9 +712,9 @@ export const ROWS: Row[] = [
         ],
       });
       try {
-        const container = await renderTab(<AgentsSettings />);
-        await screen.findByRole("button", { name: "Start a session with Claude Code" });
-        return container;
+        return await renderTab(<AgentsSettings />, {
+          settled: { role: "button", name: "Start a session with Claude Code" },
+        });
       } finally {
         delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
         useConnectedAgentsStore.setState({ agents: [] });
@@ -642,13 +723,20 @@ export const ROWS: Row[] = [
       }
     },
   },
-  tabRow("assistant", TAB_BUDGET, () => <AgentSettingsPanel />),
-  tabRow("workspace moderation", TAB_BUDGET, () => <ModerationSettings serverId="ws-1" />),
+  tabRow("assistant", TAB_BUDGET, () => <AgentSettingsPanel />, {
+    role: "heading",
+    name: "Plugin commands it may run",
+  }),
+  tabRow("workspace moderation", TAB_BUDGET, () => <ModerationSettings serverId="ws-1" />, {
+    role: "heading",
+    name: "Reports",
+  }),
   {
     tab: "instance moderation, not an operator",
     budget: TAB_BUDGET,
     render: async () => {
       const container = await renderTab(<InstanceModerationSettings />, {
+        settled: { role: "heading", name: "Instance operators only" },
         handlers: moderationHandlers({
           operator: false,
           reports: [],
@@ -665,6 +753,7 @@ export const ROWS: Row[] = [
     budget: TAB_BUDGET,
     render: async () => {
       const container = await renderTab(<InstanceModerationSettings />, {
+        settled: { role: "heading", name: "Blocked addresses" },
         relay: true,
         handlers: {
           ...moderationHandlers({
@@ -687,9 +776,18 @@ export const ROWS: Row[] = [
       return container;
     },
   },
-  tabRow("state", SIMPLE_BUDGET, () => <WorkspaceStateSettings serverId="ws-1" />),
-  tabRow("plugin development", TAB_BUDGET, () => <PluginDevSettings />),
-  tabRow("about", SIMPLE_BUDGET, () => <AboutRim />),
+  tabRow("state", SIMPLE_BUDGET, () => <WorkspaceStateSettings serverId="ws-1" />, {
+    role: "button",
+    name: "New entry",
+  }),
+  tabRow("plugin development", TAB_BUDGET, () => <PluginDevSettings />, {
+    role: "heading",
+    name: "Sign and publish",
+  }),
+  tabRow("about", SIMPLE_BUDGET, () => <AboutRim />, {
+    role: "button",
+    name: "Check for updates",
+  }),
   {
     tab: "account & devices, this device holds the identity key",
     budget: 1500,
@@ -711,9 +809,15 @@ export const ROWS: Row[] = [
     render: renderWorkspace,
   },
   {
-    tab: "relay & identity, this device holds the identity key",
+    tab: "relay & identity, the relay on and this device holds the identity key",
     budget: 1500,
     render: () =>
-      renderKeyTab(<RelayIdentitySettings />, { role: "button", name: "Turn on backup" }),
+      renderKeyTab(
+        <MemoryRouter>
+          <RelayIdentitySettings />
+        </MemoryRouter>,
+        { role: "button", name: "Turn on backup" },
+        true,
+      ),
   },
 ];

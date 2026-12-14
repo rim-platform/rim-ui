@@ -89,6 +89,32 @@ describe("WorkspaceNameSettings", () => {
     expect(gql.request).not.toHaveBeenCalled();
   });
 
+  it("owns Escape while the name is edited, so Settings stays open", async () => {
+    renderSettings(ServerMemberRoleGql.OWNER);
+    const user = userEvent.setup();
+    const field = screen.getByRole("textbox", { name: "Workspace name" });
+    expect(field).not.toHaveAttribute("data-owns-escape");
+    await user.type(field, "!");
+    expect(field).toHaveAttribute("data-owns-escape");
+  });
+
+  it("keeps text typed while the rename is saving", async () => {
+    let answer: (value: unknown) => void = () => {};
+    gql.request.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderSettings(ServerMemberRoleGql.OWNER);
+    const user = userEvent.setup();
+    const field = screen.getByRole("textbox", { name: "Workspace name" });
+
+    await user.type(field, " Labs{Enter}");
+    await screen.findByRole("button", { name: "Saving…" });
+    await user.type(field, " Two");
+    answer({ renameWorkspace: { id: "ws-1", name: "Acme Labs" } });
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(field).toHaveValue("Acme Labs Two");
+    expect(screen.queryByText("Saved")).toBeNull();
+  });
+
   it("shows why a save failed under the field and keeps the edit", async () => {
     gql.request.mockRejectedValue(new Error("Name taken"));
     renderSettings(ServerMemberRoleGql.OWNER);

@@ -54,6 +54,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Settings search finds Status, Show keyboard status and the 24-hour clock.
 - Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
   reads, and an unfinished setup stands out with a Remove button.
 - Your picture shows a badge for any status and its label says whether you're online; agents have their own icon.
@@ -103,6 +104,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Times and dates use English words everywhere, also with Automatic: a Czech or German computer
   no longer shows "odp." or "März".
+- Settings search: Escape in the search field and in the workspace name field no longer closes
+  Settings while there is something to clear, a result that cannot be shown here now says so, and the field works with a screen
+  reader (result count, the opened section takes focus).
 - Creating a workspace from Home opens its first channel; Getting started ticks Say hello for any
   message you send and is clearer to screen readers; Invite your team hides once someone is
   invited.

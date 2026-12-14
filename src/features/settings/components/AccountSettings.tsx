@@ -22,7 +22,7 @@ export function AccountSettings({ onNavigateToWorkspace }: AccountSettingsProps)
 
   return (
     <div className="space-y-0">
-      <h2 className="text-lg font-semibold text-rim-text mb-6">Account &amp; devices</h2>
+      <h2 className="text-base font-semibold text-rim-text mb-6">Account &amp; devices</h2>
 
       {/* Session */}
       <section>
