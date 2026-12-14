@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { sha256Base64Url } from "../runtime/agentCrypto";
+import { mintToken } from "../runtime/pairing";
 import { migrateConnectedAgents, useConnectedAgentsStore } from "./useConnectedAgentsStore";
 
 const STORED = {
@@ -154,6 +155,18 @@ describe("useConnectedAgentsStore", () => {
       const [agent] = useConnectedAgentsStore.getState().agents;
       expect(agent).toEqual({ ...pending, tokenHash: await sha256Base64Url(token!) });
       expect(agent.tokenHash).not.toBe(pending.tokenHash);
+    });
+
+    it("uses a token minted beforehand, and marks a connected agent as not set up", async () => {
+      const { setupPending: _pending, ...connected } = pending;
+      const seen = { ...connected, lastSeenAt: "2026-12-14T09:00:00.000Z" };
+      useConnectedAgentsStore.setState({ agents: [seen] });
+      const minted = await mintToken();
+      const token = await useConnectedAgentsStore.getState().rotateToken("agent-1", minted);
+      expect(token).toBe(minted.token);
+      expect(useConnectedAgentsStore.getState().agents).toEqual([
+        { ...seen, tokenHash: minted.tokenHash, setupPending: true },
+      ]);
     });
 
     it("gives nothing for an agent that is gone", async () => {

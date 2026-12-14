@@ -53,6 +53,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Add an agent lists its steps at the top with what you chose in each, explains the two ways an
+  agent can run, shows only the setup of the tool you picked, and points to letting RIM start
+  Claude Code when only the Claude app has it.
 - Settings search finds every section of every tab, such as Password and Identity key under
   Security.
 - Settings search matches word by word, puts the best matches first, forgives a small typo and shows what matched: "link device" finds Link a device, "pasword" finds Password.
@@ -97,6 +100,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Add an agent: updating an existing Claude Code setup keeps the same agent and its channels,
+  going back no longer leaves an unfinished agent behind, and the last step no longer says an
+  agent is connected before it is.
 - On macOS, shortcut hints use the Mac's symbols, such as ⇧⌘F, instead of Ctrl+Shift+F. The keys
   themselves are unchanged: ⌘ works where a hint said Ctrl.
 - Do not disturb now pauses notifications on this device until it ends or you change your status.
