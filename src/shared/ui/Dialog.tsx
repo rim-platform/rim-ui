@@ -14,6 +14,10 @@ interface DialogProps {
   maxWidth?: string;
   /** Closes only through the dialog's own buttons: no close icon, and a press on the backdrop or Escape does nothing. */
   persistent?: boolean;
+  /** Heading level of the title, 3 by default. */
+  titleLevel?: 2 | 3 | 4;
+  /** Kept below the scrolling body, so a button row stays visible in a long dialog. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -26,12 +30,21 @@ export function Dialog({
   title,
   maxWidth = "max-w-sm",
   persistent = false,
+  titleLevel = 3,
+  footer,
   children,
 }: DialogProps) {
+  const Heading = `h${titleLevel}` as const;
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
   const wasOpenRef = useRef(false);
   const titleId = useId();
+  const onCloseRef = useRef(onClose);
+  const persistentRef = useRef(persistent);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    persistentRef.current = persistent;
+  });
 
   // Saved while rendering, because a child's `autoFocus` takes focus before any effect runs. A
   // render that is thrown away and repeated saves the same element, so this stays safe.
@@ -81,14 +94,14 @@ export function Dialog({
     openDialogStack.push(entry);
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape" || openDialogStack[openDialogStack.length - 1] !== entry) return;
-      if (!persistent) onClose();
+      if (!persistentRef.current) onCloseRef.current();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       openDialogStack.splice(openDialogStack.indexOf(entry), 1);
     };
-  }, [open, onClose, persistent]);
+  }, [open]);
 
   // Focus lost to the page, when the element it was on is removed: Tab brings it back in.
   useEffect(() => {
@@ -155,13 +168,16 @@ export function Dialog({
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={handleKeyDown}
-          className={cn("w-full rounded-xl border border-rim-line bg-rim-panel p-5", maxWidth)}
+          className={cn(
+            "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-xl border border-rim-line bg-rim-panel p-5",
+            maxWidth,
+          )}
         >
           {/* Header */}
-          <div className="mb-4 flex items-start justify-between gap-2">
-            <h3 id={titleId} className="min-w-0 break-words text-sm font-medium text-rim-text">
+          <div className="mb-4 flex shrink-0 items-start justify-between gap-2">
+            <Heading id={titleId} className="min-w-0 break-words text-sm font-medium text-rim-text">
               {title}
-            </h3>
+            </Heading>
             {!persistent && (
               <button
                 type="button"
@@ -174,7 +190,8 @@ export function Dialog({
             )}
           </div>
 
-          {children}
+          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+          {footer && <div className="shrink-0">{footer}</div>}
         </div>
       </div>
     </>
