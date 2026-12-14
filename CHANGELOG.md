@@ -24,6 +24,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Rename an agent from its ⋯ menu.
 - Settings › Agents has a Start a session button on each agent RIM runs, opening the start window
   with that agent chosen.
 - Getting started's More to try offers Projects where the app has them: "Keep a piece of work
@@ -53,6 +54,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
+  reads, and an unfinished setup stands out with a Remove button.
 - Settings search finds every section of every tab, such as Password and Identity key under
   Security.
 - Settings search matches word by word, puts the best matches first, forgives a small typo and shows what matched: "link device" finds Link a device, "pasword" finds Password.

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
@@ -299,7 +300,11 @@ describe("useAgentBridge", () => {
 
   it("closes the dialog and forgets the request when the switch goes off", async () => {
     const user = userEvent.setup();
-    render(<AgentsSettings />);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AgentsSettings />
+      </QueryClientProvider>,
+    );
     await renderBridge();
     const { body } = await asked("/pair", { name: "Claude Code" });
     await screen.findByRole("dialog", { name: TITLE });
@@ -342,7 +347,11 @@ describe("useAgentBridge", () => {
 
     it("ends as not approved when the switch goes off", async () => {
       const user = userEvent.setup();
-      render(<AgentsSettings />);
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AgentsSettings />
+        </QueryClientProvider>,
+      );
       await renderBridge();
       const toggle = screen.getByRole("switch", { name: "Let agents on this computer connect" });
       await waitFor(() => expect(toggle).toBeChecked());
