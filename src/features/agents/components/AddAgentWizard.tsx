@@ -130,18 +130,6 @@ async function tokenFor(
   }
 }
 
-/** A step's content, which scrolls when the window is too short, and its buttons under it. */
-function StepBody({ footer, children }: { footer: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <>
-      <div className="-mx-1 max-h-[calc(100dvh-15rem)] min-h-0 overflow-y-auto px-1 pb-1">
-        {children}
-      </div>
-      {footer}
-    </>
-  );
-}
-
 /**
  * The list of steps, after a step counter for screen readers: the current one marked, and
  * finished ones with what was chosen in them.
@@ -576,27 +564,55 @@ function SelfConnect({
   return <p className="text-sm text-rim-text-muted">Making a token…</p>;
 }
 
-/** The Access step: what the new agent reads, saved only on Continue. */
-function AccessStep({
+/** The Access step's content: what the new agent reads, as ticked in `draft`. */
+function AccessBody({
   agent,
+  draft,
+  onChange,
   connectedLine,
+}: {
+  agent: ConnectedAgent;
+  draft: AgentGrants;
+  onChange: (draft: AgentGrants) => void;
+  /** Says that the agent just connected, or `null`. */
+  connectedLine: string | null;
+}) {
+  const heading = `What can ${showInvisibleCharacters(agent.name)} read?`;
+  return (
+    <>
+      {connectedLine !== null && (
+        <p role="status" className="mb-2 text-sm text-rim-success">
+          {connectedLine}
+        </p>
+      )}
+      <h4 className={cn(HEADING_CLASS, "truncate")} title={heading}>
+        {heading}
+      </h4>
+      <div className="mt-2">
+        <AgentGrantsPicker draft={draft} onChange={onChange} />
+      </div>
+    </>
+  );
+}
+
+/** The Access step's buttons: `draft` is saved for the agent only on Continue. */
+function AccessFooter({
+  agent,
+  draft,
   onBack,
   onCancel,
   onSaved,
   onSkip,
 }: {
   agent: ConnectedAgent;
-  /** Says that the agent just connected, or `null`. */
-  connectedLine: string | null;
+  draft: AgentGrants;
   onBack: () => void;
   onCancel: () => void;
   onSaved: (reads: Reads) => void;
   onSkip: () => void;
 }) {
-  const [draft, setDraft] = useState<AgentGrants>(() => agent.grants ?? {});
   const { ready, toGrants } = useGrantsToSave();
   const { workspaces, lists } = useGrantSources();
-  const ticked = readsSomething(draft);
 
   const save = () => {
     const grants = toGrants(draft);
@@ -611,46 +627,26 @@ function AccessStep({
     onSaved({ example });
   };
 
-  const heading = `What can ${showInvisibleCharacters(agent.name)} read?`;
   return (
-    <StepBody
-      footer={
-        <StepFooter onBack={onBack} onCancel={onCancel}>
-          <Button type="button" variant="secondary" onClick={onSkip}>
-            Skip for now
-          </Button>
-          <Button type="button" disabled={!ready || !ticked} onClick={save}>
-            Continue
-          </Button>
-        </StepFooter>
-      }
-    >
-      {connectedLine !== null && (
-        <p role="status" className="mb-2 text-sm text-rim-success">
-          {connectedLine}
-        </p>
-      )}
-      <h4 className={cn(HEADING_CLASS, "truncate")} title={heading}>
-        {heading}
-      </h4>
-      <div className="mt-2">
-        <AgentGrantsPicker draft={draft} onChange={setDraft} />
-      </div>
-    </StepBody>
+    <StepFooter onBack={onBack} onCancel={onCancel}>
+      <Button type="button" variant="secondary" onClick={onSkip}>
+        Skip for now
+      </Button>
+      <Button type="button" disabled={!ready || !readsSomething(draft)} onClick={save}>
+        Continue
+      </Button>
+    </StepFooter>
   );
 }
 
 /**
- * The Done step: what was set up, what to do next, and for an agent the person runs, whether it
- * has connected; one RIM starts connects when a session starts.
- *
- * @param profileId - The program that starts sessions of the tool in RIM, or `null`.
+ * The Done step's content: what was set up, what to do next, and for an agent the person runs,
+ * whether it has connected; one RIM starts connects when a session starts.
  */
-function DoneStep({
+function DoneBody({
   tool,
   mode,
   agentId,
-  profileId,
   reads,
   onClose,
   onChooseReads,
@@ -658,7 +654,6 @@ function DoneStep({
   tool: AddAgentTool;
   mode: Mode;
   agentId: string;
-  profileId: string | null;
   reads: Reads | null;
   onClose: () => void;
   onChooseReads: (agentId: string) => void;
@@ -667,29 +662,8 @@ function DoneStep({
   const nothing = !readsSomething(agent?.grants);
   const seen = agent?.lastSeenAt !== undefined;
   const example = reads?.example ?? null;
-  const footer = (
-    <StepFooter>
-      {profileId !== null && (
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            onClose();
-            useStartAgentSessionStore
-              .getState()
-              .showFor({ projectId: null, profileId, folder: null });
-          }}
-        >
-          {mode === "rim" ? "Start a session" : "Start a session in RIM"}
-        </Button>
-      )}
-      <Button type="button" autoFocus onClick={onClose}>
-        Done
-      </Button>
-    </StepFooter>
-  );
   return (
-    <StepBody footer={footer}>
+    <>
       <h4 className={HEADING_CLASS}>{tool.label} is set up</h4>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-rim-text-muted">Tool</dt>
@@ -734,7 +708,7 @@ function DoneStep({
           </p>
         )
       )}
-    </StepBody>
+    </>
   );
 }
 
@@ -781,6 +755,7 @@ export function AddAgentWizard({
   const [justConnected, setJustConnected] = useState(false);
   const [agentId, setAgentId] = useState<string | null>(null);
   const [reads, setReads] = useState<Reads | null>(null);
+  const [draft, setDraft] = useState<AgentGrants>({});
   const minting = useRef(false);
   const live = useRef(true);
   const wantsToken = useRef(false);
@@ -919,13 +894,19 @@ export function AddAgentWizard({
     agentId === null ? undefined : s.agents.find((agent) => agent.id === agentId),
   );
 
+  /** Goes on to Access for the agent `id`, starting from what it reads now. */
+  const toAccess = useCallback((id: string, connected: boolean) => {
+    const agent = useConnectedAgentsStore.getState().agents.find((item) => item.id === id);
+    setAgentId(id);
+    setDraft(agent?.grants ?? {});
+    setJustConnected(connected);
+    setStep("access");
+  }, []);
+
   const shownAgentId = shown?.agentId ?? null;
   const autoConnected = useCallback(() => {
-    if (shownAgentId === null) return;
-    setAgentId(shownAgentId);
-    setJustConnected(true);
-    setStep("access");
-  }, [shownAgentId]);
+    if (shownAgentId !== null) toAccess(shownAgentId, true);
+  }, [shownAgentId, toAccess]);
 
   const chosen = (item: Step): string | null => {
     if (item === "tool") return tool?.label ?? null;
@@ -936,29 +917,29 @@ export function AddAgentWizard({
   const autoAdd = facts !== null && tool !== null && tool.id === AUTO_ADD_TOOL_ID;
 
   let body: React.ReactNode;
+  let footer: React.ReactNode;
   let listed = true;
   if (step === "tool") {
+    footer = (
+      <StepFooter onCancel={close}>
+        <Button
+          type="button"
+          disabled={tool === null}
+          onClick={() => {
+            if (startable) {
+              goTo("how");
+            } else {
+              setMode("self");
+              goTo("connect");
+            }
+          }}
+        >
+          Continue
+        </Button>
+      </StepFooter>
+    );
     body = (
-      <StepBody
-        footer={
-          <StepFooter onCancel={close}>
-            <Button
-              type="button"
-              disabled={tool === null}
-              onClick={() => {
-                if (startable) {
-                  goTo("how");
-                } else {
-                  setMode("self");
-                  goTo("connect");
-                }
-              }}
-            >
-              Continue
-            </Button>
-          </StepFooter>
-        }
-      >
+      <>
         <h4 className={HEADING_CLASS}>Which tool do you want to add?</h4>
         <div
           role="radiogroup"
@@ -983,19 +964,18 @@ export function AddAgentWizard({
             />
           ))}
         </div>
-      </StepBody>
+      </>
     );
   } else if (step === "how" && tool !== null) {
+    footer = (
+      <StepFooter onBack={back} onCancel={close}>
+        <Button type="button" onClick={() => goTo("connect")}>
+          Continue
+        </Button>
+      </StepFooter>
+    );
     body = (
-      <StepBody
-        footer={
-          <StepFooter onBack={back} onCancel={close}>
-            <Button type="button" onClick={() => goTo("connect")}>
-              Continue
-            </Button>
-          </StepFooter>
-        }
-      >
+      <>
         <h4 className={HEADING_CLASS}>How does {tool.label} run?</h4>
         <div role="radiogroup" aria-label="How it runs" className="mt-3 space-y-2">
           <ChoiceCard
@@ -1016,29 +996,26 @@ export function AddAgentWizard({
         <p className={cn("mt-3", NOTE_CLASS)}>
           Nothing is shared yet. You choose what it can read in step {steps.indexOf("access") + 1}.
         </p>
-      </StepBody>
+      </>
     );
   } else if (step === "connect" && tool !== null) {
     const waitable = mode === "self" && autoAdd && offering;
+    footer = (
+      <StepFooter onBack={back} onCancel={close}>
+        <Button
+          type="button"
+          variant={waitable ? "secondary" : "primary"}
+          disabled={connectedAgentId === null}
+          onClick={() => {
+            if (connectedAgentId !== null) toAccess(connectedAgentId, false);
+          }}
+        >
+          {waitable ? "Continue without waiting" : "Continue"}
+        </Button>
+      </StepFooter>
+    );
     body = (
-      <StepBody
-        footer={
-          <StepFooter onBack={back} onCancel={close}>
-            <Button
-              type="button"
-              variant={waitable ? "secondary" : "primary"}
-              disabled={connectedAgentId === null}
-              onClick={() => {
-                setAgentId(connectedAgentId);
-                setJustConnected(false);
-                goTo("access");
-              }}
-            >
-              {waitable ? "Continue without waiting" : "Continue"}
-            </Button>
-          </StepFooter>
-        }
-      >
+      <>
         <h4 className={HEADING_CLASS}>Connect {tool.label}</h4>
         <div className="mt-3">
           {mode === "rim" && preset && facts && presetState ? (
@@ -1075,13 +1052,13 @@ export function AddAgentWizard({
             />
           )}
         </div>
-      </StepBody>
+      </>
     );
   } else if (step === "access" && tool !== null && accessAgent) {
-    body = (
-      <AccessStep
+    footer = (
+      <AccessFooter
         agent={accessAgent}
-        connectedLine={justConnected ? `${tool.label} is connected.` : null}
+        draft={draft}
         onBack={() => goTo("connect")}
         onCancel={close}
         onSaved={(picked) => {
@@ -1094,13 +1071,42 @@ export function AddAgentWizard({
         }}
       />
     );
-  } else if (step === "done" && tool !== null && agentId !== null) {
     body = (
-      <DoneStep
+      <AccessBody
+        agent={accessAgent}
+        draft={draft}
+        onChange={setDraft}
+        connectedLine={justConnected ? `${tool.label} is connected.` : null}
+      />
+    );
+  } else if (step === "done" && tool !== null && agentId !== null) {
+    const profileId = mode === "rim" ? (profile?.id ?? null) : presetProfileId;
+    footer = (
+      <StepFooter>
+        {profileId !== null && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              onClose();
+              useStartAgentSessionStore
+                .getState()
+                .showFor({ projectId: null, profileId, folder: null });
+            }}
+          >
+            {mode === "rim" ? "Start a session" : "Start a session in RIM"}
+          </Button>
+        )}
+        <Button type="button" autoFocus onClick={onClose}>
+          Done
+        </Button>
+      </StepFooter>
+    );
+    body = (
+      <DoneBody
         tool={tool}
         mode={mode}
         agentId={agentId}
-        profileId={mode === "rim" ? (profile?.id ?? null) : presetProfileId}
         reads={reads}
         onClose={onClose}
         onChooseReads={onChooseReads}
@@ -1108,16 +1114,14 @@ export function AddAgentWizard({
     );
   } else {
     listed = false;
-    body = (
-      <>
-        <p className="text-sm text-rim-text-muted">This agent is no longer connected.</p>
-        <StepFooter>
-          <Button type="button" onClick={onClose}>
-            Close
-          </Button>
-        </StepFooter>
-      </>
+    footer = (
+      <StepFooter>
+        <Button type="button" onClick={onClose}>
+          Close
+        </Button>
+      </StepFooter>
     );
+    body = <p className="text-sm text-rim-text-muted">This agent is no longer connected.</p>;
   }
 
   return (
@@ -1126,6 +1130,7 @@ export function AddAgentWizard({
       title={finishing ? "Finish setting up the agent" : "Add an agent"}
       maxWidth="max-w-2xl"
       onClose={close}
+      footer={footer}
     >
       {listed && <StepList steps={steps} current={index} chosen={chosen} />}
       {body}
