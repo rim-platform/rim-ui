@@ -246,7 +246,7 @@ describe("AgentRunDialog", () => {
     show([entry(0)]);
     expect(screen.getByText("Acme: every channel you can see")).toBeInTheDocument();
     expect(screen.getByText("Beta: 2 channels")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Choose what it can read" }));
+    await user.click(screen.getByRole("button", { name: "Choose what it reads" }));
     expect(screen.getByText("Grants of Claude Code")).toBeInTheDocument();
   });
 
@@ -254,7 +254,7 @@ describe("AgentRunDialog", () => {
     useConnectedAgentsStore.setState({ agents: [] });
     show([entry(0)]);
     expect(screen.getByText("Disconnected.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Choose what it can read" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose what it reads" })).toBeNull();
   });
 
   it("goes back", async () => {

@@ -280,7 +280,7 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
   localCommand(
     CONNECT_AGENT,
     "Agents",
-    "Connect an agent…",
+    "Add an agent…",
     "Connect a program on this computer and get its token and setup, shown once",
   ),
   localCommand(
@@ -328,13 +328,13 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
   localCommand(
     SEND_MESSAGE_TO_CLOUD,
     "Agents",
-    "Send Message to a Cloud Agent…",
+    "Send message to a cloud agent…",
     "Hand the selected message to GitHub Copilot or a Claude Code routine",
   ),
   localCommand(
     SEND_CONVERSATION_TO_CLOUD,
     "Agents",
-    "Send Channel to a Cloud Agent…",
+    "Send channel to a cloud agent…",
     "Hand the latest messages of this channel to a cloud agent",
   ),
   localCommand(NEW_CLOUD_TASK, "Agents", "New cloud agent task…", "Hand a task to a cloud agent"),

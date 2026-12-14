@@ -3,17 +3,19 @@ import { X } from "lucide-react";
 import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
 import { useIsOwner } from "../../workspaces/api/useMyServerRole";
 import { Button } from "../../../shared/ui/Button";
+import { useWorkspaceInvited } from "../../home/useWorkspaceInvited";
 import { useInviteCardDismissStore } from "../state/useInviteCardDismissStore";
 
 /**
- * Shown to a workspace's owners at the top of an empty channel: invite people to the workspace.
- * Hiding it keeps it hidden for that workspace on this device; Invite people beside the
+ * Shown to a workspace's owners at the top of an empty channel until someone is invited: invite
+ * people to the workspace. Hiding it keeps it hidden for that workspace on this device; Invite people beside the
  * workspace's name still opens the same dialog.
  */
 export function InviteTeamCard({ workspaceId }: { workspaceId: string }) {
   const isOwner = useIsOwner(workspaceId);
   const dismissed = useInviteCardDismissStore((state) => state.dismissed[workspaceId] === true);
-  if (!isOwner || dismissed) return null;
+  const invited = useWorkspaceInvited(workspaceId, isOwner);
+  if (!isOwner || dismissed || invited) return null;
   return (
     <div
       data-testid="invite-team-card"
@@ -23,7 +25,10 @@ export function InviteTeamCard({ workspaceId }: { workspaceId: string }) {
         type="button"
         aria-label="Hide Invite your team"
         title="Hide"
-        onClick={() => useInviteCardDismissStore.getState().dismiss(workspaceId)}
+        onClick={() => {
+          useInviteCardDismissStore.getState().dismiss(workspaceId);
+          document.querySelector<HTMLElement>("[data-composer-input]")?.focus();
+        }}
         className="absolute right-2 top-2 rounded p-1 text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
       >
         <X aria-hidden className="h-4 w-4" />
