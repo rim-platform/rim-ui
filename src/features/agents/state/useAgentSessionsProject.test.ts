@@ -192,6 +192,9 @@ describe("sessions in a project read with the project's identity", () => {
     agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
     await agentSessionOf(key)!.prompt("Hello");
     const token = identityToken("relay");
+    // An agent keeps a session only from its first prompt.
+    agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+    await agentSessionOf(key)!.prompt("Hello");
     await stopAllAgentSessions();
     expect(reopenAgentSession(key)).toBeNull();
     await ready(key);

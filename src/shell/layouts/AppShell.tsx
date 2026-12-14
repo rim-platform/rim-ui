@@ -107,8 +107,9 @@ import { useNavigationHistory } from "../navigation/history";
 import { cn } from "../../shared/ui/cn";
 import { useZenModeTransition } from "../hooks/useZenModeTransition";
 import { useAutoFocusComposer } from "../hooks/useAutoFocusComposer";
-import { useOpenFirstChannelOnce } from "../hooks/useOpenFirstChannelOnce";
+import { useOpenHomeOnce } from "../hooks/useOpenHomeOnce";
 import { useGlobalKeyHandlers } from "../hooks/useGlobalKeyHandlers";
+import { useMacWindowFrame } from "../hooks/useMacWindowFrame";
 import { useObserveShellWidth, useShellWidth } from "../hooks/useShellWidth";
 import { ConversationSelectionRuntime } from "../../features/conversations/components/ConversationSelectionRuntime";
 import { NavDrawer } from "../components/NavDrawer";
@@ -316,6 +317,7 @@ function WorkspaceShell() {
   useTypingEventHandler();
 
   const { capabilities } = useRuntime();
+  const macWindowButtons = useMacWindowFrame();
   const mainSurface = useShellStore((s) => s.mainSurface);
   const isThreadOpen = useShellStore((s) => s.isThreadOpen);
   const selectedRootMessageId = useShellStore((s) => s.selectedRootMessageId);
@@ -353,7 +355,7 @@ function WorkspaceShell() {
   useGlobalKeyHandlers();
   useNavigationHistory();
   useAppKeybindMove();
-  useOpenFirstChannelOnce(workspaceId);
+  useOpenHomeOnce();
   useMoveWorkspaceMacros();
 
   const showThread = capabilities.dockedThreadPane && isThreadOpen && selectedRootMessageId;
@@ -373,7 +375,7 @@ function WorkspaceShell() {
             navDrawerOpen &&
             !zenMode && (
               <NavDrawer onClose={() => useShellStore.getState().setNavDrawerOpen(false)}>
-                <WorkspaceRail />
+                <WorkspaceRail windowButtonsAbove={macWindowButtons} />
                 {mainSurface.kind === "conversation" && (
                   <SurfaceErrorBoundary surface="Tool panel" resetKeys={[selectedConversationId]}>
                     <ToolPanel />
@@ -389,7 +391,7 @@ function WorkspaceShell() {
                 zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
               )}
             >
-              {!zenContentHidden && <WorkspaceRail />}
+              {!zenContentHidden && <WorkspaceRail windowButtonsAbove={macWindowButtons} />}
             </div>
           )}
 

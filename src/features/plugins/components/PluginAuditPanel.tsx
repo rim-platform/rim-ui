@@ -4,7 +4,7 @@ import { LOCAL_COMMANDS } from "../../commands/runtime/localCommands";
 import { EMPTY_AUDIT } from "../audit";
 import type { PluginInfo } from "../types";
 import { capabilityLabel, plainCapabilityOf } from "./consentText";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDate, formatDateTime } from "../../../shared/utils/formatTime";
 
 /** Grant events the panel lists, newest first. */
 const SHOWN_EVENTS = 20;
@@ -12,6 +12,13 @@ const SHOWN_EVENTS = 20;
 const SHOWN_DAYS = 14;
 /** Command runs the panel lists, newest first. */
 const SHOWN_RUNS = 20;
+
+/** A day key such as "2026-12-14" written as the device's date format says, from its local date. */
+function formatAuditDay(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return day;
+  return formatDate(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+}
 
 /** An app command's title, or the id of any other command. */
 function commandLabel(id: string): string {
@@ -27,7 +34,7 @@ function runOutcome(outcome: string, code: string | undefined): string {
 
 function when(at: string): string {
   const date = new Date(at);
-  return Number.isNaN(date.getTime()) ? at : date.toLocaleString(undefined, hourCycleOptions());
+  return Number.isNaN(date.getTime()) ? at : formatDateTime(date);
 }
 
 /**
@@ -127,7 +134,7 @@ export function PluginAuditPanel({ plugin }: { plugin: PluginInfo }) {
           <ul className="space-y-0.5">
             {days.map(([day, count]) => (
               <li key={day} className="flex justify-between text-rim-text-muted">
-                <span>{day}</span>
+                <span>{formatAuditDay(day)}</span>
                 <span>
                   {count} {count === 1 ? "message" : "messages"}
                 </span>

@@ -117,7 +117,7 @@ const MARK_AS_READ: CommandDefinition = {
 const LIST_STATE: CommandDefinition = {
   ...BASE_COMMAND,
   id: "state.list",
-  title: "List State",
+  title: "List state",
   description: "Lists the workspace's state keys",
   category: "State",
   arguments: [SERVER_ID],
@@ -136,7 +136,7 @@ const KICK: CommandDefinition = {
 const PIN: CommandDefinition = {
   ...BASE_COMMAND,
   id: "chat.pin_message",
-  title: "Pin Message",
+  title: "Pin message",
   description: "Pins a message",
   category: "Chat",
   arguments: [SERVER_ID, requiredArgument("message_id", CommandArgumentType.MESSAGE_ID)],
@@ -170,7 +170,7 @@ const TIMEOUT: CommandDefinition = {
 const CREATE_CHANNEL: CommandDefinition = {
   ...BASE_COMMAND,
   id: "chat.create_channel",
-  title: "Create Channel",
+  title: "Create channel",
   description: "Creates a channel",
   category: "Conversation",
   arguments: [SERVER_ID, requiredArgument("name", CommandArgumentType.STRING)],
@@ -179,7 +179,7 @@ const CREATE_CHANNEL: CommandDefinition = {
 const SEARCH: CommandDefinition = {
   ...BASE_COMMAND,
   id: "chat.search_messages",
-  title: "Search Messages",
+  title: "Search messages",
   description: "Searches workspace messages",
   category: "Chat",
   arguments: [SERVER_ID, requiredArgument("query", CommandArgumentType.STRING)],
@@ -247,7 +247,7 @@ describe("CommandPalette command context", () => {
   it("runs a command with only the workspace when no conversation is open", () => {
     render(<CommandPalette />, { wrapper: Providers });
     act(() => useCommandStore.getState().openCommandPalette());
-    fireEvent.click(screen.getByText("List State"));
+    fireEvent.click(screen.getByText("List state"));
 
     expect(vi.mocked(dispatchCommand).mock.calls[0][2]).toEqual({
       commandContext: { workspaceId: "ws-1", focusedSurface: "commandPalette" },
@@ -300,16 +300,16 @@ describe("CommandPalette workspace commands", () => {
     queryClient.clear();
   });
 
-  it("offers Leave Workspace… only where the viewer may leave", () => {
+  it("offers Leave workspace… only where the viewer may leave", () => {
     openAs(ServerMemberRoleGql.MEMBER);
-    expect(screen.getByText("Leave Workspace…")).toBeInTheDocument();
-    expect(screen.queryByText("Rename Workspace…")).not.toBeInTheDocument();
+    expect(screen.getByText("Leave workspace…")).toBeInTheDocument();
+    expect(screen.queryByText("Rename workspace…")).not.toBeInTheDocument();
   });
 
-  it("offers the owner Rename Workspace… and no Leave Workspace…", () => {
+  it("offers the owner Rename workspace… and no Leave workspace…", () => {
     openAs(ServerMemberRoleGql.OWNER);
-    expect(screen.getByText("Rename Workspace…")).toBeInTheDocument();
-    expect(screen.queryByText("Leave Workspace…")).not.toBeInTheDocument();
+    expect(screen.getByText("Rename workspace…")).toBeInTheDocument();
+    expect(screen.queryByText("Leave workspace…")).not.toBeInTheDocument();
   });
 });
 
@@ -320,13 +320,13 @@ describe("CommandPalette search", () => {
         serverCommand("admin.reset_password", "Reset Password", "Set a new password", "Admin"),
         serverCommand(
           "chat.search_messages",
-          "Search Messages",
+          "Search messages",
           "Search workspace messages by text content.",
           "Chat",
         ),
         serverCommand(
           "chat.create_group",
-          "Create Group",
+          "Create group",
           "Create a group conversation.",
           "Conversation",
         ),
@@ -366,7 +366,7 @@ describe("CommandPalette search", () => {
       data: [
         serverCommand("admin.reset_password", "Reset Password", "Set a new password", "Admin"),
         serverCommand("moderation.timeout", "Time Out Member", "Mute someone", "Moderation"),
-        serverCommand("chat.mark_all_as_read", "Mark All as Read", "Read everything", "Messages"),
+        serverCommand("chat.mark_all_as_read", "Mark all as read", "Read everything", "Messages"),
       ],
       isLoading: false,
     } as ReturnType<typeof useCommands>);
@@ -405,7 +405,7 @@ describe("CommandPalette search", () => {
     });
 
     const first = document.querySelector("[data-command-item]") as HTMLElement;
-    expect(first).toHaveTextContent("Search Messages");
+    expect(first).toHaveTextContent("Search messages");
     expect(first.previousElementSibling).toHaveTextContent("Chat");
   });
 
@@ -419,13 +419,13 @@ describe("CommandPalette search", () => {
     );
   });
 
-  it("lists chat.create_group as New Message", () => {
+  it("lists chat.create_group as New message", () => {
     render(<CommandPalette />, { wrapper: Providers });
     act(() => useCommandStore.getState().openCommandPalette());
 
-    expect(screen.getByText("New Message")).toBeInTheDocument();
+    expect(screen.getByText("New message")).toBeInTheDocument();
     expect(screen.getByText("Start a direct message or a group conversation.")).toBeInTheDocument();
-    expect(screen.queryByText("Create Group")).not.toBeInTheDocument();
+    expect(screen.queryByText("Create group")).not.toBeInTheDocument();
   });
 });
 
@@ -482,7 +482,7 @@ describe("CommandPalette argument filter", () => {
     useShellStore.getState().setSelectedConversationId("conv-9");
     openPalette();
 
-    expect(screen.queryByText("Pin Message")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pin message")).not.toBeInTheDocument();
   });
 
   it("lists a conversation's command with no conversation open, to ask for one", () => {
@@ -496,8 +496,8 @@ describe("CommandPalette argument filter", () => {
   it("lists a command the app runs itself, and one whose argument its own prompt asks for", () => {
     openPalette();
 
-    expect(screen.getByText("Create Channel")).toBeInTheDocument();
-    expect(screen.getByText("Search Messages")).toBeInTheDocument();
+    expect(screen.getByText("Create channel")).toBeInTheDocument();
+    expect(screen.getByText("Search messages")).toBeInTheDocument();
   });
 });
 
@@ -561,15 +561,15 @@ describe("CommandPalette pipes", () => {
 
   it("offers only commands the server runs with this context after a pipe", () => {
     openPalette();
-    expect(screen.getByText("Toggle Zen Mode")).toBeInTheDocument();
+    expect(screen.getByText("Toggle zen mode")).toBeInTheDocument();
 
     typeInPalette("x|");
 
-    expect(screen.getByText("List State")).toBeInTheDocument();
+    expect(screen.getByText("List state")).toBeInTheDocument();
     expect(screen.queryByText("Kick Member")).not.toBeInTheDocument();
-    expect(screen.queryByText("Create Channel")).not.toBeInTheDocument();
-    expect(screen.queryByText("Search Messages")).not.toBeInTheDocument();
-    expect(screen.queryByText("Toggle Zen Mode")).not.toBeInTheDocument();
+    expect(screen.queryByText("Create channel")).not.toBeInTheDocument();
+    expect(screen.queryByText("Search messages")).not.toBeInTheDocument();
+    expect(screen.queryByText("Toggle zen mode")).not.toBeInTheDocument();
   });
 
   it("refuses a stage that runs only in the app without sending it", async () => {
@@ -581,7 +581,7 @@ describe("CommandPalette pipes", () => {
 
     expect(mutateAsync).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
-      "Pipe stage 1: Toggle Zen Mode runs only in this app, so it cannot be part of a pipe.",
+      "Pipe stage 1: Toggle zen mode runs only in this app, so it cannot be part of a pipe.",
     );
   });
 });

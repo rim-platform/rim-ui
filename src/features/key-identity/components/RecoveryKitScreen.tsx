@@ -85,8 +85,11 @@ export function RecoveryKitScreen({ kit, onClose }: { kit: RecoveryKitText; onCl
         </Button>
       </div>
       <p className="text-xs text-rim-text-faint">
-        Later keeps the kit only in this browser until you save it. If the browser clears its data
-        first, the account can&apos;t be recovered.
+        Later keeps the kit only in {here} until you save it.{" "}
+        {platform === "web"
+          ? "If the browser clears its data first"
+          : "If this computer's app data is removed first"}
+        , the account can&apos;t be recovered.
       </p>
       <SecondDeviceNudge onOpenSettings={close} />
     </div>

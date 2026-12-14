@@ -48,17 +48,17 @@ export const FLOOR_CHOICES: DmChoice<DmOutsideFloor>[] = [
   {
     value: DmOutsideFloor.NONE,
     label: "No floor",
-    description: "Each member decides who outside their workspaces may message them.",
+    description: "Each member decides who outside may message them.",
   },
   {
     value: DmOutsideFloor.REQUESTS,
     label: "At least a request",
-    description: "A DM from outside reaches a member as a request at most, never directly.",
+    description: "Outside DMs reach a member as requests at most.",
   },
   {
     value: DmOutsideFloor.CLOSED,
     label: "Closed",
-    description: "Members get no DMs from people outside their workspaces.",
+    description: "Members get no DMs from outside.",
   },
 ];
 
@@ -67,12 +67,12 @@ export const MEMBER_DEFAULT_CHOICES: DmChoice<DmMembers>[] = [
   {
     value: DmMembers.DIRECT,
     label: "Direct",
-    description: "A DM between members goes straight to the recipient's conversations.",
+    description: "Goes straight to the recipient.",
   },
   {
     value: DmMembers.REQUESTS,
     label: "Requests",
-    description: "A DM between members waits in the recipient's requests until they accept it.",
+    description: "Waits in the recipient's requests until accepted.",
   },
 ];
 

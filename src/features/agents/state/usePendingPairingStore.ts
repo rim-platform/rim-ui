@@ -5,7 +5,8 @@ import type { PendingView } from "../runtime/pairing";
 interface PendingPairingState {
   /** The request waiting for the person, or `null`. */
   pending: PendingView | null;
-  approve: (requestId: string) => void;
+  /** `replaceId` names an unused agent of the same name that the new one replaces. */
+  approve: (requestId: string, replaceId?: string) => void;
   refuse: (requestId: string) => void;
   /** Forgets every request and closes the dialog. */
   reset: () => void;

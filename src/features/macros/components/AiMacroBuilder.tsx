@@ -7,6 +7,7 @@ import { useMacroAgent } from "../runtime/useMacroAgent";
 import type { MacroStep } from "../api/useMacros";
 import type { GeneratedMacro } from "../runtime/useMacroAgent";
 import type { CommandDefinition } from "../../commands/types";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
 interface AiMacroBuilderProps {
   open: boolean;
@@ -95,7 +96,9 @@ export function AiMacroBuilder({
             disabled={isGenerating}
             className="w-full resize-none rounded-lg border border-rim-line bg-rim-void px-3 py-2 text-sm text-rim-text outline-none placeholder:text-rim-text-faint focus:border-rim-accent disabled:opacity-60"
           />
-          <p className="mt-1 text-xs text-rim-text-faint">Tip: Press Cmd/Ctrl+Enter to generate</p>
+          <p className="mt-1 text-xs text-rim-text-faint">
+            Tip: Press {keystrokeLabel("Ctrl+Enter")} to generate
+          </p>
         </div>
 
         {/* No-API-key error */}

@@ -17,6 +17,7 @@ import { useNotificationsPanelStore } from "../../notifications/state/useNotific
 import { useCommandStore } from "../state/useCommandStore";
 import { useKeybindProfileStore } from "../state/useKeybindProfileStore";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
+import { useSettingsSearchStore } from "../../settings/state/useSettingsSearchStore";
 import {
   dispatchCommand,
   hasLocalHandler,
@@ -107,10 +108,10 @@ describe("this app's own commands", () => {
     expect(shell().activePluginPanel).toBeNull();
   });
 
-  it("says no panel is open when Close Panel has nothing to close", async () => {
+  it("says no panel is open when Close panel has nothing to close", async () => {
     const closePanel: CommandDefinition = {
       id: "workspace.close_panel",
-      title: "Close Panel",
+      title: "Close panel",
       description: "",
       category: "Workspace",
       sourceKind: "BUILT_IN",
@@ -458,10 +459,10 @@ describe("plugin settings commands", () => {
   });
 });
 
-describe("Search Messages", () => {
+describe("Search messages", () => {
   const command: CommandDefinition = {
     id: "chat.search_messages",
-    title: "Search Messages",
+    title: "Search messages",
     description: "Search workspace messages by text content.",
     category: "Chat",
     sourceKind: "BUILT_IN",
@@ -483,7 +484,7 @@ describe("Search Messages", () => {
 
   afterEach(() => useSearchOverlayStore.getState().close());
 
-  it("opens the search overlay for Search Messages without a query", async () => {
+  it("opens the search overlay for Search messages without a query", async () => {
     useSearchOverlayStore.setState({ scope: { kind: "conversation", conversationId: "conv-1" } });
     const result = await dispatchCommand(command, executeBackend, {
       commandContext: { workspaceId: "ws-1" },
@@ -570,5 +571,34 @@ describe("the dialogs of a workspace a control names", () => {
 
     expect(useConversationDialogStore.getState().inviteTo).toBe("ws-1");
     expect(useShellStore.getState().showInviteDialog).toBe(false);
+  });
+});
+
+describe("Ctrl+F in Settings", () => {
+  beforeEach(() => {
+    useShellStore.getState().reset();
+    useSearchOverlayStore.getState().close();
+  });
+
+  it("goes to the Settings search field and does not open the search overlay", () => {
+    useShellStore.getState().setMainSurface({ kind: "settings", tab: "account" });
+    const before = useSettingsSearchStore.getState().focusRequest;
+    runDesktopLocalCommand("workspace.search_in_channel");
+    expect(useSettingsSearchStore.getState().focusRequest).toBe(before + 1);
+    expect(useSearchOverlayStore.getState().isOpen).toBe(false);
+  });
+
+  it("searches messages elsewhere", () => {
+    const before = useSettingsSearchStore.getState().focusRequest;
+    runDesktopLocalCommand("workspace.search_in_channel");
+    expect(useSettingsSearchStore.getState().focusRequest).toBe(before);
+    expect(useSearchOverlayStore.getState().isOpen).toBe(true);
+  });
+
+  it("opens Settings with the field focused for Find a setting", () => {
+    const before = useSettingsSearchStore.getState().focusRequest;
+    runDesktopLocalCommand("settings.find");
+    expect(useShellStore.getState().mainSurface.kind).toBe("settings");
+    expect(useSettingsSearchStore.getState().focusRequest).toBe(before + 1);
   });
 });

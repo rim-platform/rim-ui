@@ -30,14 +30,14 @@ const PALETTE_LOCALE = "en";
 const MID_WORD_CONTAINS_SCORE = 2;
 
 /**
- * Whether a command only moves keyboard focus or cycles recent activity ("Focus Composer",
- * "Focus the Pane to the Left", "Cycle Recent Activity"). In an empty search these rank last
+ * Whether a command only moves keyboard focus or cycles recent activity ("Focus composer",
+ * "Focus the pane to the left", "Cycle recent activity"). In an empty search these rank last
  * within Navigation, after the commands that take a person somewhere.
  */
 function isFocusPlumbing(cmd: Searchable): boolean {
   return (
     cmd.category === "Navigation" &&
-    (cmd.title.startsWith("Focus ") || cmd.title === "Cycle Recent Activity")
+    (cmd.title.startsWith("Focus ") || cmd.title === "Cycle recent activity")
   );
 }
 

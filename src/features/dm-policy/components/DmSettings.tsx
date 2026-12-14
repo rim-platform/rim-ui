@@ -4,6 +4,7 @@ import { graphqlErrorMessage, isSchemaRefusal } from "../../../core/graphql/erro
 import { DmMembers, DmOutside } from "../../../core/graphql/generated/schema-types";
 import { toast } from "../../../shared/toast";
 import { cn } from "../../../shared/ui/cn";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { BlockedPeople } from "../../relay/components/BlockedPeople";
 import { useMyServers } from "../../workspaces/api/useMyServers";
 import { useMyDmSettings, useSetMyDmSettings, useSetMyWorkspaceDmSetting } from "../api/dmPolicy";
@@ -31,10 +32,15 @@ export function DmSettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">Who can message me</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Whether a first DM reaches you directly, as a request you accept, ignore, block or report,
-          or not at all. Your contacts always reach you directly, and so do the owners and
-          moderators of a workspace you share.
+          Who can send you a first direct message, and how it reaches you.
         </p>
+        <MoreInfo>
+          <p>
+            A first DM reaches you directly, as a request you accept, ignore, block or report, or
+            not at all. Your contacts always reach you directly, and so do the owners and moderators
+            of a workspace you share.
+          </p>
+        </MoreInfo>
       </div>
 
       {settings.isPending && <p className="text-sm text-rim-text-muted">Loading…</p>}
@@ -49,7 +55,11 @@ export function DmSettings() {
       {settings.data && (
         <>
           <section aria-labelledby="dm-outside-heading" className="space-y-2">
-            <h3 id="dm-outside-heading" className="text-sm font-semibold text-rim-text">
+            <h3
+              data-settings-anchor="direct-messages.outside"
+              id="dm-outside-heading"
+              className="text-sm font-semibold text-rim-text"
+            >
               Outside your workspaces
             </h3>
             <ChoiceGroup
@@ -67,14 +77,20 @@ export function DmSettings() {
           </section>
 
           <section aria-labelledby="dm-members-heading" className="space-y-2">
-            <h3 id="dm-members-heading" className="text-sm font-semibold text-rim-text">
+            <h3
+              data-settings-anchor="direct-messages.members"
+              id="dm-members-heading"
+              className="text-sm font-semibold text-rim-text"
+            >
               Members of your workspaces
             </h3>
-            <p className="text-xs text-rim-text-muted">
-              {choiceOf(MEMBER_CHOICES, DmMembers.DIRECT).description}{" "}
-              {choiceOf(MEMBER_CHOICES, DmMembers.REQUESTS).description} Someone you share several
-              workspaces with reaches you directly when one of them says Direct.
-            </p>
+            <MoreInfo>
+              <p>
+                {choiceOf(MEMBER_CHOICES, DmMembers.DIRECT).description}{" "}
+                {choiceOf(MEMBER_CHOICES, DmMembers.REQUESTS).description} Someone you share several
+                workspaces with reaches you directly when one of them says Direct.
+              </p>
+            </MoreInfo>
             {settings.data.workspaces.length === 0 ? (
               <p className="text-sm text-rim-text-muted">You are not in a workspace yet.</p>
             ) : (

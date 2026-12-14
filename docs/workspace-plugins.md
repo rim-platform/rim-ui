@@ -24,7 +24,7 @@ offers the plugin; the server is never trusted for the signature. The contract i
 | Following the registry: updates and removals | `registry/sync.ts`, run by `components/RegistryHost.tsx` (mounted in `AppShell`) |
 | The palette's "Workspace plugins" source | `registry/palette.ts`, merged in `CommandPalette.tsx` |
 | Dialogs | `components/RegistryInstallDialog.tsx`, `RequiredPluginsDialog.tsx`, `UpdatePromptDialog.tsx`, `RemovedPluginDialog.tsx`, `SignAndPublishDialog.tsx`, `AddFromFilesDialog.tsx` |
-| Settings | Settings > Plugins: "Sign and publish…" on each plugin, and the workspace's required plugins not installed (`RegistryNotes.tsx`); Workspace settings > Plugins for Owners and Moderators (`WorkspacePluginSettings.tsx`) |
+| Settings | Settings > Plugin development: "Sign and publish…" for each installed plugin (`PluginDevSettings.tsx`); Settings > Plugins: the workspace's required plugins not installed (`RegistryNotes.tsx`); Workspace settings > Plugins for Owners and Moderators (`WorkspacePluginSettings.tsx`) |
 | Refetching | `WorkspacePluginChanged` in `src/core/events/useWorkspaceEvents.ts` |
 
 ## Verification
@@ -50,8 +50,9 @@ Before anything is offered, installed or updated:
 
 ## Signing and publishing
 
-On a desktop that holds the account's identity key (Settings > Security shows it), Settings
-> Plugins offers "Sign and publish…" on each installed plugin:
+On a desktop that holds the account's identity key (Settings > Security shows it),
+Settings > Plugin development (in the Advanced group) offers "Sign and publish…" for each
+installed plugin:
 
 - A local-process plugin installed from git is signed as a git source: the checkout's
   `origin` URL (`https://` or `ssh://`), `HEAD` and its tree hash. Anything else is bundled
@@ -109,9 +110,9 @@ each entry's status, replaces its statement from files, and removes it.
    B is a member, in the web app (`npm run dev`) or a second desktop profile.
 2. As A, build a web plugin: in a clone of
    [`plugin-github-prs`](https://github.com/rim-platform/plugin-github-prs), `npm ci` and
-   `npm run bundle`, and install it (Settings > Plugins > Install from link, or from the
-   folder).
-3. As A, "Sign and publish…" it, status Required, Publish.
+   `npm run bundle`, and install it (Settings > Plugins > Install from link, or Settings >
+   Plugin development > Install from local folder).
+3. As A, "Sign and publish…" it in Settings > Plugin development, status Required, Publish.
 4. As B, open the workspace: the required plugins dialog lists it with "Signed by A ·
    rimp1_…". Review and install, approve its permissions, run a command from the palette.
 5. As A, publish a new version with no new permissions: B's copy updates on its own with a

@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { server } from "./mocks/server";
+import { resetSystemDateCache } from "../shared/utils/formatTime";
 
 // jsdom does not implement IntersectionObserver. Multiple surfaces depend on it:
 //   - emoji-mart's <Picker> uses it to lazy-render category sections; without
@@ -69,3 +70,6 @@ if (
 beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+
+// Each test may mock a different system locale; the date order and clock are read again.
+beforeEach(() => resetSystemDateCache());

@@ -125,6 +125,24 @@ describe("WorkspaceRail", () => {
     expect(screen.getByTitle("Beta")).toBeInTheDocument();
   });
 
+  it("leaves a draggable square above itself for the macOS window buttons only when asked", () => {
+    const { container, rerender } = renderWithQuery(<WorkspaceRail />);
+    expect(screen.queryByTestId("window-buttons-inset")).not.toBeInTheDocument();
+    expect(container.firstElementChild?.tagName).toBe("ASIDE");
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rerender(
+      <QueryClientProvider client={qc}>
+        <WorkspaceRail windowButtonsAbove />
+      </QueryClientProvider>,
+    );
+    const inset = screen.getByTestId("window-buttons-inset");
+    expect(inset).toHaveAttribute("data-tauri-drag-region");
+    expect(inset.className).toContain("h-12");
+    expect(inset.nextElementSibling?.tagName).toBe("ASIDE");
+    expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
+  });
+
   it("renders workspace buttons for each server", () => {
     renderWithQuery(<WorkspaceRail />);
     expect(screen.getByTitle("Alpha")).toBeInTheDocument();

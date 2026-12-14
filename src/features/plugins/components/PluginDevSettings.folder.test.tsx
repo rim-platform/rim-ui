@@ -29,7 +29,7 @@ import { safeInvoke } from "../../../core/tauri/safeInvoke";
 import { dispatchCommand } from "../../commands/runtime/commandDispatcher";
 import { LOCAL_COMMANDS } from "../../commands/runtime/localCommands";
 import { useSettingsIntentStore } from "../../commands/state/useSettingsIntentStore";
-import { PluginSettingsPage } from "./PluginSettingsPage";
+import { PluginDevSettings } from "./PluginDevSettings";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -47,7 +47,7 @@ function clickInstallFromFolder() {
 describe("Install from local folder", () => {
   it("installs from the folder the dialog returns", async () => {
     vi.mocked(safeInvoke).mockResolvedValue({ ok: true, value: "/home/ada/plugins/poll" });
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     clickInstallFromFolder();
 
     await waitFor(() => expect(installFromLocal).toHaveBeenCalledTimes(1));
@@ -58,7 +58,7 @@ describe("Install from local folder", () => {
   it("runs Install Plugin with the folder source, as the palette does", async () => {
     vi.mocked(safeInvoke).mockResolvedValue({ ok: true, value: null });
     const set = vi.spyOn(useSettingsIntentStore.getState(), "set");
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     clickInstallFromFolder();
 
     await waitFor(() => expect(safeInvoke).toHaveBeenCalledWith("plugin_pick_folder"));
@@ -68,7 +68,7 @@ describe("Install from local folder", () => {
 
   it("starts the same install from the palette's Install Plugin with the folder source", async () => {
     vi.mocked(safeInvoke).mockResolvedValue({ ok: true, value: "/home/ada/plugins/poll" });
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     const install = LOCAL_COMMANDS.find((c) => c.id === "plugins.install")!;
     await act(() => dispatchCommand(install, vi.fn(), { args: { source: "folder" } }));
 
@@ -78,7 +78,7 @@ describe("Install from local folder", () => {
 
   it("does nothing when the dialog is cancelled", async () => {
     vi.mocked(safeInvoke).mockResolvedValue({ ok: true, value: null });
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     clickInstallFromFolder();
 
     await waitFor(() => expect(safeInvoke).toHaveBeenCalled());
@@ -91,7 +91,7 @@ describe("Install from local folder", () => {
       ok: false,
       error: { kind: "backend_error", code: "LOCAL_INSTALL_ERROR", message: "not a local folder" },
     });
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     clickInstallFromFolder();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("not a local folder");
@@ -103,7 +103,7 @@ describe("Install from local folder", () => {
     installFromLocal.mockImplementation((_path, options) =>
       options.onError({ message: "no rim-plugin.json found in the plugin folder" }),
     );
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     clickInstallFromFolder();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("no rim-plugin.json found");
@@ -115,7 +115,7 @@ describe("Install from local folder", () => {
       osType: "linux",
       capabilities: { pluginHost: false, webPlugins: true },
     } as ReturnType<typeof useRuntime>);
-    render(<PluginSettingsPage />);
+    render(<PluginDevSettings />);
     expect(screen.queryByRole("button", { name: /install from local folder/i })).toBeNull();
   });
 });

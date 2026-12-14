@@ -66,7 +66,7 @@ export async function syncIdentityBackup(
 
 /**
  * Best-effort backup after the archive was set up or unlocked here, with the server's current
- * key log. A failure is logged: Settings > Security tries again and shows it.
+ * key log. A failure is logged: Settings > Relay & identity tries again and shows it.
  */
 export async function backUpIdentityKeyQuietly(): Promise<void> {
   try {

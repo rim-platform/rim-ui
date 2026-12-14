@@ -211,6 +211,8 @@ commands.allow = [
   "agent_runner_open_terminal",
   "agent_runner_pick_folder",
   "claude_code_rim_servers",
+  "claude_code_probe",
+  "claude_code_add_rim",
   "agent_installer_catalog",
   "agent_installer_install",
   "agent_installer_remove",

@@ -132,7 +132,7 @@ describe("commands on the selected message", () => {
     expect(useShellStore.getState().selectedRootMessageId).toBe("msg-9");
   });
 
-  it("asks for a message when Open Thread has neither a selection nor an argument", async () => {
+  it("asks for a message when Open thread has neither a selection nor an argument", async () => {
     await run(command("chat.open_thread"));
 
     expect(useShellStore.getState().selectedRootMessageId).toBeNull();
@@ -182,7 +182,7 @@ describe("commands on the selected message", () => {
     },
   );
 
-  it("sends Delete Message to the server with the selected message", async () => {
+  it("sends Delete message to the server with the selected message", async () => {
     selectMessage();
 
     await run(
@@ -269,12 +269,12 @@ describe("focus commands", () => {
   });
 });
 
-describe("Toggle Channel Lenses", () => {
+describe("Toggle channel lenses", () => {
   const lensCommand = LOCAL_COMMANDS.find((cmd) => cmd.id === "workspace.toggle_lens_picker")!;
 
   it("is one of this app's commands, named after the lens button", () => {
     expect(lensCommand).toMatchObject({
-      title: "Toggle Channel Lenses",
+      title: "Toggle channel lenses",
       category: "Conversations",
     });
   });
@@ -372,13 +372,13 @@ describe("the confirmation dialog", () => {
       },
     } as never);
     const running = dispatchCommand(
-      command("chat.create_group", { title: "Create Group", executionTarget: "BACKEND" }),
+      command("chat.create_group", { title: "Create group", executionTarget: "BACKEND" }),
       executeBackend,
       { args: { member_ids: "u-2" }, commandContext: currentCommandContext(), typedArgs: true },
     );
 
     await vi.waitFor(() =>
-      expect(useConfirmationModalStore.getState().request?.toolName).toBe("New Message"),
+      expect(useConfirmationModalStore.getState().request?.toolName).toBe("New message"),
     );
     useConfirmationModalStore.getState().reject();
     await running;

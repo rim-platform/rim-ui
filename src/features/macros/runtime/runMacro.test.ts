@@ -79,7 +79,7 @@ const STEP_COMMANDS: MacroStepCommand[] = [
       },
     ],
   }),
-  stepCommand("chat.post_message", "Post Message", {
+  stepCommand("chat.post_message", "Post message", {
     arguments: [
       { name: "text", title: "Text", argumentType: CommandArgumentType.STRING, required: true },
     ],
@@ -101,7 +101,7 @@ const STEP_COMMANDS: MacroStepCommand[] = [
       },
     ],
   }),
-  stepCommand("state.set", "Set State", {
+  stepCommand("state.set", "Set state", {
     arguments: [
       { name: "key", title: "Key", argumentType: CommandArgumentType.STRING, required: true },
       { name: "value", title: "Value", argumentType: CommandArgumentType.STRING, required: true },

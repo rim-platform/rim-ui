@@ -45,6 +45,7 @@ import { commandOfferedHere } from "../../agent/agentAvailability";
 import { BotBadge } from "../../../shared/ui/BotBadge";
 import type { CommandDefinition } from "../../commands/types";
 import { commandCategoryLabel } from "../../commands/runtime/commandCategories";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
 /** A member the mention list offers. */
 interface MentionSuggestion {
@@ -680,7 +681,7 @@ export function ComposerInput({
                       </span>
                       {item.value.keybind && (
                         <span className="ml-auto font-mono text-[10px] text-rim-text-faint">
-                          {item.value.keybind}
+                          {keystrokeLabel(item.value.keybind)}
                         </span>
                       )}
                     </div>

@@ -26,7 +26,7 @@ const LEVEL_OPTIONS: { level: NotificationLevel; label: string; description: str
   {
     level: NotificationLevel.MENTIONS,
     label: "Mentions",
-    description: "Direct messages, mentions, keyword alerts and replies in your threads.",
+    description: "Direct messages, mentions, keywords and thread replies.",
   },
   { level: NotificationLevel.NONE, label: "None", description: "Nothing, mentions included." },
 ];
@@ -158,8 +158,7 @@ export function NotificationRulesForm({ serverId, settings }: NotificationRulesF
       <fieldset>
         <legend className="text-sm font-medium text-rim-text">Default level</legend>
         <p className="mt-0.5 text-xs text-rim-text-muted">
-          Applies to every conversation without its own level (set one from a conversation&apos;s
-          menu).
+          Used for conversations without their own level.
         </p>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {LEVEL_OPTIONS.map((option) => (
@@ -210,8 +209,7 @@ export function NotificationRulesForm({ serverId, settings }: NotificationRulesF
           <div>
             <p className="text-sm font-medium text-rim-text">Quiet hours</p>
             <p className="mt-0.5 text-xs text-rim-text-muted">
-              A daily do-not-disturb window. Notifications still reach your inbox, without a toast
-              or sound.
+              A daily window with no toast or sound. Your inbox still fills.
             </p>
           </div>
           <ToggleSwitch
@@ -268,7 +266,7 @@ export function NotificationRulesForm({ serverId, settings }: NotificationRulesF
           <span>
             <span className="block text-sm font-medium text-rim-text">Email digest</span>
             <span className="mt-0.5 block text-xs text-rim-text-muted">
-              Unread notifications by email while you are away.
+              Unread notifications by email.
             </span>
           </span>
           <select

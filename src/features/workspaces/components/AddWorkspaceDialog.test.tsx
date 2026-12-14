@@ -22,6 +22,19 @@ vi.mock("../api/useJoinServer", () => ({
   useJoinServerMutation: () => ({ ...local, reset: vi.fn(), isPending: false, error: null }),
 }));
 
+const firstChannel = vi.hoisted(() => vi.fn());
+vi.mock("../api/openFirstChannel", () => ({ openFirstChannel: firstChannel }));
+const created = vi.hoisted(() => ({ id: "ws-new" }));
+vi.mock("../api/useCreateServer", () => ({
+  useCreateServerMutation: () => ({
+    mutate: (_input: unknown, opts: { onSuccess: (d: unknown) => void }) =>
+      opts.onSuccess({ createServer: { id: created.id } }),
+    reset: vi.fn(),
+    isPending: false,
+    error: null,
+  }),
+}));
+
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
@@ -83,6 +96,15 @@ async function paste(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 describe("AddWorkspaceDialog", () => {
+  it("selects the first channel of a workspace it created", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(screen.getByText("Create New"));
+    await user.type(screen.getByRole("textbox"), "Ops");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(firstChannel).toHaveBeenCalledWith("ws-new");
+  });
+
   it("joins a workspace on another server from a rim-invite link", async () => {
     const user = userEvent.setup();
     remote.joinWithInvite.mockResolvedValue({

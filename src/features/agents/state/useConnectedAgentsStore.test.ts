@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { sha256Base64Url } from "../runtime/agentCrypto";
 import { migrateConnectedAgents, useConnectedAgentsStore } from "./useConnectedAgentsStore";
 
 const STORED = {
@@ -84,5 +85,99 @@ describe("useConnectedAgentsStore", () => {
     ]);
     useConnectedAgentsStore.getState().rename("agent-1", " \u200b ");
     expect(useConnectedAgentsStore.getState().agents[0].name).toBe("Claude at work");
+  });
+
+  describe("touch", () => {
+    const FIRST = "2026-12-12T10:00:00.000Z";
+    const full = {
+      ...STORED,
+      commandApprovals: [],
+      projectId: null,
+      scopeChangedAt: "2026-12-01T00:00:00.000Z",
+    };
+    const seenAt = () => useConnectedAgentsStore.getState().agents[0].lastSeenAt;
+    const touch = (id: string, at: string) => useConnectedAgentsStore.getState().touch(id, at);
+
+    it("sets lastSeenAt, skips a touch within a minute and takes one after", () => {
+      useConnectedAgentsStore.setState({ agents: [full] });
+      touch("agent-1", FIRST);
+      expect(seenAt()).toBe(FIRST);
+      touch("agent-1", "2026-12-12T10:00:30.000Z");
+      expect(seenAt()).toBe(FIRST);
+      touch("agent-1", "2026-12-12T10:01:01.000Z");
+      expect(seenAt()).toBe("2026-12-12T10:01:01.000Z");
+    });
+
+    it("changes nothing but lastSeenAt", () => {
+      useConnectedAgentsStore.setState({ agents: [full] });
+      touch("agent-1", FIRST);
+      expect(useConnectedAgentsStore.getState().agents[0]).toEqual({ ...full, lastSeenAt: FIRST });
+    });
+
+    it("does nothing for an unknown id", () => {
+      useConnectedAgentsStore.setState({ agents: [full] });
+      const before = useConnectedAgentsStore.getState().agents;
+      touch("nobody", FIRST);
+      expect(useConnectedAgentsStore.getState().agents).toBe(before);
+    });
+
+    it("ends a pending setup, even within a minute of the last note", () => {
+      useConnectedAgentsStore.setState({ agents: [{ ...full, setupPending: true }] });
+      touch("agent-1", FIRST);
+      const [agent] = useConnectedAgentsStore.getState().agents;
+      expect(agent).toEqual({ ...full, lastSeenAt: FIRST });
+      expect("setupPending" in agent).toBe(false);
+
+      useConnectedAgentsStore.setState({
+        agents: [{ ...full, lastSeenAt: FIRST, setupPending: true }],
+      });
+      touch("agent-1", "2026-12-12T10:00:10.000Z");
+      expect(useConnectedAgentsStore.getState().agents[0]).toEqual({
+        ...full,
+        lastSeenAt: "2026-12-12T10:00:10.000Z",
+      });
+    });
+  });
+
+  describe("rotateToken", () => {
+    const pending = {
+      ...STORED,
+      commandApprovals: [],
+      projectId: null,
+      setupPending: true,
+    };
+
+    it("gives the agent a new token and keeps its id, name and grants", async () => {
+      useConnectedAgentsStore.setState({ agents: [pending] });
+      const token = await useConnectedAgentsStore.getState().rotateToken("agent-1");
+      expect(token).toMatch(/^rimagent_[A-Za-z0-9_-]{43}$/);
+      const [agent] = useConnectedAgentsStore.getState().agents;
+      expect(agent).toEqual({ ...pending, tokenHash: await sha256Base64Url(token!) });
+      expect(agent.tokenHash).not.toBe(pending.tokenHash);
+    });
+
+    it("gives nothing for an agent that is gone", async () => {
+      useConnectedAgentsStore.setState({ agents: [pending] });
+      expect(await useConnectedAgentsStore.getState().rotateToken("nobody")).toBeNull();
+      expect(useConnectedAgentsStore.getState().agents).toEqual([pending]);
+    });
+  });
+
+  it("keeps setupPending only when it is true", () => {
+    const read = (setupPending: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, setupPending }] }).agents[0];
+    expect(read(true).setupPending).toBe(true);
+    for (const other of [false, "yes", 1, undefined]) {
+      expect("setupPending" in read(other)).toBe(false);
+    }
+  });
+
+  it("keeps a stored lastSeenAt that is a string and drops anything else", () => {
+    const read = (lastSeenAt: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt }] }).agents[0].lastSeenAt;
+    expect(read("2026-12-12T10:00:00.000Z")).toBe("2026-12-12T10:00:00.000Z");
+    expect(read(5)).toBeUndefined();
+    const [dropped] = migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt: 5 }] }).agents;
+    expect("lastSeenAt" in dropped).toBe(false);
   });
 });

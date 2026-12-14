@@ -17,6 +17,7 @@ import { logger } from "../../../core/logger";
 import { toast } from "../../../shared/toast";
 import { useCommandStore, type TargetPickerKind } from "../state/useCommandStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useSettingsSearchStore } from "../../settings/state/useSettingsSearchStore";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useMembersPanelStore } from "../../conversations/state/useMembersPanelStore";
@@ -271,6 +272,11 @@ const localHandlers: Record<string, LocalHandler> = {
     useCommandStore.getState().openSearchBox(spansWorkspaces(kind) ? "everything" : "workspace");
   },
   "workspace.search_in_channel": () => {
+    // Settings has its own search field, which Ctrl+F goes to.
+    if (useShellStore.getState().mainSurface.kind === "settings") {
+      useSettingsSearchStore.getState().requestFocus();
+      return;
+    }
     const convId = useShellStore.getState().selectedConversationId;
     if (convId) {
       useSearchOverlayStore

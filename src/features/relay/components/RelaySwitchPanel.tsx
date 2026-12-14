@@ -22,8 +22,8 @@ const inputClass =
   "mt-1 w-full rounded-md border border-rim-line bg-rim-void px-3 py-2 text-sm text-rim-text outline-none placeholder:text-rim-text-faint focus:border-rim-accent/40";
 
 /**
- * Settings > Security > "Switch relays": move to another relay in six steps, with progress,
- * resumable after a restart. Workspaces, history and keys stay where they are; only the server
+ * Settings > Relay & identity > "Switch relays": move to another relay in six steps, with
+ * progress, resumable after a restart. Workspaces, history and keys stay where they are; only the server
  * that carries this person's traffic changes. The account password is asked for each run: the
  * new relay checks it, or registers it with the account it opens there.
  */
@@ -82,7 +82,12 @@ export function RelaySwitchPanel({
   );
   return (
     <section className="space-y-3 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Switch relays</p>
+      <h3
+        data-settings-anchor="relay-identity.switch-relays"
+        className="text-sm font-medium text-rim-text"
+      >
+        Switch relays
+      </h3>
       <p className="text-xs text-rim-text-muted">
         Move to another relay with the same account id. Your workspaces stay on their servers and
         your history and keys stay on your devices, so nothing is lost.

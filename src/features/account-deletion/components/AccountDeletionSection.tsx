@@ -42,7 +42,11 @@ export function AccountDeletionSection({
 
   return (
     <section aria-labelledby="delete-account-heading">
-      <h3 id="delete-account-heading" className="mb-2 text-sm font-medium text-rim-text">
+      <h3
+        id="delete-account-heading"
+        data-settings-anchor="account.delete-account"
+        className="mb-2 text-sm font-medium text-rim-text"
+      >
         Delete account
       </h3>
       {remote ? (

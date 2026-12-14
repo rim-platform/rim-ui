@@ -8,6 +8,7 @@ import {
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
 import type { MessagesPage } from "../../../../core/types/messages";
+import { detectPlatform, getRuntimeCapabilities } from "../../../../core/runtime/runtime";
 import { toast } from "../../../../shared/toast";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { useAuthStore } from "../../../auth/state/useAuthStore";
@@ -52,93 +53,93 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   localCommand(
     "moderation.open_reports",
     "Moderation",
-    "Open Reports",
+    "Open reports",
     "Open the workspace's reports",
   ),
   localCommand(
     "moderation.resolve_report",
     "Moderation",
-    "Resolve Report…",
+    "Resolve report…",
     "Choose an open report and mark it resolved",
   ),
   localCommand(
     "moderation.dismiss_report",
     "Moderation",
-    "Dismiss Report…",
+    "Dismiss report…",
     "Choose an open report and dismiss it",
   ),
   localCommand(
     "moderation.clear_flag",
     "Moderation",
-    "Clear Flag",
+    "Clear flag",
     "Clear the automatic check's flag on the selected message",
   ),
   localCommand(
     "moderation.block_principal",
     "Moderation",
-    "Block Account…",
+    "Block account…",
     "Block an account from this server",
   ),
   localCommand(
     "moderation.unblock_principal",
     "Moderation",
-    "Unblock Account…",
+    "Unblock account…",
     "Lift the server's block on an account",
   ),
   localCommand(
     "moderation.unblock_ip",
     "Moderation",
-    "Unblock Address…",
+    "Unblock address…",
     "Lift the server's block on an IP address",
   ),
   localCommand(
     "moderation.clear_profile",
     "Moderation",
-    "Clear Profile…",
+    "Clear profile…",
     "Clear the profile of an account on this server",
   ),
   localCommand(
     "workspace.revoke_invite",
     "Workspace",
-    "Revoke Invite…",
+    "Revoke invite…",
     "Choose an invite link and stop it admitting people",
   ),
   localCommand(
     "workspace.accept_join_request",
     "Workspace",
-    "Accept Join Request…",
+    "Accept join request…",
     "Choose a request to join the workspace and admit the person",
   ),
   localCommand(
     "workspace.decline_join_request",
     "Workspace",
-    "Decline Join Request…",
+    "Decline join request…",
     "Choose a request to join the workspace and decline it",
   ),
-  localCommand("bots.new", "Bots & Webhooks", "New Bot…", "Make a bot account for a program"),
-  localCommand("bots.edit", "Bots & Webhooks", "Edit Bot…", "Choose a bot and change it"),
+  localCommand("bots.new", "Bots & Webhooks", "New bot…", "Make a bot account for a program"),
+  localCommand("bots.edit", "Bots & Webhooks", "Edit bot…", "Choose a bot and change it"),
   localCommand(
     "bots.deactivate",
     "Bots & Webhooks",
-    "Deactivate Bot…",
+    "Deactivate bot…",
     "Choose a bot and deactivate it for good",
   ),
   localCommand(
     "bots.new_webhook",
     "Bots & Webhooks",
-    "New Webhook…",
+    "New webhook…",
     "Make an incoming webhook for the open channel",
   ),
   localCommand(
     "bots.revoke_webhook",
     "Bots & Webhooks",
-    "Revoke Webhook…",
+    "Revoke webhook…",
     "Choose an incoming webhook and stop its URL working",
   ),
   localCommand(
     "plugins.install",
     "Plugins",
-    "Install Plugin…",
+    "Install plugin…",
     "Choose how to install a plugin",
     true,
     {
@@ -157,31 +158,31 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   localCommand(
     "plugins.toggle",
     "Plugins",
-    "Turn Plugin On or Off…",
+    "Turn plugin on or off…",
     "Choose a plugin and turn it on or off",
   ),
   localCommand(
     "plugins.update",
     "Plugins",
-    "Update Plugin…",
+    "Update plugin…",
     "Choose a plugin installed from git and update it",
   ),
   localCommand(
     "plugins.uninstall",
     "Plugins",
-    "Uninstall Plugin…",
+    "Uninstall plugin…",
     "Choose a plugin and uninstall it",
   ),
   localCommand(
     "plugins.revoke_ai_access",
-    "Plugins",
-    "Revoke a Plugin's Assistant Access…",
+    "Assistant",
+    "Revoke a plugin's Assistant access…",
     "Choose a plugin and take back the commands the assistant may run",
   ),
   localCommand(
     "people.add_contact",
     "People",
-    "Add to Contacts",
+    "Add to contacts",
     "Add the person in this direct message, or one you choose, to your contacts",
     true,
     personArgument("The person to add; else the one in the open direct message, or asked."),
@@ -189,7 +190,7 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   localCommand(
     "people.remove_contact",
     "People",
-    "Remove from Contacts",
+    "Remove from contacts",
     "Remove the person in this direct message, or one you choose, from your contacts",
     true,
     personArgument("The person to remove; else the one in the open direct message, or asked."),
@@ -211,19 +212,19 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   localCommand(
     "people.accept_request",
     "People",
-    "Accept Message Request",
+    "Accept message request",
     "Accept the open message request",
   ),
   localCommand(
     "people.ignore_request",
     "People",
-    "Ignore Message Request",
+    "Ignore message request",
     "Ignore the open message request",
   ),
   localCommand(
     "people.report_request",
     "People",
-    "Report Message Request…",
+    "Report message request…",
     "Report the open message request to the operators of the server your account is on",
     true,
     {
@@ -241,7 +242,7 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   localCommand(
     "people.read_request_first",
     "People",
-    "Read Message Request First",
+    "Read message request first",
     "Read the open message request's conversation before deciding",
   ),
 ];
@@ -429,7 +430,10 @@ export const MANAGE_HANDLERS: Record<string, LocalHandler> = {
   "plugins.install": (args) => {
     if (refuseManage("plugins.install")) return;
     const source = args?.source === "folder" || args?.source === "git" ? args.source : undefined;
-    openSettings("plugins", { kind: "plugin", action: "install", ...(source && { source }) });
+    // Installing from a folder or a git URL is in Plugin development, which only the desktop has.
+    const tab =
+      source && getRuntimeCapabilities(detectPlatform()).pluginHost ? "plugin-dev" : "plugins";
+    openSettings(tab, { kind: "plugin", action: "install", ...(source && { source }) });
   },
   "plugins.toggle": opens("plugins.toggle", { kind: "plugin", action: "toggle" }),
   "plugins.update": opens("plugins.update", { kind: "plugin", action: "update" }),

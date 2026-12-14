@@ -19,7 +19,7 @@ function stage(id: string, title: string, overrides: Partial<Stage> = {}): Stage
   return { id, title, executionTarget: "BACKEND", dangerous: false, ...overrides };
 }
 
-const SEARCH = stage("chat.search_messages", "Search Messages", {
+const SEARCH = stage("chat.search_messages", "Search messages", {
   sensitivity: CommandSensitivity.SAFE,
 });
 const BAN = stage("admin.ban", "Ban Member", {
@@ -30,8 +30,8 @@ const KICK = stage("admin.kick", "Kick Member", {
   sensitivity: CommandSensitivity.MUTATING,
   dangerous: true,
 });
-const LIST_CHANNELS = stage("chat.list_channels", "List Channels");
-const TOGGLE_SIDEBAR = stage("workspace.toggle_sidebar", "Toggle Sidebar", {
+const LIST_CHANNELS = stage("chat.list_channels", "List channels");
+const TOGGLE_SIDEBAR = stage("workspace.toggle_sidebar", "Toggle sidebar", {
   executionTarget: "DESKTOP_LOCAL",
 });
 
@@ -73,7 +73,7 @@ describe("appOnlyStageError", () => {
         ["chat.list_channels", "workspace.toggle_sidebar"],
         [LIST_CHANNELS, TOGGLE_SIDEBAR],
       ),
-    ).toBe("Pipe stage 2: Toggle Sidebar runs only in this app, so it cannot be part of a pipe.");
+    ).toBe("Pipe stage 2: Toggle sidebar runs only in this app, so it cannot be part of a pipe.");
   });
 
   it("returns null when every stage runs on the server or is unknown", () => {
@@ -88,7 +88,7 @@ describe("readablePipeError", () => {
     const refusal = (id: string) =>
       `piped commands must all target the same execution runtime; stage 1 ('${id}') is desktop-local`;
     expect(readablePipeError(refusal("workspace.toggle_sidebar"), [TOGGLE_SIDEBAR])).toBe(
-      "Pipe stage 1: Toggle Sidebar runs only in this app, so it cannot be part of a pipe.",
+      "Pipe stage 1: Toggle sidebar runs only in this app, so it cannot be part of a pipe.",
     );
     expect(readablePipeError(refusal("custom.local"), [TOGGLE_SIDEBAR])).toBe(
       "Pipe stage 1: custom.local runs only in this app, so it cannot be part of a pipe.",

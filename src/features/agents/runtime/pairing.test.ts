@@ -127,6 +127,23 @@ describe("createPairing", () => {
     expect(pairing.pending()).toEqual(view);
   });
 
+  it("tells connect which agent the new one replaces, once the token is collected", async () => {
+    const connect = vi.fn<(agent: ConnectedAgent, replaceId?: string) => void>();
+    const pairing = createPairing({
+      now: () => Date.now(),
+      random: (target) => target.fill(7),
+      connect,
+      onPendingChanged: vi.fn(),
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer),
+    });
+    const { requestId, pollSecret } = await started(pairing);
+    await pairing.approve(requestId, "old-1");
+    expect(connect).not.toHaveBeenCalled();
+    await pairing.poll({ requestId, pollSecret });
+    expect(connect).toHaveBeenCalledWith(expect.objectContaining({ name: "Claude Code" }), "old-1");
+  });
+
   it("hands over the token once, after approval", async () => {
     const { pairing, onPendingChanged } = setup();
     const { requestId, pollSecret } = await started(pairing);

@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createTestQueryClient } from "../../../test/utils";
 import { ServerMemberRoleGql } from "../../../core/graphql/generated/schema-types";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { hasSaidHello } from "../../home/saidHello";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useReplyTargetStore } from "../state/useReplyTargetStore";
 import {
@@ -97,6 +98,17 @@ describe("Composer in an encrypted conversation", () => {
     expect(requested("mutation SendMessage")).toBe(false);
   });
 
+  it("notes that the account has said hello after an encrypted send", async () => {
+    localStorage.clear();
+    renderComposer(null);
+    await waitFor(() => expect(requestMock).toHaveBeenCalled());
+    const textbox = await screen.findByRole("textbox");
+    fireEvent.change(textbox, { target: { value: "hi" } });
+    fireEvent.submit(textbox.closest("form")!);
+    await waitFor(() => expect(sendEncrypted).toHaveBeenCalled());
+    await waitFor(() => expect(hasSaidHello("me")).toBe(true));
+  });
+
   it("sends a command line as an encrypted message after Esc closes the command list", async () => {
     routeRequests(requestMock, {
       ...baseReadHandlers,
@@ -111,7 +123,7 @@ describe("Composer in an encrypted conversation", () => {
         commands: [
           {
             id: "chat.list_members",
-            title: "List Members",
+            title: "List members",
             description: "List all members.",
             category: "Chat",
             sourceKind: "BUILT_IN",
@@ -135,7 +147,7 @@ describe("Composer in an encrypted conversation", () => {
     const textbox = await screen.findByRole("textbox");
     await new Promise((resolve) => setTimeout(resolve, 300));
     fireEvent.change(textbox, { target: { value: "/list members" } });
-    await screen.findByRole("option", { name: /List Members/ });
+    await screen.findByRole("option", { name: /List members/ });
     fireEvent.keyDown(textbox, { key: "Escape" });
     fireEvent.keyDown(textbox, { key: "Enter" });
 

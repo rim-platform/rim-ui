@@ -138,13 +138,51 @@ describe("KeySignupForm", () => {
     await waitFor(() =>
       expect(screen.getByLabelText(/name of this device/i)).toHaveValue("Laptop"),
     );
-    expect(screen.getByRole("radio", { name: /PIN/ })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Passphrase/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Use a PIN instead" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Passphrase")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByText(/your recovery kit resets it/i)).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /keep me signed in/i })).not.toBeChecked();
     expect(screen.queryByLabelText(/email/i)).toBeNull();
     // A username is needed before any key is made.
     expect(screen.getByRole("button", { name: /create keys/i })).toBeDisabled();
+  });
+
+  it("keeps the display name and device name under More options, closed at first", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() =>
+      expect(screen.getByLabelText(/name of this device/i)).toHaveValue("Laptop"),
+    );
+
+    const details = screen.getByText("More options").closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details).toContainElement(screen.getByLabelText(/display name \(optional\)/i));
+    expect(details).toContainElement(screen.getByLabelText(/name of this device/i));
+    expect(details).not.toContainElement(screen.getByLabelText(/^username/i));
+
+    await user.click(screen.getByText("More options"));
+    expect(details.open).toBe(true);
+  });
+
+  it("opens More options when the device name is empty", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() =>
+      expect(screen.getByLabelText(/name of this device/i)).toHaveValue("Laptop"),
+    );
+    await user.clear(screen.getByLabelText(/name of this device/i));
+    const details = screen.getByText("More options").closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(true);
+  });
+
+  it("switches between a passphrase and a PIN", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole("button", { name: "Use a PIN instead" }));
+    expect(screen.getByLabelText("PIN")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Use a passphrase instead" }));
+    expect(screen.getByLabelText("Passphrase")).toBeInTheDocument();
   });
 
   it("shows the recovery kit and creates the account only once the person saved it", async () => {
@@ -600,7 +638,7 @@ describe("KeySignupForm", () => {
         expect(screen.getByLabelText(/name of this device/i)).toHaveValue("Laptop"),
       );
       await user.type(screen.getByLabelText(/^username/i), "ada");
-      await user.click(screen.getByRole("radio", { name: /PIN/ }));
+      await user.click(screen.getByRole("button", { name: "Use a PIN instead" }));
       const create = screen.getByRole("button", { name: /^create account$/i });
 
       fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "12345" } });

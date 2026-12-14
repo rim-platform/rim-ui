@@ -31,6 +31,7 @@ vi.mock("../state/relayDb", () => ({
 
 import type { FollowedRevocation } from "../remote/useRevocationStore";
 import { RevocationFanoutPanel } from "./RevocationFanoutPanel";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 function follow(entry: FollowedRevocation) {
   db.stored = [
@@ -114,7 +115,7 @@ describe("RevocationFanoutPanel", () => {
       expect(direct.applyRevocationDirectly).toHaveBeenCalledWith(OTHER, vectors.revocation),
     );
     expect(direct.applyRevocationDirectly).toHaveBeenCalledTimes(1);
-    const until = new Date(Date.UTC(2026, 9, 9, 18)).toLocaleString();
+    const until = formatDateTime(Date.UTC(2026, 9, 9, 18));
     expect(
       await screen.findByText(
         `https://other.example has not confirmed; the device keeps access to Ops until ${until} (unreachable)`,

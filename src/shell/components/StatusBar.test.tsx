@@ -9,6 +9,7 @@ import { BUILT_IN_PRESETS } from "../types/layoutPreset";
 import { useKeybindProfileStore } from "../../features/commands/state/useKeybindProfileStore";
 import { useVimStore } from "../../features/commands/state/useVimStore";
 import { useConnectionStore } from "../../features/system/state/useConnectionStore";
+import { useStatusBarPrefsStore } from "../state/useStatusBarPrefsStore";
 import { StatusBar } from "./StatusBar";
 
 describe("StatusBar", () => {
@@ -16,6 +17,29 @@ describe("StatusBar", () => {
     useShellStore.getState().reset();
     useWorkspaceStore.setState({ workspaceId: "srv-1" });
     useLayoutPresetStore.setState({ activePresetId: null });
+    useStatusBarPrefsStore.setState({ showKeyboardStatus: false });
+    useKeybindProfileStore.getState().setVimMode(false);
+  });
+
+  it("shows only the connection by default", () => {
+    useConnectionStore.setState({ status: "connected" });
+    renderWithProviders(<StatusBar />);
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByText("COMPOSE")).not.toBeInTheDocument();
+    expect(screen.queryByText("NAVIGATE")).not.toBeInTheDocument();
+  });
+
+  it("brings the keyboard status back with the switch", () => {
+    renderWithProviders(<StatusBar />);
+    expect(screen.queryByText("COMPOSE")).not.toBeInTheDocument();
+    act(() => useStatusBarPrefsStore.getState().setShowKeyboardStatus(true));
+    expect(screen.getByText("COMPOSE")).toBeInTheDocument();
+  });
+
+  it("brings the right side back for a denser view", () => {
+    useShellStore.setState({ displayDensity: "compact" });
+    renderWithProviders(<StatusBar />);
+    expect(screen.getByText("Compact")).toBeInTheDocument();
   });
 
   it("shows the WebSocket's state, and none while no subscription uses it", () => {
@@ -48,6 +72,7 @@ describe("StatusBar", () => {
 
   it("shows the Vim mode and a half-typed command only while Vim mode is on", () => {
     useVimStore.setState({ mode: "normal", pending: "" });
+    useStatusBarPrefsStore.setState({ showKeyboardStatus: true });
     renderWithProviders(<StatusBar />);
     expect(screen.getByText("COMPOSE")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: /Vim/ })).not.toBeInTheDocument();

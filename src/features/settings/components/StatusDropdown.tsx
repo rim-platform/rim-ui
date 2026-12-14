@@ -7,31 +7,16 @@ import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { EmojiPicker } from "../../../shared/ui/EmojiPicker";
 import { cn } from "../../../shared/ui/cn";
 import { Z } from "../../../shared/ui/zIndex";
-
-const STATUS_EXPIRY_KEY = "rim_status_expires_at";
-
-interface StatusPreset {
-  emoji: string;
-  text: string;
-  durationMinutes: number | null;
-}
-
-const STATUS_PRESETS: StatusPreset[] = [
-  { emoji: "\u{1F355}", text: "Na ob\u011bd\u011b", durationMinutes: 30 },
-  { emoji: "\u{1F507}", text: "Neru\u0161it", durationMinutes: 240 },
-  { emoji: "\u{1F4C5}", text: "V meetingu", durationMinutes: 60 },
-  { emoji: "\u{1F3E0}", text: "Pracuji z domu", durationMinutes: null },
-];
-
-type DurationOption = { label: string; minutes: number | null };
-
-const DURATION_OPTIONS: DurationOption[] = [
-  { label: "30 minut", minutes: 30 },
-  { label: "1 hodina", minutes: 60 },
-  { label: "4 hodiny", minutes: 240 },
-  { label: "Dnes", minutes: -1 }, // special: until midnight
-  { label: "Nikdy", minutes: null },
-];
+import { usePresenceStore } from "../../presence/state/usePresenceStore";
+import { clearStatusDnd, markStatusDnd } from "../state/statusDnd";
+import { clearStatusExpiry, saveStatusExpiry, statusEndLabel } from "../state/statusExpiry";
+import {
+  availabilityLabel,
+  DURATION_OPTIONS,
+  durationLabel,
+  STATUS_PRESETS,
+  type StatusPreset,
+} from "./statusPresets";
 
 function computeExpiresAt(minutes: number | null): string | null {
   if (minutes === null) return null;
@@ -42,22 +27,6 @@ function computeExpiresAt(minutes: number | null): string | null {
     return midnight.toISOString();
   }
   return new Date(Date.now() + minutes * 60_000).toISOString();
-}
-
-export function saveStatusExpiry(expiresAt: string | null) {
-  if (expiresAt) {
-    localStorage.setItem(STATUS_EXPIRY_KEY, expiresAt);
-  } else {
-    localStorage.removeItem(STATUS_EXPIRY_KEY);
-  }
-}
-
-export function getStatusExpiry(): string | null {
-  return localStorage.getItem(STATUS_EXPIRY_KEY);
-}
-
-export function clearStatusExpiry() {
-  localStorage.removeItem(STATUS_EXPIRY_KEY);
 }
 
 interface StatusDropdownProps {
@@ -76,6 +45,9 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
   const [emojiPickerPos, setEmojiPickerPos] = useState<{ x: number; y: number } | null>(null);
 
   const hasStatus = !!user?.statusText;
+  const presence = usePresenceStore((s) => (s.selfId ? s.presenceMap[s.selfId] : undefined));
+  const availability = availabilityLabel(presence);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // The first preset takes the focus, so the menu works from the keyboard as it opens.
   useEffect(() => {
@@ -129,19 +101,44 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
     menuRef.current.style.top = `${y}px`;
   }, [position.x, position.y, showCustom]);
 
-  function applyStatus(statusText: string, durationMinutes: number | null) {
-    const expiresAt = computeExpiresAt(durationMinutes);
-    saveStatusExpiry(expiresAt);
-    updateProfile.mutate({ statusText }, { onSuccess: () => onClose() });
+  /** Saves the status; the Do not disturb mark and the end time follow only once it saved. */
+  function saveStatus(statusText: string, expiresAt: string | null, dnd: boolean) {
+    setSaveFailed(false);
+    updateProfile.mutate(
+      { statusText },
+      {
+        onSuccess: () => {
+          if (dnd) markStatusDnd(statusText);
+          else clearStatusDnd();
+          saveStatusExpiry(expiresAt);
+          onClose();
+        },
+        onError: () => setSaveFailed(true),
+      },
+    );
+  }
+
+  function applyStatus(statusText: string, durationMinutes: number | null, dnd = false) {
+    saveStatus(statusText, computeExpiresAt(durationMinutes), dnd);
   }
 
   function handlePresetClick(preset: StatusPreset) {
-    applyStatus(`${preset.emoji} ${preset.text}`, preset.durationMinutes);
+    applyStatus(`${preset.emoji} ${preset.text}`, preset.durationMinutes, preset.id === "dnd");
   }
 
   function handleClearStatus() {
-    clearStatusExpiry();
-    updateProfile.mutate({ statusText: "" }, { onSuccess: () => onClose() });
+    setSaveFailed(false);
+    updateProfile.mutate(
+      { statusText: "" },
+      {
+        onSuccess: () => {
+          clearStatusExpiry();
+          clearStatusDnd();
+          onClose();
+        },
+        onError: () => setSaveFailed(true),
+      },
+    );
   }
 
   function handleCustomSave() {
@@ -171,25 +168,46 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
           {/* Header */}
           <div className="px-3 py-2 text-xs font-medium text-rim-text-muted">Set status...</div>
 
+          <div className="max-w-[260px] px-3 pb-2 text-[13px] text-rim-text-muted">
+            Your status is what people see next to your name. Availability: {availability}. Set
+            automatically: Away when you&apos;re idle, Offline when you close RIM.
+          </div>
+
+          {hasStatus && (
+            <div className="px-3 pb-2 text-[13px] text-rim-text">
+              Now: {user?.statusText}
+              {statusEndLabel() && ` \u00B7 ${statusEndLabel()}`}
+            </div>
+          )}
+
+          {saveFailed && (
+            <div role="alert" className="px-3 pb-2 text-[13px] text-rim-danger">
+              Could not save your status. Try again.
+            </div>
+          )}
+
           <div className="h-px bg-rim-line" />
 
           {/* Presets */}
           <div className="py-1">
             {STATUS_PRESETS.map((preset) => (
               <button
-                key={preset.text}
+                key={preset.id}
                 type="button"
                 onClick={() => handlePresetClick(preset)}
                 className="flex w-full items-center gap-2 px-3 py-2 text-sm text-rim-text transition hover:bg-white/5 cursor-pointer"
               >
                 <span>{preset.emoji}</span>
-                <span className="flex-1 text-left">{preset.text}</span>
+                <span className="flex-1 text-left">
+                  {preset.text}
+                  {preset.id === "dnd" && (
+                    <span className="block text-[12px] text-rim-text-muted">
+                      Pauses notifications on this device
+                    </span>
+                  )}
+                </span>
                 <span className="text-xs text-rim-text-muted">
-                  {preset.durationMinutes
-                    ? preset.durationMinutes >= 60
-                      ? `${preset.durationMinutes / 60}h`
-                      : `${preset.durationMinutes}m`
-                    : "\u2014"}
+                  {durationLabel(preset.durationMinutes)}
                 </span>
               </button>
             ))}

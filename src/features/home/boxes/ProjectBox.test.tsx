@@ -7,7 +7,10 @@ vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
 const available = vi.hoisted(() => ({ agent: true }));
-vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => available.agent }));
+vi.mock("../../agent/agentAvailability", () => ({
+  agentAvailable: () => available.agent,
+  commandOfferedHere: () => available.agent,
+}));
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { renderWithProviders } from "../../../test/utils";
@@ -104,6 +107,9 @@ describe("readProjectSettings", () => {
 
 describe("Project box", () => {
   beforeEach(() => {
+    // Midday, so an hour ago is still today on the local date.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0));
     requestMock.mockReset();
     available.agent = true;
     serveProjects(requestMock, {
@@ -121,6 +127,7 @@ describe("Project box", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     useRunningAgentSessionsStore.setState({ sessions: {}, projectIds: {}, unseen: {} });
   });
 

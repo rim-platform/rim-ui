@@ -103,20 +103,20 @@ describe("management commands", () => {
   it("uses the ids, titles and categories of the plan", () => {
     const row = (id: string) => MANAGE_COMMANDS.find((c) => c.id === id);
     expect(row("moderation.resolve_report")).toMatchObject({
-      title: "Resolve Report…",
+      title: "Resolve report…",
       category: "Moderation",
     });
     expect(row("workspace.revoke_invite")).toMatchObject({
-      title: "Revoke Invite…",
+      title: "Revoke invite…",
       category: "Workspace",
     });
     expect(row("bots.new_webhook")).toMatchObject({
-      title: "New Webhook…",
+      title: "New webhook…",
       category: "Bots & Webhooks",
     });
-    expect(row("plugins.revoke_ai_access")?.title).toBe("Revoke a Plugin's Assistant Access…");
+    expect(row("plugins.revoke_ai_access")?.title).toBe("Revoke a plugin's Assistant access…");
     expect(row("people.report_request")).toMatchObject({
-      title: "Report Message Request…",
+      title: "Report message request…",
       category: "People",
     });
   });
@@ -247,6 +247,18 @@ describe("plugin commands", () => {
     expect(useSettingsIntentStore.getState().intent).toMatchObject({ source: "git" });
     await run("plugins.install", { source: "somewhere" });
     expect(useSettingsIntentStore.getState().intent).toEqual({ kind: "plugin", action: "install" });
+  });
+
+  it("opens Plugin development for a folder or a git URL in the desktop app", async () => {
+    await run("plugins.install", { source: "git" });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "plugin-dev" });
+    expect(useSettingsIntentStore.getState().intent).toMatchObject({ source: "git" });
+  });
+
+  it("keeps a folder or git source on the plugins page where plugins cannot run as programs", async () => {
+    vi.mocked(detectPlatform).mockReturnValue("web");
+    await run("plugins.install", { source: "folder" });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "plugins" });
   });
 
   it("opens the install choices on the plugins page", async () => {

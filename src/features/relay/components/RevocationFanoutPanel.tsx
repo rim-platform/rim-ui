@@ -19,7 +19,7 @@ import { useRevocationStore, type FollowedRevocation } from "../remote/useRevoca
 import { hostKeyAt } from "../state/serverPins";
 import { accountKey } from "../state/spaces";
 import { useRelayStore } from "../state/useRelayStore";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const POLL_MS = 5_000;
 
@@ -133,9 +133,7 @@ function FollowedFanout({ entry }: { entry: FollowedRevocation }) {
                 {unconfirmedText(
                   where,
                   space.label,
-                  new Date(
-                    accessUntil(entry.revokedAt, expiryOf(space.workspaceId)),
-                  ).toLocaleString(undefined, hourCycleOptions()),
+                  formatDateTime(accessUntil(entry.revokedAt, expiryOf(space.workspaceId))),
                 )}
                 {h.problem ? ` (${h.problem})` : ""}
               </li>
@@ -160,8 +158,8 @@ function FollowedFanout({ entry }: { entry: FollowedRevocation }) {
 }
 
 /**
- * Settings > Security, under the devices: how each removal reached the other servers that
- * hold this account, which confirmed, and which could not be reached and until when the
+ * Settings > Account & devices, under the devices: how each removal reached the other servers
+ * that hold this account, which confirmed, and which could not be reached and until when the
  * removed device may keep access there.
  */
 export function RevocationFanoutPanel() {

@@ -96,7 +96,7 @@ export const BUILT_IN_PROFILES: Readonly<Record<BuiltInProfileId, KeybindProfile
   ),
   "mouse-friendly": profile(
     "Mouse-friendly",
-    "Only shortcuts that take no familiar key: reload, bookmarks, bold, redo, word jumps and browser back work as they do elsewhere.",
+    "Leaves reload, bookmarks, bold, redo, word jumps and browser back to the browser.",
     false,
     DEFAULT_BINDINGS.map((binding) =>
       FAMILIAR_KEYSTROKES.has(binding.keystroke) ? { ...binding, commandId: null } : binding,

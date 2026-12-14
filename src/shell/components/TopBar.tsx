@@ -15,12 +15,14 @@ import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceS
 import { cn } from "../../shared/ui/cn";
 import { HoverTooltip } from "../../shared/ui/HoverTooltip";
 import { WindowControls } from "../../shared/ui/WindowControls";
+import { useMacWindowFrame } from "../hooks/useMacWindowFrame";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { useCanGoBack, useCanGoForward } from "../navigation/history";
 import { spansWorkspaces } from "../navigation/spansWorkspaces";
 import { useShellStore } from "../state/useShellStore";
 import { NavMenuButton } from "./NavMenuButton";
 import { PluginPanelMenu } from "./PluginPanelMenu";
+import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /** The search field's accessible name below 400 px, where it says only "Search". */
 export const SEARCH_BOX_NAME = "Search or run a command";
@@ -30,7 +32,9 @@ export const SEARCH_BOX_NAME = "Search or run a command";
  * navigation button in a narrow window, the search field in the middle, and Agent sessions,
  * Plugins and Notifications on the right. In the
  * desktop app's own window frame it is also the title bar: its empty areas drag the window, and
- * the window controls sit at its far right outside macOS.
+ * the window controls sit at its far right outside macOS. On macOS its left end is left empty for
+ * the system's window buttons, which reach 78 px into the window: all of that in a narrow window,
+ * and past the 48 px workspace rail otherwise.
  */
 export function TopBar() {
   const { capabilities, osType } = useRuntime();
@@ -39,6 +43,7 @@ export function TopBar() {
   // Marks an empty area that drags the window in the desktop app's own frame.
   const drag = titleBar ? { "data-tauri-drag-region": true } : {};
   const windowControls = titleBar && osType !== "macos";
+  const macWindowButtons = useMacWindowFrame();
 
   return (
     <header
@@ -48,10 +53,18 @@ export function TopBar() {
       onFocus={() => useShellStore.getState().setFocusedSurface("topBar")}
       {...drag}
       className={cn(
-        "relative flex h-12 shrink-0 items-center gap-2 border-b border-rim-line bg-rim-void pl-3 outline-none",
+        "relative flex h-12 shrink-0 items-center gap-2 border-b border-rim-line bg-rim-void outline-none",
+        !macWindowButtons && "pl-3",
         !windowControls && "pr-3",
       )}
     >
+      {macWindowButtons && (
+        <div
+          {...drag}
+          data-testid="window-buttons-inset"
+          className={cn("h-full shrink-0", narrow ? "w-[78px]" : "w-[30px]")}
+        />
+      )}
       <div {...drag} className={cn("flex h-full items-center", !narrow && "flex-1")}>
         {narrow ? <NavMenuButton /> : <HistoryButtons />}
       </div>
@@ -120,7 +133,7 @@ function HistoryButton({
     <HoverTooltip
       content={
         <span className="text-xs text-rim-text whitespace-nowrap">
-          {keystroke ? `${label} (${keystroke})` : label}
+          {keystroke ? `${label} (${keystrokeLabel(keystroke)})` : label}
         </span>
       }
     >
@@ -167,7 +180,7 @@ function SearchField({ narrow }: { narrow: boolean }) {
           aria-hidden
           className="shrink-0 rounded border border-rim-line px-1.5 py-0.5 font-mono text-[11px] text-rim-text-faint"
         >
-          {keystroke}
+          {keystrokeLabel(keystroke)}
         </kbd>
       )}
     </button>

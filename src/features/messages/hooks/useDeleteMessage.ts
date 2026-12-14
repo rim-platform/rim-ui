@@ -70,7 +70,7 @@ export function useDeleteMessage(
           ...(options.threadId && { threadId: options.threadId }),
         },
         confirmation: {
-          title: "Delete Message",
+          title: "Delete message",
           description: options.asModerator
             ? MODERATOR_DELETE_DESCRIPTION
             : "Delete this message. This cannot be undone.",

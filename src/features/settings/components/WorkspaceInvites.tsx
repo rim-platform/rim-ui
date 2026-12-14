@@ -113,12 +113,15 @@ function InvitesSection({ serverId }: { serverId: string }) {
     <section className="space-y-4" aria-labelledby="invites-heading">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 id="invites-heading" className="text-base font-semibold text-rim-text">
+          <h2
+            data-settings-anchor="workspace.invites"
+            id="invites-heading"
+            className="text-base font-semibold text-rim-text"
+          >
             Invites
           </h2>
           <p className="mt-1 text-sm text-rim-text-muted">
-            Links that let people join this workspace. Each expires within 30 days. Only the owner
-            sees them.
+            Links that let people join. Each expires within 30 days.
           </p>
         </div>
         <Button type="button" variant="secondary" size="sm" onClick={() => setCreating(true)}>
@@ -126,8 +129,7 @@ function InvitesSection({ serverId }: { serverId: string }) {
         </Button>
       </div>
       <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
-        <p className="text-xs text-rim-text-faint">Newest first.</p>
-        {isPending && <p className="mt-2 text-sm text-rim-text-muted">Loading invites…</p>}
+        {isPending && <p className="text-sm text-rim-text-muted">Loading invites…</p>}
         {isError && (
           <p role="alert" className={`mt-2 ${ERROR_BOX}`}>
             {graphqlErrorMessage(error, "Failed to load invites.")}

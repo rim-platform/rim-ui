@@ -303,6 +303,12 @@ export function UserCommandSettings() {
 
   return (
     <div className="p-3">
+      <div className="mb-3">
+        <h2 className="text-base font-semibold text-rim-text">Commands</h2>
+        <p className="mt-1 text-sm text-rim-text-muted">
+          Commands you made yourself, each one a list of other commands.
+        </p>
+      </div>
       {/* Add button */}
       <button
         className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-rim-line bg-rim-void px-3 py-1.5 text-xs text-rim-text-muted hover:text-rim-text transition-colors"

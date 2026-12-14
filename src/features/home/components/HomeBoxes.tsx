@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 
 import { cn } from "../../../shared/ui/cn";
+import { GettingStartedGate } from "../boxes/GettingStartedBox";
 import { boxKind, settingsNeedFixing, type HomeBoxData } from "../boxes/registry";
 import { useProjectAbsent } from "../boxes/useProjectBox";
 import { useBoxTitle } from "../boxes/useBoxTitle";
@@ -133,7 +134,7 @@ function BoxView({
       </BoxLine>
     );
   }
-  return (
+  const frame = (
     <BoxFrame
       box={box}
       title={title}
@@ -144,6 +145,7 @@ function BoxView({
       {kind.render(data, box)}
     </BoxFrame>
   );
+  return kind.kind === "start" ? <GettingStartedGate>{frame}</GettingStartedGate> : frame;
 }
 
 /**

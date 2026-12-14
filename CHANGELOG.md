@@ -28,6 +28,21 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   see what is new in all of them on one page. Open Projects from the workspace rail, under Home.
   Switch between projects from the project's name, or with Ctrl+Shift+P. Start agent sessions in
   a project from its page, which lists them and opens them again in the same project. Leave a handoff note of
+- Rename an agent from its ⋯ menu.
+- Settings › Agents has a Start a session button on each agent RIM runs, opening the start window
+  with that agent chosen.
+- Getting started's More to try offers Projects where the app has them: "Keep a piece of work
+  together" opens the Projects page.
+- Add an agent can add RIM to Claude Code's settings for you, after asking, keeping a backup of
+  the file it changes.
+- Your status shows on your picture at the foot of the rail, with how long it lasts.
+- Settings has a search field: type what you're looking for and jump to it. Ctrl+F in Settings goes
+  to the field.
+- Projects in the desktop app: keep the workspaces, channels, folder and links of one piece of
+  work together, and see what is new in all of them on one page. Open Projects from the workspace
+  rail, under Home. A project stays on your device and reaches no server. Switch between
+  projects from the project's name, or with Ctrl+Shift+P. Start agent sessions in a project from
+  its page, which lists them and opens them again in the same project. Leave a handoff note of
   what is done, what is open and what comes next: write it yourself, or choose Wrap up in a
   project session to have the agent draft it, and see it on the project's page when you come back.
   Agents read only what you allow in each project: each program reads with a separate identity in
@@ -48,11 +63,80 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   lists `agents.rename_session`.
 - The short Agent sessions lists, Home's box and the top bar's menu, show the project each
   session belongs to.
+  Choose the model a project's agent runs, from the models the agent offers, even before its
+  first session; the project's sessions and briefs start with it.
+- Settings › Language & time: choose how dates look; every date in the app follows it and the 12- or 24-hour clock.
 
 ### Changed
 
+- Settings search finds Status, Show keyboard status and the 24-hour clock.
+- Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
+  reads, and an unfinished setup stands out with a Remove button.
+- Your picture shows a badge for any status and its label says whether you're online; agents have their own icon.
+- Settings search finds every section of every tab, such as Password and Identity key under
+  Security.
+- Settings search matches word by word, puts the best matches first, forgives a small typo and shows what matched: "link device" finds Link a device, "pasword" finds Password.
+- Link a device moved from Settings › Security to Account & devices, beside the device list, and
+  the settings search finds it, the password and the identity key.
+- Command titles are in sentence case, like the rest of the app; command ids are unchanged, so
+  keybinds and macros keep working.
+- Every Settings tab starts with one sentence, with longer explanations under More about this, and About shows the version, the server and the links without the technology list.
+- The status bar and the conversation header show less until it's useful: keyboard status appears when you use Vim, a layout preset or a denser view, or turn it on in Keyboard & shortcuts; Ask an agent appears once you have an agent (Set up an agent… is in the conversation menu until then), and lenses move into that menu until you use one.
+- Add an agent is one step-by-step window: pick the tool, let RIM start it or run it yourself, choose what it reads, and see when it connects. Closing early leaves one unfinished agent you can finish later, never a pile of duplicates.
+- Getting started on Home has three steps that tick themselves off as you go, and joining a
+  workspace opens Home first.
+- Creating an account asks for less up front: your display name and this device's name are under More options, and a passphrase is the default with a PIN one click away.
+- After you create a workspace RIM opens its first channel, and owners can invite people from
+  the conversation list and from a card in an empty channel, which they can hide for that
+  workspace.
+- Choosing what an agent reads starts with nothing ticked and marks channels that sound like engineering work as Suggested; the window says plainly that reads go to the agent's model provider and that posting always asks you first. Reconnecting an agent can replace the unused one it left behind.
+- The sign-in page says "Sign in to RIM" and tells people without an account to ask the
+  workspace's owner for an invite.
+- **Upgrade:** the clock setting moved from Messages to Language & time.
+- **Upgrade:** Settings › Account is now Account & devices and lists your devices; the status is
+  set from your picture's menu only; a workspace's name is edited in place.
+- **Upgrade:** Settings has fewer groups in view: Keyboard and Keybinds are one tab, Keyboard &
+  shortcuts, and a folded Advanced group holds State, Relay & identity (moved from Security) and
+  Plugin development (installing from a folder or git, and publishing, moved from Plugins).
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.brief_project` and
   `agents.wrap_up_project`, so a plugin's `runs_commands` can't name them.
+- The Assistant built into RIM and the agents you connect (Claude Code, Codex and others) now
+  have one name each everywhere: the command list shows them as two categories, and each
+  Settings tab points to the other.
+- Settings › Plugins and Bots show less text at once: the longer explanations sit under
+  More about this.
+- Settings › Security, Workspace and Relay & identity show less text at once: the longer
+  explanations sit under More about this.
+- Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
+  reads, when it was last used, and its actions. Installers, cloud agents and connection details
+  are under More.
+
+### Removed
+
+- Account no longer shows a session start date, which was always today's date.
+
+### Fixed
+
+- Times and dates use English words everywhere, also with Automatic: a Czech or German computer
+  no longer shows "odp." or "März".
+- Settings search: Escape in the search field and in the workspace name field no longer closes
+  Settings while there is something to clear, a result that cannot be shown here now says so, and the field works with a screen
+  reader (result count, the opened section takes focus).
+- Creating a workspace from Home opens its first channel; Getting started ticks Say hello for any
+  message you send and is clearer to screen readers; Invite your team hides once someone is
+  invited.
+- Do not disturb is kept only when the status saved and also quiets plugin notifications; macOS shortcut hints in the channel header; Lenses show in channels that have them.
+- Long windows such as Add an agent scroll instead of cutting off their buttons on a small
+  window, and Escape closes only the window on top.
+- On macOS, shortcut hints use the Mac's symbols, such as ⇧⌘F, instead of Ctrl+Shift+F. The keys
+  themselves are unchanged: ⌘ works where a hint said Ctrl.
+- Do not disturb now pauses notifications on this device until it ends or you change your status.
+- macOS: the window has the standard close, minimize and zoom buttons again.
+- Settings › Profile: Save turns on only after a change, "Saved" goes away when you edit again, typing is no longer lost when the profile reloads, and an emptied field is cleared. Status is set from the status menu.
+- The status menu's ready-made statuses and durations are in English.
+- An agent session nothing was sent in is no longer offered to reopen: the agent never kept it,
+  and reopening it failed with a bare "Resource not found". When an agent has no record of a
+  session, reopening now says so and stops offering it.
 
 ## [0.0.16] - 2026-12-09
 

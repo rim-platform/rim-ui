@@ -1,4 +1,4 @@
-/** The commands the server lists for agents, per workspace, for an outside agent. */
+/** The commands the server lists for agents, per workspace, for an agent. */
 
 import { useQueries } from "@tanstack/react-query";
 
@@ -20,7 +20,7 @@ export async function fetchAgentCommands(workspaceId: string): Promise<AgentComm
   return answer.commands;
 }
 
-/** The commands RIM offers an outside agent across some workspaces, and how loading them went. */
+/** The commands RIM offers an agent across some workspaces, and how loading them went. */
 export interface OfferedCommandList {
   /** Each offered command once, in the order the first workspace listing it gave. */
   commands: AgentCommand[];
@@ -30,7 +30,7 @@ export interface OfferedCommandList {
 }
 
 /**
- * The commands RIM offers an outside agent in any of `workspaceIds`.
+ * The commands RIM offers an agent in any of `workspaceIds`.
  *
  * @param workspaceIds - The workspaces the agent has a grant in.
  * @returns The offered commands, merged by id.

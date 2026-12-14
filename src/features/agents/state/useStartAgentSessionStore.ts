@@ -1,8 +1,9 @@
 import { create } from "zustand";
 
-/** What the start dialog begins with when it opens for a project. */
+/** What the start dialog begins with when it opens for a project or an agent program. */
 export interface AgentSessionStart {
-  projectId: string;
+  /** The project the session is for, or `null` for none. */
+  projectId: string | null;
   /** The agent program chosen first, or `null` for the first usable one. */
   profileId: string | null;
   /** The folder chosen first, or `null` for the program's default folder. */
@@ -18,7 +19,7 @@ interface StartAgentSessionState {
   start: AgentSessionStart | null;
   show: () => void;
   /**
-   * Opens the dialog for a session in a project, with `start` as its starting choice, and runs
+   * Opens the dialog with `start` as its starting choice, for a project when it names one, and runs
    * `onStarted`, when given, with the key of the session it starts.
    */
   showFor: (start: AgentSessionStart, onStarted?: (key: string) => void) => void;

@@ -132,8 +132,8 @@ describe("KeybindSettings categories", () => {
     });
     state.plugins = [K8S];
     state.commands = [
-      serverCommand("workspace.open_search", "Open Search", "Search"),
-      serverCommand("chat.mark_all_as_read", "Mark All as Read", "Messages"),
+      serverCommand("workspace.open_search", "Open search", "Search"),
+      serverCommand("chat.mark_all_as_read", "Mark all as read", "Messages"),
       serverCommand("workspace.open_settings", "Open Settings", "Admin"),
     ];
     state.keybinds = [
@@ -167,7 +167,7 @@ describe("KeybindSettings categories", () => {
       "Other",
     ]);
     const navigation = screen.getByText("Navigation").closest("div") as HTMLElement;
-    expect(within(navigation).getByText("Go Back")).toBeInTheDocument();
+    expect(within(navigation).getByText("Go back")).toBeInTheDocument();
     const plugin = screen.getByText("Kubernetes Pods").closest("div") as HTMLElement;
     expect(within(plugin).getByText("Refresh pods")).toBeInTheDocument();
     const other = screen.getByText("Other").closest("div") as HTMLElement;
@@ -187,8 +187,8 @@ describe("KeybindSettings categories", () => {
     render(<KeybindSettings />);
     await user.click(screen.getByText("View"));
 
-    expect(screen.queryByText("Toggle Zen Mode")).not.toBeInTheDocument();
-    expect(screen.getByText("Go Back")).toBeInTheDocument();
+    expect(screen.queryByText("Toggle zen mode")).not.toBeInTheDocument();
+    expect(screen.getByText("Go back")).toBeInTheDocument();
   });
 });
 
@@ -197,7 +197,7 @@ describe("KeybindSettings where the server keeps app command keybinds", () => {
     createKeybind.mockReset();
     resetCreate.mockReset();
     state.plugins = [K8S];
-    state.commands = [serverCommand("workspace.open_search", "Open Search", "Search")];
+    state.commands = [serverCommand("workspace.open_search", "Open search", "Search")];
     state.keybinds = [serverKeybind("kb-1", "Ctrl+Shift+F", "workspace.open_search")];
     useDeviceKeybindStore.setState({ keybinds: [] });
     queryClient.setQueryData(
@@ -281,7 +281,7 @@ describe("KeybindSettings where the server keeps app command keybinds", () => {
     await user.click(screen.getByRole("button", { name: "Edit keybind" }));
     const picker = screen.getByRole("combobox", { name: "Command" });
 
-    expect(within(picker).getByRole("option", { name: "Toggle Zen Mode" })).toBeInTheDocument();
+    expect(within(picker).getByRole("option", { name: "Toggle zen mode" })).toBeInTheDocument();
     expect(within(picker).queryByRole("option", { name: "Refresh pods" })).not.toBeInTheDocument();
   });
 });
@@ -296,7 +296,7 @@ describe("KeybindSettings in a workspace another server hosts", () => {
       replacesDefaults: true,
     });
     state.plugins = [];
-    state.commands = [serverCommand("workspace.open_search", "Open Search", "Search")];
+    state.commands = [serverCommand("workspace.open_search", "Open search", "Search")];
     state.keybinds = [serverKeybind("host-1", "Ctrl+Shift+F", "workspace.open_search")];
     state.home = [
       serverKeybind("home-zen", "Ctrl+Alt+Z", "workspace.toggle_zen_mode"),
@@ -316,7 +316,7 @@ describe("KeybindSettings in a workspace another server hosts", () => {
   it("lists the connected server's app command keybinds and none of its others", () => {
     render(<KeybindSettings />);
 
-    expect(screen.getByText("Toggle Zen Mode")).toBeInTheDocument();
+    expect(screen.getByText("Toggle zen mode")).toBeInTheDocument();
     expect(screen.getByText("Ctrl+Alt+Z")).toBeInTheDocument();
     expect(screen.queryByText("Ctrl+Alt+S")).not.toBeInTheDocument();
     expect(screen.getByText("Ctrl+Shift+F")).toBeInTheDocument();

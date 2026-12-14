@@ -37,11 +37,11 @@ gives focus back to its button.
 
 **Back** and **Forward** (`workspace.go_back`, `workspace.go_forward`) move through the places
 opened in this window: a workspace, a page, and the conversation open on it. The history keeps the
-newest 50, and opening a new place after Back drops the ones that were forward. It is the app's
-own: the browser's history is never changed, so the web app's own back button still leaves the
-page as before. Neither command has a default keystroke, since <kbd>Alt+ArrowLeft</kbd> is Back
-to Workspace; bind them in Settings > Keybinds. The mouse's back and forward buttons are not
-used.
+newest 50, and opening a new place after Back drops the ones that were forward. It is the app's own:
+the browser's history is never changed, so the web app's own back button still leaves the page as
+before. Neither command has a default keystroke, since <kbd>Alt+ArrowLeft</kbd> is Back to
+Workspace; bind them in Settings > Keyboard & shortcuts. The mouse's back and forward buttons are
+not used.
 
 Choosing a workspace or **Direct messages** on the workspace rail from Home, Unreads, a
 project page, Agent sessions or an agent session shows its conversations. From any other page, such
@@ -52,9 +52,12 @@ beside an agent's name in a session goes to Agent sessions; when the list came j
 session, it steps back to it, so **Back** then goes on to the place before the list and not to the
 session just left.
 
-In the desktop app, which draws its own window frame, the top bar is the title bar: its empty
-areas drag the window, and the window controls sit at its far right outside macOS. Zen mode, the
-sign-in screens and the workspace picker keep the plain title bar.
+In the desktop app the top bar is the title bar: its empty areas drag the window. On Windows and
+Linux the app draws its own window frame, with the window controls at the top bar's far right. On
+macOS the window keeps the system's close, minimize and zoom buttons, which sit over the window's
+top-left corner: the top bar and the workspace rail leave that corner empty. Zen mode, the
+sign-in screens and the workspace picker keep the plain title bar, as high as the top bar on
+macOS.
 
 These are narrow windows. The web app has no phone layout: there are no
 gestures and no bottom bar.

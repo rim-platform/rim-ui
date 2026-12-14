@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const available = vi.hoisted(() => ({ agent: true }));
-vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => available.agent }));
+vi.mock("../../agent/agentAvailability", () => ({
+  agentAvailable: () => available.agent,
+  commandOfferedHere: () => available.agent,
+}));
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";

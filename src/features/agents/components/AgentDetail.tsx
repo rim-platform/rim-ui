@@ -7,10 +7,11 @@ import type { PluginInfo } from "../../plugins/types";
 import { useMyServers } from "../../workspaces/api/useMyServers";
 import { hasGrantIn } from "../runtime/grants";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
-import { groupRuns, plural } from "../runtime/runs";
+import { plural } from "../runtime/runs";
 import { useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { channelLabel } from "./AgentRecordDialog";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 /** Most places the list of what an agent was given shows. */
 const MAX_PLACES = 8;
@@ -51,18 +52,49 @@ function placesGiven(entries: readonly RecordEntry[], agentId: string): Place[] 
     .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
 }
 
-/** What the agent's read grants come to, in a line. */
-export function grantSummary(agent: ConnectedAgent): string {
-  const granted = Object.values(agent.grants ?? {});
-  const everything = granted.filter((grant) => grant.all).length;
-  const listed = granted
-    .filter((grant) => !grant.all)
-    .reduce((sum, grant) => sum + grant.channelIds.length, 0);
+/** A channel's name from its workspace and id, or `null` while it is not known. */
+export type ChannelName = (workspaceId: string, channelId: string) => string | null;
+
+/** Most listed channels a summary names before it says how many more. */
+const NAMED_CHANNELS = 3;
+
+/**
+ * What the agent's read grants come to, in a line.
+ *
+ * @param channelName - When given, the listed channels are named, up to three, once every one
+ *   of them has a known name; otherwise they are counted.
+ */
+export function grantSummary(agent: ConnectedAgent, channelName?: ChannelName): string {
+  const granted = Object.entries(agent.grants ?? {});
+  const everything = granted.filter(([, grant]) => grant.all).length;
+  const listedIds = granted
+    .filter(([, grant]) => !grant.all)
+    .flatMap(([workspaceId, grant]) => grant.channelIds.map((id) => [workspaceId, id] as const));
+  const names = channelName
+    ? listedIds.map(([workspaceId, id]) => channelName(workspaceId, id))
+    : [];
+  const named = names.length > 0 && names.every((name) => name !== null);
+  const listed = listedIds.length;
+  const shown = names
+    .slice(0, NAMED_CHANNELS)
+    .map((name) => `#${showInvisibleCharacters(name ?? "")}`);
   const parts = [
     ...(everything > 0
       ? [`Every channel in ${plural(everything, "workspace", "workspaces")}`]
       : []),
-    ...(listed > 0 ? [`${plural(listed, "channel", "channels")} granted`] : []),
+    ...(listed > 0
+      ? [
+          named
+            ? `Reads ${
+                listed > NAMED_CHANNELS
+                  ? `${shown.join(", ")} and ${listed - NAMED_CHANNELS} more`
+                  : shown.length > 1
+                    ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`
+                    : shown[0]
+              }`
+            : `${plural(listed, "channel", "channels")} granted`,
+        ]
+      : []),
   ];
   return parts.length > 0 ? parts.join(" · ") : "Can't read anything yet";
 }
@@ -133,9 +165,7 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="break-words text-base font-semibold text-rim-agent">{name}</h3>
-          <p className="text-xs text-rim-text-muted">
-            Connected {new Date(agent.pairedAt).toLocaleString()}
-          </p>
+          <p className="text-xs text-rim-text-muted">Connected {formatDateTime(agent.pairedAt)}</p>
         </div>
         <Button
           type="button"
@@ -190,10 +220,9 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
           type="button"
           variant="secondary"
           size="sm"
-          aria-label={`Choose what ${name} can read`}
           onClick={() => run("agents.choose_reads")}
         >
-          Choose what it can read
+          Choose what it reads
         </Button>
       </Section>
 
@@ -293,7 +322,7 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
                     </td>
                     <td className="block py-0.5 text-xs text-rim-text-muted sm:table-cell sm:text-sm">
                       <span className="sm:hidden">Last read </span>
-                      {new Date(place.lastAt).toLocaleString()}
+                      {formatDateTime(place.lastAt)}
                     </td>
                   </tr>
                 ))}
@@ -338,9 +367,4 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
       </Section>
     </section>
   );
-}
-
-/** How many runs the record holds for the agent. */
-export function runCount(entries: readonly RecordEntry[], agentId: string): number {
-  return groupRuns(entries.filter((entry) => entry.agentId === agentId)).length;
 }

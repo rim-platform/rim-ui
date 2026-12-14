@@ -14,6 +14,7 @@ import { MESSAGES_DOCUMENTS, MESSAGES_QUERY } from "../../../core/graphql/querie
 import { MESSAGE_FIELDS } from "../../../graphql/fragments/message";
 import type { MessageItem, MessageCursor, MessagesPage } from "../../../core/types/messages";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { markSaidHello } from "../../home/saidHello";
 import { useConversation } from "../../conversations/api/useConversation";
 import { refusePlaintextIfEncrypted } from "../../e2ee/runtime/pins";
 import { useE2eeStore } from "../../e2ee/state/useE2eeStore";
@@ -237,6 +238,7 @@ export function useSendMessageMutation() {
       // "NewMessage": whichever arrives second finds it there and changes nothing.
       insertTimelineMessage(qc, vars.workspaceId, messageFromSend(data.sendMessage));
       qc.invalidateQueries({ queryKey: queryKeys.conversations(vars.workspaceId) });
+      markSaidHello(useAuthStore.getState().session?.userId);
     },
   });
 }

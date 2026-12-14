@@ -43,7 +43,7 @@ const done = {
 };
 const context = { workspaceId: "ws-1", conversationId: "conv-1", selectedMessageId: "msg-1" };
 const DELETE = backendCommand("chat.delete_message", {
-  title: "Delete Message",
+  title: "Delete message",
   requiredContext: ["workspace", "conversation", "selected_message"],
   dangerous: true,
   sensitivity: CommandSensitivity.RESTRICTED,
@@ -119,7 +119,7 @@ describe("useDeleteMessage", () => {
     expect(request).toMatchObject({
       initiator: "user",
       commandId: "chat.delete_message",
-      toolName: "Delete Message",
+      toolName: "Delete message",
       sensitivity: CommandSensitivity.RESTRICTED,
       verb: null,
       token: "tok-1",
@@ -231,7 +231,7 @@ describe("useDeleteMessage", () => {
 
     await expect(deleted).resolves.toBe(false);
     expect(cachedMessage(qc)?.isDeleted).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Delete Message: not yours");
+    expect(toast.error).toHaveBeenCalledWith("Delete message: not yours");
   });
 
   it("says the confirmation expired when the server calls the token stale", async () => {

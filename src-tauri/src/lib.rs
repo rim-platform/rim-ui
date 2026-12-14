@@ -313,6 +313,8 @@ pub fn run() {
             agent_runner::agent_runner_open_terminal,
             agent_runner::agent_runner_pick_folder,
             agent_runner::claude_code_rim_servers,
+            agent_runner::claude_code_probe,
+            agent_runner::claude_code_add_rim,
             agent_installer::agent_installer_catalog,
             agent_installer::agent_installer_install,
             agent_installer::agent_installer_remove,

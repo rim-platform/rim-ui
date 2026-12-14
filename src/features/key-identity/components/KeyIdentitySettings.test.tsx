@@ -17,13 +17,17 @@ const api = vi.hoisted(() => ({
   confirmRecoveryKitSaved: vi.fn(),
   syncKeyLog: vi.fn(),
   settleDeviceKeys: vi.fn(),
-  revokeDevice: vi.fn(),
   rotateIdentityKey: vi.fn(),
   publishProfileCard: vi.fn(),
   profileCardIsStale: vi.fn(),
   profileCardRelays: vi.fn(),
 }));
 const desktop = vi.hoisted(() => ({ value: true }));
+const backup = vi.hoisted(() => ({ on: false, sync: vi.fn() }));
+vi.mock("../api/identityBackup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/identityBackup")>()),
+  syncIdentityBackup: backup.sync,
+}));
 const runtime = vi.hoisted(() => ({ platform: "desktop" as "desktop" | "web" }));
 
 vi.mock("../api/keyIdentity", () => api);
@@ -37,7 +41,11 @@ vi.mock("../../relay/state/serverOrigin", async (importOriginal) => ({
 vi.mock("../../../core/runtime/RuntimeProvider", () => ({
   useRuntime: () => ({
     platform: runtime.platform,
-    capabilities: { deviceKeys: desktop.value, identityKeys: desktop.value },
+    capabilities: {
+      deviceKeys: desktop.value,
+      identityKeys: desktop.value,
+      identityBackup: backup.on,
+    },
   }),
 }));
 vi.mock("../../workspaces/api/useCurrentUser", () => ({
@@ -98,6 +106,8 @@ function renderSettings(caps?: Partial<ServerLimits>) {
 describe("KeyIdentitySettings", () => {
   beforeEach(() => {
     desktop.value = true;
+    backup.on = false;
+    backup.sync.mockReset().mockResolvedValue(null);
     runtime.platform = "desktop";
     own.view = { origin: "http://localhost:8080", failed: false };
     Object.values(api).forEach((fn) => fn.mockReset());
@@ -111,7 +121,7 @@ describe("KeyIdentitySettings", () => {
     api.publishProfileCard.mockResolvedValue(undefined);
   });
 
-  it("lets the device holding the identity key remove other devices, not itself", async () => {
+  it("shows the account id but leaves linking and the device list to Account & devices", async () => {
     api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
     api.syncKeyLog.mockResolvedValue({
       principalId: "rimp1_alice",
@@ -119,64 +129,15 @@ describe("KeyIdentitySettings", () => {
       holdsIdentityKey: true,
     });
     api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
-    api.revokeDevice.mockResolvedValue(undefined);
     renderSettings();
 
     expect(await screen.findByText("rimp1_alice")).toBeInTheDocument();
-    const remove = await screen.findAllByRole("button", { name: /^remove$/i });
-    expect(remove).toHaveLength(1);
-    expect(screen.getByText(/this device$/i)).toBeInTheDocument();
-
-    await userEvent.click(remove[0]);
-    await userEvent.click(screen.getByRole("button", { name: /remove device/i }));
-
-    expect(api.revokeDevice).toHaveBeenCalledWith(enrolled, "d-other");
-    expect(screen.getByRole("button", { name: /link a device/i })).toBeInTheDocument();
-  });
-
-  it.each([
-    [5, "2 of 5 devices", true],
-    [2, "2 of 2 devices. This instance allows 2 devices per user.", false],
-  ])("counts the active devices against a cap of %i", async (devicesPerUser, note, canLink) => {
-    const removed = {
-      ...enrolled.devices[1],
-      deviceId: "d-old",
-      revokedAt: "2026-10-10T07:00:00Z",
-    };
-    api.fetchMyKeyIdentity.mockResolvedValue({
-      ...enrolled,
-      devices: [...enrolled.devices, removed],
-    });
-    api.syncKeyLog.mockResolvedValue({
-      principalId: "rimp1_alice",
-      seq: 0,
-      holdsIdentityKey: true,
-    });
-    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
-    renderSettings({ devicesPerUser });
-
-    const link = await screen.findByRole("button", { name: /link a device/i });
-    expect(screen.getByTestId("limit-note")).toHaveTextContent(note);
-    if (canLink) {
-      expect(link).toBeEnabled();
-    } else {
-      expect(link).toBeDisabled();
-      expect(screen.getByText("Remove a device to link another.")).toBeInTheDocument();
-    }
-  });
-
-  it("shows no device count on a server that reports no cap", async () => {
-    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
-    api.syncKeyLog.mockResolvedValue({
-      principalId: "rimp1_alice",
-      seq: 0,
-      holdsIdentityKey: true,
-    });
-    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
-    renderSettings();
-
-    expect(await screen.findByRole("button", { name: /link a device/i })).toBeEnabled();
-    expect(screen.queryByTestId("limit-note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /link a device/i })).toBeNull();
+    expect(screen.getByText(/permanent account id/).closest("details")).not.toBeNull();
+    expect(screen.getByText(/Keep your recovery kit safe/).closest("details")).toBeNull();
+    expect(screen.queryByText("Devices")).toBeNull();
+    expect(screen.queryByText("Desktop")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^remove$/i })).toBeNull();
   });
 
   it("replaces the identity key after a confirmation", async () => {
@@ -227,9 +188,42 @@ describe("KeyIdentitySettings", () => {
     renderSettings();
 
     expect(await screen.findByText(/holds the account's identity key/i)).toBeInTheDocument();
-    expect(screen.getByText(/could not read this server's address/i)).toBeInTheDocument();
     expect(api.profileCardIsStale).not.toHaveBeenCalled();
     expect(api.publishProfileCard).not.toHaveBeenCalled();
+  });
+
+  it("leaves the relays, the profile card and the identity key backup to Relay & identity", async () => {
+    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
+    api.syncKeyLog.mockResolvedValue({
+      principalId: "rimp1_alice",
+      seq: 0,
+      holdsIdentityKey: true,
+    });
+    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
+    renderSettings();
+
+    expect(
+      await screen.findByRole("button", { name: /replace identity key/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Switch relays")).toBeNull();
+    expect(screen.queryByText("Spaces through this relay")).toBeNull();
+    expect(screen.queryByText(/profile card/i)).toBeNull();
+    expect(screen.queryByText("Identity key backup")).toBeNull();
+  });
+
+  it("keeps the identity key backup up to date where this app has one", async () => {
+    backup.on = true;
+    api.fetchMyKeyIdentity.mockResolvedValue(enrolled);
+    api.syncKeyLog.mockResolvedValue({
+      principalId: "rimp1_alice",
+      seq: 0,
+      holdsIdentityKey: true,
+    });
+    api.settleDeviceKeys.mockResolvedValue({ deviceId: "d-this" });
+    renderSettings();
+
+    await waitFor(() => expect(backup.sync).toHaveBeenCalledWith(enrolled));
+    expect(screen.queryByText("Identity key backup")).toBeNull();
   });
 
   it("offers no device management without the identity key", async () => {

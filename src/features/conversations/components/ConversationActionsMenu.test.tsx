@@ -65,6 +65,7 @@ import {
   serveCommands,
 } from "../../../test/clickCommands";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useLensStore } from "../../lenses/state/useLensStore";
 import { closeSendToCloud, useSendToCloudStore } from "../../agents/cloud/useSendToCloudStore";
 
 /** The server commands the menu and its dialogs run, which the workspace's server lists. */
@@ -111,6 +112,8 @@ function dialogRun(commandId: string, args: Record<string, unknown>) {
 beforeEach(() => {
   serveCommands("ws-1", MENU_COMMANDS);
   useWorkspaceStore.getState().setWorkspaceId("ws-1");
+  // The header shows the lens button once a lens was used, and the menu leaves Lenses… out.
+  useLensStore.setState({ lensUsed: true });
 });
 
 afterEach(() => {

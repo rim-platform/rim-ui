@@ -260,8 +260,7 @@ export function AgentPluginsDialog({
           </p>
           {grantedWorkspaces.length === 0 && (
             <p className="px-2 pt-1 text-sm text-rim-text-muted">
-              Choose what it can read first: RIM commands work only in a workspace it has a grant
-              in.
+              Choose what it reads first: RIM commands work only in a workspace it has a grant in.
             </p>
           )}
           {rim.isPending && grantedWorkspaces.length > 0 && <Spinner />}

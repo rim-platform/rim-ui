@@ -671,7 +671,7 @@ describe("end-to-end: agent → backend → result loop", () => {
         commands: [
           makeCommand({
             id: "chat.list_channels",
-            title: "List Channels",
+            title: "List channels",
             description: "List all channels in the current workspace.",
             nlDescription: "List all channels in the current workspace, ordered by name.",
             sensitivity: CommandSensitivity.SAFE,

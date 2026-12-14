@@ -202,7 +202,7 @@ export function PostAsBotFields({
           </>
         )}
         {!triggerFits && (
-          <p className="text-xs text-rim-danger">This only runs on the Member Joined trigger.</p>
+          <p className="text-xs text-rim-danger">This only runs on the Member joined trigger.</p>
         )}
         {error && (
           <p id={errorId} role="alert" className="break-words text-xs text-rim-danger">

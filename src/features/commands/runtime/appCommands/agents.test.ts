@@ -811,4 +811,11 @@ describe("agent commands", () => {
       expect(tools.map((tool) => tool.definition.name)).toEqual(["chat.send_message"]);
     });
   });
+
+  it("names adding an agent and the cloud hand-offs in sentence case", () => {
+    const title = (id: string) => LOCAL_COMMANDS.find((c) => c.id === id)?.title;
+    expect(title("agents.connect_agent")).toBe("Add an agent…");
+    expect(title("agents.send_message_to_cloud")).toBe("Send message to a cloud agent…");
+    expect(title("agents.send_conversation_to_cloud")).toBe("Send channel to a cloud agent…");
+  });
 });

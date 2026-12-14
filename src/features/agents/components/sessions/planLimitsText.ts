@@ -1,4 +1,5 @@
 import type { PlanLimit, PlanLimitWindow, PlanLimits } from "../../acp/acpClient";
+import { formatDateTime, formatTimeOfDay } from "../../../../shared/utils/formatTime";
 import { formatShare } from "./contextUse";
 
 /** The windows in the order they are shown. */
@@ -25,16 +26,10 @@ export function limitLabel(window: PlanLimitWindow, limit: PlanLimit): string {
   return `${window === "five_hour" ? "5h" : "Week"} ${percent(limit.share)}`;
 }
 
-/** @returns When a window resets: the time today, else the weekday, date and time. */
+/** @returns When a window resets: the time today, else the date and time. */
 export function formatReset(resetsAt: number, now: Date = new Date()): string {
   const at = new Date(resetsAt);
-  const sameDay = at.toDateString() === now.toDateString();
-  return new Intl.DateTimeFormat(
-    undefined,
-    sameDay
-      ? { hour: "2-digit", minute: "2-digit" }
-      : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
-  ).format(at);
+  return at.toDateString() === now.toDateString() ? formatTimeOfDay(at) : formatDateTime(at);
 }
 
 /** @returns The tooltip line of a window, such as `5-hour limit: 12% used · resets 14:00`. */

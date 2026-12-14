@@ -149,7 +149,7 @@ describe("LoginPage", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText("No account? Ask your workspace admin for an invite."),
+      screen.queryByText("No account? Ask the workspace's owner for an invite."),
     ).not.toBeInTheDocument();
   });
 
@@ -237,7 +237,7 @@ describe("LoginPage", () => {
     });
     renderPage();
     expect(
-      screen.getByText("No account? Ask your workspace admin for an invite."),
+      screen.getByText("No account? Ask the workspace's owner for an invite."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Create account" })).not.toBeInTheDocument();
   });
@@ -323,7 +323,7 @@ describe("LoginPage", () => {
     try {
       renderPage();
       expect(screen.getByRole("heading", { name: "Not this account?" })).toBeInTheDocument();
-      expect(screen.getByText("Sign in to your workspace")).toBeInTheDocument();
+      expect(screen.getByText("Sign in to RIM")).toBeInTheDocument();
     } finally {
       accountsOnDevice.value = [];
     }

@@ -37,7 +37,7 @@ export function CloudAgentsSection() {
   if (detectPlatform() !== "desktop") {
     return (
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-rim-text">Cloud agents</h3>
+        <CloudAgentsHeading />
         <p className="text-sm text-rim-text-muted">{CLOUD_DESKTOP_ONLY}</p>
       </div>
     );
@@ -137,9 +137,7 @@ function CloudAgentsList() {
   return (
     <section aria-labelledby={CLOUD_AGENTS_HEADING_ID} className="space-y-3">
       <div>
-        <h3 id={CLOUD_AGENTS_HEADING_ID} className="text-base font-semibold text-rim-text">
-          Cloud agents
-        </h3>
+        <CloudAgentsHeading id={CLOUD_AGENTS_HEADING_ID} />
         <p className="mt-1 text-sm text-rim-text-muted">
           Agents that work on your repositories in their providers&apos; clouds, with your account
           there. Tokens stay in this computer&apos;s vault and never reach a RIM server.
@@ -328,5 +326,18 @@ function CloudAgentsList() {
         />
       )}
     </section>
+  );
+}
+
+/** The section title; Settings search jumps to it. */
+function CloudAgentsHeading({ id }: { id?: string }) {
+  return (
+    <h3
+      id={id}
+      data-settings-anchor="agents.cloud-agents"
+      className="text-base font-semibold text-rim-text"
+    >
+      Cloud agents
+    </h3>
   );
 }

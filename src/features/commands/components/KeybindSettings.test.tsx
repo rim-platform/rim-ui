@@ -71,7 +71,7 @@ function makeKeybind(overrides: Partial<ResolvedKeybind> = {}): ResolvedKeybind 
 function makeCommand(overrides: Partial<CommandDefinition> = {}): CommandDefinition {
   return {
     id: "workspace.open_command_palette",
-    title: "Open Command Palette",
+    title: "Open command palette",
     description: "Opens the command palette",
     category: "workspace",
     sourceKind: "BUILT_IN",
@@ -168,7 +168,7 @@ describe("KeybindSettings", () => {
     render(<KeybindSettings />);
 
     // Title from the command definition must appear, not the raw ID
-    expect(screen.getByText("Open Command Palette")).toBeInTheDocument();
+    expect(screen.getByText("Open command palette")).toBeInTheDocument();
     expect(screen.queryByText("workspace.open_command_palette")).not.toBeInTheDocument();
   });
 
@@ -192,7 +192,7 @@ describe("KeybindSettings", () => {
 
   it("renders the keybind list with keystroke and title", () => {
     const keybind = makeKeybind({ keystroke: "Ctrl+K" });
-    const command = makeCommand({ title: "Open Command Palette" });
+    const command = makeCommand({ title: "Open command palette" });
 
     vi.mocked(useResolvedKeybinds).mockReturnValue({
       data: [keybind],
@@ -206,26 +206,26 @@ describe("KeybindSettings", () => {
     render(<KeybindSettings />);
 
     expect(screen.getByText("Ctrl+K")).toBeInTheDocument();
-    expect(screen.getByText("Open Command Palette")).toBeInTheDocument();
+    expect(screen.getByText("Open command palette")).toBeInTheDocument();
   });
 
-  it("shows chat.create_group as New message although the server calls it Create Group", () => {
+  it("shows chat.create_group as New message although the server calls it Create group", () => {
     vi.mocked(useResolvedKeybinds).mockReturnValue({
       data: [makeKeybind({ keystroke: "Ctrl+Shift+G", commandId: "chat.create_group" })],
       isLoading: false,
     } as ReturnType<typeof useResolvedKeybinds>);
     vi.mocked(useCommands).mockReturnValue({
-      data: [makeCommand({ id: "chat.create_group", title: "Create Group" })],
+      data: [makeCommand({ id: "chat.create_group", title: "Create group" })],
       isLoading: false,
     } as ReturnType<typeof useCommands>);
 
     render(<KeybindSettings />);
-    expect(screen.getByText("New Message")).toBeInTheDocument();
+    expect(screen.getByText("New message")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Add keybind" }));
     const commandSelect = screen.getAllByRole("combobox")[0];
-    expect(within(commandSelect).getByText("New Message")).toBeInTheDocument();
-    expect(screen.queryByText("Create Group")).not.toBeInTheDocument();
+    expect(within(commandSelect).getByText("New message")).toBeInTheDocument();
+    expect(screen.queryByText("Create group")).not.toBeInTheDocument();
   });
 
   describe("commands that need arguments", () => {
@@ -239,7 +239,7 @@ describe("KeybindSettings", () => {
     });
     const pin = makeCommand({
       id: "chat.pin_message",
-      title: "Pin Message",
+      title: "Pin message",
       arguments: [
         { name: "message_id", argumentType: CommandArgumentType.MESSAGE_ID, required: true },
       ],
@@ -269,9 +269,9 @@ describe("KeybindSettings", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Add keybind" }));
       const commandSelect = screen.getByRole("combobox", { name: "Command" });
-      expect(within(commandSelect).getByText("Open Command Palette")).toBeInTheDocument();
+      expect(within(commandSelect).getByText("Open command palette")).toBeInTheDocument();
       // The selected message supplies a message argument, the argument form a member.
-      expect(within(commandSelect).getByText("Pin Message")).toBeInTheDocument();
+      expect(within(commandSelect).getByText("Pin message")).toBeInTheDocument();
       expect(within(commandSelect).getByText("Kick Member")).toBeInTheDocument();
       expect(within(commandSelect).queryByText("Quote Selection")).not.toBeInTheDocument();
     });
@@ -336,7 +336,7 @@ describe("KeybindSettings", () => {
         isLoading: false,
       } as ReturnType<typeof useResolvedKeybinds>);
       render(<KeybindSettings />);
-      const row = rowOf("Open Command Palette");
+      const row = rowOf("Open command palette");
 
       expect(within(row).getByText("Default")).toBeInTheDocument();
       expect(within(row).queryByRole("button", { name: /keybind$/ })).not.toBeInTheDocument();
@@ -353,7 +353,7 @@ describe("KeybindSettings", () => {
         isLoading: false,
       } as ReturnType<typeof useResolvedKeybinds>);
       render(<KeybindSettings />);
-      const row = rowOf("Open Command Palette");
+      const row = rowOf("Open command palette");
 
       expect(within(row).queryByText("Default")).not.toBeInTheDocument();
       expect(within(row).getByRole("button", { name: "Edit keybind" })).toBeInTheDocument();
@@ -371,7 +371,7 @@ describe("KeybindSettings", () => {
       } as ReturnType<typeof useResolvedKeybinds>);
       render(<KeybindSettings />);
 
-      fireEvent.click(screen.getByRole("button", { name: "Override Ctrl+K Open Command Palette" }));
+      fireEvent.click(screen.getByRole("button", { name: "Override Ctrl+K Open command palette" }));
 
       expect(screen.getByLabelText("Keystroke")).toHaveValue("Ctrl+K");
       expect(screen.getAllByLabelText("Command")[0]).toHaveValue("workspace.open_command_palette");
@@ -401,8 +401,8 @@ describe("KeybindSettings", () => {
       } as ReturnType<typeof useResolvedKeybinds>);
       render(<KeybindSettings />);
 
-      expect(within(rowOf("Open Command Palette")).getByText("No key")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Set a key for Open Command Palette" }));
+      expect(within(rowOf("Open command palette")).getByText("No key")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Set a key for Open command palette" }));
 
       expect(screen.getByLabelText("Keystroke")).toHaveValue("");
       expect(screen.getAllByLabelText("Command")[0]).toHaveValue("workspace.open_command_palette");
@@ -421,9 +421,9 @@ describe("KeybindSettings", () => {
       render(<KeybindSettings />);
 
       for (const [keystroke, title] of [
-        ["Ctrl+D", "Cycle Display Density"],
-        ["?", "Show Keyboard Shortcuts"],
-        ["Ctrl+/", "Show Keyboard Shortcuts"],
+        ["Ctrl+D", "Cycle display density"],
+        ["?", "Show keyboard shortcuts"],
+        ["Ctrl+/", "Show keyboard shortcuts"],
       ]) {
         const row = screen.getByText(keystroke).closest("div") as HTMLElement;
         expect(within(row).getByText(title)).toBeInTheDocument();
@@ -444,7 +444,7 @@ describe("KeybindSettings", () => {
       } as ReturnType<typeof useCommands>);
       render(<KeybindSettings />);
 
-      const row = screen.getByText("Open Command Palette").closest("div") as HTMLElement;
+      const row = screen.getByText("Open command palette").closest("div") as HTMLElement;
       expect(within(row).getByText("Global")).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Add keybind" }));
@@ -457,7 +457,7 @@ describe("KeybindSettings", () => {
   });
 
   describe("keystroke recorder", () => {
-    const openSearch = makeCommand({ id: "workspace.open_search", title: "Open Search" });
+    const openSearch = makeCommand({ id: "workspace.open_search", title: "Open search" });
 
     beforeEach(() => {
       useDeviceKeybindStore.setState({ keybinds: [] });
@@ -500,7 +500,7 @@ describe("KeybindSettings", () => {
 
       expect(
         screen.getByText(
-          "Ctrl+K is used by Open Command Palette. Saving moves it here and leaves Open Command Palette without a key.",
+          "Ctrl+K is used by Open command palette. Saving moves it here and leaves Open command palette without a key.",
         ),
       ).toBeInTheDocument();
     });
@@ -514,7 +514,7 @@ describe("KeybindSettings", () => {
 
       expect(
         screen.getByText(
-          "Ctrl+K is used by Open Command Palette. Saving moves it here; Open Command Palette keeps its other keys.",
+          "Ctrl+K is used by Open command palette. Saving moves it here; Open command palette keeps its other keys.",
         ),
       ).toBeInTheDocument();
     });
@@ -580,7 +580,7 @@ describe("KeybindSettings", () => {
       pick("workspace.open_search");
       expect(
         screen.getByText(
-          "Ctrl+J is used by Toggle Zen Mode. Saving moves it here and leaves Toggle Zen Mode without a key.",
+          "Ctrl+J is used by Toggle zen mode. Saving moves it here and leaves Toggle zen mode without a key.",
         ),
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -604,7 +604,7 @@ describe("KeybindSettings", () => {
 
       expect(
         screen.getByText(
-          "Ctrl+J is used by Open Command Palette, a workspace keybind. Choose other keys.",
+          "Ctrl+J is used by Open command palette, a workspace keybind. Choose other keys.",
         ),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -624,7 +624,7 @@ describe("KeybindSettings", () => {
 
       expect(
         screen.getByText(
-          "Ctrl+J is used by Open Search. Saving moves it here and leaves Open Search without a key.",
+          "Ctrl+J is used by Open search. Saving moves it here and leaves Open search without a key.",
         ),
       ).toBeInTheDocument();
       expect(updateKeybind).not.toHaveBeenCalled();

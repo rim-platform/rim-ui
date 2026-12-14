@@ -19,12 +19,13 @@ import { AgentGrantsDialog } from "./AgentGrantsDialog";
 const ALL = "All channels you can see";
 const ALL_NOTE = "Includes private channels you're in, and channels you join later.";
 const INTRO =
-  "Everything starts off. Reads don't prompt after this, and you can change this at any time.";
+  "Nothing is shared until you tick it. Suggested means the channel's name sounds like engineering work.";
 const NO_MORE = { hasNext: false, hasPrev: false };
 const CLOSED =
-  "Encrypted conversations, direct messages and groups stay closed. Agents can't read them.";
-const PROVIDER =
-  "What it reads goes to the model provider it uses. Once it has the content, RIM can't see or limit where it goes next.";
+  "Direct messages, groups and encrypted channels aren't listed: agents can't read them.";
+const PROVIDER = "What it reads is sent to its model provider.";
+const POSTING =
+  "Posting isn't granted here: the agent can ask to post in a channel it reads, and you see the whole message and choose Send or Discard.";
 
 function agent(grants: ConnectedAgent["grants"] = {}): ConnectedAgent {
   return {
@@ -92,6 +93,7 @@ describe("AgentGrantsDialog", () => {
     expect(screen.getByText(INTRO)).toBeInTheDocument();
     expect(screen.getByText(CLOSED)).toBeInTheDocument();
     expect(screen.getByText(PROVIDER)).toBeInTheDocument();
+    expect(screen.getByText(POSTING)).toBeInTheDocument();
     expect(screen.getByText(ALL_NOTE)).toBeInTheDocument();
     await checkbox(/general/);
   });
@@ -272,5 +274,74 @@ describe("AgentGrantsDialog", () => {
     expect(within(other).getByRole("checkbox", { name: new RegExp(ALL) })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(grantsNow()).toEqual({ w2: { all: false, channelIds: ["kept"] } });
+  });
+
+  it("ticks nothing for a new agent and only tags channels that sound like engineering", async () => {
+    mocks.fetchChannels.mockResolvedValue({
+      items: [
+        channel("c1", "engineering"),
+        channel("c2", "dev-ops"),
+        channel("c3", "incidents"),
+        channel("c4", "random"),
+      ],
+      pageInfo: NO_MORE,
+    });
+    show();
+    for (const name of ["engineering", "dev-ops", "incidents"]) {
+      const box = await checkbox(new RegExp(name));
+      expect(box).not.toBeChecked();
+      expect(within(box.closest("label")!).getByText("Suggested")).toBeInTheDocument();
+    }
+    const random = await checkbox(/random/);
+    expect(random).not.toBeChecked();
+    expect(within(random.closest("label")!).queryByText("Suggested")).toBeNull();
+  });
+
+  it("offers a filter past ten channels and filters by name", async () => {
+    const user = userEvent.setup();
+    mocks.fetchChannels.mockResolvedValue({
+      items: Array.from({ length: 11 }, (_, i) => channel(`c${i}`, `room-${i}`)),
+      pageInfo: NO_MORE,
+    });
+    show();
+    await checkbox(/room-10/);
+    await user.type(screen.getByRole("searchbox", { name: "Filter channels" }), "room-10");
+    expect(screen.queryByRole("checkbox", { name: /room-3/ })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /room-10/ })).toBeInTheDocument();
+  });
+
+  it("has no filter for ten channels or fewer", async () => {
+    show();
+    await checkbox(/general/);
+    expect(screen.queryByRole("searchbox", { name: "Filter channels" })).toBeNull();
+  });
+
+  it("folds a workspace over twenty channels, open when one is ticked", async () => {
+    mocks.fetchChannels.mockResolvedValue({
+      items: Array.from({ length: 21 }, (_, i) => channel(`c${i}`, `room-${i}`)),
+      pageInfo: NO_MORE,
+    });
+    show();
+    await checkbox(/room-0/);
+    const details = document.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+  });
+
+  it("opens the fold when the agent already reads a channel there", async () => {
+    mocks.fetchChannels.mockResolvedValue({
+      items: Array.from({ length: 21 }, (_, i) => channel(`c${i}`, `room-${i}`)),
+      pageInfo: NO_MORE,
+    });
+    show(agent({ w1: { all: false, channelIds: ["c3"] } }));
+    await checkbox(/room-0/);
+    expect(document.querySelector("details")).toHaveAttribute("open");
+  });
+
+  it("saves a ticked channel as before", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await checkbox(/general/));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(grantsNow()).toEqual({ w1: { all: false, channelIds: ["c1"] } });
   });
 });

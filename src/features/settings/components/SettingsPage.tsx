@@ -1,12 +1,11 @@
 import { useCanManageBots } from "../../bots/availability";
 import { useState, useEffect, useId, useRef, Suspense } from "react";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, ChevronRight } from "lucide-react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useShellWidth } from "../../../shell/hooks/useShellWidth";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { KeybindSettings } from "../../commands/components/KeybindSettings";
-import { KeyboardSettings } from "../../commands/components/KeyboardSettings";
+import { KeyboardShortcutsSettings } from "../../commands/components/KeyboardShortcutsSettings";
 import { UserCommandSettings } from "../../commands/components/UserCommandSettings";
 import { NotificationSettings } from "../../notifications/components/NotificationSettings";
 import { MessageDisplaySettings } from "../../messages/components/MessageDisplaySettings";
@@ -19,28 +18,23 @@ import { lazyWithRetry } from "../../../shared/lazy/importWithRetry";
 import { agentAvailable } from "../../agent/agentAvailability";
 import { ProfileSettings } from "./ProfileSettings";
 import { AccountSettings } from "./AccountSettings";
+import { LanguageTimeSettings } from "./LanguageTimeSettings";
+import { AboutRim } from "./AboutRim";
 import { cn } from "../../../shared/ui/cn";
+import { SettingsSearch } from "./SettingsSearch";
+import { useSettingsSearchStore } from "../state/useSettingsSearchStore";
 import { handleVerticalStripKeys } from "../../../shared/ui/focusNavigation";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
-import { AboutLogFolder } from "../../updater/components/AboutLogFolder";
-import { AboutNotices } from "../../updater/components/AboutNotices";
-import { AboutUpdates, AboutVersion } from "../../updater/components/AboutUpdates";
-import {
-  AboutServerApiBanner,
-  AboutServerFeatures,
-  AboutServerVersion,
-} from "../../updater/components/AboutServer";
-import { InstanceNotice } from "../../updater/components/InstanceNotice";
 import { useServerFeature } from "../../updater/hooks/useServerFeature";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { useIsInstanceOperator } from "../../instance-moderation/api/instanceModeration";
-import { RimMark } from "../../../shared/brand/RimLogo";
-import { OperatorDmPolicy } from "../../dm-policy/components/OperatorDmPolicy";
 import { joinRequestBadge, useJoinRequestCount } from "../../workspaces/api/publicJoinLink";
 import { useCanHavePublicLink } from "../../workspaces/hooks/useCanHavePublicLink";
 import { desktopShellAvailable } from "../../desktop-shell/availability";
+import { detectPlatform, getRuntimeCapabilities } from "../../../core/runtime/runtime";
 import { DesktopSettings } from "../../desktop-shell/components/DesktopSettings";
 import {
+  ADVANCED_GROUP,
   listedSettingsTab,
   SETTINGS_GROUPS,
   SETTINGS_TABS,
@@ -49,7 +43,7 @@ import {
 } from "../settingsTabs";
 
 export { SETTINGS_TABS, visibleSettingsTabs };
-export type { SettingsTab, SettingsTabAccess } from "../settingsTabs";
+export type { SettingsTab } from "../settingsTabs";
 
 // Lazy-load heavier / rarely-used settings panels
 const PluginSettingsPage = lazyWithRetry(() =>
@@ -133,101 +127,45 @@ const WorkspaceDmPolicySettings = lazyWithRetry(() =>
     default: m.WorkspaceDmPolicySettings,
   })),
 );
+const RelayIdentitySettings = lazyWithRetry(() =>
+  import("../../key-identity/components/RelayIdentitySettings").then((m) => ({
+    default: m.RelayIdentitySettings,
+  })),
+);
+const PluginDevSettings = lazyWithRetry(() =>
+  import("../../plugins/components/PluginDevSettings").then((m) => ({
+    default: m.PluginDevSettings,
+  })),
+);
 const ContactsSettings = lazyWithRetry(() =>
   import("../../relay/components/ContactsSettings").then((m) => ({
     default: m.ContactsSettings,
   })),
 );
 
+/** Where the navigation remembers whether the Advanced group is open, on this device. */
+const ADVANCED_OPEN_KEY = "rim:settings-advanced-open";
+
+function readAdvancedOpen(): boolean {
+  try {
+    return localStorage.getItem(ADVANCED_OPEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeAdvancedOpen(open: boolean) {
+  try {
+    localStorage.setItem(ADVANCED_OPEN_KEY, String(open));
+  } catch {
+    // Storage full or unavailable: the choice holds while Settings stays open.
+  }
+}
+
 function SettingsLoadingSpinner() {
   return (
     <div className="flex items-center justify-center py-12">
       <Loader2 className="h-5 w-5 animate-spin text-rim-accent" />
-    </div>
-  );
-}
-
-/** What each part of RIM is for, one line each, as About lists them. */
-const WHATS_IN_RIM: readonly string[] = [
-  "Commands: everything you can click, also from Ctrl+K or a key",
-  "Macros: your own actions, made of commands",
-  "Pipelines: do something when something happens in a workspace",
-  "Lenses: filtered views of a channel",
-  "Plugins: tools beside the conversation, with only the permissions you grant",
-  "Assistant: an AI panel with your own key (desktop)",
-  "Agents: programs on your computer, such as Claude Code, with the access you grant (desktop)",
-];
-
-function AboutRim() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-rim-text">About RIM</h2>
-        <p className="mt-1 text-sm text-rim-text-muted">A programmable communication workspace.</p>
-      </div>
-
-      <InstanceNotice />
-
-      <div className="rounded-lg border border-rim-line bg-rim-panel p-5 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-rim-void text-rim-text">
-            <RimMark className="h-7 w-7" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-rim-text">RIM</p>
-            <AboutVersion />
-            <AboutServerVersion />
-            <AboutLogFolder />
-          </div>
-        </div>
-
-        <AboutServerFeatures />
-
-        <OperatorDmPolicy />
-
-        <AboutServerApiBanner />
-
-        <p className="text-sm text-rim-text-muted leading-relaxed">
-          RIM is not another chat app. Chat is the communication layer &mdash; commands, keybinds,
-          macros, and plugins are the product. Built for teams that think in workflows, not just
-          messages.
-        </p>
-
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-md bg-rim-void px-3 py-2">
-            <span className="text-rim-text-faint">Backend</span>
-            <p className="font-medium text-rim-text">Rust + Actix + GraphQL</p>
-          </div>
-          <div className="rounded-md bg-rim-void px-3 py-2">
-            <span className="text-rim-text-faint">UI</span>
-            <p className="font-medium text-rim-text">TypeScript + Tailwind CSS</p>
-          </div>
-          <div className="rounded-md bg-rim-void px-3 py-2">
-            <span className="text-rim-text-faint">License</span>
-            <p className="font-medium text-rim-text">Apache-2.0</p>
-          </div>
-        </div>
-      </div>
-
-      <AboutUpdates />
-
-      <AboutNotices />
-
-      <div className="rounded-lg border border-rim-line bg-rim-panel p-5 space-y-3">
-        <p className="text-sm font-medium text-rim-text">What&apos;s in RIM</p>
-        <ul className="space-y-1.5 text-sm text-rim-text-muted">
-          {WHATS_IN_RIM.map((line) => (
-            <li key={line} className="flex items-center gap-2">
-              <span className="h-1 w-1 shrink-0 rounded-full bg-rim-accent" />
-              {line}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <p className="text-xs text-rim-text-faint">
-        Built with obsessive attention to developer workflows.
-      </p>
     </div>
   );
 }
@@ -291,6 +229,7 @@ export function SettingsPage() {
     desktopShellAvailable: desktopShellAvailable(),
     inDirectSpace,
     accountMacros,
+    pluginHost: getRuntimeCapabilities(detectPlatform()).pluginHost,
   });
   const narrow = useShellWidth() === "narrow";
   const requestedTab: SettingsTab =
@@ -305,6 +244,19 @@ export function SettingsPage() {
     group,
     items: visibleTabs.filter((tab) => tab.group === group),
   })).filter(({ items }) => items.length > 0);
+  // Advanced is folded until the person opens it, and opens by itself for a tab shown in it.
+  const [advancedOpen, setAdvancedOpen] = useState(readAdvancedOpen);
+  const advancedTab =
+    SETTINGS_TABS.find((tab) => tab.key === shownTab)?.group === ADVANCED_GROUP ? shownTab : null;
+  const [openedFor, setOpenedFor] = useState<SettingsTab | null>(null);
+  if (advancedTab !== openedFor) {
+    setOpenedFor(advancedTab);
+    if (advancedTab) setAdvancedOpen(true);
+  }
+  const toggleAdvanced = () => {
+    writeAdvancedOpen(!advancedOpen);
+    setAdvancedOpen(!advancedOpen);
+  };
   const groupIdPrefix = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -315,9 +267,11 @@ export function SettingsPage() {
     if (mainSurface.kind === "settings") {
       setActiveTab(resolveTab(mainSurface));
       setSection(resolveSection(mainSurface));
-      // Tab starts on the page, not wherever focus was before the tab was opened.
+      // Settings starts at its search field, not wherever focus was before it was opened.
       const panel = rootRef.current?.closest<HTMLElement>('[data-panel="mainSurface"]');
-      if (panel && !panel.contains(document.activeElement)) panel.focus();
+      if (!panel?.contains(document.activeElement)) {
+        useSettingsSearchStore.getState().requestFocus();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainSurface]);
@@ -349,6 +303,7 @@ export function SettingsPage() {
         {/* Section navigation: a list beside the content, or one menu above it in a narrow window */}
         {narrow ? (
           <div className="shrink-0 border-b border-rim-line bg-rim-void px-3 py-2">
+            <SettingsSearch visibleTabs={visibleTabs} />
             <select
               aria-label="Settings sections"
               value={shownTab}
@@ -372,50 +327,76 @@ export function SettingsPage() {
         ) : (
           <nav
             aria-label="Settings sections"
-            onKeyDown={handleVerticalStripKeys}
             className="w-52 shrink-0 overflow-y-auto border-r border-rim-line bg-rim-void px-2 pb-4"
           >
-            {visibleGroups.map(({ group, items }) => {
-              // An id holds no spaces, which would make aria-labelledby name several ids.
-              const labelId = `${groupIdPrefix}-${group.replace(/[^A-Za-z0-9]+/g, "-")}`;
-              return (
-                <div key={group} role="group" aria-labelledby={labelId}>
-                  <p
-                    id={labelId}
-                    className="px-3 pt-4 pb-1 text-[11px] uppercase tracking-wide text-rim-text-faint"
-                  >
-                    {group}
-                  </p>
-                  {items.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => openTab(tab.key)}
-                      aria-current={shownTab === tab.key ? "page" : undefined}
-                      className={cn(
-                        "block w-full rounded-md px-3 py-1.5 text-left text-sm transition-colors",
-                        shownTab === tab.key
-                          ? "bg-rim-panel-soft text-rim-text"
-                          : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
-                      )}
-                    >
-                      {tab.label}
-                      {tab.key === "workspace-moderation" && moderationBadge && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="ml-2 rounded-full bg-rim-accent px-1.5 text-[10px] font-semibold text-rim-void"
-                          >
-                            {moderationBadge}
-                          </span>
-                          <span className="sr-only">, {moderationBadge} join requests</span>
-                        </>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
+            <SettingsSearch visibleTabs={visibleTabs} />
+            <div onKeyDown={handleVerticalStripKeys}>
+              {visibleGroups.map(({ group, items }) => {
+                // An id holds no spaces, which would make aria-labelledby name several ids.
+                const labelId = `${groupIdPrefix}-${group.replace(/[^A-Za-z0-9]+/g, "-")}`;
+                const folds = group === ADVANCED_GROUP;
+                const itemsId = `${labelId}-items`;
+                return (
+                  <div key={group} role="group" aria-labelledby={labelId}>
+                    {folds ? (
+                      <button
+                        id={labelId}
+                        type="button"
+                        aria-expanded={advancedOpen}
+                        aria-controls={itemsId}
+                        onClick={toggleAdvanced}
+                        className="flex w-full items-center gap-1 rounded-md px-3 pt-4 pb-1 text-left text-[11px] uppercase tracking-wide text-rim-text-faint transition-colors hover:text-rim-text"
+                      >
+                        {group}
+                        <ChevronRight
+                          aria-hidden="true"
+                          className={cn(
+                            "h-3 w-3 transition-transform",
+                            advancedOpen && "rotate-90",
+                          )}
+                        />
+                      </button>
+                    ) : (
+                      <p
+                        id={labelId}
+                        className="px-3 pt-4 pb-1 text-[11px] uppercase tracking-wide text-rim-text-faint"
+                      >
+                        {group}
+                      </p>
+                    )}
+                    <div id={itemsId} hidden={folds && !advancedOpen}>
+                      {items.map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => openTab(tab.key)}
+                          aria-current={shownTab === tab.key ? "page" : undefined}
+                          className={cn(
+                            "block w-full rounded-md px-3 py-1.5 text-left text-sm transition-colors",
+                            shownTab === tab.key
+                              ? "bg-rim-panel-soft text-rim-text"
+                              : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
+                          )}
+                        >
+                          {tab.label}
+                          {tab.key === "workspace-moderation" && moderationBadge && (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="ml-2 rounded-full bg-rim-accent px-1.5 text-[10px] font-semibold text-rim-void"
+                              >
+                                {moderationBadge}
+                              </span>
+                              <span className="sr-only">, {moderationBadge} join requests</span>
+                            </>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </nav>
         )}
 
@@ -425,8 +406,7 @@ export function SettingsPage() {
             <SurfaceErrorBoundary surface={sectionLabel} resetKeys={[shownTab]}>
               <Suspense fallback={<SettingsLoadingSpinner />}>
                 {shownTab === "profile" && <ProfileSettings />}
-                {shownTab === "keybinds" && <KeybindSettings />}
-                {shownTab === "keyboard" && <KeyboardSettings />}
+                {shownTab === "keyboard" && <KeyboardShortcutsSettings />}
                 {shownTab === "commands" && <UserCommandSettings />}
                 {shownTab === "macros" &&
                   (accountMacros ? <MacroSettings /> : <WorkspaceMacroSettings />)}
@@ -458,6 +438,8 @@ export function SettingsPage() {
                   </div>
                 )}
                 {shownTab === "security" && <KeyIdentitySettings />}
+                {shownTab === "relay-identity" && <RelayIdentitySettings />}
+                {shownTab === "plugin-dev" && <PluginDevSettings />}
                 {shownTab === "desktop" && <DesktopSettings />}
                 {shownTab === "contacts" && <ContactsSettings />}
                 {shownTab === "workspace-moderation" && workspaceId && (
@@ -477,6 +459,7 @@ export function SettingsPage() {
                 {shownTab === "account" && (
                   <AccountSettings onNavigateToWorkspace={() => openTab("workspace")} />
                 )}
+                {shownTab === "language" && <LanguageTimeSettings />}
                 {shownTab === "about" && <AboutRim />}
               </Suspense>
             </SurfaceErrorBoundary>

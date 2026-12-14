@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { applyWorkspaceEvent } from "../../../core/events/useWorkspaceEvents";
 import { queryKeys } from "../../../core/query/keys";
 import { queryClient } from "../../../core/query/queryClient";
+import { useAuthStore } from "../../auth/state/useAuthStore";
+import { hasSaidHello } from "../../home/saidHello";
 import { fakeServerInfo } from "../../../test/serverInfo";
 import { routeRequests } from "../../conversations/__fixtures__/conversations";
 import type { MessagesPage } from "../../../core/types/messages";
@@ -196,6 +198,22 @@ describe("useSendMessageMutation", () => {
     newMessage(sent);
     // The same object: nothing re-renders, the timeline does not jump.
     expect(timeline()).toBe(before);
+  });
+
+  it("notes that the signed-in account has said hello once a message is sent", async () => {
+    localStorage.clear();
+    useAuthStore.setState({ session: { userId: "me" } });
+    const { qc } = setup();
+    requestMock.mockResolvedValue({ sendMessage: sent });
+    const { result } = renderHook(() => useSendMessageMutation(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+    expect(hasSaidHello("me")).toBe(false);
+    await act(() =>
+      result.current.mutateAsync({ workspaceId: "ws-1", conversationId: "conv-1", text: "hello" }),
+    );
+    expect(hasSaidHello("me")).toBe(true);
+    expect(hasSaidHello("you")).toBe(false);
   });
 
   it("refetches a thread reply's thread instead of appending it to the timeline", () => {

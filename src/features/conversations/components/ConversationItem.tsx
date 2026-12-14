@@ -19,6 +19,7 @@ import type { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import type { ConversationSummary } from "../types";
 import { directPeerId, isInvited, untitledGroupName } from "../utils";
 import { ChannelIcon } from "./ChannelIcon";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
 /** One row of the conversation list: a channel, or a DM shown as its other member. */
 export const ConversationItem = memo(function ConversationItem({
@@ -188,7 +189,7 @@ export const ConversationItem = memo(function ConversationItem({
         <HoverTooltip
           content={
             <span className="text-xs text-rim-text whitespace-nowrap">
-              {displayTitle ?? "Untitled"} ({keystroke})
+              {displayTitle ?? "Untitled"} ({keystrokeLabel(keystroke)})
             </span>
           }
         >
