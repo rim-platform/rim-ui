@@ -18,7 +18,10 @@ vi.mock("../../core/graphql/client", () => ({
 }));
 vi.mock("../../features/lenses/components/LensPicker", () => ({ LensPicker: () => null }));
 vi.mock("../../features/settings/components/InviteDialog", () => ({ InviteDialog: () => null }));
-vi.mock("../../features/commands/hooks/useKeybindLabel", () => ({ useKeybindLabel: () => null }));
+vi.mock("../../features/commands/hooks/useKeybindLabel", () => ({
+  useKeybindLabel: () => null,
+  useKeybindDisplay: () => null,
+}));
 
 const bots = vi.hoisted(() => ({ list: [] as ServerMember[] }));
 vi.mock("../../features/bots/hooks/useWorkspaceBots", async (importOriginal) => ({

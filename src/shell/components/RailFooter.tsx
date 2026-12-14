@@ -5,13 +5,13 @@ import { useKeybindLabel } from "../../features/commands/hooks/useKeybindLabel";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useAppDialogStore } from "../../features/commands/state/useAppDialogStore";
 import { useCurrentUser } from "../../features/workspaces/api/useCurrentUser";
-import { getStatusExpiry } from "../../features/settings/state/statusExpiry";
+import { statusEndLabel } from "../../features/settings/state/statusExpiry";
+import { availabilityLabel } from "../../features/settings/components/statusPresets";
 import { usePresenceStore } from "../../features/presence/state/usePresenceStore";
 import { Avatar } from "../../shared/ui/Avatar";
 import { cn } from "../../shared/ui/cn";
 import { DropdownMenu } from "../../shared/ui/DropdownMenu";
 import { HoverTooltip } from "../../shared/ui/HoverTooltip";
-import { formatDateTime, formatTimeOfDay } from "../../shared/utils/formatTime";
 import { useShellStore } from "../state/useShellStore";
 import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
@@ -91,18 +91,17 @@ function SettingsButton() {
 
 const LEADING_EMOJI = /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u;
 
-/** The name, the status and when it ends, as the avatar button's label. */
-function avatarLabel(name: string, statusText: string | null | undefined): string {
-  if (!statusText) return name;
-  let label = `${name} \u00B7 ${statusText}`;
-  const expiry = getStatusExpiry();
-  const end = expiry ? new Date(expiry) : null;
-  if (end && !Number.isNaN(end.getTime())) {
-    label +=
-      end.toDateString() === new Date().toDateString()
-        ? ` \u00B7 until ${formatTimeOfDay(end)}`
-        : ` \u00B7 until ${formatDateTime(end)}`;
-  }
+/** The name, availability, status and when it ends, as the avatar button's label. */
+function avatarLabel(
+  name: string,
+  presence: string | undefined,
+  statusText: string | null | undefined,
+): string {
+  let label = `${name}, ${availabilityLabel(presence)}`;
+  if (!statusText) return label;
+  label += ` \u00B7 ${statusText}`;
+  const end = statusEndLabel();
+  if (end) label += ` \u00B7 ${end}`;
   return label;
 }
 
@@ -112,8 +111,8 @@ function UserMenu() {
   const username = user?.username;
   const presence = usePresenceStore((s) => (s.selfId ? s.presenceMap[s.selfId] : undefined));
   const statusText = user?.statusText;
-  const statusEmoji = statusText?.match(LEADING_EMOJI)?.[0];
-  const label = avatarLabel(username ?? "User", statusText);
+  const statusEmoji = statusText ? (statusText.match(LEADING_EMOJI)?.[0] ?? "\u{1F4AC}") : null;
+  const label = avatarLabel(username ?? "User", presence, statusText);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   function handleAvatarClick(e: React.MouseEvent) {
@@ -138,29 +137,32 @@ function UserMenu() {
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        title={label}
-        aria-label={username ? label : "User menu"}
-        onClick={handleAvatarClick}
-        className="relative rounded-full transition hover:brightness-110"
+      <HoverTooltip
+        content={<span className="text-xs text-rim-text whitespace-nowrap">{label}</span>}
       >
-        <Avatar
-          url={user?.avatarUrl}
-          name={user?.displayName || user?.username || "?"}
-          userId={user?.id ?? "me"}
-          size="md"
-          presenceStatus={presence}
-        />
-        {statusEmoji && (
-          <span
-            aria-hidden
-            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rim-panel text-[10px] leading-none ring-2 ring-rim-void"
-          >
-            {statusEmoji}
-          </span>
-        )}
-      </button>
+        <button
+          type="button"
+          aria-label={username ? label : "User menu"}
+          onClick={handleAvatarClick}
+          className="relative rounded-full transition hover:brightness-110"
+        >
+          <Avatar
+            url={user?.avatarUrl}
+            name={user?.displayName || user?.username || "?"}
+            userId={user?.id ?? "me"}
+            size="md"
+            presenceStatus={presence}
+          />
+          {statusEmoji && (
+            <span
+              aria-hidden
+              className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rim-panel text-[10px] leading-none ring-2 ring-rim-void"
+            >
+              {statusEmoji}
+            </span>
+          )}
+        </button>
+      </HoverTooltip>
 
       {menuPosition && (
         <DropdownMenu
