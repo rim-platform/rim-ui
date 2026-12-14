@@ -1,4 +1,5 @@
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { keystrokeLabel } from "../runtime/keystrokeLabel";
 import { useResolvedKeybinds } from "../api/useKeybinds";
 
 /**
@@ -24,4 +25,13 @@ export function useKeybindLabel(
   });
 
   return match?.keystroke ?? null;
+}
+
+/** The keystroke of a command as the platform shows it (⌘ on a Mac), or null when none is bound. */
+export function useKeybindDisplay(
+  commandId: string,
+  presetArgs?: Record<string, unknown>,
+): string | null {
+  const keystroke = useKeybindLabel(commandId, presetArgs);
+  return keystroke ? keystrokeLabel(keystroke) : null;
 }

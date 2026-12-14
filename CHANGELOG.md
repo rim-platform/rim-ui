@@ -56,6 +56,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Settings › Agents: Add an agent is the page's main button, rows name the channels an agent
   reads, and an unfinished setup stands out with a Remove button.
+- Your picture shows a badge for any status and its label says whether you're online; agents have their own icon.
 - Settings search finds every section of every tab, such as Password and Identity key under
   Security.
 - Settings search matches word by word, puts the best matches first, forgives a small typo and shows what matched: "link device" finds Link a device, "pasword" finds Password.
@@ -100,6 +101,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Do not disturb is kept only when the status saved and also quiets plugin notifications; macOS shortcut hints in the channel header; Lenses show in channels that have them.
+- Long windows such as Add an agent scroll instead of cutting off their buttons on a small
+  window, and Escape closes only the window on top.
 - On macOS, shortcut hints use the Mac's symbols, such as ⇧⌘F, instead of Ctrl+Shift+F. The keys
   themselves are unchanged: ⌘ works where a hint said Ctrl.
 - Do not disturb now pauses notifications on this device until it ends or you change your status.

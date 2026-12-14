@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { saveStatusExpiry, getStatusExpiry, clearStatusExpiry } from "./StatusDropdown";
+import { saveStatusExpiry, getStatusExpiry, clearStatusExpiry } from "../state/statusExpiry";
 import { DURATION_OPTIONS, STATUS_PRESETS } from "./statusPresets";
 
 describe("StatusDropdown utility functions", () => {
