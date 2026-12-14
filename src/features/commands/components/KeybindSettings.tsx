@@ -1138,7 +1138,7 @@ export function KeybindSettings() {
             className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-rim-text-muted"
           >
             <Plug className="h-3 w-3" />
-            Plugin Suggestions
+            Plugin suggestions
           </h3>
           <div className="space-y-1">
             {unboundSuggestions.map((suggestion) => (

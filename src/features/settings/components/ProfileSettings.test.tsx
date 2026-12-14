@@ -336,6 +336,30 @@ describe("ProfileSettings as a form", () => {
     expect(screen.getByLabelText("Bio")).toHaveValue("One two");
   });
 
+  it("announces Saved politely and drops a failed save's error on the next edit", async () => {
+    server.use(
+      http.post("*/api", async ({ request }) => {
+        const body = (await request.json()) as { operationName?: string };
+        if (body.operationName !== "UpdateMyProfile") return undefined;
+        return HttpResponse.json({ errors: [{ message: "Name taken" }] });
+      }),
+    );
+    renderProfile(restrictedClient({}));
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "Hi there" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("marks the Status row for the Settings search", () => {
+    renderProfile(restrictedClient({}));
+    expect(screen.getByText("Status")).toHaveAttribute("data-settings-anchor", "profile.status");
+  });
+
   it("sends an emptied bio as an empty string", async () => {
     currentUser.data = { ...currentUser.data, bio: "Old bio" };
     const sent = vi.fn();

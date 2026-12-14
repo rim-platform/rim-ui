@@ -288,7 +288,7 @@ describe("SettingsPage", () => {
   it("puts the cursor in the search field when Settings opens, and keeps the tab strip's keys", async () => {
     const user = userEvent.setup();
     renderSettings();
-    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    const search = screen.getByRole("combobox", { name: "Search settings" });
     expect(search).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     expect(search).toHaveFocus();
@@ -635,7 +635,7 @@ describe("SettingsPage", () => {
       const { rerender } = render(ui(), { wrapper: withServerInfo() });
       expect(advanced()).toHaveAttribute("aria-expanded", "false");
 
-      await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "switch relays");
+      await user.type(screen.getByRole("combobox", { name: "Search settings" }), "switch relays");
       await user.click(screen.getByRole("option", { name: /Switch relays/ }));
       expect(mockSetMainSurface).toHaveBeenCalledWith({ kind: "settings", tab: "relay-identity" });
 
@@ -873,7 +873,7 @@ describe("SettingsPage", () => {
     mockShellState.mainSurface = { kind: "settings", tab: "agents" };
     const wrapper = withServerInfo();
     const { rerender } = render(panel(), { wrapper });
-    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "Search settings" })).toHaveFocus();
 
     screen.getByRole("button", { name: "Close settings" }).focus();
     mockShellState.mainSurface = { kind: "settings", tab: "bots" };
@@ -910,6 +910,6 @@ describe("SettingsPage", () => {
     mockShellState.shellWidth = "medium";
     renderSettings();
     expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Settings sections" })).not.toBeInTheDocument();
   });
 });

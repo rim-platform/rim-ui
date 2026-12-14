@@ -53,6 +53,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Settings search finds Status, Show keyboard status and the 24-hour clock.
 - Settings search finds every section of every tab, such as Password and Identity key under
   Security.
 - Settings search matches word by word, puts the best matches first, forgives a small typo and shows what matched: "link device" finds Link a device, "pasword" finds Password.
@@ -97,6 +98,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Settings search: Escape in the search field and in the workspace name field no longer closes
+  Settings while there is something to clear, a result that cannot be shown here now says so, and the field works with a screen
+  reader (result count, the opened section takes focus).
 - On macOS, shortcut hints use the Mac's symbols, such as ⇧⌘F, instead of Ctrl+Shift+F. The keys
   themselves are unchanged: ⌘ works where a hint said Ctrl.
 - Do not disturb now pauses notifications on this device until it ends or you change your status.
