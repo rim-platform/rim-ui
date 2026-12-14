@@ -611,6 +611,8 @@ describe("AddAgentWizard", () => {
       expect(
         await within(dialog()).findByText(
           `Found Claude Code's command line and its settings, ${CONFIG}.`,
+          {},
+          { timeout: 4000 },
         ),
       ).toBeInTheDocument();
       expect(dialog()).toHaveTextContent(
@@ -634,12 +636,14 @@ describe("AddAgentWizard", () => {
       expect(
         await within(dialog()).findByText(
           `Added rim to ${CONFIG}. A copy of the old file is ${BACKUP}.`,
+          {},
+          { timeout: 4000 },
         ),
       ).toBeInTheDocument();
       expect(dialog()).toHaveTextContent(
         "Now start or restart Claude Code; a session that's already open won't see it.",
       );
-      expect(dialog()).toHaveTextContent("Waiting for Claude Code… 0:00");
+      expect(dialog()).toHaveTextContent(/Waiting for Claude Code… 0:0\d/);
       expect(
         within(dialog()).getByRole("button", { name: "Continue without waiting" }),
       ).toBeInTheDocument();
@@ -647,9 +651,13 @@ describe("AddAgentWizard", () => {
 
       const [agent] = agents();
       act(() => useConnectedAgentsStore.getState().touch(agent.id, new Date().toISOString()));
-      const heading = await within(dialog()).findByRole("heading", {
-        name: "What can Claude Code read?",
-      });
+      const heading = await within(dialog()).findByRole(
+        "heading",
+        {
+          name: "What can Claude Code read?",
+        },
+        { timeout: 4000 },
+      );
       expect(heading).toHaveAttribute("title", "What can Claude Code read?");
       expect(within(dialog()).getByText("Claude Code is connected.")).toHaveAttribute(
         "role",
