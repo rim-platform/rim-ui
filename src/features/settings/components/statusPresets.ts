@@ -31,3 +31,13 @@ export const DURATION_OPTIONS: DurationOption[] = [
   { label: "Today", minutes: -1 },
   { label: "Never", minutes: null },
 ];
+
+/** How long a ready-made status lasts, in the words of the custom duration choices. */
+export function durationLabel(minutes: number | null): string {
+  return DURATION_OPTIONS.find((o) => o.minutes === minutes)?.label ?? `${minutes} minutes`;
+}
+
+/** The availability the presence dot shows, in words. */
+export function availabilityLabel(presence: string | undefined): string {
+  return presence === "AWAY" ? "Away" : presence === "OFFLINE" ? "Offline" : "Online";
+}

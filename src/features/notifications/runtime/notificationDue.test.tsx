@@ -66,7 +66,11 @@ import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { clearStatusDnd, markStatusDnd } from "../../settings/state/statusDnd";
 import { saveStatusExpiry } from "../../settings/state/statusExpiry";
 import { announceNotificationDue } from "../state/notificationEvents";
-import { seenRecently, useNotificationEventHandler } from "./useNotificationEventHandler";
+import {
+  renderNotificationDue,
+  seenRecently,
+  useNotificationEventHandler,
+} from "./useNotificationEventHandler";
 
 const general = makeConversation({ id: "c-general", title: "general" });
 
@@ -238,8 +242,14 @@ describe("NotificationDue rendering", () => {
     it("announces nothing while it is active", async () => {
       const qc = setup();
       setDnd(qc);
-      emit(notificationDue());
-      await new Promise((r) => setTimeout(r, 20));
+      await renderNotificationDue(qc, {
+        workspaceId: "ws-1",
+        notificationId: "n-dnd",
+        conversationId: "c-general",
+        messageId: "m-1",
+        reason: "mention",
+        quiet: false,
+      });
       expect(sendNotification).not.toHaveBeenCalled();
     });
 
