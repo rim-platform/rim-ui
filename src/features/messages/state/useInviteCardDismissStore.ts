@@ -30,7 +30,7 @@ export const useInviteCardDismissStore = create<InviteCardDismissState>()(
 );
 registerSealedStore(useInviteCardDismissStore);
 
-// The list used to be kept unsealed for the whole device under another name.
+// Removes the unsealed device-wide entry this list was kept in under its old name.
 try {
   globalThis.localStorage?.removeItem("rim-invite-card-dismissals");
 } catch {
