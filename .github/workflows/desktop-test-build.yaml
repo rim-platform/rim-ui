@@ -3,10 +3,11 @@ name: Desktop test build
 # Installers to try a branch on a real machine before a release. Run by hand (Actions > Desktop
 # test build > Run workflow); the installers are the run's artifacts for seven days.
 #
-# These are debug builds with the release CSP: they run as com.rim.rim-ui.dev, so their data, web
-# engine storage and credential store entry stay apart from an installed RIM. They are not signed,
+# These are debug builds with the release CSP, bundled as "RIM Test" with the identifier
+# com.rim.rim-ui.dev, so they install beside an installed RIM instead of replacing it, and their
+# data, web engine storage and credential store entry stay apart from it. They are not signed,
 # carry no updater and publish nothing. A macOS build is ad-hoc signed only: after copying it to
-# Applications, `xattr -dr com.apple.quarantine /Applications/RIM.app` lets it open.
+# Applications, `xattr -dr com.apple.quarantine "/Applications/RIM Test.app"` lets it open.
 on:
   workflow_dispatch:
     inputs:
@@ -72,7 +73,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-          cache: npm
+          # Saved only for master, so a run of another ref cannot seed the cache master restores.
+          cache: ${{ inputs.ref == 'master' && 'npm' || '' }}
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
@@ -80,6 +82,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: desktop-test-build
+          save-if: ${{ inputs.ref == 'master' }}
           cache-on-failure: true
 
       - name: Install the dependencies
@@ -100,7 +103,8 @@ jobs:
           export VITE_GRAPHQL_ENDPOINT=${INPUT_ENDPOINT:-$RELEASE_ENDPOINT}
           rm -rf src-tauri/target/debug/bundle
           npm run tauri build -- --debug --bundles "$BUNDLES" \
-            --config src-tauri/tauri.release.conf.json
+            --config src-tauri/tauri.release.conf.json \
+            --config src-tauri/tauri.test-build.conf.json
 
       - name: Collect the installer
         env:
@@ -118,7 +122,7 @@ jobs:
           # In the Linux container the checkout belongs to another user, which git refuses by
           # default.
           commit=$(git -c safe.directory="$PWD" rev-parse --short HEAD)
-          printf 'Built from %s (%s) for %s, debug, identifier com.rim.rim-ui.dev\n' \
+          printf 'Built from %s (%s) for %s, debug, bundle RIM Test, identifier com.rim.rim-ui.dev\n' \
             "$REF" "$commit" "$NAME" > test-build/BUILD.txt
           ls -l test-build
 
