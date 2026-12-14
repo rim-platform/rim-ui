@@ -205,10 +205,17 @@ function SelectedConversationHeader() {
     <div
       className={cn(
         "flex items-center justify-between border-b border-rim-line px-4",
-        narrow ? "h-auto min-h-10 flex-wrap gap-y-1 py-1" : "h-10",
+        narrow
+          ? "h-auto min-h-10 flex-wrap gap-y-1 py-1"
+          : "h-10 @max-[550px]/conversation:h-auto @max-[550px]/conversation:min-h-10 @max-[550px]/conversation:flex-wrap @max-[550px]/conversation:gap-y-1 @max-[550px]/conversation:py-1",
       )}
     >
-      <div className={cn("flex min-w-0 items-center gap-3", narrow && "w-full")}>
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3 @max-[550px]/conversation:w-full",
+          narrow && "w-full",
+        )}
+      >
         <BackToWorkspaceButton />
         {dmOtherUserId ? (
           <Avatar
@@ -289,7 +296,7 @@ function SelectedConversationHeader() {
         </div>
       </div>
       {conversationId && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex max-w-full flex-wrap items-center gap-1">
           {conversation && workspaceId && !viewerInvited && hasAgent && (
             <AskAgentButton
               workspaceId={workspaceId}
@@ -402,7 +409,7 @@ function AskAgentButton({
         className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
       >
         <SquareTerminal className="h-4 w-4" />
-        {!narrow && <span>Ask an agent</span>}
+        {!narrow && <span className="@max-[550px]/conversation:hidden">Ask an agent</span>}
       </button>
     </HoverTooltip>
   );

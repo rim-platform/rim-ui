@@ -12,6 +12,9 @@ import { useMembersPanelStore } from "../../features/conversations/state/useMemb
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { RuntimeProvider } from "../../core/runtime/RuntimeProvider";
+import { ConversationTypeEnum } from "../../core/graphql/generated/schema-types";
+import { queryKeys } from "../../core/query/keys";
+import type { RunningPluginPanel } from "../../features/plugins/pluginPanels";
 import type { PluginInfo } from "../../features/plugins/types";
 import { createTestQueryClient } from "../../test/utils";
 
@@ -24,6 +27,9 @@ vi.mock("../../features/workspaces/api/useMyServers", () => ({
 }));
 vi.mock("../../features/workspaces/components/JoinDefaultWorkspace", () => ({
   JoinDefaultWorkspace: () => null,
+}));
+vi.mock("../../features/workspaces/components/WorkspaceWelcome", () => ({
+  WorkspaceWelcome: () => null,
 }));
 const hydration = vi.hoisted(() => ({ isHydrating: false }));
 vi.mock("../../features/auth/api/useSessionHydration", () => ({
@@ -138,7 +144,7 @@ vi.mock("../../features/messages/components/MessageTimeline", () => ({
     useEffect(() => {
       mounts.count += 1;
     }, []);
-    return null;
+    return <textarea aria-label="Message draft" />;
   },
 }));
 const threadFocus = vi.hoisted(() => ({ on: false }));
@@ -182,6 +188,36 @@ vi.mock("../../features/agent/components/ConfirmCommandModal", () => ({
 }));
 vi.mock("../../features/plugins/registry/components/RegistryHost", () => ({
   RegistryHost: () => null,
+}));
+vi.mock("../../features/plugins/registry/components/PluginDiscoveryPanel", () => ({
+  PluginDiscoveryPanel: ({ onOpen }: { onOpen: (panel: RunningPluginPanel) => void }) => (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          onOpen({
+            pluginId: "chat.rim.k8s-pods",
+            pluginName: "Kubernetes Pods",
+            panel: { id: "pods", title: "Pods", slot: "main_area" },
+          })
+        }
+      >
+        Activate Pods
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onOpen({
+            pluginId: "chat.rim.k8s-pods",
+            pluginName: "Kubernetes Pods",
+            panel: { id: "notes", title: "Notes" },
+          })
+        }
+      >
+        Activate Notes
+      </button>
+    </>
+  ),
 }));
 vi.mock("../../features/plugins/components/PluginSlotContainer", () => ({
   PluginSlotContainer: ({ panel }: { panel: { id: string } }) => (
@@ -289,11 +325,20 @@ beforeEach(() => {
 });
 
 function renderShell() {
+  const client = createTestQueryClient();
+  client.setQueryDefaults(queryKeys.conversation("ws-1", "conv-1"), { gcTime: Infinity });
+  client.setQueryData(queryKeys.conversation("ws-1", "conv-1"), {
+    id: "conv-1",
+    title: "general",
+    conversationType: ConversationTypeEnum.CHANNEL,
+  });
   return render(
     <MemoryRouter>
-      <RuntimeProvider>
-        <AppShell />
-      </RuntimeProvider>
+      <QueryClientProvider client={client}>
+        <RuntimeProvider>
+          <AppShell />
+        </RuntimeProvider>
+      </QueryClientProvider>
     </MemoryRouter>,
   );
 }
@@ -390,6 +435,7 @@ describe("AppShell — session restore", () => {
 
 describe("AppShell — plugin panels and conversation navigation", () => {
   beforeEach(() => {
+    pinnedShouldThrow = false;
     useAuthStore.setState({ session: { userId: "u1" } });
     useWorkspaceStore.setState({ workspaceId: "ws-1" });
     useShellStore.setState({ selectedConversationId: "conv-1" });
@@ -420,6 +466,95 @@ describe("AppShell — plugin panels and conversation navigation", () => {
     useAuthStore.setState({ session: null });
     useWorkspaceStore.setState({ workspaceId: null });
     useShellStore.getState().reset();
+  });
+
+  it("opens a main-area panel from discovery in the page's place, not in the sidebar", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    act(() => useShellStore.getState().openPluginDiscovery());
+    await user.click(screen.getByRole("button", { name: "Activate Pods" }));
+
+    expect(screen.queryByRole("complementary", { name: "Pods" })).toBeNull();
+    expect(screen.getByTestId("plugin-slot-pods")).toBeVisible();
+    expect(screen.queryByTestId("conversation-header")).not.toBeInTheDocument();
+  });
+
+  it("opens a plugin discovered from chat beside that same conversation", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const conversation = screen.getByTestId("conversation-header");
+    const composer = screen.getByRole("textbox", { name: "Message draft" });
+    await user.type(composer, "A message in progress");
+
+    act(() => useShellStore.getState().openPluginDiscovery());
+    const discovery = screen.getByRole("complementary", { name: "Plugin discovery" });
+    expect(conversation).toBeVisible();
+    await user.click(within(discovery).getByRole("button", { name: "Activate Notes" }));
+
+    expect(screen.queryByRole("complementary", { name: "Plugin discovery" })).toBeNull();
+    const sidebar = screen.getByRole("complementary", { name: "Notes" });
+    const panel = within(sidebar).getByTestId("plugin-slot-notes");
+    expect(sidebar).toHaveFocus();
+    expect(screen.getByTestId("conversation-header")).toBe(conversation);
+    expect(conversation).toBeVisible();
+
+    act(() => useShellStore.getState().setShellWidth("narrow"));
+    expect(sidebar).toHaveFocus();
+    expect(composer).not.toBeVisible();
+    act(() => useShellStore.getState().setShellWidth("wide"));
+    expect(screen.getByTestId("plugin-slot-notes")).toBe(panel);
+    expect(screen.getByRole("textbox", { name: "Message draft" })).toBe(composer);
+    expect(composer).toHaveValue("A message in progress");
+  });
+
+  it("returns from discovery and an activated panel to the same channel in a narrow window", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const conversation = screen.getByTestId("conversation-header");
+    act(() => {
+      useShellStore.getState().setShellWidth("narrow");
+      useShellStore.getState().openPluginDiscovery();
+    });
+
+    expect(conversation).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to #general" }));
+    expect(conversation).toBeVisible();
+
+    act(() => useShellStore.getState().openPluginDiscovery());
+    await user.click(screen.getByRole("button", { name: "Activate Notes" }));
+    expect(screen.getByTestId("plugin-slot-notes")).toBeVisible();
+    expect(conversation).not.toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Back to #general" }));
+    expect(screen.queryByTestId("plugin-slot-notes")).not.toBeInTheDocument();
+    expect(screen.getByTestId("conversation-header")).toBe(conversation);
+    expect(conversation).toBeVisible();
+    expect(useShellStore.getState().selectedConversationId).toBe("conv-1");
+  });
+
+  it("replaces discovery or its panel when a conversation panel opens", () => {
+    renderShell();
+    const shell = useShellStore.getState();
+
+    act(() => shell.openPluginDiscovery());
+    expect(screen.getByRole("complementary", { name: "Plugin discovery" })).toBeVisible();
+    act(() => shell.setPinnedPanelOpen(true));
+    expect(screen.getByTestId("pinned-panel")).toBeVisible();
+
+    act(() => shell.openDiscoveredPluginPanel("chat.rim.k8s-pods", "pods", "tool_panel"));
+    expect(screen.queryByTestId("pinned-panel")).toBeNull();
+    act(() => shell.setBotsPanelOpen(true));
+    expect(screen.getByTestId("bots-panel")).toBeVisible();
+
+    act(() => {
+      shell.setShellWidth("narrow");
+      shell.openDiscoveredPluginPanel("chat.rim.k8s-pods", "pods", "tool_panel");
+    });
+    expect(screen.queryByTestId("bots-panel")).toBeNull();
+    act(() => shell.openThreadForMessage("m1"));
+    const thread = screen.getByRole("region", { name: "Thread" });
+    expect(within(thread).getByTestId("thread-panel")).toBeVisible();
+    expect(screen.queryByTestId("plugin-slot-pods")).toBeNull();
   });
 
   it("unmounts a main-area panel and shows the conversation the user opens", () => {

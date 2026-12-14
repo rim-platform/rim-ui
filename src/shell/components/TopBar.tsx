@@ -188,24 +188,23 @@ function SearchField({ narrow }: { narrow: boolean }) {
 }
 
 /**
- * Plugins: opens the menu of the running plugins' panels under it. It is not shown while no
- * running plugin has a panel, and is marked while a plugin panel shows.
+ * Opens the menu for discovery, active plugin panels and plugin settings.
  */
 function PluginsButton({ narrow }: { narrow: boolean }) {
   const { data: plugins } = usePluginList();
   const pluginPanels = runningPluginPanels(plugins);
   const panelShown = useShellStore((s) => s.activePluginPanel);
+  const discoveryOpen = useShellStore((s) => s.pluginDiscoveryOpen);
+  const selected = discoveryOpen || panelShown !== null;
   // Where the menu opens, under the button; null while it is closed.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);
 
-  if (pluginPanels.length === 0) return null;
-
   return (
     <>
       <HoverTooltip
-        content={<span className="text-xs text-rim-text whitespace-nowrap">Plugin panels</span>}
+        content={<span className="text-xs text-rim-text whitespace-nowrap">Plugins</span>}
       >
         <button
           ref={buttonRef}
@@ -217,10 +216,10 @@ function PluginsButton({ narrow }: { narrow: boolean }) {
           aria-label="Plugins"
           aria-haspopup="menu"
           aria-expanded={menuAt !== null}
-          aria-current={panelShown ? "page" : undefined}
+          aria-current={selected ? "page" : undefined}
           className={cn(
             "flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm transition",
-            panelShown
+            selected
               ? "bg-rim-accent/15 text-rim-accent"
               : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
           )}

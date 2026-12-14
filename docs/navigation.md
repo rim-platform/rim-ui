@@ -31,9 +31,8 @@ is a button that looks like a search field and runs `workspace.open_search`, whi
 search box under it ([Search UI](search-ui.md#the-search-box)). It names what it searches: the
 open workspace, the direct messages in the direct space, or everything on Home, Unreads and the
 project pages, and it shows the keystroke bound to `workspace.open_search`. On the right,
-**Plugins** opens the menu of plugin panels under it and shows only while a running plugin has a
-panel, and **Notifications** opens the notification inbox under it. Escape closes either one and
-gives focus back to its button.
+**Plugins** opens the menu of running panels, plugin discovery and settings, and **Notifications**
+opens the notification inbox under it. Escape closes either one and gives focus back to its button.
 
 **Back** and **Forward** (`workspace.go_back`, `workspace.go_forward`) move through the places
 opened in this window: a workspace, a page, and the conversation open on it. The history keeps the

@@ -43,7 +43,7 @@ Home does:
 | Give your coding agent a conversation | Opens Settings > Agents; the desktop app, shown second, or first where there is no Say hello |
 | Search and run anything | Opens the search box, which finds messages and channels and runs commands; the hint shows its keystroke, except at phone width |
 | Catch up on Unreads | Opens Unreads |
-| Add a tool beside the conversation | Opens Settings > Plugins |
+| Add a tool beside the conversation | Opens Plugins with the workspace's recommendations and panels you can use |
 | Bring alerts into a channel | Opens Settings > Bots & webhooks; shown to an Owner or Moderator |
 | Ask the assistant | Opens Settings > Assistant; the desktop app |
 | Make Home yours | Runs Edit Home |

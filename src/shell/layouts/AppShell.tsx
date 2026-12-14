@@ -13,6 +13,7 @@ import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceS
 import { usePendingPublicLinkReturn } from "../../features/auth/hooks/usePendingPublicLinkReturn";
 import { useWorkspaceEvents } from "../../core/events/useWorkspaceEvents";
 import { WorkspaceSelector } from "../../features/workspaces/components/WorkspaceSelector";
+import { WorkspaceWelcome } from "../../features/workspaces/components/WorkspaceWelcome";
 import { MessageTimeline } from "../../features/messages/components/MessageTimeline";
 import { InvitationGate } from "../../features/conversations/components/ConversationInvitation";
 import { DraftDirectView } from "../../features/conversations/components/DraftDirectView";
@@ -57,8 +58,10 @@ import { runCommandFromClick } from "../../features/commands/runtime/runFromClic
 import { ManageCommandHost } from "../../features/commands/components/ManageCommandHost";
 import { WorkspaceActionDialogs } from "../../features/workspaces/components/WorkspaceActionDialogs";
 import { PluginSettingsDialogHost } from "../../features/plugins/components/PluginSettingsDialogHost";
+import { PluginDiscoveryPanel } from "../../features/plugins/registry/components/PluginDiscoveryPanel";
 import { RegistryHost } from "../../features/plugins/registry/components/RegistryHost";
-import { canShowPanels } from "../../features/plugins/pluginPanels";
+import { canShowPanels, type RunningPluginPanel } from "../../features/plugins/pluginPanels";
+import { panelSlot } from "../../features/plugins/types";
 import { SurfaceErrorBoundary } from "../../shared/ui/SurfaceErrorBoundary";
 import { useRuntime } from "../../core/runtime/RuntimeProvider";
 import { useShellStore } from "../state/useShellStore";
@@ -115,6 +118,7 @@ import { ConversationSelectionRuntime } from "../../features/conversations/compo
 import { NavDrawer } from "../components/NavDrawer";
 import { OverlayPanel } from "../components/OverlayPanel";
 import { MAIN_PANEL_PROPS } from "./mainPanelProps";
+import { PluginSidebar } from "./PluginSidebar";
 import { PluginPanelSlots } from "./PluginPanelSlots";
 import { useShownPluginPanels } from "./shownPluginPanels";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
@@ -322,6 +326,14 @@ function WorkspaceShell() {
   const isThreadOpen = useShellStore((s) => s.isThreadOpen);
   const selectedRootMessageId = useShellStore((s) => s.selectedRootMessageId);
   const closePluginPanel = useShellStore((s) => s.closePluginPanel);
+  const pluginDiscoveryOpen = useShellStore((s) => s.pluginDiscoveryOpen);
+  const closePluginDiscovery = useShellStore((s) => s.closePluginDiscovery);
+  const openDiscoveredPluginPanel = useShellStore((s) => s.openDiscoveredPluginPanel);
+  const openDiscoveredPanel = useCallback(
+    ({ pluginId, panel }: RunningPluginPanel) =>
+      openDiscoveredPluginPanel(pluginId, panel.id, panelSlot(panel)),
+    [openDiscoveredPluginPanel],
+  );
   const pinnedPanelOpen = useShellStore((s) => s.pinnedPanelOpen);
   const botsPanelOpen = useShellStore((s) => s.botsPanelOpen);
   const closeBotsPanel = useCallback(() => useShellStore.getState().setBotsPanelOpen(false), []);
@@ -360,7 +372,12 @@ function WorkspaceShell() {
 
   const showThread = capabilities.dockedThreadPane && isThreadOpen && selectedRootMessageId;
 
-  const { toolPanel: toolPanelPlugin, mainArea: mainAreaPlugin } = useShownPluginPanels();
+  const {
+    toolPanel: toolPanelPlugin,
+    mainArea: mainAreaPlugin,
+    besidePage,
+  } = useShownPluginPanels();
+  const showPluginSidebar = !zenMode && (pluginDiscoveryOpen || besidePage !== null);
   const onConversation = mainSurface.kind === "conversation";
 
   return (
@@ -425,15 +442,45 @@ function WorkspaceShell() {
               )}
 
               <PluginPanelSlots
-                toolPanel={toolPanelPlugin}
-                mainArea={mainAreaPlugin}
+                toolPanel={showPluginSidebar ? null : toolPanelPlugin}
+                mainArea={showPluginSidebar ? null : mainAreaPlugin}
                 overlayMode={overlayMode}
                 zenMode={zenMode}
                 zenContentHidden={zenContentHidden}
                 onZenTransitionEnd={handleZenTransitionEnd}
                 onClose={closePluginPanel}
+                hidePage={narrow && showPluginSidebar}
+                sidebar={
+                  showPluginSidebar &&
+                  (pluginDiscoveryOpen ? (
+                    <PluginSidebar
+                      label="Plugin discovery"
+                      narrow={narrow}
+                      onClose={closePluginDiscovery}
+                    >
+                      <SurfaceErrorBoundary surface="Plugin discovery" resetKeys={[]}>
+                        <PluginDiscoveryPanel
+                          onClose={closePluginDiscovery}
+                          onOpen={openDiscoveredPanel}
+                        />
+                      </SurfaceErrorBoundary>
+                    </PluginSidebar>
+                  ) : besidePage ? (
+                    <PluginSidebar
+                      label={besidePage.panel.title}
+                      narrow={narrow}
+                      onClose={closePluginPanel}
+                    >
+                      <PluginSlotContainer
+                        plugin={besidePage.plugin}
+                        panel={besidePage.panel}
+                        onClose={closePluginPanel}
+                      />
+                    </PluginSidebar>
+                  ) : null)
+                }
                 overlays={
-                  onConversation && !zenMode && !mainAreaPlugin ? (
+                  onConversation && !zenMode && !mainAreaPlugin && !showPluginSidebar ? (
                     <>
                       {pinnedPanelOpen && workspaceId && selectedConversationId && (
                         <OverlayPanel
@@ -481,7 +528,7 @@ function WorkspaceShell() {
                 }
               >
                 {mainSurface.kind === "conversation" && (
-                  <main className="relative flex min-w-0 flex-1 flex-col">
+                  <main className="@container/conversation relative flex min-w-0 flex-1 flex-col">
                     <SurfaceErrorBoundary
                       surface="Conversation"
                       resetKeys={[selectedConversationId]}
@@ -504,6 +551,11 @@ function WorkspaceShell() {
                           workspaceId={workspaceId}
                           conversationId={selectedConversationId}
                         >
+                          <WorkspaceWelcome
+                            workspaceId={workspaceId}
+                            conversationId={selectedConversationId}
+                            hidden={zenMode || (narrow && showPluginSidebar)}
+                          />
                           <MessageTimeline />
                         </InvitationGate>
                       )}
@@ -639,25 +691,30 @@ function WorkspaceShell() {
                   })()}
               </PluginPanelSlots>
 
-              {onConversation && !overlayMode && !mainAreaPlugin && showThread && (
-                <div
-                  onTransitionEnd={handleZenTransitionEnd}
-                  className={cn(
-                    "grid w-80 shrink-0 border-l border-rim-line transition-opacity duration-300 *:min-w-0",
-                    zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
-                  )}
-                >
-                  {!zenContentHidden && (
-                    <SurfaceErrorBoundary surface="Thread" resetKeys={[selectedRootMessageId]}>
-                      <ThreadPanel />
-                    </SurfaceErrorBoundary>
-                  )}
-                </div>
-              )}
+              {onConversation &&
+                !overlayMode &&
+                !mainAreaPlugin &&
+                !showPluginSidebar &&
+                showThread && (
+                  <div
+                    onTransitionEnd={handleZenTransitionEnd}
+                    className={cn(
+                      "grid w-80 shrink-0 border-l border-rim-line transition-opacity duration-300 *:min-w-0",
+                      zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
+                    )}
+                  >
+                    {!zenContentHidden && (
+                      <SurfaceErrorBoundary surface="Thread" resetKeys={[selectedRootMessageId]}>
+                        <ThreadPanel />
+                      </SurfaceErrorBoundary>
+                    )}
+                  </div>
+                )}
 
               {onConversation &&
                 !overlayMode &&
                 !mainAreaPlugin &&
+                !showPluginSidebar &&
                 pinnedPanelOpen &&
                 workspaceId &&
                 selectedConversationId && (
@@ -686,6 +743,7 @@ function WorkspaceShell() {
               {onConversation &&
                 !overlayMode &&
                 !mainAreaPlugin &&
+                !showPluginSidebar &&
                 botsPanelOpen &&
                 workspaceId &&
                 selectedConversationId && (

@@ -231,10 +231,19 @@ describe("TopBar — Plugins", () => {
     pluginList.data = withPanels();
   });
 
-  it("is not shown while no running plugin has a panel", () => {
-    pluginList.data = [makePlugin({ health: "crashed", panels: [{ id: "pods", title: "Pods" }] })];
+  it("offers discovery and management before any plugins are running", async () => {
+    const user = userEvent.setup();
+    pluginList.data = [];
     renderWithProviders(<TopBar />);
-    expect(screen.queryByRole("button", { name: "Plugins" })).not.toBeInTheDocument();
+    await user.click(plugins());
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Discover plugins…",
+      "Manage plugins…",
+    ]);
+
+    await user.click(screen.getByRole("menuitem", { name: "Discover plugins…" }));
+    expect(useShellStore.getState().pluginDiscoveryOpen).toBe(true);
+    expect(pluginMenu()).not.toBeInTheDocument();
   });
 
   it("lists the panels of running plugins under the button, then Manage plugins", async () => {
@@ -248,6 +257,7 @@ describe("TopBar — Plugins", () => {
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Kubernetes PodsPods",
       "Kubernetes PodsNotes",
+      "Discover plugins…",
       "Manage plugins…",
     ]);
   });

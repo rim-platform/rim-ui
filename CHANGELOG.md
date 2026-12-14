@@ -24,6 +24,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- A first-channel welcome points newcomers to the conversation and its tools. **Discover
+  plugins…** under **Plugins** in the top bar lets you find workspace recommendations, review their permissions and open a tool
+  beside the chat. On a narrow screen you can return to the conversation from the panel.
 - Projects: keep the workspaces, channels, folder and links of one piece of work together, and
   see what is new in all of them on one page. Open Projects from the workspace rail, under Home.
   Switch between projects from the project's name, or with Ctrl+Shift+P. Start agent sessions in

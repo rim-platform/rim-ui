@@ -117,6 +117,12 @@ dialog says why and its permissions stay saved.
 
 ### Workspace registry
 
+In a channel, choose **Plugins** in the top bar, then **Discover plugins…**, to see the
+workspace's plugins and the panels already available on your device. **Set up** opens the workspace's install flow. After you review
+the permissions and turn on a plugin that can show a panel, the panel opens. Use **Open**
+to return to it later. On a narrow screen, **Back to #channel** returns to the conversation.
+For a walkthrough using public GitHub repositories, see [Use your first plugin](getting-started.md#what-do-you-want-to-do).
+
 Each workspace keeps a registry of plugins it recommends or requires, managed by its Owners and
 Moderators. An entry pins one exact version through a statement its publisher signed with their
 identity key. Every client verifies that statement against the publisher's key log before it
@@ -217,8 +223,8 @@ Plugins names.
   turned on.
 - **Panels.** **Plugins** in the top bar opens a menu with one row per panel of every
   running plugin granted Render UI Panels, showing the plugin's name and the panel's title, and
-  below them, set apart, **Manage plugins…**, which opens Settings → Plugins. Choosing a row
-  opens the panel. While no such plugin has a panel, the top bar shows no **Plugins**. A panel left open stops showing when its plugin loses that permission. A plugin's
+  below them, **Discover plugins…** and **Manage plugins…**, which opens Settings → Plugins.
+  Choosing a panel row opens the panel. A panel left open stops showing when its plugin loses that permission. A plugin's
   settings are not in this menu: they open from the places listed under **Settings**. The entry
   stays marked while a plugin panel is open. A panel opens over the page shown, whichever it is:
   as a narrow column at its left, next to the tool panel beside a conversation, which stays

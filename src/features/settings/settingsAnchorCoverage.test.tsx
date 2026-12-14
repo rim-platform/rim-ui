@@ -85,6 +85,12 @@ const SETTINGS_FILES = [
  * each with the reason.
  */
 const STATIC_EXEMPT: Record<string, string> = {
+  "plugins/registry/components/PluginDiscoveryPanel.tsx: From {showInvisibleCharacters(workspaceName)}":
+    "the Plugins panel opened from the top bar, not Settings",
+  "plugins/registry/components/PluginDiscoveryPanel.tsx: Installed":
+    "the Plugins panel opened from the top bar, not Settings",
+  "plugins/registry/components/PluginDiscoveryPanel.tsx: {name}":
+    "the Plugins panel opened from the top bar, not Settings",
   "bots/components/WebhooksSection.tsx: Revoked":
     "labels the list of revoked webhooks inside Incoming webhooks",
   "plugins/components/PluginSettingsPage.tsx: Plugins require the desktop app":

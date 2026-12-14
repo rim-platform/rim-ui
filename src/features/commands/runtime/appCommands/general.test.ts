@@ -518,3 +518,11 @@ describe("keybind, macro and pipeline commands", () => {
     }
   });
 });
+
+describe("the discover plugins command", () => {
+  it("is titled in sentence case", async () => {
+    const { GENERAL_COMMANDS } = await import("./general");
+    const command = GENERAL_COMMANDS.find((entry) => entry.id === "plugins.discover");
+    expect(command?.title).toBe("Discover plugins");
+  });
+});

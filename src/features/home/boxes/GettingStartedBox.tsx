@@ -10,6 +10,7 @@ import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCanManageBots } from "../../bots/availability";
 import { useKeybindLabel } from "../../commands/hooks/useKeybindLabel";
 import { OPEN_PROJECTS } from "../../commands/runtime/appCommands/projectCommandIds";
+import { DISCOVER_PLUGINS_COMMAND_ID } from "../../commands/runtime/appCommands/generalDefinitions";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { settingsTabCommandId } from "../../settings/settingsTabs";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -176,7 +177,7 @@ function tryRows(
       id: "plugins",
       title: "Add a tool beside the conversation",
       hint: "Plugins show panels next to your chat",
-      commandId: settingsTabCommandId("plugins"),
+      commandId: DISCOVER_PLUGINS_COMMAND_ID,
     },
   ];
   if (canManageBots) {

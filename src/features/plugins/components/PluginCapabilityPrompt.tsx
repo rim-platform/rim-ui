@@ -56,6 +56,8 @@ interface PluginCapabilityPromptProps {
   plugin: PluginInfo;
   /** Set right after an install or from the plugin's switch: approving also turns it on. */
   startOnApprove?: boolean;
+  /** Called after permission changes and any requested start succeed. */
+  onApproved?: (capabilities: ReadonlySet<PluginCapability>) => void;
 }
 
 export function PluginCapabilityPrompt({
@@ -63,6 +65,7 @@ export function PluginCapabilityPrompt({
   onClose,
   plugin,
   startOnApprove = false,
+  onApproved,
 }: PluginCapabilityPromptProps) {
   const parsedCapabilities = parsePluginCapabilities(plugin.capabilities);
   // The encrypted chat pair starts unticked unless it was approved before: they are the most
@@ -125,14 +128,16 @@ export function PluginCapabilityPrompt({
    */
   function finish(restart = false) {
     if (!start && !restart) {
+      onApproved?.(selected);
       onClose();
       return;
     }
     enable.mutate(plugin.plugin_id, {
       onSuccess: () => {
-        if ((plugin.panels ?? []).length > 0) {
+        if (!onApproved && (plugin.panels ?? []).length > 0) {
           toast.success(`${plugin.display_name} is on. Open it from Plugins in the top bar.`);
         }
+        onApproved?.(selected);
         onClose();
       },
       onError: (err) =>
