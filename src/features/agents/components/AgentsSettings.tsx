@@ -35,16 +35,22 @@ import { AgentPluginsDialog } from "./AgentPluginsDialog";
 import { AgentProgramDialog } from "./AgentProgramDialog";
 import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
 import { AgentRecordDialog } from "./AgentRecordDialog";
+import type { ChannelName } from "./AgentDetail";
+import { AgentRenameDialog } from "./AgentRenameDialog";
 import { AgentRow, type AgentRowActions } from "./AgentRow";
 import { AgentRunsDialog } from "./AgentRunsDialog";
 import { AgentSignInDialog } from "./AgentSignInDialog";
 import { BRIDGE_SWITCH_LABEL } from "./ConnectedStep";
+import { useGrantSources } from "./grantsPickerData";
 import { canSignIn, programState, useProgramFacts, type ProgramFacts } from "./programLookup";
 import { useStatuses } from "./sessions/useSessionStatuses";
 
 /** What an agent's model provider gets, said under Connection details. */
 const PROVIDER_NOTE =
   "An agent runs on your computer with its own model provider. What it reads goes to that provider, and RIM can't see or limit where it goes after that.";
+
+/** What every visit to the page says about where what an agent reads goes. */
+const READS_NOTE = "Agents read only what you choose. What they read goes to their model provider.";
 
 /** One row of the agent session display settings: what it is, and its switch. */
 function DisplayRow({
@@ -197,6 +203,8 @@ interface Removing {
   name: string;
   /** Whether RIM starts it, so removing it also removes its program. */
   program: boolean;
+  /** Whether its setup was never finished, so it never reached RIM. */
+  pending: boolean;
 }
 
 /** The Agents tab of the settings: one list of agents, adding one, and More. */
@@ -237,6 +245,7 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
   const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const [removing, setRemoving] = useState<Removing | null>(null);
+  const [renaming, setRenaming] = useState<AgentRowData | null>(null);
   const [choosing, setChoosing] = useState<ConnectedAgent | null>(null);
   const [choosingPlugins, setChoosingPlugins] = useState<ConnectedAgent | null>(null);
   const [viewing, setViewing] = useState<ConnectedAgent | null>(null);
@@ -252,6 +261,16 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
   const shownKey =
     openKey === undefined ? (rows.length === 1 && rows[0].agent ? rowKey(rows[0]) : null) : openKey;
+  const { lists, workspaces } = useGrantSources();
+  const channelName = useMemo<ChannelName>(() => {
+    const titles = new Map<string, string>();
+    workspaces.forEach((workspace, index) => {
+      for (const channel of lists[index]?.data?.items ?? []) {
+        if (channel.title) titles.set(`${workspace.id}\u0000${channel.id}`, channel.title);
+      }
+    });
+    return (workspaceId, channelId) => titles.get(`${workspaceId}\u0000${channelId}`) ?? null;
+  }, [workspaces, lists]);
   const saving = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -334,8 +353,10 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
         agentId,
         name: row.agent?.name ?? row.profile?.name ?? "",
         program: row.profile !== null,
+        pending: row.agent?.setupPending === true,
       });
     },
+    rename: setRenaming,
     disconnectInProject,
     finishSetup: (agent) => setAdding({ finishing: agent }),
     startSession: (profile) =>
@@ -344,6 +365,11 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
         .showFor({ projectId: null, profileId: profile.id, folder: null }),
   };
 
+  const addButton = (
+    <Button ref={addRef} type="button" onClick={() => void runCommandFromClick(CONNECT_AGENT)}>
+      Add an agent
+    </Button>
+  );
   const hasAgents = rows.some((row) => row.agent !== null);
 
   return (
@@ -356,21 +382,25 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
           >
             Agents
           </h2>
-          {desktop && (
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-rim-text">{BRIDGE_SWITCH_LABEL}</span>
-              <ToggleSwitch
-                checked={status?.enabled ?? false}
-                onChange={change}
-                label={BRIDGE_SWITCH_LABEL}
-                disabled={status === null}
-              />
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {desktop && (
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-rim-text">{BRIDGE_SWITCH_LABEL}</span>
+                <ToggleSwitch
+                  checked={status?.enabled ?? false}
+                  onChange={change}
+                  label={BRIDGE_SWITCH_LABEL}
+                  disabled={status === null}
+                />
+              </div>
+            )}
+            {rows.length > 0 && addButton}
+          </div>
         </div>
         <p className="text-sm text-rim-text-muted">
           Coding agents on this computer that can read the channels you choose.
         </p>
+        <p className="text-sm text-rim-text-muted">{READS_NOTE}</p>
         <p className="text-[13px] text-rim-text-muted">
           Looking for the assistant built into RIM? It&apos;s under{" "}
           <button
@@ -401,7 +431,10 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-rim-text-muted">No agents yet.</p>
+        <div className="space-y-2">
+          <p className="text-sm text-rim-text-muted">No agents yet.</p>
+          {addButton}
+        </div>
       ) : (
         <ul aria-label="Your agents" className="space-y-2">
           {rows.map((row) => {
@@ -418,23 +451,12 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
                 }
                 programMissing={state === "not_found" || state === "add_again"}
                 actions={actions}
+                channelName={channelName}
               />
             );
           })}
         </ul>
       )}
-
-      <div>
-        <Button
-          ref={addRef}
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => void runCommandFromClick(CONNECT_AGENT)}
-        >
-          Add an agent
-        </Button>
-      </div>
 
       {!desktop && <p className="text-sm text-rim-text-muted">{DESKTOP_ONLY_MESSAGE}</p>}
 
@@ -462,6 +484,13 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
         </div>
       </details>
 
+      {renaming && renaming.agent && (
+        <AgentRenameDialog
+          agent={renaming.agent}
+          profile={renaming.profile}
+          onClose={() => setRenaming(null)}
+        />
+      )}
       {choosing && <AgentGrantsDialog agent={choosing} onClose={() => setChoosing(null)} />}
       {choosingPlugins && (
         <AgentPluginsDialog agent={choosingPlugins} onClose={() => setChoosingPlugins(null)} />
@@ -501,13 +530,15 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
 
       {removing && (
         <ConfirmActionDialog
-          title={`${removing.program ? "Remove" : "Disconnect"} ${showInvisibleCharacters(removing.name)}?`}
+          title={`${removing.program || removing.pending ? "Remove" : "Disconnect"} ${showInvisibleCharacters(removing.name)}?`}
           description={
-            removing.program
-              ? "RIM won't start it any more, and disconnects the agent it made for it. What the agent has already read stays with it."
-              : "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it."
+            removing.pending
+              ? "Its token stops working."
+              : removing.program
+                ? "RIM won't start it any more, and disconnects the agent it made for it. What the agent has already read stays with it."
+                : "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it."
           }
-          confirmLabel={removing.program ? "Remove" : "Disconnect"}
+          confirmLabel={removing.program || removing.pending ? "Remove" : "Disconnect"}
           danger
           onConfirm={() => {
             void disconnectAgent(removing.agentId).then((forgotten) => {
@@ -535,5 +566,5 @@ function removingOf(agent: ConnectedAgent): Removing {
   const program = useAgentProgramsStore
     .getState()
     .profiles.some((profile) => profile.agentId === agent.id);
-  return { agentId: agent.id, name: agent.name, program };
+  return { agentId: agent.id, name: agent.name, program, pending: agent.setupPending === true };
 }

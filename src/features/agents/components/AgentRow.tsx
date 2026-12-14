@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { Button } from "../../../shared/ui/Button";
@@ -8,7 +9,7 @@ import type { AgentRow as AgentRowData } from "../runtime/agentRows";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
-import { AgentDetail, grantSummary } from "./AgentDetail";
+import { AgentDetail, grantSummary, type ChannelName } from "./AgentDetail";
 
 /** What a row's buttons and menu ask of the page. */
 export interface AgentRowActions {
@@ -25,13 +26,15 @@ export interface AgentRowActions {
   finishSetup: (agent: ConnectedAgent) => void;
   /** Opens the start window with the row's program chosen. */
   startSession: (profile: AgentProgramProfile) => void;
+  /** Opens the dialog that changes the row's agent name. */
+  rename: (row: AgentRowData) => void;
 }
 
 /**
  * The row's status line: what it reads, then whether and when it was used; for an agent added
  * in the app that has not reached RIM yet, that its setup is not finished.
  */
-function agentStatusLine(row: AgentRowData): string {
+function agentStatusLine(row: AgentRowData, channelName?: ChannelName): string {
   if (!row.agent) return "Not connected";
   if (row.agent.setupPending === true) return "Setup not finished";
   const used = row.sessionRunning
@@ -39,7 +42,7 @@ function agentStatusLine(row: AgentRowData): string {
     : row.lastUsedAt !== null
       ? `Last used ${formatRelativeTime(row.lastUsedAt)}`
       : "Not used yet";
-  return `${grantSummary(row.agent)} · ${used}`;
+  return `${grantSummary(row.agent, channelName)} · ${used}`;
 }
 
 /**
@@ -52,6 +55,7 @@ function agentStatusLine(row: AgentRowData): string {
  * @param signInOffered - Whether its program can be signed in to.
  * @param programMissing - Whether RIM can't find its program on this computer.
  * @param actions - What its buttons and menu ask of the page.
+ * @param channelName - A listed channel's name, when its workspace's channels have loaded.
  */
 export function AgentRow({
   row,
@@ -60,6 +64,7 @@ export function AgentRow({
   signInOffered,
   programMissing,
   actions,
+  channelName,
 }: {
   row: AgentRowData;
   expanded: boolean;
@@ -67,6 +72,7 @@ export function AgentRow({
   signInOffered: boolean;
   programMissing: boolean;
   actions: AgentRowActions;
+  channelName?: ChannelName;
 }) {
   const { agent, profile } = row;
   const name = showInvisibleCharacters(agent?.name ?? profile?.name ?? "");
@@ -85,12 +91,13 @@ export function AgentRow({
     ...(profile && agent && signInOffered
       ? [{ id: "sign-in", label: "Sign in", onSelect: () => actions.signIn(profile) }]
       : []),
+    ...(agent ? [{ id: "rename", label: "Rename…", onSelect: () => actions.rename(row) }] : []),
     ...(profile
       ? [{ id: "edit", label: "Edit program…", onSelect: () => actions.editProgram(profile) }]
       : []),
     {
       id: "remove",
-      label: profile ? "Remove" : "Disconnect",
+      label: profile || pending ? "Remove" : "Disconnect",
       danger: true,
       separatorBefore: true,
       onSelect: () => actions.remove(row),
@@ -99,7 +106,13 @@ export function AgentRow({
 
   return (
     <li className="space-y-2">
-      <div className="rounded-lg border border-rim-line bg-rim-panel px-4 py-3">
+      <div
+        className={`rounded-lg border px-4 py-3 ${
+          pending
+            ? "border-rim-card-failed-line bg-rim-card-failed"
+            : "border-rim-line bg-rim-panel"
+        }`}
+      >
         <div className="flex flex-wrap items-start gap-3">
           {agent ? (
             <button
@@ -110,17 +123,18 @@ export function AgentRow({
               onClick={onToggle}
               className="min-w-0 flex-1 basis-48 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
             >
-              <RowHead name={name} row={row} />
+              <RowHead name={name} row={row} channelName={channelName} expanded={expanded} />
             </button>
           ) : (
             <div className="min-w-0 flex-1 basis-48">
-              <RowHead name={name} row={row} />
+              <RowHead name={name} row={row} channelName={channelName} />
             </div>
           )}
           <div className="flex max-w-full flex-wrap items-center gap-2">
             {profile && !programMissing && !pending && (
               <Button
                 type="button"
+                variant="secondary"
                 size="sm"
                 aria-label={`Start a session with ${name}`}
                 onClick={() => actions.startSession(profile)}
@@ -137,6 +151,17 @@ export function AgentRow({
                 onClick={() => actions.finishSetup(agent)}
               >
                 Finish setup
+              </Button>
+            )}
+            {agent && pending && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={`Remove ${name}`}
+                onClick={() => actions.remove(row)}
+              >
+                Remove
               </Button>
             )}
             {agent && !pending && (
@@ -237,10 +262,25 @@ export function AgentRow({
 }
 
 /** A row's name with its tag, and its status line. */
-function RowHead({ name, row }: { name: string; row: AgentRowData }) {
+function RowHead({
+  name,
+  row,
+  channelName,
+  expanded,
+}: {
+  name: string;
+  row: AgentRowData;
+  channelName?: ChannelName;
+  /** Whether the detail is open; absent when the name does not open one. */
+  expanded?: boolean;
+}) {
+  const Chevron = expanded ? ChevronDown : ChevronRight;
   return (
     <>
       <span className="flex min-w-0 items-center gap-2">
+        {expanded !== undefined && (
+          <Chevron aria-hidden="true" className="size-3.5 shrink-0 text-rim-text-muted" />
+        )}
         <span title={name} className="truncate text-sm font-medium text-rim-text">
           {name}
         </span>
@@ -248,7 +288,13 @@ function RowHead({ name, row }: { name: string; row: AgentRowData }) {
           {row.startedBy === "rim" ? "Started by RIM" : "Started outside RIM"}
         </span>
       </span>
-      <span className="block text-[13px] text-rim-text-muted">{agentStatusLine(row)}</span>
+      <span
+        className={`block text-[13px] ${
+          row.agent?.setupPending === true ? "text-rim-warm" : "text-rim-text-muted"
+        }`}
+      >
+        {agentStatusLine(row, channelName)}
+      </span>
     </>
   );
 }
