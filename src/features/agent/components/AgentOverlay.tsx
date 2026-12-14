@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from "react";
-import { Bot, X, Loader2, Square, Sparkles, Send, Plus } from "lucide-react";
+import { X, Loader2, Square, Sparkles, Send, Plus } from "lucide-react";
 
 import { Z } from "../../../shared/ui/zIndex";
 import { cn } from "../../../shared/ui/cn";
@@ -324,7 +324,7 @@ export function AgentOverlay() {
       >
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-rim-line px-4 py-3">
-          <Bot className="h-4 w-4 shrink-0 text-rim-accent" />
+          <Sparkles className="h-4 w-4 shrink-0 text-rim-accent" />
           <span className="shrink-0 text-sm font-medium text-rim-text">Assistant</span>
           <AgentModelPicker
             label={modelLabel}

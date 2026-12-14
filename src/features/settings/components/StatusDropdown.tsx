@@ -9,8 +9,14 @@ import { cn } from "../../../shared/ui/cn";
 import { Z } from "../../../shared/ui/zIndex";
 import { usePresenceStore } from "../../presence/state/usePresenceStore";
 import { clearStatusDnd, markStatusDnd } from "../state/statusDnd";
-import { clearStatusExpiry, saveStatusExpiry } from "../state/statusExpiry";
-import { DURATION_OPTIONS, STATUS_PRESETS, type StatusPreset } from "./statusPresets";
+import { clearStatusExpiry, saveStatusExpiry, statusEndLabel } from "../state/statusExpiry";
+import {
+  availabilityLabel,
+  DURATION_OPTIONS,
+  durationLabel,
+  STATUS_PRESETS,
+  type StatusPreset,
+} from "./statusPresets";
 
 function computeExpiresAt(minutes: number | null): string | null {
   if (minutes === null) return null;
@@ -22,8 +28,6 @@ function computeExpiresAt(minutes: number | null): string | null {
   }
   return new Date(Date.now() + minutes * 60_000).toISOString();
 }
-
-export { saveStatusExpiry, getStatusExpiry, clearStatusExpiry } from "../state/statusExpiry";
 
 interface StatusDropdownProps {
   position: { x: number; y: number };
@@ -42,7 +46,8 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
 
   const hasStatus = !!user?.statusText;
   const presence = usePresenceStore((s) => (s.selfId ? s.presenceMap[s.selfId] : undefined));
-  const availability = presence === "AWAY" ? "Away" : presence === "OFFLINE" ? "Offline" : "Online";
+  const availability = availabilityLabel(presence);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // The first preset takes the focus, so the menu works from the keyboard as it opens.
   useEffect(() => {
@@ -96,12 +101,25 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
     menuRef.current.style.top = `${y}px`;
   }, [position.x, position.y, showCustom]);
 
+  /** Saves the status; the Do not disturb mark and the end time follow only once it saved. */
+  function saveStatus(statusText: string, expiresAt: string | null, dnd: boolean) {
+    setSaveFailed(false);
+    updateProfile.mutate(
+      { statusText },
+      {
+        onSuccess: () => {
+          if (dnd) markStatusDnd(statusText);
+          else clearStatusDnd();
+          saveStatusExpiry(expiresAt);
+          onClose();
+        },
+        onError: () => setSaveFailed(true),
+      },
+    );
+  }
+
   function applyStatus(statusText: string, durationMinutes: number | null, dnd = false) {
-    if (dnd) markStatusDnd(statusText);
-    else clearStatusDnd();
-    const expiresAt = computeExpiresAt(durationMinutes);
-    saveStatusExpiry(expiresAt);
-    updateProfile.mutate({ statusText }, { onSuccess: () => onClose() });
+    saveStatus(statusText, computeExpiresAt(durationMinutes), dnd);
   }
 
   function handlePresetClick(preset: StatusPreset) {
@@ -109,9 +127,18 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
   }
 
   function handleClearStatus() {
-    clearStatusExpiry();
-    clearStatusDnd();
-    updateProfile.mutate({ statusText: "" }, { onSuccess: () => onClose() });
+    setSaveFailed(false);
+    updateProfile.mutate(
+      { statusText: "" },
+      {
+        onSuccess: () => {
+          clearStatusExpiry();
+          clearStatusDnd();
+          onClose();
+        },
+        onError: () => setSaveFailed(true),
+      },
+    );
   }
 
   function handleCustomSave() {
@@ -142,9 +169,22 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
           <div className="px-3 py-2 text-xs font-medium text-rim-text-muted">Set status...</div>
 
           <div className="max-w-[260px] px-3 pb-2 text-[13px] text-rim-text-muted">
-            Availability: {availability}. Set automatically: Away when you&apos;re idle, Offline
-            when you close RIM.
+            Your status is what people see next to your name. Availability: {availability}. Set
+            automatically: Away when you&apos;re idle, Offline when you close RIM.
           </div>
+
+          {hasStatus && (
+            <div className="px-3 pb-2 text-[13px] text-rim-text">
+              Now: {user?.statusText}
+              {statusEndLabel() && ` \u00B7 ${statusEndLabel()}`}
+            </div>
+          )}
+
+          {saveFailed && (
+            <div role="alert" className="px-3 pb-2 text-[13px] text-rim-danger">
+              Could not save your status. Try again.
+            </div>
+          )}
 
           <div className="h-px bg-rim-line" />
 
@@ -167,11 +207,7 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
                   )}
                 </span>
                 <span className="text-xs text-rim-text-muted">
-                  {preset.durationMinutes
-                    ? preset.durationMinutes >= 60
-                      ? `${preset.durationMinutes / 60}h`
-                      : `${preset.durationMinutes}m`
-                    : "\u2014"}
+                  {durationLabel(preset.durationMinutes)}
                 </span>
               </button>
             ))}
