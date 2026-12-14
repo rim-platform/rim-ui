@@ -13,6 +13,7 @@ import {
   type OfferProject,
 } from "../../state/useAskAgentStore";
 import {
+  shownTitle,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../state/useAgentSessionsStore";
@@ -34,9 +35,10 @@ export function AskAgentHost() {
 
 /** One running session the chooser lists. */
 function SessionChoice({ sessionKey, session }: { sessionKey: string; session: AgentSession }) {
-  const title = useAgentSessionsStore(
-    (s) => s.recent.find((item) => item.key === sessionKey)?.title ?? null,
-  );
+  const title = useAgentSessionsStore((s) => {
+    const entry = s.recent.find((item) => item.key === sessionKey);
+    return entry ? shownTitle(entry) : null;
+  });
   const { name, cwd, rimTools } = session.getSnapshot();
   const shownName = showInvisibleCharacters(name);
   return (

@@ -139,11 +139,21 @@ function removeProjectBoxes(projectId: string): void {
 }
 
 /**
- * Deletes a project, disconnecting its identities first, and takes its boxes off Home on every
- * device.
+ * Deletes a project, disconnecting its identities first, keeps the deletion to send to the home
+ * server, and takes its boxes off Home on every device.
  */
 export function deleteProject(projectId: string): void {
   revokeProjectIdentities(projectId);
   useProjectsStore.getState().remove(projectId);
+  removeProjectBoxes(projectId);
+}
+
+/**
+ * Removes a project the home server holds as deleted, as {@link deleteProject} does, without
+ * keeping a deletion to send.
+ */
+export function dropDeletedProject(projectId: string): void {
+  revokeProjectIdentities(projectId);
+  useProjectsStore.getState().dropRemote(projectId);
   removeProjectBoxes(projectId);
 }

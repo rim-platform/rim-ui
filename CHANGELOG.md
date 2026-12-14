@@ -24,6 +24,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Projects: keep the workspaces, channels, folder and links of one piece of work together, and
+  see what is new in all of them on one page. Open Projects from the workspace rail, under Home.
+  Switch between projects from the project's name, or with Ctrl+Shift+P. Start agent sessions in
+  a project from its page, which lists them and opens them again in the same project. Leave a handoff note of
 - Rename an agent from its ⋯ menu.
 - Settings › Agents has a Start a session button on each agent RIM runs, opening the start window
   with that agent chosen.
@@ -48,6 +52,17 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   handoff note and the project's new messages, which RIM reads as the project's identity and
   records first; the last brief stays on the page, with the messages it was given. Add a Project
   box to Home to see a project's brief or note, what is new in it and whether it needs you.
+- Projects sync between your devices through your home server, newest edit winning, and are on
+  the web too, without their agent parts: sessions, notes, Brief me, Wrap up, the folder, the agent
+  and its model stay in the desktop app and on the device. A server without projects keeps them
+  on the device they were made on until it is updated.
+
+- Agent sessions: give a session a name of your own from the pencil in its header, **Rename** in
+  the Agent sessions list, or **Rename agent session…**. It shows in place of the agent's title,
+  and an empty name brings the agent's title back. Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS`
+  lists `agents.rename_session`.
+- The short Agent sessions lists, Home's box and the top bar's menu, show the project each
+  session belongs to.
   Choose the model a project's agent runs, from the models the agent offers, even before its
   first session; the project's sessions and briefs start with it.
 - Settings › Language & time: choose how dates look; every date in the app follows it and the 12- or 24-hour clock.

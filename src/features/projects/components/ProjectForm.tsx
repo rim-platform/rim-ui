@@ -12,12 +12,16 @@ import {
 import { FOLDER_NEEDED } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
-import { isEmptyPlaces, samePlaces } from "../state/projectPlaces";
+import { isEmptyPlaces, samePlaces, workspaceIdsOf } from "../state/projectPlaces";
 import {
   BRIEF_PROMPT_LENGTH,
   DEFAULT_BRIEF_PROMPT,
+  hasControlCharacter,
+  PROJECT_CHANNELS_LIMIT,
   PROJECT_NAME_LENGTH,
+  PROJECT_WORKSPACES_LIMIT,
   type ProjectInput,
+  type ProjectPlaces,
 } from "../state/useProjectsStore";
 import { PlacesPicker } from "./PlacesPicker";
 import { ProjectReadCheck } from "./ProjectReadCheck";
@@ -29,8 +33,28 @@ const FIELD_CLASS =
 /** What the form says of a project without a name. */
 export const NAME_NEEDED = "Write a name for the project.";
 
+/** What the form says of a name that holds a control character, such as a tab. */
+export const NAME_CONTROL_CHARACTER = "Leave tabs and other control characters out of the name.";
+
 /** What the form says of a project that covers nothing. */
 export const PLACE_NEEDED = "Choose at least one workspace or channel.";
+
+/** What the form says of a project that holds too many workspaces. */
+export const TOO_MANY_WORKSPACES = `A project can hold at most ${PROJECT_WORKSPACES_LIMIT} workspaces.`;
+
+/** What the form says of a project that holds too many channels of one workspace. */
+export const TOO_MANY_CHANNELS = `A project can hold at most ${PROJECT_CHANNELS_LIMIT} channels of one workspace.`;
+
+/** What is wrong with `places`, or `undefined` when they can be saved. */
+function placesProblem(places: ProjectPlaces): string | undefined {
+  if (isEmptyPlaces(places)) return PLACE_NEEDED;
+  const held = workspaceIdsOf(places);
+  if (held.length > PROJECT_WORKSPACES_LIMIT) return TOO_MANY_WORKSPACES;
+  const tooMany = held.some(
+    (id) => !places[id].all && new Set(places[id].channelIds).size > PROJECT_CHANNELS_LIMIT,
+  );
+  return tooMany ? TOO_MANY_CHANNELS : undefined;
+}
 
 interface Problems {
   name?: string;
@@ -49,6 +73,9 @@ interface Problems {
  *   it, the form keeps `initial`'s setting.
  * @param briefPrompt - What Brief me asks, `null` for the default: given, the form has a Brief
  *   section that changes it, and `onSubmit` gets it as written, `null` for the default.
+ *
+ * Without the agent, as on the web, the form has no folder, agent, model, read check or Brief
+ * section, starts no model probe, and keeps `initial`'s values of them.
  */
 export function ProjectForm({
   initial,
@@ -137,7 +164,7 @@ export function ProjectForm({
   // A program removed since it was chosen reads as none.
   const programOf = (id: string | null) =>
     profiles.some((profile) => profile.id === id) ? id : null;
-  const input: ProjectInput = {
+  const edits: ProjectInput = {
     name: name.trim(),
     places,
     folder: folder.trim() === "" ? null : folder.trim(),
@@ -145,14 +172,18 @@ export function ProjectForm({
     model: programOf(profileId) === null ? null : modelInput,
     agentsRead: readCheck ? agentsRead : initial.agentsRead,
   };
-  const promptInput =
-    prompt.trim() === "" || prompt.trim() === DEFAULT_BRIEF_PROMPT ? null : prompt;
+  const input: ProjectInput = desktop ? edits : { ...initial, name: edits.name, places };
+  const promptInput = !desktop
+    ? (briefPrompt ?? null)
+    : prompt.trim() === "" || prompt.trim() === DEFAULT_BRIEF_PROMPT
+      ? null
+      : prompt;
   const unchanged =
     promptInput === (briefPrompt ?? null) &&
     input.name === initial.name &&
     samePlaces(input.places, initial.places) &&
     input.folder === initial.folder &&
-    input.profileId === programOf(initial.profileId) &&
+    input.profileId === (desktop ? programOf(initial.profileId) : initial.profileId) &&
     model?.value === initial.model?.value &&
     model?.configId === initial.model?.configId &&
     input.agentsRead === initial.agentsRead;
@@ -165,8 +196,13 @@ export function ProjectForm({
 
   const submit = () => {
     const found: Problems = {
-      name: input.name === "" ? NAME_NEEDED : undefined,
-      places: isEmptyPlaces(input.places) ? PLACE_NEEDED : undefined,
+      name:
+        input.name === ""
+          ? NAME_NEEDED
+          : hasControlCharacter(input.name)
+            ? NAME_CONTROL_CHARACTER
+            : undefined,
+      places: placesProblem(input.places),
       folder: input.folder !== null && !isFullPath(input.folder) ? FOLDER_NEEDED : undefined,
     };
     setProblems(found);
@@ -227,42 +263,46 @@ export function ProjectForm({
         />
         {problemLine("places")}
       </div>
-      <div>
-        <AgentFolderField
-          label="Folder (optional)"
-          value={folder}
-          onChange={(next) => {
-            setFolder(next);
-            edited("folder");
-          }}
-          hint="The full path of the folder this work is in."
-          invalid={problems.folder !== undefined}
-          describedBy={problemId("folder")}
-        />
-        {problemLine("folder")}
-      </div>
-      <div>
-        <label htmlFor={`${baseId}-agent`} className={LABEL_CLASS}>
-          Agent (optional)
-        </label>
-        <select
-          id={`${baseId}-agent`}
-          value={input.profileId ?? ""}
-          onChange={(event) => {
-            setProfileId(event.target.value === "" ? null : event.target.value);
-            setModel(null);
-            edited();
-          }}
-          className={FIELD_CLASS}
-        >
-          <option value="">None</option>
-          {profiles.map((profile) => (
-            <option key={profile.id} value={profile.id}>
-              {showInvisibleCharacters(profile.name)}
-            </option>
-          ))}
-        </select>
-      </div>
+      {desktop && (
+        <div>
+          <AgentFolderField
+            label="Folder (optional)"
+            value={folder}
+            onChange={(next) => {
+              setFolder(next);
+              edited("folder");
+            }}
+            hint="The full path of the folder this work is in."
+            invalid={problems.folder !== undefined}
+            describedBy={problemId("folder")}
+          />
+          {problemLine("folder")}
+        </div>
+      )}
+      {desktop && (
+        <div>
+          <label htmlFor={`${baseId}-agent`} className={LABEL_CLASS}>
+            Agent (optional)
+          </label>
+          <select
+            id={`${baseId}-agent`}
+            value={input.profileId ?? ""}
+            onChange={(event) => {
+              setProfileId(event.target.value === "" ? null : event.target.value);
+              setModel(null);
+              edited();
+            }}
+            className={FIELD_CLASS}
+          >
+            <option value="">None</option>
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                {showInvisibleCharacters(profile.name)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {desktop && chosenProfile && (loading || offered.length > 0) && (
         <div>
           <label htmlFor={`${baseId}-model`} className={LABEL_CLASS}>
@@ -309,7 +349,7 @@ export function ProjectForm({
           </Button>
         </div>
       )}
-      {readCheck && (
+      {desktop && readCheck && (
         <div className="border-t border-rim-line pt-4">
           <ProjectReadCheck
             places={places}
@@ -321,7 +361,7 @@ export function ProjectForm({
           />
         </div>
       )}
-      {briefPrompt !== undefined && (
+      {desktop && briefPrompt !== undefined && (
         <section
           aria-labelledby={`${baseId}-brief`}
           className="space-y-2 border-t border-rim-line pt-4"

@@ -6,9 +6,11 @@ const requestMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
-
 const available = vi.hoisted(() => ({ value: true }));
-vi.mock("../../agent/agentAvailability", () => ({ agentAvailable: () => available.value }));
+vi.mock("../../agent/agentAvailability", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agent/agentAvailability")>()),
+  agentAvailable: () => available.value,
+}));
 const probeMock = vi.hoisted(() => vi.fn());
 vi.mock("../../agents/acp/agentModels", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../agents/acp/agentModels")>()),
@@ -52,7 +54,8 @@ const projects = () => useProjectsStore.getState().projects;
 
 describe("NewProjectDialog", () => {
   beforeEach(() => {
-    available.value = false;
+    available.value = true;
+    probeMock.mockReset().mockReturnValue(new Promise(() => {}));
     requestMock.mockReset();
     serveProjects(requestMock);
     useRelayStore.setState({ info: null, spaces: {}, origins: {}, forked: [] });
@@ -118,15 +121,19 @@ describe("NewProjectDialog", () => {
       user.selectOptions(screen.getByRole("combobox", { name: "Agent (optional)" }), name);
 
     beforeEach(() => {
-      available.value = true;
       probeMock.mockReset().mockReturnValue(new Promise(() => {}));
     });
 
-    it("has no model to choose until a program is chosen, and none on the web", async () => {
-      const user = show();
+    it("has no model to choose until a program is chosen", () => {
+      show();
       expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+      expect(probeMock).not.toHaveBeenCalled();
+    });
+
+    it("has no agent or model to choose on the web, and lists no models", () => {
       available.value = false;
-      await chooseAgent(user);
+      show();
+      expect(screen.queryByRole("combobox", { name: "Agent (optional)" })).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
       expect(probeMock).not.toHaveBeenCalled();
     });

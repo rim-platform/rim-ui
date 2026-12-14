@@ -1,3 +1,5 @@
+import { FolderKanban } from "lucide-react";
+
 import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
@@ -8,6 +10,7 @@ import { formatShare } from "./contextUse";
 import { SessionStatusChip } from "./sessionParts";
 import { openAgentSession, UNTITLED_SESSION } from "./sessionText";
 import type { AgentSessionRow } from "./useAgentSessionRows";
+import { useSessionProject } from "./useSessionProject";
 
 const ROW_CLASS =
   "block w-full rounded-lg border border-rim-line bg-rim-panel px-3 py-2.5 text-left text-sm text-rim-text transition hover:bg-rim-panel-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent";
@@ -23,8 +26,22 @@ function ListAction({ label, onClick }: { label: string; onClick: () => void }) 
   );
 }
 
-/** One session: its agent, its status or when it was last active, and its title. */
-function SessionRowButton({ row, onOpen }: { row: AgentSessionRow; onOpen: () => void }) {
+/**
+ * One session: its agent, its project unless the list is a project's own, its status or when it
+ * was last active, and its title.
+ */
+function SessionRowButton({
+  row,
+  onOpen,
+  showProject,
+}: {
+  row: AgentSessionRow;
+  onOpen: () => void;
+  showProject: boolean;
+}) {
+  const sessionProject = useSessionProject(row.key);
+  const project =
+    showProject && sessionProject ? showInvisibleCharacters(sessionProject.name) : null;
   const title = row.title ? showInvisibleCharacters(row.title) : UNTITLED_SESSION;
   const name = showInvisibleCharacters(row.agentName);
   const showContext = useAgentSessionDisplayStore((s) => s.showListContext);
@@ -32,7 +49,7 @@ function SessionRowButton({ row, onOpen }: { row: AgentSessionRow; onOpen: () =>
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${name}: ${title}${row.unseen ? ", new" : ""}`}
+      aria-label={`Open ${name}${project !== null ? ` in ${project}` : ""}: ${title}${row.unseen ? ", new" : ""}`}
       className={ROW_CLASS}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -40,6 +57,12 @@ function SessionRowButton({ row, onOpen }: { row: AgentSessionRow; onOpen: () =>
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-rim-accent" />
         )}
         <span className={cn("min-w-0 truncate", row.unseen && "font-semibold")}>{name}</span>
+        {project !== null && (
+          <span className="flex min-w-0 max-w-32 shrink items-center gap-1 text-xs text-rim-text-muted">
+            <FolderKanban aria-hidden="true" className="h-3 w-3 shrink-0" />
+            <span className="truncate">{project}</span>
+          </span>
+        )}
         {row.status !== null ? (
           <>
             <SessionStatusChip status={row.status} />
@@ -117,7 +140,11 @@ export function AgentSessionList({
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.key}>
-            <SessionRowButton row={row} onOpen={then(() => openAgentSession(row.key))} />
+            <SessionRowButton
+              row={row}
+              showProject={!project}
+              onOpen={then(() => openAgentSession(row.key))}
+            />
           </li>
         ))}
       </ul>

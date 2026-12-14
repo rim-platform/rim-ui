@@ -221,7 +221,7 @@ describe("agent session screens", () => {
         within(dialog).getByText("missing-agent is not found on this computer."),
       ).toBeInTheDocument();
       expect(within(dialog).getByRole("radio", { name: /Fake Agent/u })).toBeChecked();
-      const folder = within(dialog).getByRole("textbox");
+      const folder = within(dialog).getByRole("textbox", { name: "Folder" });
       expect(folder).toHaveValue("/home/a/project");
       expect(within(dialog).getByText(sandboxSentence("/home/a/project"))).toBeInTheDocument();
 
