@@ -33,3 +33,21 @@ export function isStatusDndActive(
 export function currentStatusText(qc: QueryClient): string | null {
   return qc.getQueryData<{ statusText?: string | null }>(queryKeys.me)?.statusText ?? null;
 }
+
+/** The ready-made statuses of older versions, in Czech, and the current wording of each. */
+const LEGACY_STATUSES: Record<string, { text: string; dnd: boolean }> = {
+  "\u{1F355} Na ob\u011bd\u011b": { text: "\u{1F355} Out for lunch", dnd: false },
+  "\u{1F507} Neru\u0161it": { text: "\u{1F507} Do not disturb", dnd: true },
+  "\u{1F4C5} V meetingu": { text: "\u{1F4C5} In a meeting", dnd: false },
+  "\u{1F3E0} Pracuji z domu": { text: "\u{1F3E0} Working from home", dnd: false },
+};
+
+/**
+ * The current wording of a status that exactly equals an old Czech ready-made one, and whether it
+ * is Do not disturb; null when it is not one.
+ */
+export function legacyStatusReplacement(
+  statusText: string | null | undefined,
+): { text: string; dnd: boolean } | null {
+  return (statusText ? LEGACY_STATUSES[statusText] : undefined) ?? null;
+}

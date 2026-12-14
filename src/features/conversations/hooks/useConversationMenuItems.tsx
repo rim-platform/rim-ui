@@ -269,7 +269,7 @@ export function useConversationMenuItems(workspaceId: string | null): {
       if (header && !archived && detectPlatform() === "desktop" && !hasAgent()) {
         items.push({
           id: "set-up-agent",
-          label: "Set up an agent…",
+          label: "Add an agent…",
           onSelect: () => void runCommandFromClick(CONNECT_AGENT),
         });
       }
