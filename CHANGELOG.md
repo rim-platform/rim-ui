@@ -74,7 +74,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
-- The Browse plugins command says it installs from a link or the workspace registry, which is what Settings › Plugins does; folder and git installs are under Plugin development.
+- The Browse plugins command says it installs from a link or the workspace registry, which is
+  what Settings › Plugins does; folder and git installs are under Plugin development.
 
 - Add an agent lists its steps at the top with what you chose in each, explains the two ways an
   agent can run, shows only the setup of the tool you picked, and points to letting RIM start
@@ -112,7 +113,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   Settings tab points to the other.
 - Settings › Plugins and Bots show less text at once: the longer explanations sit under
   More about this.
-- Settings › Security and Workspace show less text at once: the longer
+- Settings › Security, Workspace and Relay & identity show less text at once: the longer
   explanations sit under More about this.
 - Settings › Agents is one list: each agent once, whether RIM starts it or not, with what it
   reads, when it was last used, and its actions. Installers, cloud agents and connection details
