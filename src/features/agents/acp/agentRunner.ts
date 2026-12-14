@@ -234,8 +234,11 @@ export interface ClaudeCodeProbe {
   configPath: string | null;
   /** Whether that file is there. */
   configExists: boolean;
-  /** The address of the `rim` server already in it, or `null`. */
-  rimEntry: { url: string } | null;
+  /**
+   * The `rim` server already in it, or `null`: its address, `null` when it has none, such as a
+   * server RIM didn't write.
+   */
+  rimEntry: { url: string | null } | null;
   /** `false` when the file is there but isn't a JSON object RIM can read. */
   readable: boolean;
 }

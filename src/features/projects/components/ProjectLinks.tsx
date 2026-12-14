@@ -4,6 +4,8 @@ import { Button } from "../../../shared/ui/Button";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { ExternalLink } from "../../auth/components/ExternalLink";
 import {
+  hasControlCharacter,
+  PROJECT_LINK_URL_LENGTH,
   PROJECT_LINKS_LIMIT,
   readWebAddress,
   useProjectsStore,
@@ -15,6 +17,12 @@ const LINK_TITLE_LENGTH = 120;
 
 /** What the form says of an address that is not a web page's. */
 export const WEB_ADDRESS_NEEDED = "Write an address that starts with http:// or https://.";
+
+/** What the form says of a title that holds a control character, such as a tab. */
+export const TITLE_CONTROL_CHARACTER = "Leave tabs and other control characters out of the title.";
+
+/** What the form says of an address longer than a link can keep. */
+export const WEB_ADDRESS_TOO_LONG = `An address can be at most ${PROJECT_LINK_URL_LENGTH} characters.`;
 
 const LABEL_CLASS = "mb-1 block text-xs text-rim-text-muted";
 const FIELD_CLASS =
@@ -31,7 +39,8 @@ function AddLinkForm({
   const baseId = useId();
   const [title, setTitle] = useState("");
   const [address, setAddress] = useState("");
-  const [problem, setProblem] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [titleProblem, setTitleProblem] = useState(false);
   return (
     <form
       noValidate
@@ -40,8 +49,11 @@ function AddLinkForm({
       onSubmit={(event) => {
         event.preventDefault();
         const url = readWebAddress(address);
-        if (url === null) setProblem(true);
-        else onAdd(title.trim() === "" ? url : title.trim(), url);
+        const badTitle = hasControlCharacter(title);
+        setTitleProblem(badTitle);
+        if (url === null) setProblem(WEB_ADDRESS_NEEDED);
+        else if (url.length > PROJECT_LINK_URL_LENGTH) setProblem(WEB_ADDRESS_TOO_LONG);
+        else if (!badTitle) onAdd(title.trim() === "" ? url : title.trim(), url);
       }}
     >
       <div>
@@ -54,9 +66,19 @@ function AddLinkForm({
           autoFocus
           maxLength={LINK_TITLE_LENGTH}
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => {
+            setTitle(event.target.value);
+            setTitleProblem(false);
+          }}
+          aria-invalid={titleProblem}
+          aria-describedby={titleProblem ? `${baseId}-title-problem` : undefined}
           className={FIELD_CLASS}
         />
+        {titleProblem && (
+          <p id={`${baseId}-title-problem`} role="alert" className="mt-1 text-xs text-rim-danger">
+            {TITLE_CONTROL_CHARACTER}
+          </p>
+        )}
       </div>
       <div>
         <label htmlFor={`${baseId}-url`} className={LABEL_CLASS}>
@@ -68,15 +90,15 @@ function AddLinkForm({
           value={address}
           onChange={(event) => {
             setAddress(event.target.value);
-            setProblem(false);
+            setProblem(null);
           }}
-          aria-invalid={problem}
+          aria-invalid={problem !== null}
           aria-describedby={problem ? `${baseId}-problem` : undefined}
           className={FIELD_CLASS}
         />
         {problem && (
           <p id={`${baseId}-problem`} role="alert" className="mt-1 text-xs text-rim-danger">
-            {WEB_ADDRESS_NEEDED}
+            {problem}
           </p>
         )}
       </div>

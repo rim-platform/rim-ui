@@ -43,7 +43,7 @@ describe("Project box settings", () => {
   it("offers New project when this device has none", async () => {
     useProjectsStore.setState({ projects: [] });
     const { onClose } = open();
-    expect(screen.getByText("You have no projects on this device.")).toBeInTheDocument();
+    expect(screen.getByText("You have no projects yet.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "New project…" }));
     expect(onClose).toHaveBeenCalled();
     expect(run).toHaveBeenCalledWith("workspace.new_project");

@@ -3096,6 +3096,20 @@ type Mutation {
 	whether one was stored. `FORBIDDEN` for a person from another server.
 	"""
 	resetHomeLayout: Boolean!
+	"""
+	Save one of the signed-in person's projects, edited at `editedAt` on their device. The
+	stored project is kept instead when its `editedAt` is later, a deleted one included, an
+	`editedAt` later than the server's clock counting as the clock; `stored` says which.
+	`VALIDATION` names the check a project fails, and refuses a save past the limits;
+	`FORBIDDEN` for a person from another server.
+	"""
+	saveProject(project: ProjectInput!, editedAt: DateTime!): SaveProjectAnswer!
+	"""
+	Delete one of the signed-in person's projects, deleted at `editedAt` on their device, by
+	the same rule as `saveProject`: the deletion is kept until an edit made later replaces
+	it. `FORBIDDEN` for a person from another server.
+	"""
+	deleteProject(id: ID!, editedAt: DateTime!): SaveProjectAnswer!
 }
 
 input MuteConversationInput {
@@ -3598,6 +3612,101 @@ type ProfileCard {
 }
 
 """
+One of the signed-in person's projects, kept on their home server so it syncs between their
+devices. A deleted one keeps its id and `editedAt` with no name, places or links, so a device
+removes it.
+"""
+type Project {
+	"""
+	The project's id, a UUID the client made.
+	"""
+	id: ID!
+	"""
+	The project's name, 1 to 80 characters; null when it was deleted.
+	"""
+	name: String
+	"""
+	The workspaces it holds, keyed by workspace id: `{ "<id>": { "all": Boolean,
+	"channelIds": [ID] } }`; null when it was deleted.
+	"""
+	places: JSON
+	"""
+	Its links; null when it was deleted.
+	"""
+	links: [ProjectLink!]
+	"""
+	When the person made the edit or deleted it, never later than the server's clock when it
+	was stored.
+	"""
+	editedAt: DateTime!
+	"""
+	Whether it was deleted.
+	"""
+	deleted: Boolean!
+}
+
+"""
+A project to save: its id, name, places and links.
+"""
+input ProjectInput {
+	"""
+	The project's id, a UUID the client made.
+	"""
+	id: ID!
+	"""
+	The project's name, 1 to 80 characters after trimming, with no control characters.
+	"""
+	name: String!
+	"""
+	The workspaces it holds, at most 50, keyed by workspace id: `{ "<id>": { "all": Boolean,
+	"channelIds": [ID] } }`, at most 200 channels each and none when `all` is true.
+	"""
+	places: JSON!
+	"""
+	Its links, at most 20.
+	"""
+	links: [ProjectLinkInput!]!
+}
+
+"""
+A link kept with a project.
+"""
+type ProjectLink {
+	"""
+	What the link is called, 1 to 80 characters.
+	"""
+	label: String!
+	"""
+	An absolute `http` or `https` URL.
+	"""
+	url: String!
+}
+
+"""
+A link to keep with a project.
+"""
+input ProjectLinkInput {
+	"""
+	What the link is called, 1 to 80 characters after trimming, with no control characters.
+	"""
+	label: String!
+	"""
+	An absolute `http` or `https` URL of at most 2048 characters.
+	"""
+	url: String!
+}
+
+"""
+The answer to `projects`.
+"""
+type ProjectsAnswer {
+	"""
+	Every project stored for the person, deleted ones included.
+	"""
+	projects: [Project!]!
+}
+
+"""
 A workspace's public link as its Owner sees it: the settings, the link itself, which the
 Owner can copy again at any time, and how it is used.
 """
@@ -4069,6 +4178,11 @@ type Query {
 	own server.
 	"""
 	homeLayout: HomeLayout
+	"""
+	The signed-in person's projects, deleted ones included so a device removes them.
+	`FORBIDDEN` for a person from another server, whose projects live at their own server.
+	"""
+	projects: ProjectsAnswer!
 }
 
 type ReactionGroup {
@@ -4351,6 +4465,21 @@ input RotateIdentityKeyInput {
 	Device certificate under the new identity key. Required for a recovery rotation.
 	"""
 	device: SignedStatementInput
+}
+
+"""
+The answer to `saveProject` and `deleteProject`.
+"""
+type SaveProjectAnswer {
+	"""
+	True when the change sent was stored; false when the stored project had a later
+	`editedAt` and is returned instead.
+	"""
+	stored: Boolean!
+	"""
+	The project just stored, or the stored one that was kept.
+	"""
+	project: Project!
 }
 
 """

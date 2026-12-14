@@ -134,7 +134,9 @@ There is no code to compare: you started it inside RIM. While **Let agents on th
 connect** is off, the Connect step says so and offers **Turn on**, and shows no token until it's
 on.
 
-Closing the window before the Connect step adds nothing. Closing it after the token was shown
+Closing the window before the Connect step adds nothing. An agent whose token you never showed,
+copied or let RIM write for you is removed again when you go back from Connect, choose **Let RIM
+start it**, or close the window before the last step. Closing it after the token was shown
 keeps that one agent, listed as **Setup not finished** with **Finish setup**, which opens the
 window again at Connect with a new token. Adding the same tool again offers **Use the unfinished
 one** instead of a second entry.
@@ -147,11 +149,13 @@ settings, ~/.claude.json." Then it offers one of these:
 
 - **Add it to Claude Code for me**, when Claude Code has no server called `rim` yet.
 - **Update it**, when it has one: it shows that server's address, and updating gives it the new
-  token under the same name.
+  token under the same name. When that server is RIM's and a Claude Code agent you run is
+  already connected, updating gives that agent the new token and keeps what it can read, instead
+  of adding a second one. A server called `rim` that isn't RIM's is offered for updating too.
 - Nothing to press, when RIM can't read the settings file (it isn't JSON, it's a link to another
   file, or it's very large): RIM says so and leaves the file alone.
-- Nothing to press, when RIM finds no Claude Code. If you use Claude Code inside the Claude app,
-  choose **RIM starts it** instead.
+- **Let RIM start it**, when RIM finds no Claude Code command line, even if it finds its
+  settings file: Claude Code inside the Claude app may not read that file.
 
 **Do it by hand**, below the offer, always has the setup from the table further down.
 
@@ -409,6 +413,19 @@ requests; the session stays open for your next prompt. **Stop** ends the agent p
 asking while a turn is running; **Stop Agent Session** does the same for the session that's open.
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
+
+**Name it.** A session is listed by the title its agent gives it, or by your first prompt until
+it does. To give it a name of your own, write it in **Name (optional)** when you start the
+session, or later choose the pencil beside the title in the session's header, **Rename** on its row in **Agent sessions**, or run **Rename agent session…** while its
+page is open. Write the name and press Enter, or click away, to keep it; Escape drops the change.
+The name is one line of at most 120 characters, and it is shown everywhere the title was: the
+lists, the page, notifications and the chooser of **Ask agent**. Saving an empty name brings back
+the agent's title. It is kept on this device with the session's entry in the recent list, and the
+agent never sees it.
+
+**Projects in the lists.** In the short lists, Home's **Agent sessions** box and the top bar's
+menu, a session of a project shows the project's name beside the agent's. A project's own page
+leaves it out, since every session there belongs to it.
 
 **Wrap up.** In a session that belongs to a project, **Wrap up**, before **Stop**, asks the agent
 for a handoff note for the project and opens the draft beside the transcript; it waits while a

@@ -427,6 +427,11 @@ struct Waiting {
 }
 
 impl AgentBridge {
+    /// The port the bridge listens on, `None` while it does not.
+    pub(crate) fn listening_port(&self) -> Option<u16> {
+        lock(&self.listener).is_some().then_some(PORT)
+    }
+
     /// Starts or stops the listener to match `enabled`. A port that cannot be bound is logged and
     /// kept as the error.
     fn apply<R: Runtime>(&self, app: &AppHandle<R>, enabled: bool) {

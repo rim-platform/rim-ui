@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
 import type { AgentGrants } from "../runtime/grants";
-import { cleanName, mintToken } from "../runtime/pairing";
+import { cleanName, mintToken, type MintedToken } from "../runtime/pairing";
 
 /** What one agent may run from one plugin, tied to the manifest it was approved for. */
 export interface PluginApproval {
@@ -56,11 +56,13 @@ interface ConnectedAgentsState {
    */
   touch: (id: string, at: string) => void;
   /**
-   * Gives an agent a new token, keeping its id, name and grants; the old token stops working.
+   * Gives an agent a new token, keeping its id, name and grants; the old token stops working,
+   * and the agent counts as not set up until it first connects with the new one.
    *
+   * @param minted - The token to give it, already minted; a new one when it is left out.
    * @returns The new plain token, or `null` when the agent is gone.
    */
-  rotateToken: (id: string) => Promise<string | null>;
+  rotateToken: (id: string, minted?: MintedToken) => Promise<string | null>;
 }
 
 /** The least time between two stored `lastSeenAt` stamps of one agent, in milliseconds. */
@@ -160,12 +162,14 @@ export const useConnectedAgentsStore = create<ConnectedAgentsState>()(
           }),
         }));
       },
-      rotateToken: async (id) => {
+      rotateToken: async (id, minted) => {
         if (!get().agents.some((agent) => agent.id === id)) return null;
-        const { token, tokenHash } = await mintToken();
+        const { token, tokenHash } = minted ?? (await mintToken());
         if (!get().agents.some((agent) => agent.id === id)) return null;
         set((state) => ({
-          agents: state.agents.map((agent) => (agent.id === id ? { ...agent, tokenHash } : agent)),
+          agents: state.agents.map((agent) =>
+            agent.id === id ? { ...agent, tokenHash, setupPending: true } : agent,
+          ),
         }));
         return token;
       },

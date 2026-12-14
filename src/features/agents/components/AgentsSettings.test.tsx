@@ -423,6 +423,7 @@ describe("AgentsSettings", () => {
       expect(await within(dialog).findByLabelText("Address")).toHaveTextContent(
         "http://127.0.0.1:47821/mcp",
       );
+      await user.click(within(dialog).getByRole("button", { name: "Show" }));
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(rows()).toHaveLength(1);

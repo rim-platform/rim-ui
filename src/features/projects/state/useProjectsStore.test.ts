@@ -7,6 +7,7 @@ import { unlockTestVault } from "../../../test/accountVault";
 import { makeProject } from "../__fixtures__/projects";
 import { NOTE_FIELD_LENGTH } from "./handoffNote";
 import {
+  EMPTY_SYNC,
   BRIEF_LENGTH,
   BRIEF_PROMPT_LENGTH,
   DEFAULT_BRIEF_PROMPT,
@@ -43,7 +44,7 @@ const store = () => useProjectsStore.getState();
 
 describe("useProjectsStore", () => {
   beforeEach(() => {
-    useProjectsStore.setState({ projects: [], lastOpenedId: null });
+    useProjectsStore.setState({ projects: [], lastOpenedId: null, sync: EMPTY_SYNC });
   });
 
   it("adds projects in the order they are made", () => {
@@ -53,7 +54,12 @@ describe("useProjectsStore", () => {
     expect(store().projects[0]).toEqual({
       id: first,
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
-      about: { name: "RIM relay", places: INPUT.places, links: [] },
+      about: {
+        name: "RIM relay",
+        places: INPUT.places,
+        links: [],
+        editedAt: store().projects[0].createdAt,
+      },
       local: {
         folder: "/home/me/relay",
         profileId: "p1",
@@ -240,6 +246,108 @@ describe("useProjectsStore", () => {
     });
   });
 
+  describe("changes kept to send", () => {
+    const pending = () => store().sync.pending;
+
+    it("keeps a save of a new project, made when it was", () => {
+      const id = store().add(INPUT);
+      const { editedAt } = store().projects[0].about;
+      expect(pending()).toEqual({ [id]: { kind: "save", editedAt } });
+    });
+
+    it("keeps a save, with a new time, when the name, places or links change", () => {
+      const id = store().add(INPUT);
+      const before = "2026-01-01T00:00:00.000Z";
+      const reset = () =>
+        useProjectsStore.setState((state) => ({
+          projects: state.projects.map((p) => ({ ...p, about: { ...p.about, editedAt: before } })),
+          sync: EMPTY_SYNC,
+        }));
+      const changes: (() => void)[] = [
+        () => store().change(id, { ...INPUT, name: "Renamed" }),
+        () => store().change(id, { ...INPUT, name: "Renamed", places: {} }),
+        () => store().setLinks(id, [{ id: "l1", title: "", url: "https://example.org/" }]),
+        () => store().addChannelForAgents(id, "w2", "c9"),
+      ];
+      for (const change of changes) {
+        reset();
+        change();
+        const { editedAt } = store().projects[0].about;
+        expect(editedAt).not.toBe(before);
+        expect(pending()).toEqual({ [id]: { kind: "save", editedAt } });
+      }
+    });
+
+    it("keeps nothing for a change of what stays on this device", () => {
+      const id = store().add(INPUT);
+      useProjectsStore.setState({ sync: EMPTY_SYNC });
+      const { editedAt } = store().projects[0].about;
+      store().change(id, { ...INPUT, folder: "/elsewhere", agentsRead: true });
+      store().change(id, { ...INPUT, places: { w1: { all: false, channelIds: ["c1"] } } });
+      store().addChannelForAgents(id, "w1", "c1");
+      store().addNote(id, { done: "Done", open: "", next: "" }, null);
+      store().setBrief(id, BRIEF);
+      store().setBriefPrompt(id, "What changed?");
+      store().setIdentity(id, "p1", { agentId: "a1", token: "rimagent_fake" });
+      store().opened(id);
+      expect(pending()).toEqual({});
+      expect(store().projects[0].about.editedAt).toBe(editedAt);
+      expect(store().projects[0].local.agentsRead).toBe(true);
+    });
+
+    it("keeps a deletion after the project is gone, replacing its save", () => {
+      const id = store().add(INPUT);
+      store().remove(id);
+      expect(store().projects).toEqual([]);
+      expect(pending()[id]).toEqual({ kind: "delete", editedAt: expect.any(String) });
+    });
+
+    it("forgets a refusal at the next change and keeps its save", () => {
+      const id = store().add(INPUT);
+      store().refuse(id, "Too long");
+      expect(store().sync.refused).toEqual({ [id]: "Too long" });
+      store().change(id, { ...INPUT, name: "Shorter" });
+      expect(store().sync.refused).toEqual({});
+      expect(pending()[id].kind).toBe("save");
+    });
+
+    it("settles a change only while it is still the one kept", () => {
+      const id = store().add(INPUT);
+      const first = pending()[id].editedAt;
+      store().queueChange(id, { kind: "save", editedAt: "2099-01-01T00:00:00.000Z" });
+      store().settleChange(id, first);
+      expect(pending()[id].editedAt).toBe("2099-01-01T00:00:00.000Z");
+      store().settleChange(id, "2099-01-01T00:00:00.000Z");
+      expect(pending()).toEqual({});
+    });
+
+    it("takes and drops projects from the server without keeping anything to send", () => {
+      const id = store().add(INPUT);
+      store().setIdentity(id, "p1", { agentId: "a1", token: "rimagent_fake" });
+      store().opened(id);
+      store().refuse(id, "No");
+      useProjectsStore.setState({ sync: { pending: {}, refused: { [id]: "No" } } });
+      const about = {
+        name: "From elsewhere",
+        places: {},
+        links: [],
+        editedAt: "2026-12-11T10:00:00.000Z",
+      };
+      store().takeRemote(id, about);
+      store().takeRemote("new", { ...about, name: "New" });
+      expect(store().projects[0]).toMatchObject({ about, local: { folder: "/home/me/relay" } });
+      expect(store().projects[0].local.identities).toHaveProperty("p1");
+      expect(store().projects[1]).toEqual(
+        makeProject("new", "New", {}, {}, "2026-12-11T10:00:00.000Z"),
+      );
+      expect(store().sync).toEqual(EMPTY_SYNC);
+      store().dropRemote(id);
+      expect(store().projects.map((project) => project.id)).toEqual(["new"]);
+      expect(store().lastOpenedId).toBeNull();
+      expect(store().sync).toEqual(EMPTY_SYNC);
+    });
+  });
+
   describe("sealed under the account vault", () => {
     afterEach(() => lockVault());
 
@@ -264,13 +372,24 @@ describe("migrateProjects", () => {
   it.each([undefined, null, 3, "text", [], {}, { projects: "no" }, { projects: {} }])(
     "reads %j as no projects",
     (persisted) => {
-      expect(migrateProjects(persisted)).toEqual({ projects: [], lastOpenedId: null });
+      expect(migrateProjects(persisted)).toEqual({
+        projects: [],
+        lastOpenedId: null,
+        sync: EMPTY_SYNC,
+      });
     },
   );
 
   it("keeps a well-formed project as it is", () => {
     const project = makeProject("a", "A", { w1: { all: true, channelIds: [] } });
-    const state = { projects: [project], lastOpenedId: "a" };
+    const state = {
+      projects: [project],
+      lastOpenedId: "a",
+      sync: {
+        pending: { a: { kind: "save" as const, editedAt: "2026-12-10T09:00:00.000Z" } },
+        refused: { b: "A person keeps at most 100 projects" },
+      },
+    };
     expect(migrateProjects(JSON.parse(JSON.stringify(state)))).toEqual(state);
   });
 
@@ -289,6 +408,7 @@ describe("migrateProjects", () => {
     expect(migrateProjects({ projects, lastOpenedId: "a" })).toEqual({
       projects: [],
       lastOpenedId: null,
+      sync: EMPTY_SYNC,
     });
   });
 
@@ -473,6 +593,39 @@ describe("migrateProjects", () => {
       briefPrompt: null,
       lastSeenBriefAt: null,
     });
+  });
+
+  it("dates the synced part when it was made, unless a valid time is stored", () => {
+    const stored = makeProject("a", "A", {});
+    const read = (editedAt: unknown) =>
+      migrateProjects({ projects: [{ ...stored, about: { ...stored.about, editedAt } }] })
+        .projects[0].about.editedAt;
+    expect(read("2026-12-11T09:00:00.000Z")).toBe("2026-12-11T09:00:00.000Z");
+    for (const bad of [undefined, null, 5, "", "yesterday"]) {
+      expect(read(bad), String(bad)).toBe(stored.createdAt);
+    }
+  });
+
+  it("reads what waits to be sent and what was refused defensively", () => {
+    const sync = {
+      pending: {
+        a: { kind: "save", editedAt: "2026-12-11T09:00:00.000Z" },
+        b: { kind: "delete", editedAt: "2026-12-11T09:00:00.000Z" },
+        c: { kind: "move", editedAt: "2026-12-11T09:00:00.000Z" },
+        d: { kind: "save", editedAt: "soon" },
+        e: { kind: "save" },
+        f: null,
+      },
+      refused: { a: "Too long", b: 5, c: null },
+    };
+    expect(migrateProjects({ projects: [], sync }).sync).toEqual({
+      pending: {
+        a: { kind: "save", editedAt: "2026-12-11T09:00:00.000Z" },
+        b: { kind: "delete", editedAt: "2026-12-11T09:00:00.000Z" },
+      },
+      refused: { a: "Too long" },
+    });
+    expect(migrateProjects({ projects: [], sync: "x" }).sync).toEqual(EMPTY_SYNC);
   });
 
   it("gives a project saved without notes none", () => {

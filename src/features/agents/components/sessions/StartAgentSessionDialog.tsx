@@ -8,7 +8,7 @@ import { isFullPath, resolveStoredPrograms } from "../../acp/agentPrograms";
 import { ADD_AGAIN } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
-import { startAgentSession } from "../../state/useAgentSessionsStore";
+import { AGENT_TITLE_LENGTH, startAgentSession } from "../../state/useAgentSessionsStore";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentFolderField } from "../AgentFolderField";
@@ -55,11 +55,17 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
     if (unresolved) void resolveStoredPrograms();
   }, [unresolved]);
   const from = useStartAgentSessionStore((s) => s.start);
-  const projectName = useProjectsStore(
-    (s) => s.projects.find((item) => item.id === from?.projectId)?.about.name ?? null,
+  const projects = useProjectsStore((s) => s.projects);
+  const sortedProjects = useMemo(
+    () => [...projects].sort((a, b) => a.about.name.localeCompare(b.about.name)),
+    [projects],
   );
+  const [projectId, setProjectId] = useState<string | null>(from?.projectId ?? null);
+  const project = projects.find((item) => item.id === projectId) ?? null;
+  const projectName = project?.about.name ?? null;
   const [chosenId, setChosenId] = useState<string | null>(from?.profileId ?? null);
   const [folder, setFolder] = useState<string | null>(from?.folder ?? null);
+  const [sessionName, setSessionName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const baseId = useId();
 
@@ -74,7 +80,9 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
       setProblem(FOLDER_NEEDED);
       return;
     }
-    const key = startAgentSession(chosen, path, from?.projectId ?? null);
+    // A project removed while the dialog was open still keeps the session from reading as the
+    // program's own identity.
+    const key = startAgentSession(chosen, path, projectId, sessionName);
     const { onStarted } = useStartAgentSessionStore.getState();
     onClose();
     openAgentSession(key);
@@ -118,6 +126,55 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
             start();
           }}
         >
+          {sortedProjects.length > 0 && (
+            <div>
+              <label htmlFor={`${baseId}-project`} className={LABEL_CLASS}>
+                Project
+              </label>
+              <select
+                id={`${baseId}-project`}
+                value={project?.id ?? ""}
+                onChange={(event) => {
+                  const picked = projects.find((item) => item.id === event.target.value) ?? null;
+                  setProjectId(picked?.id ?? null);
+                  // A project brings its own agent and folder; no project keeps what is chosen.
+                  if (picked) {
+                    if (picked.local.profileId !== null) setChosenId(picked.local.profileId);
+                    setFolder(picked.local.folder);
+                  }
+                  setProblem(null);
+                }}
+                className="w-full rounded-lg border border-rim-line bg-rim-void px-3 py-2.5 text-sm text-rim-text outline-none transition focus:border-rim-accent/40"
+              >
+                <option value="">No project</option>
+                {sortedProjects.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {showInvisibleCharacters(item.about.name)}
+                  </option>
+                ))}
+              </select>
+              {project && (
+                <p className="mt-1 text-xs text-rim-text-muted">
+                  The session reads in RIM only what {showInvisibleCharacters(project.about.name)}{" "}
+                  allows.
+                </p>
+              )}
+            </div>
+          )}
+          <div>
+            <label htmlFor={`${baseId}-name`} className={LABEL_CLASS}>
+              Name (optional)
+            </label>
+            <input
+              id={`${baseId}-name`}
+              type="text"
+              value={sessionName}
+              maxLength={AGENT_TITLE_LENGTH}
+              onChange={(event) => setSessionName(event.target.value)}
+              placeholder="The agent names it from your first message"
+              className="w-full rounded-lg border border-rim-line bg-rim-void px-3 py-2.5 text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40"
+            />
+          </div>
           <fieldset className="min-w-0 space-y-1">
             <legend className={LABEL_CLASS}>Agent</legend>
             {profiles.map((profile) => {

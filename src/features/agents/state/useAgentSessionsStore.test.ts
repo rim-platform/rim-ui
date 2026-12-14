@@ -35,6 +35,7 @@ import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgr
 import {
   agentSessionOf,
   chooseAgentSessionModel,
+  AGENT_TITLE_LENGTH,
   chooseAgentSessionOption,
   markAgentSessionSeen,
   migrateRecentSessions,
@@ -43,7 +44,9 @@ import {
   retryAgentSession,
   RECENT_SESSIONS_LIMIT,
   removeRecentAgentSession,
+  renameAgentSession,
   setAgentSessionDepsForTests,
+  shownTitle,
   startAgentSession,
   stopAllAgentSessions,
   useAgentSessionsStore,
@@ -76,6 +79,7 @@ function entry(key: string, at: string, extra: Partial<RecentAgentSession> = {})
     cwd: "/p",
     acpSessionId: `acp-${key}`,
     title: null,
+    customTitle: null,
     startedAt: at,
     lastActivityAt: at,
     canReopen: true,
@@ -214,6 +218,7 @@ describe("agent sessions store", () => {
         "acpSessionId",
         "agentName",
         "canReopen",
+        "customTitle",
         "cwd",
         "key",
         "lastActivityAt",
@@ -352,6 +357,84 @@ describe("agent sessions store", () => {
     });
     expect(recent.map((item) => item.key)).toEqual(["ok"]);
     expect(migrateRecentSessions(null)).toEqual({ recent: [] });
+  });
+
+  describe("custom names", () => {
+    const custom = () => useAgentSessionsStore.getState().recent[0];
+
+    it("shows the person's name over the agent's title, and the title again once it is cleared", () => {
+      useAgentSessionsStore
+        .getState()
+        .upsert(entry("a", "2026-12-01T10:00:00.000Z", { title: "Agent title" }));
+      expect(shownTitle(custom())).toBe("Agent title");
+      renameAgentSession("a", "  My name ");
+      expect(custom().customTitle).toBe("My name");
+      expect(shownTitle(custom())).toBe("My name");
+      expect(custom().title).toBe("Agent title");
+      renameAgentSession("a", "   ");
+      expect(custom().customTitle).toBeNull();
+      expect(shownTitle(custom())).toBe("Agent title");
+    });
+
+    it("cuts a name to the limit, to one line, without control characters", () => {
+      useAgentSessionsStore.getState().upsert(entry("a", "2026-12-01T10:00:00.000Z"));
+      renameAgentSession("a", "x".repeat(AGENT_TITLE_LENGTH + 30));
+      expect(custom().customTitle).toHaveLength(AGENT_TITLE_LENGTH);
+      renameAgentSession("a", "one\ntwo\u0000\u0007 three\u009f");
+      expect(custom().customTitle).toBe("one two three");
+      renameAgentSession("a", "\u0000\u0007");
+      expect(custom().customTitle).toBeNull();
+    });
+
+    it("ignores a key that is not in the list", () => {
+      renameAgentSession("none", "Name");
+      expect(useAgentSessionsStore.getState().recent).toEqual([]);
+    });
+
+    it("survives the agent changing its title and a stop", async () => {
+      answersWith("hi");
+      const key = await started();
+      await agentSessionOf(key)!.prompt("Do it");
+      renameAgentSession(key, "Mine");
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "New agent title" });
+      const now = useAgentSessionsStore.getState().recent[0];
+      expect(now.title).toBe("New agent title");
+      expect(now.customTitle).toBe("Mine");
+      await agentSessionOf(key)!.stop();
+      expect(useAgentSessionsStore.getState().recent[0].customTitle).toBe("Mine");
+    });
+
+    it("notifies with the person's name", async () => {
+      answersWith("hi");
+      const key = await started();
+      await agentSessionOf(key)!.prompt("Do it");
+      renameAgentSession(key, "Mine");
+      focus.current = false;
+      await agentSessionOf(key)!.prompt("Again");
+      await vi.waitFor(() =>
+        expect(notifications.show).toHaveBeenLastCalledWith(
+          expect.objectContaining({ body: "Mine" }),
+        ),
+      );
+    });
+
+    it("reads a stored name defensively", () => {
+      const at = "2026-12-01T10:00:00.000Z";
+      const stored = (customTitle: unknown) =>
+        migrateRecentSessions({ recent: [{ ...entry("a", at), customTitle }] }).recent[0]
+          .customTitle;
+      expect(stored("  Mine  ")).toBe("Mine");
+      expect(stored("")).toBeNull();
+      expect(stored("   ")).toBeNull();
+      expect(stored(7)).toBeNull();
+      expect(stored("x".repeat(AGENT_TITLE_LENGTH + 1))).toBeNull();
+      expect(stored("x".repeat(AGENT_TITLE_LENGTH))).toHaveLength(AGENT_TITLE_LENGTH);
+      expect(
+        migrateRecentSessions({ recent: [entry("old", at)] }).recent[0].customTitle,
+      ).toBeNull();
+      const { customTitle: _none, ...legacy } = entry("legacy", at);
+      expect(migrateRecentSessions({ recent: [legacy] }).recent[0].customTitle).toBeNull();
+    });
   });
 
   it("reopens a recent session with session/load", async () => {

@@ -32,6 +32,7 @@ import {
   type AgentProgramProfile,
 } from "../../agents/state/useAgentProgramsStore";
 import {
+  renameAgentSession,
   setAgentSessionDepsForTests,
   stopAllAgentSessions,
   useAgentSessionsStore,
@@ -158,6 +159,73 @@ describe("sessions in a project", () => {
       await user.click(within(dialog).getByRole("button", { name: "Start" }));
       await waitFor(() => expect(useAgentSessionsStore.getState().recent).toHaveLength(1));
       expect(useAgentSessionsStore.getState().recent[0].projectId).toBe("a");
+    });
+
+    it("lets a session started anywhere choose a project, which brings its agent and folder", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<Shell />);
+      act(() => useStartAgentSessionStore.getState().show());
+      const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
+      const project = within(dialog).getByRole("combobox", { name: "Project" });
+      expect(project).toHaveDisplayValue("No project");
+      expect(
+        within(project)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["No project", "Relay", "Site"]);
+      await user.selectOptions(project, "Relay");
+      expect(
+        await screen.findByRole("dialog", { name: "Start a session in Relay" }),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByRole("radio", { name: /Other Agent/u })).toBeChecked();
+      expect(within(dialog).getByRole("textbox", { name: "Folder" })).toHaveValue("/home/a/relay");
+      expect(
+        within(dialog).getByText("The session reads in RIM only what Relay allows."),
+      ).toBeVisible();
+      await user.click(within(dialog).getByRole("button", { name: "Start" }));
+      await waitFor(() => expect(useAgentSessionsStore.getState().recent).toHaveLength(1));
+      expect(useAgentSessionsStore.getState().recent[0].projectId).toBe("a");
+    });
+
+    it("names the session as written in the dialog, until the person renames it", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<Shell />);
+      act(() => useStartAgentSessionStore.getState().show());
+      const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
+      await user.type(
+        within(dialog).getByRole("textbox", { name: "Name (optional)" }),
+        "  Fix login  ",
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Start" }));
+      await waitFor(() => expect(useAgentSessionsStore.getState().recent).toHaveLength(1));
+      const [entry] = useAgentSessionsStore.getState().recent;
+      expect(entry.customTitle).toBe("Fix login");
+      act(() => renameAgentSession(entry.key, ""));
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Agent's title" });
+      expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+        customTitle: null,
+        title: "Agent's title",
+      });
+    });
+
+    it("starts outside any project when No project is chosen", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<Shell />);
+      act(() =>
+        useStartAgentSessionStore
+          .getState()
+          .showFor({ projectId: "a", profileId: "p2", folder: "/home/a/relay" }),
+      );
+      const dialog = await screen.findByRole("dialog", { name: "Start a session in Relay" });
+      await user.selectOptions(
+        within(dialog).getByRole("combobox", { name: "Project" }),
+        "No project",
+      );
+      expect(screen.getByRole("dialog", { name: "Start an agent session" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("textbox", { name: "Folder" })).toHaveValue("/home/a/relay");
+      await user.click(within(dialog).getByRole("button", { name: "Start" }));
+      await waitFor(() => expect(useAgentSessionsStore.getState().recent).toHaveLength(1));
+      expect(useAgentSessionsStore.getState().recent[0].projectId).toBeNull();
     });
 
     it("says the plain title for a project that is gone and starts none without one", async () => {

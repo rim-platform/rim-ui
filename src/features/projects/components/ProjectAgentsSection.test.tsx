@@ -6,6 +6,10 @@ const requestMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
+vi.mock("../../agent/agentAvailability", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agent/agentAvailability")>()),
+  agentAvailable: () => true,
+}));
 vi.mock("../../agents/acp/agentRunner", () => ({
   allowAgentProgram: vi.fn(() => Promise.resolve(true)),
   forgetAgentProgram: vi.fn(() => Promise.resolve()),
