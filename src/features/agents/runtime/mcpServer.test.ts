@@ -28,9 +28,9 @@ let changes: { [K in keyof AgentChanges]: ReturnType<typeof vi.fn> };
 let plugins: { [K in keyof AgentPlugins]: ReturnType<typeof vi.fn> };
 let commands: { [K in keyof AgentCommands]: ReturnType<typeof vi.fn> };
 
-async function send(message: unknown) {
+async function send(message: unknown, agent: ConnectedAgent = AGENT) {
   const raw = typeof message === "string" ? message : JSON.stringify(message);
-  const answer = await answerMcpMessage(raw, AGENT, {
+  const answer = await answerMcpMessage(raw, agent, {
     reads: reads as unknown as AgentReads,
     changes: changes as unknown as AgentChanges,
     plugins: plugins as unknown as AgentPlugins,
@@ -256,6 +256,28 @@ describe("answerMcpMessage", () => {
       const { status, body } = await send(request("tools/call", params));
       expect(status).toBe(200);
       expect(body).toMatchObject({ id: 7, error: { code: -32602 } });
+    });
+
+    it("refuses a paused agent's call before the tool runs, and still lets it start and list", async () => {
+      const paused = { ...AGENT, paused: true };
+      const { status, body } = await send(
+        request("tools/call", { name: "rim_list_workspaces", arguments: {} }),
+        paused,
+      );
+      expect(status).toBe(200);
+      expect(body).toEqual({
+        jsonrpc: "2.0",
+        id: 7,
+        error: {
+          code: -32001,
+          message: "Claude Code is paused in RIM. Resume it in Settings › Agents.",
+        },
+      });
+      expect(reads.listWorkspaces).not.toHaveBeenCalled();
+      expect((await send(request("initialize", {}), paused)).body).toMatchObject({ result: {} });
+      expect((await send(request("tools/list"), paused)).body).toMatchObject({
+        result: { tools: expect.any(Array) },
+      });
     });
 
     it("hands the plugin tools what they were given", async () => {

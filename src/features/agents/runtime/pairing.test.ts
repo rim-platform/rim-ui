@@ -18,7 +18,7 @@ vi.mock("./agentCrypto", async (importOriginal) => {
 
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { randomToken, sha256Base64Url, sixDigitCode, type RandomFill } from "./agentCrypto";
-import { createPairing, mintAgent, type PendingView } from "./pairing";
+import { createPairing, mintAgent, mintToken, type PendingView } from "./pairing";
 
 const LIFETIME_MS = 120_000;
 const WAIT_MS = 10_000;
@@ -66,6 +66,14 @@ describe("agentCrypto", () => {
 
   it("hashes to the SHA-256 of the text, as unpadded base64url", async () => {
     expect(await sha256Base64Url("abc")).toBe("ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0");
+  });
+
+  it("mints the token and hash the desktop app's Rust tests check", async () => {
+    const counting: RandomFill = (target) => target.forEach((_, index) => (target[index] = index));
+    expect(await mintToken(counting)).toEqual({
+      token: "rimagent_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      tokenHash: "LUU-s97KKahoHixw7P-8mjKqPa7WpBgUUVS9JD6SNzY",
+    });
   });
 
   /** A random source giving these 32-bit values in turn. */

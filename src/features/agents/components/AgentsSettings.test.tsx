@@ -153,6 +153,10 @@ let saveFails: boolean;
 let afterSave: Status | null;
 /** Where the program lookup finds each name; a name left out is not found. */
 let paths: Record<string, string>;
+/** The token hash whose agent Claude Code's settings hold, or `null` for none. */
+let claudeEntry: string | null;
+/** What taking RIM out of Claude Code's settings fails with, or `null` when it works. */
+let claudeRemoveFails: string | null;
 const reset = vi.fn();
 
 function setCalls() {
@@ -189,25 +193,35 @@ describe("AgentsSettings", () => {
     saveFails = false;
     afterSave = null;
     paths = {};
+    claudeEntry = null;
+    claudeRemoveFails = null;
     installerCatalog.current = null;
-    invoke.mockImplementation((command: string, args?: { enabled?: boolean; names?: string[] }) => {
-      switch (command) {
-        case "agent_bridge_status":
-          return readFails ? Promise.reject("no state") : Promise.resolve(status);
-        case "agent_bridge_set_enabled": {
-          if (saveFails) return Promise.reject("disk full");
-          const enabled = args?.enabled ?? false;
-          status = afterSave ?? { enabled, listening: enabled, error: null, port: 47821 };
-          return Promise.resolve(status);
+    invoke.mockImplementation(
+      (command: string, args?: { enabled?: boolean; names?: string[]; tokenHash?: string }) => {
+        switch (command) {
+          case "agent_bridge_status":
+            return readFails ? Promise.reject("no state") : Promise.resolve(status);
+          case "agent_bridge_set_enabled": {
+            if (saveFails) return Promise.reject("disk full");
+            const enabled = args?.enabled ?? false;
+            status = afterSave ?? { enabled, listening: enabled, error: null, port: 47821 };
+            return Promise.resolve(status);
+          }
+          case "agent_runner_find":
+            return Promise.resolve((args?.names ?? []).map((name) => paths[name] ?? null));
+          case "agent_runner_forget":
+            return Promise.resolve(null);
+          case "claude_code_rim_entry_is":
+            return Promise.resolve(claudeEntry !== null && args?.tokenHash === claudeEntry);
+          case "claude_code_remove_rim":
+            return claudeRemoveFails === null
+              ? Promise.resolve(args?.tokenHash === claudeEntry)
+              : Promise.reject(claudeRemoveFails);
+          default:
+            return Promise.reject(new Error(`unexpected ${command}`));
         }
-        case "agent_runner_find":
-          return Promise.resolve((args?.names ?? []).map((name) => paths[name] ?? null));
-        case "agent_runner_forget":
-          return Promise.resolve(null);
-        default:
-          return Promise.reject(new Error(`unexpected ${command}`));
-      }
-    });
+      },
+    );
     useAgentSessionDisplayStore.setState({ showListContext: true, showCost: false });
     useConnectedAgentsStore.setState({ agents: [] });
     useAgentProgramsStore.setState({ profiles: [] });
@@ -762,6 +776,16 @@ describe("AgentsSettings", () => {
       expect(screen.queryByRole("button", START)).toBeNull();
     });
 
+    it("is disabled for a paused agent, saying why", async () => {
+      useConnectedAgentsStore.setState({ agents: [{ ...AGENT, paused: true }] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      paths = { "claude-agent-acp": "/usr/bin/claude-agent-acp" };
+      await renderedSwitch();
+      const start = await screen.findByRole("button", START);
+      expect(start).toBeDisabled();
+      expect(start).toHaveAccessibleDescription("Paused. Resume it to start a session.");
+    });
+
     it("is not offered while setup is not finished", async () => {
       useConnectedAgentsStore.setState({ agents: [{ ...AGENT, setupPending: true }] });
       useAgentProgramsStore.setState({ profiles: [PROFILE] });
@@ -787,6 +811,7 @@ describe("AgentsSettings", () => {
           "What it was given",
           "Its runs",
           "Sign in",
+          "Pause",
           "Rename…",
           "Edit program…",
           "Remove",
@@ -803,6 +828,7 @@ describe("AgentsSettings", () => {
       expect(await menuOf("Claude Code")).toEqual([
         "What it was given",
         "Its runs",
+        "Pause",
         "Rename…",
         "Edit program…",
         "Remove",
@@ -815,6 +841,7 @@ describe("AgentsSettings", () => {
       expect(await menuOf("Claude Code")).toEqual([
         "What it was given",
         "Its runs",
+        "Pause",
         "Rename…",
         "Disconnect",
       ]);
@@ -915,6 +942,100 @@ describe("AgentsSettings", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: /^Claude Code/ })).toHaveFocus(),
       );
+    });
+
+    it("pauses and resumes an agent from its menu, without asking", async () => {
+      useConnectedAgentsStore.setState({
+        agents: [{ ...AGENT, lastSeenAt: new Date().toISOString() }],
+      });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      expect(rows()[0]).toHaveTextContent("Last used");
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Pause" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(useConnectedAgentsStore.getState().agents[0].paused).toBe(true);
+      const status = within(rows()[0]).getByText("Paused");
+      expect(status).toHaveClass("text-rim-warm");
+      expect(rows()[0]).not.toHaveTextContent("Last used");
+      expect(await menuOf("Claude Code")).toEqual([
+        "What it was given",
+        "Its runs",
+        "Resume",
+        "Rename…",
+        "Disconnect",
+      ]);
+      await user.click(screen.getByRole("menuitem", { name: "Resume" }));
+      expect("paused" in useConnectedAgentsStore.getState().agents[0]).toBe(false);
+      expect(within(rows()[0]).queryByText("Paused")).toBeNull();
+      expect(rows()[0]).toHaveTextContent("Last used");
+      expect(useConnectedAgentsStore.getState().agents[0].tokenHash).toBe(AGENT.tokenHash);
+    });
+
+    it("says it also takes RIM out of Claude Code's settings, and does so after disconnecting", async () => {
+      claudeEntry = AGENT.tokenHash;
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+      const dialog = screen.getByRole("dialog", { name: "Disconnect Claude Code?" });
+      await waitFor(() =>
+        expect(dialog).toHaveTextContent(
+          "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it. This also removes RIM from Claude Code's settings (a backup is kept).",
+        ),
+      );
+      expect(invoke).not.toHaveBeenCalledWith("claude_code_remove_rim", expect.anything());
+      await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("claude_code_remove_rim", {
+          tokenHash: AGENT.tokenHash,
+        }),
+      );
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("leaves Claude Code's settings alone when they hold another agent's token", async () => {
+      claudeEntry = "hash-of-another-agent";
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentProgramsStore.setState({ profiles: [PROFILE] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+      const dialog = screen.getByRole("dialog", { name: "Remove Claude Code?" });
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("claude_code_rim_entry_is", {
+          tokenHash: AGENT.tokenHash,
+        }),
+      );
+      expect(dialog).not.toHaveTextContent("Claude Code's settings");
+      await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+      await waitFor(() => expect(useConnectedAgentsStore.getState().agents).toEqual([]));
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("agent_runner_forget", expect.anything()),
+      );
+      expect(invoke).not.toHaveBeenCalledWith("claude_code_remove_rim", expect.anything());
+    });
+
+    it("says why Claude Code's settings could not be changed, and keeps the agent disconnected", async () => {
+      claudeEntry = AGENT.tokenHash;
+      claudeRemoveFails = "RIM couldn't write /home/a/.claude.json. Nothing was changed.";
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      const user = userEvent.setup();
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+      const dialog = screen.getByRole("dialog", { name: "Disconnect Claude Code?" });
+      await waitFor(() => expect(dialog).toHaveTextContent("a backup is kept"));
+      await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "RIM couldn't write /home/a/.claude.json. Nothing was changed.",
+        ),
+      );
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
     });
 
     it("keeps the agent when disconnecting is cancelled", async () => {

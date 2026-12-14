@@ -37,6 +37,11 @@ export interface ConnectedAgent {
    * has made no authenticated request. Left out when not.
    */
   setupPending?: boolean;
+  /**
+   * Whether the person paused it: RIM refuses its requests and won't start its program, and
+   * keeps its token and grants. Left out when not.
+   */
+  paused?: boolean;
 }
 
 interface ConnectedAgentsState {
@@ -63,6 +68,10 @@ interface ConnectedAgentsState {
    * @returns The new plain token, or `null` when the agent is gone.
    */
   rotateToken: (id: string, minted?: MintedToken) => Promise<string | null>;
+  /** Pauses an agent: RIM refuses it until it is resumed. */
+  pause: (id: string) => void;
+  /** Resumes a paused agent. */
+  resume: (id: string) => void;
 }
 
 /** The least time between two stored `lastSeenAt` stamps of one agent, in milliseconds. */
@@ -75,7 +84,7 @@ const STORE_VERSION = 1;
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
  * existed gets none, a missing `pluginApprovals` becomes none, a `projectId` that is not a
  * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped, and
- * `setupPending` is kept only when it is `true`.
+ * `setupPending` and `paused` are kept only when they are `true`.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -85,11 +94,12 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
     agents: agents.map(
-      ({ lastSeenAt, setupPending, ...agent }) =>
+      ({ lastSeenAt, setupPending, paused, ...agent }) =>
         ({
           ...agent,
           ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
           ...(setupPending === true ? { setupPending } : {}),
+          ...(paused === true ? { paused } : {}),
           pluginApprovals: agent.pluginApprovals ?? {},
           commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
           projectId:
@@ -173,6 +183,20 @@ export const useConnectedAgentsStore = create<ConnectedAgentsState>()(
         }));
         return token;
       },
+      pause: (id) =>
+        set((state) => ({
+          agents: state.agents.map((agent) =>
+            agent.id === id ? { ...agent, paused: true } : agent,
+          ),
+        })),
+      resume: (id) =>
+        set((state) => ({
+          agents: state.agents.map((agent) => {
+            if (agent.id !== id) return agent;
+            const { paused: _ended, ...rest } = agent;
+            return rest;
+          }),
+        })),
     }),
     {
       name: "rim-connected-agents",

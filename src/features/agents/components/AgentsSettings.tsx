@@ -17,7 +17,11 @@ import {
   type AgentBridgeStatus,
 } from "../api/agentBridge";
 import { disconnectAgent } from "../acp/agentPrograms";
-import { DESKTOP_ONLY_MESSAGE } from "../acp/agentRunner";
+import {
+  claudeCodeRemoveRim,
+  claudeCodeRimEntryIs,
+  DESKTOP_ONLY_MESSAGE,
+} from "../acp/agentRunner";
 import { CloudAgentsSection } from "../cloud/CloudAgentsSection";
 import { agentRows, type AgentRow as AgentRowData } from "../runtime/agentRows";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
@@ -48,6 +52,13 @@ import { useStatuses } from "./sessions/useSessionStatuses";
 /** What an agent's model provider gets, said under Connection details. */
 const PROVIDER_NOTE =
   "An agent runs on your computer with its own model provider. What it reads goes to that provider, and RIM can't see or limit where it goes after that.";
+
+/** What removing an agent adds when RIM also takes itself out of Claude Code's settings. */
+const CLAUDE_CODE_REMOVAL_NOTE =
+  "This also removes RIM from Claude Code's settings (a backup is kept).";
+
+/** What removing says when Claude Code's settings could not be changed, without a reason. */
+const CLAUDE_CODE_REMOVAL_FAILED = "RIM couldn't take itself out of Claude Code's settings.";
 
 /** What every visit to the page says about where what an agent reads goes. */
 const READS_NOTE = "Agents read only what you choose. What they read goes to their model provider.";
@@ -205,6 +216,21 @@ interface Removing {
   program: boolean;
   /** Whether its setup was never finished, so it never reached RIM. */
   pending: boolean;
+  /** The hash of its agent's token, `null` without an agent. */
+  tokenHash: string | null;
+}
+
+/**
+ * Takes RIM out of Claude Code's settings when they still hold the token of the agent with
+ * `tokenHash`, and says so when that fails.
+ */
+function removeFromClaudeCode(tokenHash: string): void {
+  claudeCodeRemoveRim(tokenHash).catch((error: unknown) => {
+    logger.warn("[RIM:agents] could not take RIM out of Claude Code's settings");
+    toast.error(
+      error instanceof Error && error.message !== "" ? error.message : CLAUDE_CODE_REMOVAL_FAILED,
+    );
+  });
 }
 
 /** The Agents tab of the settings: one list of agents, adding one, and More. */
@@ -245,6 +271,9 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
   const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const [removing, setRemoving] = useState<Removing | null>(null);
+  // The token hash whose agent's entry Claude Code's settings were last found to hold.
+  const [claudeEntryOf, setClaudeEntryOf] = useState<string | null>(null);
+  const claudeEntry = claudeEntryOf !== null && removing?.tokenHash === claudeEntryOf;
   const [renaming, setRenaming] = useState<AgentRowData | null>(null);
   const [choosing, setChoosing] = useState<ConnectedAgent | null>(null);
   const [choosingPlugins, setChoosingPlugins] = useState<ConnectedAgent | null>(null);
@@ -290,6 +319,23 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       live = false;
     };
   }, [desktop]);
+
+  // Looks whether Claude Code's settings hold the token of the agent about to be removed.
+  const removingHash = desktop ? (removing?.tokenHash ?? null) : null;
+  useEffect(() => {
+    if (removingHash === null) return;
+    let live = true;
+    claudeCodeRimEntryIs(removingHash)
+      .then((found) => {
+        if (live) setClaudeEntryOf(found ? removingHash : null);
+      })
+      .catch(() => {
+        logger.warn("[RIM:agents] could not look at Claude Code's settings");
+      });
+    return () => {
+      live = false;
+    };
+  }, [removingHash]);
 
   // Opens what a command asked for: one agent's dialog, the whole record or every run.
   useEffect(() => {
@@ -354,6 +400,7 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
         name: row.agent?.name ?? row.profile?.name ?? "",
         program: row.profile !== null,
         pending: row.agent?.setupPending === true,
+        tokenHash: row.agent?.tokenHash ?? null,
       });
     },
     rename: setRenaming,
@@ -531,18 +578,20 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       {removing && (
         <ConfirmActionDialog
           title={`${removing.program || removing.pending ? "Remove" : "Disconnect"} ${showInvisibleCharacters(removing.name)}?`}
-          description={
+          description={`${
             removing.pending
               ? "Its token stops working."
               : removing.program
                 ? "RIM won't start it any more, and disconnects the agent it made for it. What the agent has already read stays with it."
                 : "It will not be able to reach RIM any more. It keeps nothing RIM can take back: what it has already read stays with it."
-          }
+          }${claudeEntry ? ` ${CLAUDE_CODE_REMOVAL_NOTE}` : ""}`}
           confirmLabel={removing.program || removing.pending ? "Remove" : "Disconnect"}
           danger
           onConfirm={() => {
+            const cleanUp = claudeEntry ? removing.tokenHash : null;
             void disconnectAgent(removing.agentId).then((forgotten) => {
               if (!forgotten) toast.error(FORGET_FAILED);
+              if (cleanUp !== null) removeFromClaudeCode(cleanUp);
             });
             setRemoving(null);
             // The row that opened the dialog goes with the agent: focus moves to the first
@@ -566,5 +615,11 @@ function removingOf(agent: ConnectedAgent): Removing {
   const program = useAgentProgramsStore
     .getState()
     .profiles.some((profile) => profile.agentId === agent.id);
-  return { agentId: agent.id, name: agent.name, program, pending: agent.setupPending === true };
+  return {
+    agentId: agent.id,
+    name: agent.name,
+    program,
+    pending: agent.setupPending === true,
+    tokenHash: agent.tokenHash,
+  };
 }

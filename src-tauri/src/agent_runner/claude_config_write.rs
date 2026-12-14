@@ -2,14 +2,17 @@
 //! bridge's address and an agent's token. Only `mcpServers.rim` changes; every other key and
 //! server keeps its value. The old file is kept as `<file>.rim-backup`, and both files are
 //! written to a temporary file in the same folder and renamed into place, readable only by
-//! their owner. Neither the token nor the file's content is logged.
+//! their owner. Neither the token nor the file's content is logged. Taking RIM out again removes
+//! only a `rim` server whose token is the one of the agent being removed, the same way.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::Serialize;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use super::claude_settings::{config_dir_from_env, global_settings_path, is_bridge, MAX_FILE};
 
@@ -334,6 +337,74 @@ pub(crate) fn write_rim_entry(
         config_path: shown.to_string(),
         backup_path: backup,
     })
+}
+
+/// The hash RIM keeps of an agent token: the SHA-256 of its UTF-8 bytes, in unpadded base64url.
+pub(crate) fn hash_token(token: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(token.as_bytes()))
+}
+
+/// Whether `settings` has a `rim` server whose `Authorization` header sends a bearer token that
+/// hashes to `token_hash`.
+fn rim_entry_matches(settings: &Map<String, Value>, token_hash: &str) -> bool {
+    settings
+        .get("mcpServers")
+        .and_then(Value::as_object)
+        .and_then(|servers| servers.get(SERVER_NAME))
+        .and_then(|entry| entry.get("headers"))
+        .and_then(|headers| headers.get("Authorization"))
+        .and_then(Value::as_str)
+        .and_then(|header| header.strip_prefix("Bearer "))
+        .is_some_and(|token| !token_hash.is_empty() && hash_token(token) == token_hash)
+}
+
+/// Whether the settings file at `path` has a `rim` server with the token that hashes to
+/// `token_hash`. A file that is missing or can't be read as a JSON object has none.
+pub(crate) fn rim_entry_is(path: &Path, token_hash: &str) -> bool {
+    match read_existing(path) {
+        Ok(Some(bytes)) => {
+            parse_object(&bytes).is_some_and(|settings| rim_entry_matches(&settings, token_hash))
+        }
+        _ => false,
+    }
+}
+
+/// Removes `mcpServers.rim` from the settings file at `path` when its token hashes to
+/// `token_hash`, and `mcpServers` with it when no other server is left, keeping every other key.
+/// The old file is first copied to its backup. Returns whether the server was removed: `false`,
+/// with nothing changed, when the file or the server is missing or the server sends another
+/// token.
+///
+/// # Errors
+///
+/// A sentence for the page, and the file left as it was, when it cannot be read, is not a JSON
+/// object or cannot be written.
+pub(crate) fn remove_rim_entry(path: &Path, token_hash: &str) -> Result<bool, String> {
+    let shown = path.display();
+    let Some(original) = read_existing(path)? else {
+        return Ok(false);
+    };
+    let mut settings = parse_object(&original)
+        .ok_or_else(|| format!("{shown} isn't valid JSON, so RIM won't change it."))?;
+    if !rim_entry_matches(&settings, token_hash) {
+        return Ok(false);
+    }
+    let Some(Value::Object(servers)) = settings.get_mut("mcpServers") else {
+        return Ok(false);
+    };
+    servers.remove(SERVER_NAME);
+    if servers.is_empty() {
+        settings.remove("mcpServers");
+    }
+    let updated =
+        serde_json::to_vec_pretty(&settings).map_err(|_| format!("RIM couldn't write {shown}."))?;
+    let meta = fs::metadata(path).ok();
+    let mode = private_mode(meta.as_ref());
+    write_atomic(&backup_path_of(path), &original, mode)
+        .map_err(|_| format!("RIM couldn't keep a copy of {shown}, so it didn't change it."))?;
+    write_atomic(path, &updated, mode)
+        .map_err(|_| format!("RIM couldn't write {shown}. Nothing was changed."))?;
+    Ok(true)
 }
 
 /// The confirmation's title, message and button for adding or, with `replace`, updating the
@@ -713,6 +784,150 @@ mod tests {
         }
         let long = format!("rimagent_{}", "a".repeat(MAX_TOKEN));
         assert!(check_entry(URL, &long, PORT).is_err());
+    }
+
+    /// A token `mintToken` makes from the bytes 0 to 31, and its hash; the TypeScript tests of
+    /// `mintToken` check the same pair.
+    const VECTOR_TOKEN: &str = "rimagent_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    const VECTOR_HASH: &str = "LUU-s97KKahoHixw7P-8mjKqPa7WpBgUUVS9JD6SNzY";
+
+    #[test]
+    fn hashes_a_token_as_the_app_does() {
+        assert_eq!(hash_token(VECTOR_TOKEN), VECTOR_HASH);
+        assert_eq!(
+            hash_token("abc"),
+            "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+        );
+    }
+
+    #[test]
+    fn removes_the_rim_server_with_the_agents_token_and_keeps_a_backup() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(".claude.json");
+        let original = serde_json::to_vec_pretty(&json!({
+            "userID": "abc",
+            "mcpServers": {
+                "rim": rim_server(VECTOR_TOKEN),
+                "github": { "type": "http", "url": "https://example.com/mcp" }
+            }
+        }))
+        .unwrap();
+        fs::write(&path, &original).unwrap();
+        #[cfg(unix)]
+        set_mode(&path, 0o644);
+
+        assert!(rim_entry_is(&path, VECTOR_HASH));
+        assert!(remove_rim_entry(&path, VECTOR_HASH).unwrap());
+        assert_eq!(
+            read_json(&path),
+            json!({
+                "userID": "abc",
+                "mcpServers": { "github": { "type": "http", "url": "https://example.com/mcp" } }
+            })
+        );
+        let backup = backup_path_of(&path);
+        assert_eq!(fs::read(&backup).unwrap(), original);
+        assert_eq!(
+            names_in(home.path()),
+            vec![
+                ".claude.json".to_owned(),
+                ".claude.json.rim-backup".to_owned()
+            ]
+        );
+        #[cfg(unix)]
+        {
+            assert_eq!(mode_of(&path), 0o600);
+            assert_eq!(mode_of(&backup), 0o600);
+        }
+        assert!(!rim_entry_is(&path, VECTOR_HASH));
+        assert!(!remove_rim_entry(&path, VECTOR_HASH).unwrap());
+    }
+
+    #[test]
+    fn removes_mcp_servers_when_rim_was_the_only_one() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(".claude.json");
+        fs::write(
+            &path,
+            json!({ "userID": "abc", "mcpServers": { "rim": rim_server(VECTOR_TOKEN) } })
+                .to_string(),
+        )
+        .unwrap();
+        assert!(remove_rim_entry(&path, VECTOR_HASH).unwrap());
+        assert_eq!(read_json(&path), json!({ "userID": "abc" }));
+    }
+
+    #[test]
+    fn leaves_a_rim_server_with_another_token_or_shape_alone() {
+        for settings in [
+            json!({ "mcpServers": { "rim": rim_server(OTHER_TOKEN) } }),
+            json!({ "mcpServers": { "rim": { "command": "x" } } }),
+            json!({ "mcpServers": { "rim": { "headers": { "Authorization": VECTOR_TOKEN } } } }),
+            json!({ "mcpServers": { "other": rim_server(VECTOR_TOKEN) } }),
+            json!({ "mcpServers": [] }),
+            json!({ "userID": "abc" }),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join(".claude.json");
+            let text = settings.to_string();
+            fs::write(&path, &text).unwrap();
+            assert!(!rim_entry_is(&path, VECTOR_HASH), "{text}");
+            assert!(!remove_rim_entry(&path, VECTOR_HASH).unwrap(), "{text}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+            assert_eq!(names_in(home.path()), vec![".claude.json".to_owned()]);
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(".claude.json");
+        let text = json!({ "mcpServers": { "rim": rim_server(VECTOR_TOKEN) } }).to_string();
+        fs::write(&path, &text).unwrap();
+        assert!(!rim_entry_is(&path, ""));
+        assert!(!remove_rim_entry(&path, "").unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn removing_from_a_missing_file_changes_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(".claude.json");
+        assert!(!rim_entry_is(&path, VECTOR_HASH));
+        assert!(!remove_rim_entry(&path, VECTOR_HASH).unwrap());
+        assert!(names_in(home.path()).is_empty());
+    }
+
+    #[test]
+    fn removing_refuses_a_file_that_is_not_a_json_object() {
+        for text in ["{\"mcpServers\": ", "[1, 2]", ""] {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join(".claude.json");
+            fs::write(&path, text).unwrap();
+            assert!(!rim_entry_is(&path, VECTOR_HASH));
+            let error = remove_rim_entry(&path, VECTOR_HASH).unwrap_err();
+            assert!(error.contains("isn't valid JSON"), "{error}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+            assert_eq!(names_in(home.path()), vec![".claude.json".to_owned()]);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removing_refuses_a_settings_file_that_is_a_link() {
+        let home = tempfile::tempdir().unwrap();
+        let real = home.path().join("real.json");
+        let text = json!({ "mcpServers": { "rim": rim_server(VECTOR_TOKEN) } }).to_string();
+        fs::write(&real, &text).unwrap();
+        let path = home.path().join(".claude.json");
+        std::os::unix::fs::symlink(&real, &path).unwrap();
+        assert!(!rim_entry_is(&path, VECTOR_HASH));
+        assert!(remove_rim_entry(&path, VECTOR_HASH).is_err());
+        assert_eq!(fs::read_to_string(&real).unwrap(), text);
+        assert!(fs::symlink_metadata(&path)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            names_in(home.path()),
+            vec![".claude.json".to_owned(), "real.json".to_owned()]
+        );
     }
 
     #[test]

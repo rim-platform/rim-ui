@@ -315,6 +315,8 @@ pub fn run() {
             agent_runner::claude_code_rim_servers,
             agent_runner::claude_code_probe,
             agent_runner::claude_code_add_rim,
+            agent_runner::claude_code_rim_entry_is,
+            agent_runner::claude_code_remove_rim,
             agent_installer::agent_installer_catalog,
             agent_installer::agent_installer_install,
             agent_installer::agent_installer_remove,

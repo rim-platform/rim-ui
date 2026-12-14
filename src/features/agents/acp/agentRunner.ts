@@ -273,3 +273,25 @@ export function claudeCodeAddRim(
 ): Promise<ClaudeCodeWrite> {
   return call("claude_code_add_rim", { url, token, replace });
 }
+
+/**
+ * Whether Claude Code's settings file has a `rim` server with the token of the agent whose token
+ * hash is `tokenHash`. A missing or unreadable file has none.
+ *
+ * @param tokenHash - The hash RIM keeps of the agent's token.
+ */
+export function claudeCodeRimEntryIs(tokenHash: string): Promise<boolean> {
+  return call("claude_code_rim_entry_is", { tokenHash });
+}
+
+/**
+ * Removes the `rim` server from Claude Code's settings file when it sends the token of the agent
+ * whose token hash is `tokenHash`, keeping a copy of the old file.
+ *
+ * @param tokenHash - The hash RIM keeps of the agent's token.
+ * @returns Whether it was removed; `false` when the file or the server is missing or it sends
+ *   another token.
+ */
+export function claudeCodeRemoveRim(tokenHash: string): Promise<boolean> {
+  return call("claude_code_remove_rim", { tokenHash });
+}
