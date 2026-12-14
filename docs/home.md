@@ -9,7 +9,7 @@ follows are in rim-server's `docs/home-layout.md`; this page is how the app uses
 1. Open **Home**, the house at the top of the workspace rail.
 2. Choose **Edit Home**.
 3. **Add a box**, such as a channel you watch, your direct messages, or buttons for the commands
-   you run most. A Channel or Quick actions box asks for its settings first.
+   you run most. A Channel, Project or Quick actions box asks for its settings first.
 4. Drag a box by its header to put it in order, or use its **⋯** menu: **Move up** and **Move
    down**. **Make full** and **Make half** set how wide each one is.
 5. Choose **Done**. Your other devices show the same Home.
@@ -29,6 +29,7 @@ nothing read.
 | Agent sessions | The agents RIM started on this device, running ones first, with New session and All sessions | the desktop app |
 | Direct messages | Your latest direct messages and groups, 3, 5 or 10, with their unread counts | everywhere |
 | Channel | The latest 3, 5 or 10 messages of one channel you pick | everywhere |
+| Project | One project: its brief or note, and what is new | everywhere; New session in the desktop app |
 | Quick actions | 1 to 6 buttons, each running a command you chose | where the command runs |
 
 ### Getting started
@@ -53,7 +54,7 @@ box** puts it back. A layout you saved before this box existed is left as it is.
 **Add a box** doesn't list a box the device can't run: the web app leaves out Your agents' runs
 and Agent sessions. A saved layout that already holds one still shows it, with its reason.
 
-Channel and Quick actions can be on Home more than once, each with its own settings; the other
+Channel, Project and Quick actions can be on Home more than once, each with its own settings; the other
 boxes once.
 
 ### Channel
@@ -76,20 +77,44 @@ which takes the box off Home on every device.
 The latest conversations of the direct messages list, from what that list already loads, each
 with its unread count. A row opens its conversation; nothing is marked read.
 
+### Project
+
+A project box is named after its project and shows, in one line, the brief the project's agent
+gave today, as plain text, or else the headline of the newest handoff note (Next, else Open, else
+Done), or "No brief or note yet." Under it come what is new in the project's channels, such as "2
+mentions, 22 new messages", or "Nothing new", and the buttons: **Read brief** when the project
+keeps a brief, otherwise **Open project**, which open the project's page, and **New session** in
+the desktop app, which starts one in the project. A chip in the header says what needs you:
+**Needs you** when a session of the project waits for an answer, **Working** while a session
+runs a turn or a brief is being made, and **Brief ready** for a brief you have not yet seen on
+the project's page. A full-width box shows the brief's start and the note, with the fields that
+have text, side by side.
+
+Showing a project box marks nothing read and reads no messages for an agent. A project is kept on
+one device, so the layout holds only which project a box shows, never its name, channels or text.
+On a device without the project the box is one line, "This project isn't on this device.", with
+**Don't show on this device**, which hides it there only, and **Remove**, which takes it off Home
+on every device. Deleting a project takes its boxes off Home. A project can be on Home more than
+once, and the box asks which project when you add it, or offers **New project…** when this device
+has none.
+
 ### Quick actions
 
 Each button runs its command as a click in the command palette does: a command that asks for
 confirmation still asks, and its outcome shows as it would from the palette. The commands offered
 are those a key can be bound to, with optional arguments as for a personal keybind: a server
-command's in the same fields as Settings > Keybinds, with a required one left empty asked for when
-the button is pressed, and a plugin command's, or saved arguments the fields cannot show, as a
-JSON object of at most 4096 bytes. Saved arguments are used as given, as a keybind's are. Edit Home is never one of them. A command not offered on this device,
-such as one of a plugin that isn't installed here or one that needs the desktop app, is a
-disabled button with the reason beneath it.
+command's in the same fields as Settings > Keyboard & shortcuts, with a required one left empty
+asked for when the button is pressed, and a plugin command's, or saved arguments the fields cannot
+show, as a JSON object of at most 4096 bytes. Saved arguments are used as given, as a keybind's are.
+Edit Home is never one of them. A command not offered on this device, such as one of a plugin that
+isn't installed here or one that needs the desktop app, is a disabled button with the reason beneath
+it.
 
-Until you change it, Home shows today's default: Waiting for you, Mentions and replies, Unread,
-Your agents' runs where agents are connected, and Agent sessions in the desktop app. The default comes from the app and is not
-saved: opening Home saves nothing, and your first Done is what saves a layout to your account.
+Until you change it, Home shows the default layout, in this order: Getting started (full width),
+then Waiting for you, Mentions and replies and Unread, then Your agents' runs where agents are
+connected and Agent sessions in the desktop app (each half width). The default comes from the app
+and is not saved: opening Home saves nothing, and your first Done is what saves a layout to your
+account.
 
 The workspace filter above the boxes still limits every box to one workspace while Home is open.
 
@@ -112,7 +137,7 @@ Edit Home, on Home or in the command palette, turns each box into one you can ch
 - **Remove**, also its own ✕ on each box, takes it off Home. A box this device can't run asks
   first, since it is removed from every device.
 - **Add a box** lists the boxes that can be added: a panel beside the boxes, or a sheet in a
-  narrow window. Adding a Channel or Quick actions box opens its settings first, and Cancel
+  narrow window. Adding a Channel, Project or Quick actions box opens its settings first, and Cancel
   there adds nothing.
 - **Done** saves, **Cancel** drops the changes, and **Escape** is Cancel, asking first when
   something changed. **Reset to default** asks first, then deletes your saved layout, so every

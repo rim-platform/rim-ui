@@ -1,6 +1,6 @@
 //! Talking to another server directly, from the desktop: a host when the relay is unreachable,
-//! or a new relay while switching to it. Each server gets its own cookie jar here, so its
-//! session never reaches the webview and the webview's own session stays with its relay.
+//! or a new relay while switching to it. Each server gets its own cookie jar here, apart from
+//! the jar of the app's own server (`home`), so its session never reaches the webview.
 //!
 //! The webview checks everything a server signs; this module only carries bytes: the discovery
 //! document, GraphQL requests with the server's session cookie and CSRF header, and a
@@ -31,8 +31,8 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const DISCOVERY_MAX_BYTES: usize = 64 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
-const CSRF_COOKIE: &str = "rim_csrf";
-const CSRF_HEADER: &str = "x-csrf-token";
+pub(super) const CSRF_COOKIE: &str = "rim_csrf";
+pub(super) const CSRF_HEADER: &str = "x-csrf-token";
 
 /// Why a direct request failed.
 #[derive(Debug, thiserror::Error)]
@@ -79,13 +79,153 @@ struct Session {
 pub(crate) struct DirectState {
     sessions: Mutex<HashMap<String, Session>>,
     discovered: Mutex<HashSet<String>>,
-    sockets: Mutex<HashMap<u64, mpsc::UnboundedSender<Outgoing>>>,
-    next_socket: AtomicU64,
+    sockets: Sockets,
 }
 
 enum Outgoing {
     Text(String),
     Close(u16, String),
+}
+
+/// WebSockets the Tauri side holds for the webview, by id: each pumps frames between the
+/// server and the webview's event channel until either side closes it.
+#[derive(Default)]
+pub(super) struct Sockets {
+    open: Mutex<HashMap<u64, mpsc::UnboundedSender<Outgoing>>>,
+    next: AtomicU64,
+}
+
+impl Sockets {
+    /// Open a WebSocket to `url` in `protocol`, with `cookies` as its `Cookie` header when
+    /// given. Events arrive on `on_event`, `Open` first; the id names the socket to send on and
+    /// close.
+    ///
+    /// # Errors
+    ///
+    /// [`DirectError::Invalid`] for a malformed URL or header, [`DirectError::Unreachable`]
+    /// when the upgrade fails.
+    pub(super) async fn open(
+        &self,
+        url: &str,
+        protocol: &str,
+        cookies: Option<String>,
+        on_event: impl Fn(SocketEvent) + Send + 'static,
+    ) -> Result<u64> {
+        let mut request = url
+            .into_client_request()
+            .map_err(|e| DirectError::Invalid(e.to_string()))?;
+        let headers = request.headers_mut();
+        let header = |text: &str| {
+            HeaderValue::from_str(text)
+                .map_err(|_| DirectError::Invalid("a header is malformed".into()))
+        };
+        headers.insert("Sec-WebSocket-Protocol", header(protocol)?);
+        if let Some(cookies) = cookies {
+            headers.insert("Cookie", header(&cookies)?);
+        }
+        let (stream, response) = tokio_tungstenite::connect_async(request)
+            .await
+            .map_err(|e| DirectError::Unreachable(e.to_string()))?;
+        let chosen = response
+            .headers()
+            .get("Sec-WebSocket-Protocol")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_string();
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let (tx, mut rx) = mpsc::unbounded_channel::<Outgoing>();
+        self.open
+            .lock()
+            .map_err(|_| DirectError::Invalid("sockets are unavailable".into()))?
+            .insert(id, tx);
+        on_event(SocketEvent::Open { protocol: chosen });
+
+        let (mut sink, mut source) = stream.split();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::select! {
+                    outgoing = rx.recv() => match outgoing {
+                        Some(Outgoing::Text(text)) => {
+                            if let Err(e) = sink.send(Message::text(text)).await {
+                                on_event(SocketEvent::Error { message: e.to_string() });
+                                break;
+                            }
+                        }
+                        Some(Outgoing::Close(code, reason)) => {
+                            let frame = CloseFrame { code: CloseCode::from(code), reason: reason.into() };
+                            let _ = sink.send(Message::Close(Some(frame))).await;
+                        }
+                        None => {
+                            let _ = sink.close().await;
+                            break;
+                        }
+                    },
+                    incoming = source.next() => match incoming {
+                        Some(Ok(Message::Text(text))) => {
+                            on_event(SocketEvent::Message { data: text.to_string() });
+                        }
+                        Some(Ok(Message::Close(frame))) => {
+                            let (code, reason) = frame
+                                .map(|f| (u16::from(f.code), f.reason.to_string()))
+                                .unwrap_or((1005, String::new()));
+                            on_event(SocketEvent::Close { code, reason });
+                            return;
+                        }
+                        Some(Ok(_)) => {}
+                        Some(Err(e)) => {
+                            on_event(SocketEvent::Error { message: e.to_string() });
+                            break;
+                        }
+                        None => break,
+                    },
+                }
+            }
+            on_event(SocketEvent::Close {
+                code: 1006,
+                reason: String::new(),
+            });
+        });
+        Ok(id)
+    }
+
+    /// Send a text frame on socket `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`DirectError::Invalid`] when the socket is closed.
+    pub(super) fn send(&self, id: u64, data: String) -> Result<()> {
+        let open = self
+            .open
+            .lock()
+            .map_err(|_| DirectError::Invalid("sockets are unavailable".into()))?;
+        let socket = open
+            .get(&id)
+            .ok_or_else(|| DirectError::Invalid("that socket is closed".into()))?;
+        socket
+            .send(Outgoing::Text(data))
+            .map_err(|_| DirectError::Invalid("that socket is closed".into()))
+    }
+
+    /// Close socket `id` with `code` (1000 when absent) and `reason`; a closed socket is left
+    /// as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`DirectError::Invalid`] when the socket table is unavailable.
+    pub(super) fn close(&self, id: u64, code: Option<u16>, reason: Option<String>) -> Result<()> {
+        let socket = self
+            .open
+            .lock()
+            .map_err(|_| DirectError::Invalid("sockets are unavailable".into()))?
+            .remove(&id);
+        if let Some(socket) = socket {
+            let _ = socket.send(Outgoing::Close(
+                code.unwrap_or(1000),
+                reason.unwrap_or_default(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// A server's answer to a direct request.
@@ -174,33 +314,100 @@ fn checked_endpoint(
     Ok(parsed.to_string())
 }
 
-/// The `name=value` a `Set-Cookie` field sets, or `None` with its value when it removes it.
-pub(crate) fn parse_set_cookie(field: &str) -> Option<(String, Option<String>)> {
+/// One `Set-Cookie` field as read: the cookie's name, its value (`None` when the field removes
+/// the cookie), and when it expires in Unix seconds (`None` for a cookie that ends with the
+/// session).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SetCookie {
+    pub(super) name: String,
+    pub(super) value: Option<String>,
+    pub(super) expires_at: Option<i64>,
+}
+
+/// An HTTP date as `Expires` writes it (`Wed, 21 Oct 2026 07:28:00 GMT`, or with dashes in the
+/// date), in Unix seconds.
+fn http_date(text: &str) -> Option<i64> {
+    let text = text.trim();
+    chrono::DateTime::parse_from_rfc2822(text)
+        .or_else(|_| chrono::DateTime::parse_from_rfc2822(&text.replace('-', " ")))
+        .ok()
+        .map(|date| date.timestamp())
+}
+
+/// Read a `Set-Cookie` field at `now` (Unix seconds). `Max-Age` wins over `Expires`; either
+/// one at or before `now` removes the cookie, and an empty value does too.
+pub(super) fn read_set_cookie(field: &str, now: i64) -> Option<SetCookie> {
     let mut parts = field.split(';');
     let (name, value) = parts.next()?.trim().split_once('=')?;
     let name = name.trim();
     if name.is_empty() {
         return None;
     }
-    let expired = parts.any(|attr| {
-        let attr = attr.trim().to_ascii_lowercase();
-        attr == "max-age=0" || attr.starts_with("max-age=-")
-    });
+    let mut max_age = None;
+    let mut expires = None;
+    for attr in parts {
+        let Some((key, val)) = attr.trim().split_once('=') else {
+            continue;
+        };
+        match key.trim().to_ascii_lowercase().as_str() {
+            "max-age" => {
+                if let Ok(seconds) = val.trim().parse::<i64>() {
+                    max_age = Some(seconds);
+                }
+            }
+            "expires" => expires = http_date(val),
+            _ => {}
+        }
+    }
+    let expires_at = match max_age {
+        Some(seconds) if seconds <= 0 => Some(i64::MIN),
+        Some(seconds) => Some(now.saturating_add(seconds)),
+        None => expires,
+    };
+    let expired = expires_at.is_some_and(|at| at <= now);
     let value = value.trim().trim_matches('"');
-    Some((
-        name.to_string(),
-        (!expired && !value.is_empty()).then(|| value.to_string()),
-    ))
+    Some(SetCookie {
+        name: name.to_string(),
+        value: (!expired && !value.is_empty()).then(|| value.to_string()),
+        expires_at: expires_at.filter(|_| !expired),
+    })
 }
 
-fn cookie_header(cookies: &BTreeMap<String, String>) -> Option<String> {
-    (!cookies.is_empty()).then(|| {
-        cookies
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join("; ")
-    })
+/// The current time in Unix seconds.
+pub(super) fn unix_now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+/// The `name=value` a `Set-Cookie` field sets, or `None` with its value when it removes it.
+pub(crate) fn parse_set_cookie(field: &str) -> Option<(String, Option<String>)> {
+    read_set_cookie(field, unix_now()).map(|cookie| (cookie.name, cookie.value))
+}
+
+/// A `Cookie` header of `pairs`, or `None` when there are none.
+pub(super) fn cookie_header<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<String> {
+    let joined = pairs
+        .into_iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    (!joined.is_empty()).then_some(joined)
+}
+
+/// The `Set-Cookie` fields of `response`.
+pub(super) fn set_cookie_fields(response: &reqwest::Response) -> Vec<String> {
+    response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok().map(str::to_string))
+        .collect()
+}
+
+/// The `(name, value)` pairs of a cookie map.
+fn jar_pairs(cookies: &BTreeMap<String, String>) -> impl Iterator<Item = (&str, &str)> {
+    cookies.iter().map(|(k, v)| (k.as_str(), v.as_str()))
 }
 
 impl DirectState {
@@ -261,7 +468,12 @@ pub async fn relay_direct_discovery(
     Ok(document)
 }
 
-async fn read_capped(response: reqwest::Response, max: usize) -> Result<Vec<u8>> {
+/// The body of `response`, refused past `max` bytes without reading further.
+///
+/// # Errors
+///
+/// [`DirectError::Invalid`] past `max`, [`DirectError::Unreachable`] when the body breaks off.
+pub(super) async fn read_capped(response: reqwest::Response, max: usize) -> Result<Vec<u8>> {
     let mut body = Vec::new();
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
@@ -328,7 +540,7 @@ pub async fn relay_direct_graphql(
         .post(&session.graphql)
         .header(CONTENT_TYPE, "application/json")
         .body(body);
-    if let Some(cookies) = cookie_header(&session.cookies) {
+    if let Some(cookies) = cookie_header(jar_pairs(&session.cookies)) {
         request = request.header(COOKIE, cookies);
     }
     if let Some(csrf) = session.cookies.get(CSRF_COOKIE) {
@@ -338,13 +550,7 @@ pub async fn relay_direct_graphql(
         .send()
         .await
         .map_err(|e| DirectError::Unreachable(e.to_string()))?;
-    let set: Vec<String> = response
-        .headers()
-        .get_all(SET_COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok().map(str::to_string))
-        .collect();
-    state.take_cookies(&server_id, set);
+    state.take_cookies(&server_id, set_cookie_fields(&response));
     let status = response.status().as_u16();
     let content_type = response
         .headers()
@@ -369,84 +575,17 @@ pub async fn relay_direct_socket_open(
     on_event: Channel<SocketEvent>,
 ) -> Result<u64> {
     let session = state.session(&server_id)?;
-    let mut request = session
-        .websocket
-        .as_str()
-        .into_client_request()
-        .map_err(|e| DirectError::Invalid(e.to_string()))?;
-    let headers = request.headers_mut();
-    let header = |text: &str| {
-        HeaderValue::from_str(text)
-            .map_err(|_| DirectError::Invalid("a header is malformed".into()))
-    };
-    headers.insert("Sec-WebSocket-Protocol", header(&protocol)?);
-    if let Some(cookies) = cookie_header(&session.cookies) {
-        headers.insert("Cookie", header(&cookies)?);
-    }
-    let (stream, response) = tokio_tungstenite::connect_async(request)
-        .await
-        .map_err(|e| DirectError::Unreachable(e.to_string()))?;
-    let chosen = response
-        .headers()
-        .get("Sec-WebSocket-Protocol")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
-    let id = state.next_socket.fetch_add(1, Ordering::Relaxed) + 1;
-    let (tx, mut rx) = mpsc::unbounded_channel::<Outgoing>();
     state
         .sockets
-        .lock()
-        .map_err(|_| DirectError::Invalid("direct sockets are unavailable".into()))?
-        .insert(id, tx);
-    let _ = on_event.send(SocketEvent::Open { protocol: chosen });
-
-    let (mut sink, mut source) = stream.split();
-    tauri::async_runtime::spawn(async move {
-        loop {
-            tokio::select! {
-                outgoing = rx.recv() => match outgoing {
-                    Some(Outgoing::Text(text)) => {
-                        if let Err(e) = sink.send(Message::text(text)).await {
-                            let _ = on_event.send(SocketEvent::Error { message: e.to_string() });
-                            break;
-                        }
-                    }
-                    Some(Outgoing::Close(code, reason)) => {
-                        let frame = CloseFrame { code: CloseCode::from(code), reason: reason.into() };
-                        let _ = sink.send(Message::Close(Some(frame))).await;
-                    }
-                    None => {
-                        let _ = sink.close().await;
-                        break;
-                    }
-                },
-                incoming = source.next() => match incoming {
-                    Some(Ok(Message::Text(text))) => {
-                        let _ = on_event.send(SocketEvent::Message { data: text.to_string() });
-                    }
-                    Some(Ok(Message::Close(frame))) => {
-                        let (code, reason) = frame
-                            .map(|f| (u16::from(f.code), f.reason.to_string()))
-                            .unwrap_or((1005, String::new()));
-                        let _ = on_event.send(SocketEvent::Close { code, reason });
-                        return;
-                    }
-                    Some(Ok(_)) => {}
-                    Some(Err(e)) => {
-                        let _ = on_event.send(SocketEvent::Error { message: e.to_string() });
-                        break;
-                    }
-                    None => break,
-                },
-            }
-        }
-        let _ = on_event.send(SocketEvent::Close {
-            code: 1006,
-            reason: String::new(),
-        });
-    });
-    Ok(id)
+        .open(
+            &session.websocket,
+            &protocol,
+            cookie_header(jar_pairs(&session.cookies)),
+            move |event| {
+                let _ = on_event.send(event);
+            },
+        )
+        .await
 }
 
 /// Send a text frame on a direct socket.
@@ -456,16 +595,7 @@ pub async fn relay_direct_socket_send(
     socket_id: u64,
     data: String,
 ) -> Result<()> {
-    let sockets = state
-        .sockets
-        .lock()
-        .map_err(|_| DirectError::Invalid("direct sockets are unavailable".into()))?;
-    let socket = sockets
-        .get(&socket_id)
-        .ok_or_else(|| DirectError::Invalid("that socket is closed".into()))?;
-    socket
-        .send(Outgoing::Text(data))
-        .map_err(|_| DirectError::Invalid("that socket is closed".into()))
+    state.sockets.send(socket_id, data)
 }
 
 /// Close a direct socket.
@@ -476,18 +606,7 @@ pub async fn relay_direct_socket_close(
     code: Option<u16>,
     reason: Option<String>,
 ) -> Result<()> {
-    let socket = state
-        .sockets
-        .lock()
-        .map_err(|_| DirectError::Invalid("direct sockets are unavailable".into()))?
-        .remove(&socket_id);
-    if let Some(socket) = socket {
-        let _ = socket.send(Outgoing::Close(
-            code.unwrap_or(1000),
-            reason.unwrap_or_default(),
-        ));
-    }
-    Ok(())
+    state.sockets.close(socket_id, code, reason)
 }
 
 #[cfg(test)]
@@ -548,8 +667,8 @@ mod tests {
         let mut jar = BTreeMap::new();
         jar.insert("b".to_string(), "2".to_string());
         jar.insert("a".to_string(), "1".to_string());
-        assert_eq!(cookie_header(&jar).as_deref(), Some("a=1; b=2"));
-        assert_eq!(cookie_header(&BTreeMap::new()), None);
+        assert_eq!(cookie_header(jar_pairs(&jar)).as_deref(), Some("a=1; b=2"));
+        assert_eq!(cookie_header(jar_pairs(&BTreeMap::new())), None);
     }
 
     #[test]

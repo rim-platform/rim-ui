@@ -17,6 +17,7 @@ import { logger } from "../../../core/logger";
 import { toast } from "../../../shared/toast";
 import { useCommandStore, type TargetPickerKind } from "../state/useCommandStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useSettingsSearchStore } from "../../settings/state/useSettingsSearchStore";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useMembersPanelStore } from "../../conversations/state/useMembersPanelStore";
@@ -50,6 +51,7 @@ import { queryKeys } from "../../../core/query/keys";
 import { reloadCommands } from "../api/useCommands";
 import { navigatePanel } from "../../../shell/navigation/spatialNavigation";
 import { goBack, goForward } from "../../../shell/navigation/history";
+import { spansWorkspaces } from "../../../shell/navigation/spansWorkspaces";
 import { useLayoutPresetStore } from "../../../shell/state/useLayoutPresetStore";
 import { closeTopPanel } from "../../../shell/state/closeTopPanel";
 import { useKeybindProfileStore } from "../state/useKeybindProfileStore";
@@ -91,6 +93,7 @@ import { GENERAL_ARGUMENT_PROMPTS, GENERAL_HANDLERS } from "./appCommands/genera
 import { AGENT_ARGUMENT_PROMPTS, AGENT_HANDLERS } from "./appCommands/agents";
 import { AGENT_MANAGEMENT_COMMAND_IDS } from "./appCommands/agentCommandIds";
 import { MANAGE_HANDLERS } from "./appCommands/manage";
+import { PROJECT_HANDLERS } from "./appCommands/projects";
 import { withClientLabel } from "./localCommands";
 import { targetWorkspaceOf } from "./appCommands/targetWorkspace";
 import { tomorrowMorning } from "../../notifications/rules";
@@ -264,13 +267,16 @@ const localHandlers: Record<string, LocalHandler> = {
     useShellStore.getState().setMainSurface({ kind: "settings" });
   },
   "workspace.open_search": () => {
-    // From Home and Unreads the search box starts with every workspace.
+    // From a page that spans the workspaces the search box starts with every workspace.
     const kind = useShellStore.getState().mainSurface.kind;
-    useCommandStore
-      .getState()
-      .openSearchBox(kind === "home" || kind === "unreads" ? "everything" : "workspace");
+    useCommandStore.getState().openSearchBox(spansWorkspaces(kind) ? "everything" : "workspace");
   },
   "workspace.search_in_channel": () => {
+    // Settings has its own search field, which Ctrl+F goes to.
+    if (useShellStore.getState().mainSurface.kind === "settings") {
+      useSettingsSearchStore.getState().requestFocus();
+      return;
+    }
     const convId = useShellStore.getState().selectedConversationId;
     if (convId) {
       useSearchOverlayStore
@@ -642,6 +648,7 @@ const localHandlers: Record<string, LocalHandler> = {
   },
   ...GENERAL_HANDLERS,
   ...AGENT_HANDLERS,
+  ...PROJECT_HANDLERS,
 };
 
 /**

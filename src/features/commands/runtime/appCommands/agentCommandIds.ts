@@ -16,11 +16,22 @@ export const OPEN_AGENT_SESSIONS = "workspace.open_agent_sessions";
 export const START_AGENT_SESSION = "agents.start_session";
 /** Stops the agent session that is open. */
 export const STOP_AGENT_SESSION = "agents.stop_session";
+/** Fills the open project session's composer with the request for a handoff note. */
+export const WRAP_UP_PROJECT = "agents.wrap_up_project";
+/** Asks an agent session for a briefing on a project. */
+export const BRIEF_PROJECT = "agents.brief_project";
 
 /** Asks an agent session about the selected message. */
 export const ASK_AGENT_ABOUT_MESSAGE = "agents.ask_about_message";
 /** Asks an agent session about the open conversation. */
 export const ASK_AGENT_ABOUT_CONVERSATION = "agents.ask_about_conversation";
+
+/** Hands the selected message, and the ones before it, to a cloud agent. */
+export const SEND_MESSAGE_TO_CLOUD = "agents.send_message_to_cloud";
+/** Hands the open channel's latest messages to a cloud agent. */
+export const SEND_CONVERSATION_TO_CLOUD = "agents.send_conversation_to_cloud";
+/** Hands a new task, with no messages, to a cloud agent. */
+export const NEW_CLOUD_TASK = "agents.new_cloud_task";
 
 /** The commands that answer a waiting agent: its request, or its asking to connect. */
 export const AGENT_ANSWER_COMMAND_IDS: readonly string[] = [
@@ -48,4 +59,9 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   ASK_AGENT_ABOUT_MESSAGE,
   ASK_AGENT_ABOUT_CONVERSATION,
   OPEN_AGENT_SESSIONS,
+  SEND_MESSAGE_TO_CLOUD,
+  SEND_CONVERSATION_TO_CLOUD,
+  NEW_CLOUD_TASK,
+  BRIEF_PROJECT,
+  WRAP_UP_PROJECT,
 ]);

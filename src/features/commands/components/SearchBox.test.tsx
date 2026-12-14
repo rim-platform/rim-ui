@@ -34,7 +34,7 @@ vi.mock("../api/useCommands", () => ({
   useCommands: vi.fn(() => ({
     data: [
       command("chat.release_notes", "Post Release Notes"),
-      command("chat.list_channels", "List Channels"),
+      command("chat.list_channels", "List channels"),
     ],
     isLoading: false,
   })),
@@ -309,6 +309,12 @@ describe("the search box", () => {
       screen.getByText("Type at least 2 characters to search messages in every workspace."),
     ).toBeInTheDocument();
     expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it("starts with every workspace from a project", () => {
+    useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+    openBox();
+    expect(chip()).toHaveTextContent("All workspaces");
   });
 
   it("starts with every workspace from Home and from Unreads", () => {

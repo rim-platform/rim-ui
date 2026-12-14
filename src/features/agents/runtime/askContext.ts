@@ -120,7 +120,7 @@ export function askChipLabel(subject: Pick<AskSubject, "messageId" | "channelNam
 
 /**
  * What the prompt carries after the person's words: a link to the channel or the message and a
- * hint that names its ids.
+ * hint that names its ids, with the subject kept to show the chip again.
  */
 export function askContext(subject: AskSubject): PromptContext {
   const channel = `#${oneLine(subject.channelName)}`;
@@ -135,7 +135,7 @@ export function askContext(subject: AskSubject): PromptContext {
     mimeType: null,
   };
   const hint: ContentBlock = { type: "text", text: hintSentence(subject) };
-  return { label: askChipLabel(subject), blocks: [link, hint] };
+  return { label: askChipLabel(subject), blocks: [link, hint], subject };
 }
 
 /** The hint that names a reference's ids, as the prompt carries it. */

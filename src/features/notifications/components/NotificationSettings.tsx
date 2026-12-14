@@ -70,18 +70,20 @@ function DeviceNotificationSettings() {
 
   return (
     <section aria-labelledby="device-notifications-heading">
-      <h3 id="device-notifications-heading" className="text-sm font-semibold text-rim-text">
+      <h3
+        data-settings-anchor="notifications.this-device"
+        id="device-notifications-heading"
+        className="text-sm font-semibold text-rim-text"
+      >
         This device
       </h3>
-      <p className="mt-0.5 text-xs text-rim-text-muted">
-        How notifications are shown here. Other devices keep their own choices.
-      </p>
+      <p className="mt-0.5 text-xs text-rim-text-muted">How this device shows notifications.</p>
       <div className="mt-2 divide-y divide-rim-line rounded-lg border border-rim-line bg-rim-panel px-4">
         <DeviceToggle
           checked={enabled}
           onChange={setEnabled}
           label="Enable notifications"
-          description="Show desktop notifications on this device"
+          description="Show desktop notifications"
         />
         <DeviceToggle
           checked={soundEnabled}
@@ -94,21 +96,21 @@ function DeviceNotificationSettings() {
           onChange={setPreview}
           options={PREVIEW_OPTIONS}
           label="Message preview"
-          description="What a notification shows of the message. Nothing hides the sender and the conversation too."
+          description="What a notification shows of the message."
         />
         <DeviceSelect
           value={title}
           onChange={setTitle}
           options={TITLE_OPTIONS}
           label="Title"
-          description="What the notification's title names"
+          description="What the title names"
           disabled={preview === "none"}
         />
         <DeviceToggle
           checked={hideEncryptedText}
           onChange={setHideEncryptedText}
           label="Hide text of encrypted messages"
-          description="Show only the sender for end-to-end encrypted messages"
+          description="Show only the sender for encrypted messages"
         />
         <div className="py-3" aria-label="Example notification" role="figure">
           <div className="text-xs text-rim-text-muted">Example</div>
@@ -130,12 +132,14 @@ function WorkspaceNotificationSettings({ serverId }: { serverId: string }) {
   return (
     <section aria-labelledby="workspace-notifications-heading" className="space-y-4">
       <div>
-        <h3 id="workspace-notifications-heading" className="text-sm font-semibold text-rim-text">
+        <h3
+          data-settings-anchor="notifications.workspace-rules"
+          id="workspace-notifications-heading"
+          className="text-sm font-semibold text-rim-text"
+        >
           {workspace?.name ? `Rules for ${workspace.name}` : "Rules for this workspace"}
         </h3>
-        <p className="mt-0.5 text-xs text-rim-text-muted">
-          Decided by the server for every device, push and email.
-        </p>
+        <p className="mt-0.5 text-xs text-rim-text-muted">Set on the server for every device.</p>
       </div>
       {isPending && <p className="text-sm text-rim-text-muted">Loading notification settings…</p>}
       {isError && (
@@ -165,7 +169,7 @@ export function NotificationSettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">Notifications</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          What notifies you in this workspace, and how this device shows it.
+          Rules for this workspace, and how this device shows them.
         </p>
       </div>
       {workspaceId ? (

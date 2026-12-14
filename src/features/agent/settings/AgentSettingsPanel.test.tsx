@@ -189,15 +189,17 @@ describe("AgentSettingsPanel", () => {
     setup();
     expect(screen.getByRole("heading", { name: "Assistant" })).toBeInTheDocument();
     expect(
-      screen.getByText(/The assistant built into RIM: a panel \(Ctrl\+Shift\+A\)/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/The key stays in your secret vault on this device/),
+      screen.getByText(
+        /A panel \(Ctrl\+Shift\+A\) that searches.*kept in your secret vault on this device/,
+      ),
     ).toBeInTheDocument();
   });
 
   it("opens the Agents tab from its intro", () => {
     setup();
+    expect(
+      screen.getByText(/Looking for Claude Code or Codex\? They're under/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Agents" }));
     expect(runCommandFromClick).toHaveBeenCalledWith("settings.open.agents");
   });

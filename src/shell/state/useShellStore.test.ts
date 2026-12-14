@@ -224,6 +224,20 @@ describe("useShellStore", () => {
     expect(useShellStore.getState().pinnedPanelOpen).toBe(true);
   });
 
+  it("opens a main-area panel from discovery in the page's place and a tool panel beside it", () => {
+    const shell = useShellStore.getState();
+    shell.openPluginDiscovery();
+    shell.openDiscoveredPluginPanel("p", "pods", "main_area");
+    expect(useShellStore.getState().activePluginPanel).toEqual({
+      pluginId: "p",
+      panelId: "pods",
+      slot: "main_area",
+    });
+    expect(useShellStore.getState().pluginDiscoveryOpen).toBe(false);
+    shell.openDiscoveredPluginPanel("p", "tools", "tool_panel");
+    expect(useShellStore.getState().activePluginPanel?.besidePage).toBe(true);
+  });
+
   it("resets to default state", () => {
     useShellStore.getState().setSelectedConversationId("conv-1");
     useShellStore.getState().openThreadForMessage("msg-1");

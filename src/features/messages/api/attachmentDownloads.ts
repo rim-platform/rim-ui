@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { featureDisabledFromResponse } from "../../../core/serverFeatures";
 import { hostOf } from "../../relay/state/useRelayStore";
 import { asResponse, remoteFetch } from "../../relay/transport/remoteFetch";
@@ -14,7 +15,7 @@ export async function downloadAttachment(
   const host = hostOf(workspaceId);
   const response = host
     ? asResponse(await remoteFetch(host, path, { method: "GET" }))
-    : await fetch(`${getApiOrigin()}${path}`, { credentials: "include" });
+    : await serverFetch(`${getApiOrigin()}${path}`);
   if (!response.ok)
     throw (
       (await featureDisabledFromResponse(response)) ??

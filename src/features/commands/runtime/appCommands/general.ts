@@ -29,6 +29,7 @@ import {
   settingsTabCommandId,
   type SettingsTab,
 } from "../../../settings/settingsTabs";
+import { useSettingsSearchStore } from "../../../settings/state/useSettingsSearchStore";
 
 import { openLogFolder } from "../../../updater/api/logFolderApi";
 import { useUpdaterStore } from "../../../updater/state/useUpdaterStore";
@@ -258,6 +259,12 @@ const settingsTabHandlers: Record<string, Handler> = Object.fromEntries(
 export const GENERAL_HANDLERS: Record<string, Handler> = {
   ...settingsTabHandlers,
   [DISCOVER_PLUGINS_COMMAND_ID]: () => useShellStore.getState().openPluginDiscovery(),
+  "settings.find": () => {
+    if (useShellStore.getState().mainSurface.kind !== "settings") {
+      useShellStore.getState().setMainSurface({ kind: "settings" });
+    }
+    useSettingsSearchStore.getState().requestFocus();
+  },
   "plugins.open_settings": () => openSettings("plugins"),
   "workspace.open_direct_messages": () => {
     const directSpaceId = useRelayStore.getState().info?.directSpaceId;

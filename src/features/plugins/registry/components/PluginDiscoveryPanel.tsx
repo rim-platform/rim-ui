@@ -270,7 +270,7 @@ function DiscoveryRow({
       {action && (
         <Button
           className="shrink-0"
-          variant={action === "Open" ? "secondary" : "primary"}
+          variant="secondary"
           size="sm"
           aria-label={`${action} ${name}`}
           onClick={onAction}

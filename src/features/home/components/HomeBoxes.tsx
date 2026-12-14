@@ -1,7 +1,9 @@
 import { useId, type ReactNode } from "react";
 
 import { cn } from "../../../shared/ui/cn";
+import { GettingStartedGate } from "../boxes/GettingStartedBox";
 import { boxKind, settingsNeedFixing, type HomeBoxData } from "../boxes/registry";
+import { useProjectAbsent } from "../boxes/useProjectBox";
 import { useBoxTitle } from "../boxes/useBoxTitle";
 import { boxLimit, GRID_CLASS, widthClass } from "../boxes/boxPlacement";
 import type { HomeBox, HomeLayoutDoc } from "../layout/homeLayout";
@@ -93,6 +95,25 @@ function BoxView({
   const title = useBoxTitle(box);
   const kind = boxKind(box.kind);
   const limit = boxLimit(box);
+  const absent = useProjectAbsent(box);
+  if (absent) {
+    return (
+      <BoxLine box={box} title={title} text="This project isn't on this device.">
+        <button type="button" onClick={() => onHide(box.id)} className={LINE_BUTTON_CLASS}>
+          Don&apos;t show on this device
+        </button>
+        {data.onRemoveBox && (
+          <button
+            type="button"
+            onClick={() => data.onRemoveBox?.(box.id)}
+            className={LINE_BUTTON_CLASS}
+          >
+            Remove
+          </button>
+        )}
+      </BoxLine>
+    );
+  }
   if (!kind || limit) {
     return (
       <BoxLine box={box} title={title} text={limit ?? ""}>
@@ -113,11 +134,18 @@ function BoxView({
       </BoxLine>
     );
   }
-  return (
-    <BoxFrame box={box} title={title} count={kind.count(data)} stale={stale && kind.fromServer}>
+  const frame = (
+    <BoxFrame
+      box={box}
+      title={title}
+      count={kind.count(data)}
+      stale={stale && kind.fromServer}
+      actions={kind.headerExtra?.(box)}
+    >
       {kind.render(data, box)}
     </BoxFrame>
   );
+  return kind.kind === "start" ? <GettingStartedGate>{frame}</GettingStartedGate> : frame;
 }
 
 /**

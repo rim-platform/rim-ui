@@ -70,13 +70,16 @@ function SessionRowButton({ row, onOpen }: { row: AgentSessionRow; onOpen: () =>
  *
  * @param rows - The sessions, in order.
  * @param onDone - Runs after any of its buttons did what it does, such as closing a menu.
+ * @param project - The project whose page shows the list: its New session starts one there.
  */
 export function AgentSessionList({
   rows,
   onDone,
+  project,
 }: {
   rows: readonly AgentSessionRow[];
   onDone?: () => void;
+  project?: { id: string; profileId: string | null; folder: string | null };
 }) {
   const then = (action: () => void) => () => {
     action();
@@ -85,13 +88,26 @@ export function AgentSessionList({
   const newSession = (
     <ListAction
       label="New session"
-      onClick={then(() => useStartAgentSessionStore.getState().show())}
+      onClick={then(() => {
+        const start = useStartAgentSessionStore.getState();
+        if (project) {
+          start.showFor({
+            projectId: project.id,
+            profileId: project.profileId,
+            folder: project.folder,
+          });
+        } else {
+          start.show();
+        }
+      })}
     />
   );
   if (rows.length === 0) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-rim-text-muted">No agent sessions yet.</p>
+        <p className="text-sm text-rim-text-muted">
+          {project ? "No sessions in this project yet." : "No agent sessions yet."}
+        </p>
         {newSession}
       </div>
     );

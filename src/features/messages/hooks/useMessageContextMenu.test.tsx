@@ -3,6 +3,7 @@ import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-li
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { createTestQueryClient } from "../../../test/utils";
+import { closeSendToCloud, useSendToCloudStore } from "../../agents/cloud/useSendToCloudStore";
 import type { MessageItem } from "../../../core/types/messages";
 import {
   CommandInitiator,
@@ -71,7 +72,7 @@ const challenge = { token: "tok-1", argsHash: "hash-1", expiresAt: "2999-01-01T0
 const deleteContext = { workspaceId: "ws-1", conversationId: "conv-1", selectedMessageId: "msg-1" };
 
 const DELETE = backendCommand("chat.delete_message", {
-  title: "Delete Message",
+  title: "Delete message",
   requiredContext: ["workspace", "conversation", "selected_message"],
   dangerous: true,
   sensitivity: CommandSensitivity.RESTRICTED,
@@ -80,9 +81,9 @@ const REPORT = backendCommand("chat.report_message", {
   title: "Report Message",
   requiredContext: ["workspace", "conversation", "selected_message"],
 });
-const TOGGLE_REACTION = backendCommand("chat.toggle_reaction", { title: "Toggle Reaction" });
-const PIN = backendCommand("chat.pin_message", { title: "Pin Message" });
-const UNPIN = backendCommand("chat.unpin_message", { title: "Unpin Message" });
+const TOGGLE_REACTION = backendCommand("chat.toggle_reaction", { title: "Toggle reaction" });
+const PIN = backendCommand("chat.pin_message", { title: "Pin message" });
+const UNPIN = backendCommand("chat.unpin_message", { title: "Unpin message" });
 
 /** The `executeCommand` inputs sent so far. */
 function executed(): Record<string, unknown>[] {
@@ -384,7 +385,7 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.MODERATOR, false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete Message" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete message" });
     expect(within(dialog).getByText(/as a moderator/)).toBeInTheDocument();
     expect(within(dialog).queryByTestId("initiator-chip")).not.toBeInTheDocument();
     const confirm = within(dialog).getByTestId("confirm-button");
@@ -415,12 +416,12 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.OWNER, false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete Message" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete message" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(useConfirmationModalStore.getState().request).toBeNull());
     expect(
-      screen.queryByRole("dialog", { name: "Confirm: Delete Message" }),
+      screen.queryByRole("dialog", { name: "Confirm: Delete message" }),
     ).not.toBeInTheDocument();
     expect(callsTo(requestMock, "mutation ExecuteCommand")).toHaveLength(1);
     expect(toast.success).not.toHaveBeenCalled();
@@ -436,7 +437,7 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.OWNER, false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Delete Message: not found"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Delete message: not found"));
     expect(toast.success).not.toHaveBeenCalled();
   });
 
@@ -449,7 +450,7 @@ describe("useMessageContextMenu — report and delete", () => {
     await renderMenu(ServerMemberRoleGql.MEMBER, true);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete message…" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete Message" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm: Delete message" });
     expect(within(dialog).queryByText(/as a moderator/)).not.toBeInTheDocument();
     expect(within(dialog).queryByTestId("verb-input")).not.toBeInTheDocument();
     const confirm = within(dialog).getByTestId("confirm-button");
@@ -921,6 +922,29 @@ describe("useMessageContextMenu — ask an agent", () => {
     platform.current = "web";
     await openOn(makeConversation());
     expect(labels()).not.toContain("Ask agent…");
+    expect(labels().some((l) => l.startsWith("Send to a cloud agent…"))).toBe(false);
+  });
+
+  it("sends the message to a cloud agent, right after Ask agent…, through its command", async () => {
+    await openOn(makeConversation());
+    const all = labels();
+    const ask = all.indexOf("Ask agent…");
+    expect(all[ask + 1]).toBe("Send to a cloud agent…Copilot or Claude Code works on a repo");
+    fireEvent.click(
+      screen.getByRole("menuitem", {
+        name: "Send to a cloud agent…: Copilot or Claude Code works on a repo",
+      }),
+    );
+    await waitFor(() =>
+      expect(useSendToCloudStore.getState().subject).toEqual({
+        workspaceId: "ws-1",
+        conversationId: "conv-1",
+        messageId: "msg-1",
+        channelName: "general",
+        workspaceName: "Acme",
+      }),
+    );
+    closeSendToCloud();
   });
 
   it.each([
@@ -930,5 +954,6 @@ describe("useMessageContextMenu — ask an agent", () => {
   ])("is not offered in %s", async (_what, overrides) => {
     await openOn(makeConversation(overrides));
     expect(labels()).not.toContain("Ask agent…");
+    expect(labels().some((l) => l.startsWith("Send to a cloud agent…"))).toBe(false);
   });
 });

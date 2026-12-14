@@ -144,7 +144,7 @@ describe("KeybindSettings and plugin commands", () => {
     expect(within(picker).queryByRole("option", { name: "Quit RIM" })).not.toBeInTheDocument();
     expect(within(picker).queryByRole("option", { name: "Open Agents" })).not.toBeInTheDocument();
     expect(
-      within(picker).queryByRole("option", { name: "Approve the Agent's Request…" }),
+      within(picker).queryByRole("option", { name: "Approve the agent's request…" }),
     ).not.toBeInTheDocument();
     screen.getByRole("textbox", { name: "Keystroke" }).focus();
     await user.keyboard("{Control>}{Alt>}v{/Alt}{/Control}");

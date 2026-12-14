@@ -12,6 +12,7 @@ import { GraphQLClient } from "graphql-request";
 import { readableClientError } from "../../../core/graphql/client";
 import { authHeaders } from "../../../core/graphql/csrf";
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { utf8 } from "../../key-identity/browser/bytes";
 import { relayCrypto } from "../crypto/relayCrypto";
 import { deviceRequestHeaders, issuedAtNow, sha256Text } from "../crypto/serverStatements";
@@ -91,10 +92,9 @@ async function attempt(
 
   let res: Response;
   try {
-    res = await fetch(`${getApiOrigin()}/api/remote/${host}${path}`, {
+    res = await serverFetch(`${getApiOrigin()}/api/remote/${host}${path}`, {
       method: request.method,
       body: request.method === "POST" ? (body as BodyInit) : undefined,
-      credentials: "include",
       headers,
     });
   } catch (err) {

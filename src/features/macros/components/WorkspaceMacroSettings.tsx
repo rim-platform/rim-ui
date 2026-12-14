@@ -384,6 +384,10 @@ export function WorkspaceMacroSettings() {
         </div>
       </div>
 
+      <p className="text-sm text-rim-text-muted">
+        A macro is a sequence of commands that one action runs in this workspace.
+      </p>
+
       <LimitNote limit={macroLimit} />
 
       {aiAvailable && (

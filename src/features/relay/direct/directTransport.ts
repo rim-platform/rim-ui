@@ -10,7 +10,10 @@
 
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 
+import type { SocketEvent } from "../../../core/graphql/bridgedSocket";
 import { keyCommand } from "../../key-identity/api/keyBackend";
+
+export type { SocketEvent };
 
 /** A server's answer to a direct request. */
 export interface DirectResponse {
@@ -24,13 +27,6 @@ export interface DirectEndpoints {
   graphql: string;
   websocket: string;
 }
-
-/** What a direct socket reports. */
-export type SocketEvent =
-  | { kind: "open"; protocol: string }
-  | { kind: "message"; data: string }
-  | { kind: "close"; code: number; reason: string }
-  | { kind: "error"; message: string };
 
 /** Opens sockets that carry a server's session cookie. */
 export interface SocketOpener {

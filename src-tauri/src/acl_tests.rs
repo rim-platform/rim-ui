@@ -50,6 +50,10 @@ fn the_main_window_reaches_only_the_commands_it_is_granted() {
         "e2ee_link_preview",
         "plugin_install_from_git",
         "agent_runner_start",
+        "cloud_agent_github_start",
+        "cloud_agent_claude_fire",
+        "home_open",
+        "home_fetch",
     ] {
         assert!(call(&main, granted), "{granted} is granted");
     }

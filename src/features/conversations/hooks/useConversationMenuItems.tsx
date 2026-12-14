@@ -17,6 +17,9 @@ import { useConversationNotificationItems } from "../../notifications/hooks/useC
 import { blockTargetOf } from "../../relay/blocking/blockPerson";
 import { useContacts } from "../../relay/api/useContacts";
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
+import { hasAgent } from "../../agents/hooks/useHasAgent";
+import { CONNECT_AGENT } from "../../commands/runtime/appCommands/agentCommandIds";
+import { useLensStore } from "../../lenses/state/useLensStore";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import type { ServerMember } from "../../workspaces/api/useServerMembers";
 import { useCanModerate, useIsGuest, useMyServerRole } from "../../workspaces/api/useMyServerRole";
@@ -66,8 +69,8 @@ type PendingDialog = {
  * - A channel: Join channel first for a public one the viewer is not in, then Mark as read
  *   (when unread) or Mark as unread (when read, on a host with read markers, unless what is
  *   loaded shows nothing by someone else), Notifications, Members, Invite people…, Edit topic…
- *   (Owner, Moderator or a private channel's creator), Ask agent about #name (in the desktop
- *   app, on a channel that isn't encrypted), Assign keybind…, the
+ *   (Owner, Moderator or a private channel's creator), Ask agent about #name and Send #name to
+ *   a cloud agent… (in the desktop app, on a channel that isn't encrypted), Assign keybind…, the
  *   Owner/Moderator's Moderation section (Slow mode…, Who can post… unless the server has no
  *   posting policies, New webhook… on a plaintext channel when the server has incoming webhooks,
  *   Archive channel… or Unarchive channel),
@@ -255,6 +258,32 @@ export function useConversationMenuItems(workspaceId: string | null): {
           label: `Ask agent about ${name}`,
           onSelect: () => run("agents.ask_about_conversation"),
         });
+        items.push({
+          id: "send-to-cloud",
+          label: `Send ${name} to a cloud agent…`,
+          onSelect: () => run("agents.send_conversation_to_cloud"),
+        });
+      }
+
+      // Until the person has an agent, the header offers setting one up from here.
+      if (header && !archived && detectPlatform() === "desktop" && !hasAgent()) {
+        items.push({
+          id: "set-up-agent",
+          label: "Add an agent…",
+          onSelect: () => void runCommandFromClick(CONNECT_AGENT),
+        });
+      }
+
+      // The header shows the lens button once a lens is in use; until then it is here.
+      if (header && isChannel && !archived) {
+        const lens = useLensStore.getState();
+        if (!lens.lensUsed && (lens.activeLenses[conversationId] ?? null) === null) {
+          items.push({
+            id: "lenses",
+            label: "Lenses…",
+            onSelect: () => lens.setLensPickerOpen(true),
+          });
+        }
       }
 
       // The agent runs in the desktop app only.

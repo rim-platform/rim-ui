@@ -3,6 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import {
   useAddContact,
   useContacts,
@@ -35,8 +36,11 @@ export function ContactsSettings() {
       <div>
         <h2 className="text-base font-semibold text-rim-text">Contacts</h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          People you can message on any RIM server. Share your link, or add someone from theirs.
+          People you can message on any RIM server.
         </p>
+        <MoreInfo>
+          <p>Share your link, or add someone from theirs.</p>
+        </MoreInfo>
       </div>
       {!relayOn || !principalId ? (
         <p className="text-sm text-rim-text-muted">
@@ -61,7 +65,12 @@ function OwnContactLink({ principalId }: { principalId: string }) {
   const { origin, failed } = useServerOrigin();
   return (
     <section className="space-y-3 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Your contact link</p>
+      <h3
+        data-settings-anchor="contacts.contact-link"
+        className="text-sm font-medium text-rim-text"
+      >
+        Your contact link
+      </h3>
       {origin !== null ? (
         <ContactLinkCode principalId={principalId} relayUrl={origin} />
       ) : failed ? (
@@ -135,7 +144,9 @@ function AddContact({ me }: { me: string }) {
 
   return (
     <section className="space-y-2 rounded-lg border border-rim-line bg-rim-panel p-4">
-      <p className="text-sm font-medium text-rim-text">Add a contact</p>
+      <h3 data-settings-anchor="contacts.add-contact" className="text-sm font-medium text-rim-text">
+        Add a contact
+      </h3>
       <textarea
         className={inputClass}
         rows={2}

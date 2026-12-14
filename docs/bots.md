@@ -73,7 +73,7 @@ the switch nor the action is offered.
 ## Managing bots
 
 Settings > Bots & webhooks is for Owners and Moderators. It is listed under Workspace when the server lists the
-`bots` feature as enabled, and not in the direct space. "Open Bots" in the command palette opens it
+`bots` feature as enabled, and not in the direct space. "Open bots" in the command palette opens it
 for the same people.
 
 - **New bot** asks for a name, **Who runs it** and **Where what it reads goes**, each statement 1 to

@@ -118,7 +118,7 @@ workspace may run:
   commands?** (**Grant Access**). **Revoke all grants** takes back every plugin's approvals, after
   **Revoke all the assistant's plugin approvals?**. The assistant calls an approved command
   without asking each time, except a dangerous one, which it can only propose: it tells you, and
-  you run it yourself in RIM. The command **Settings: Assistant's Plugin Commands** opens this
+  you run it yourself in RIM. The command **Settings: Assistant's plugin commands** opens this
   section.
   [Using a plugin](plugins.md#using-a-plugin) has the rest.
 
@@ -254,13 +254,15 @@ which is off by default. It is optional, and RIM works the same without it. The 
   nobody answers expires after two minutes. After a refusal or an expiry, a new request is turned
   away for ten seconds. An account has to be unlocked for any of this, and locking it closes the
   dialog.
-- **Connecting from the app.** **Connect an agent** in the tab, or the **Connect an Agent…**
-  command, connects a program without a code: you name it, RIM adds it with nothing granted, and
-  shows the address, its token behind **Show**, and the setup for Claude Code, Codex, opencode,
-  Gemini CLI, Cursor, VS Code or any other MCP client, once. **Done** closes it and RIM forgets the
-  token. While the switch is off, the dialog says so and connects nothing. No macro step, plugin or
-  agent can run the command, and the web app does not have it
-  ([Connect another agent](agents.md#connect-another-agent)).
+- **Connecting from the app.** **Add an agent** in the tab, or the **Connect an Agent…**
+  command, opens a step-by-step window: the tool, whether RIM starts it or you run it, connecting
+  it, what it reads, and whether it has connected. For a tool you run yourself, RIM adds it with
+  nothing granted when it shows the address, its token behind **Show**, and the setup for Claude
+  Code, Codex, opencode, Gemini CLI, GitHub Copilot, Cursor, VS Code or any other MCP client, once;
+  RIM forgets the token when the window closes. Until the agent first reaches RIM it is listed as
+  **Setup not finished**, and **Finish setup** gives it a new token. While the switch is off, the
+  window says so and shows no token. No macro step, plugin or agent can run the command, and the
+  web app does not have it ([Connect another agent](agents.md#connect-another-agent)).
 - **What a connected program gets.** A token, once, which works for this account on this device
   only. It is listed as connected when it collects that token, and a program that doesn't within
   two minutes of your approval is not connected. RIM keeps only the token's hash. A server knows nothing about connected programs, and the
@@ -348,7 +350,7 @@ confirming that one change, unless a plugin says a command you approved only rea
 - **The record.** **What it was given** lists what RIM handed to that program, what it asked to send
   or run and what it refused: when, which tool, which channel, how many messages and their ids, how a
   request to send ended, with the message's id if it went out, and which RIM or plugin command was run,
-  asked for or suggested. It never holds a command's arguments or what it returned. **What agents were given** lists it
+  asked for or suggested. It never holds a command's arguments or what it returned. The **What Agents Were Given** command lists it
   for every program, including those since disconnected. It holds no message text and no search
   text. It stays on this device for 30 days. Each program has its own limits for each kind of
   entry: 2,000 that handed over messages, 1,000 requests that were asked, ran or were answered, 500

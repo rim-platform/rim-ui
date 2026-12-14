@@ -41,7 +41,7 @@ const macro = {
 
 const deleteCommand = {
   id: "chat.delete_message",
-  title: "Delete Message",
+  title: "Delete message",
   description: "",
   category: "Chat",
   sourceKind: "BUILT_IN",
@@ -198,7 +198,7 @@ describe("WorkspaceMacroSettings running a macro", () => {
     serve(() => ({
       executeMacro: {
         status: "ERROR",
-        message: "Step 1 (Delete Message) failed: message not found",
+        message: "Step 1 (Delete message) failed: message not found",
       },
     }));
     renderSettings();
@@ -207,7 +207,7 @@ describe("WorkspaceMacroSettings running a macro", () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Macro "Cleanup" failed', {
-        description: "Step 1 (Delete Message) failed: message not found",
+        description: "Step 1 (Delete message) failed: message not found",
       }),
     );
     expect(toast.success).not.toHaveBeenCalled();
@@ -290,7 +290,7 @@ describe("WorkspaceMacroSettings step picker", () => {
     await openEditor();
     fireEvent.focus(screen.getByPlaceholderText("Search commands..."));
 
-    expect(await screen.findByText("Delete Message")).toBeInTheDocument();
+    expect(await screen.findByText("Delete message")).toBeInTheDocument();
     expect(screen.queryByText("Open Settings")).not.toBeInTheDocument();
   });
 
@@ -309,12 +309,12 @@ describe("WorkspaceMacroSettings step picker", () => {
     await openEditor();
     const field = screen.getByPlaceholderText("Search commands...");
     fireEvent.focus(field);
-    fireEvent.change(field, { target: { value: "Post Message" } });
-    expect(screen.queryByText("Unknown command: Post Message")).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "Post message" } });
+    expect(screen.queryByText("Unknown command: Post message")).not.toBeInTheDocument();
 
     fireEvent.blur(field);
 
-    expect(await screen.findByText("Unknown command: Post Message")).toBeInTheDocument();
+    expect(await screen.findByText("Unknown command: Post message")).toBeInTheDocument();
     expect(field).toHaveAttribute("aria-invalid", "true");
   });
 
@@ -322,7 +322,7 @@ describe("WorkspaceMacroSettings step picker", () => {
     await openEditor();
     fireEvent.change(screen.getByPlaceholderText("My macro"), { target: { value: "Standup" } });
     fireEvent.change(screen.getByPlaceholderText("Search commands..."), {
-      target: { value: "Post Message" },
+      target: { value: "Post message" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -335,14 +335,14 @@ describe("WorkspaceMacroSettings step picker", () => {
   it("marks an unknown step of a saved macro when the editor opens", async () => {
     routeRequests(requestMock, {
       "query MyMacros": () => ({
-        myMacros: [{ ...macro, steps: [{ commandId: "Toggle Sidebar", args: null }] }],
+        myMacros: [{ ...macro, steps: [{ commandId: "Toggle sidebar", args: null }] }],
       }),
       "query Commands": () => ({ commands: [deleteCommand, openSettings] }),
     });
     renderSettings();
     fireEvent.click(await screen.findByTitle("Edit macro"));
 
-    expect(await screen.findByText("Unknown command: Toggle Sidebar")).toBeInTheDocument();
+    expect(await screen.findByText("Unknown command: Toggle sidebar")).toBeInTheDocument();
   });
 });
 

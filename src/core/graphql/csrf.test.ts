@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 
 const desktop = vi.hoisted(() => ({ value: false }));
+const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
   isTauri: () => desktop.value,
+  invoke,
 }));
 
+import { homeAnswer, homeArgs } from "../../test/homeFetch";
 import { server } from "../../test/mocks/server";
 import { useAuthStore } from "../../features/auth/state/useAuthStore";
 import { createGraphqlClient } from "./client";
@@ -53,7 +56,6 @@ describe("csrfToken", () => {
   });
 
   it("is what the GraphQL client sends in X-CSRF-Token", async () => {
-    desktop.value = true;
     let sent: string | null = null;
     server.use(
       http.post("*/api", ({ request }) => {
@@ -64,7 +66,22 @@ describe("csrfToken", () => {
 
     await createGraphqlClient().request("mutation Logout { logout }");
 
-    expect(sent).toBe("from-sign-in");
+    expect(sent).toBe("from-cookie");
+  });
+
+  it("is what the desktop's GraphQL client hands the Tauri side in X-CSRF-Token", async () => {
+    desktop.value = true;
+    invoke.mockImplementation(async (command: string) =>
+      command === "home_fetch"
+        ? homeAnswer(200, [["content-type", "application/json"]], '{"data":{"logout":true}}')
+        : null,
+    );
+
+    await createGraphqlClient().request("mutation Logout { logout }");
+
+    const call = invoke.mock.calls.find(([command]) => command === "home_fetch");
+    const headers = new Map(homeArgs(call?.[2]).headers);
+    expect(headers.get("x-csrf-token")).toBe("from-sign-in");
   });
 });
 

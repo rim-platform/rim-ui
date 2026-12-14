@@ -4,6 +4,7 @@ import { gql } from "graphql-request";
 import { graphqlClient } from "../../../core/graphql/client";
 import { authHeaders } from "../../../core/graphql/csrf";
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { featureDisabledFromResponse } from "../../../core/serverFeatures";
 import { ATTACHMENT_FIELDS } from "../../../graphql/fragments/message";
 import { hostOf } from "../../relay/state/useRelayStore";
@@ -141,10 +142,9 @@ export async function uploadFileRest(
     return;
   }
 
-  const res = await fetch(uploadUrl, {
+  const res = await serverFetch(uploadUrl, {
     method: "POST",
     body: formData,
-    credentials: "include",
     headers: authHeaders(),
   });
 

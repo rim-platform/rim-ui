@@ -22,6 +22,11 @@ export interface RenderMarkdownOptions {
   highlight?: Highlighter | null;
   /** Markdown images render inline when true, as links when false. */
   showInlineMedia?: boolean;
+  /**
+   * Which links outside the safe schemes are kept as links, for addresses the app opens itself;
+   * without it, only http(s), mailto and relative links are.
+   */
+  appLinks?: (href: string) => boolean;
 }
 
 const LINK_CLASS = "text-rim-accent hover:underline";
@@ -106,6 +111,14 @@ function codeLanguage(info: string | undefined): string | null {
   return /^[a-z0-9_+#.-]{1,32}$/.test(word) ? word : null;
 }
 
+/** The app's own links kept by the render in progress. */
+let appLinkTest: (href: string) => boolean = () => false;
+
+/** Whether a link to `href` is kept: a safe URL, or one of the app's own links of this render. */
+function keepsLink(href: string): boolean {
+  return isSafeLinkUrl(href) || appLinkTest(href);
+}
+
 function linkHtml(href: string, inner: string, title?: string | null): string {
   const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
   return `<a href="${escapeHtml(href)}"${titleAttr} class="${LINK_CLASS}">${inner}</a>`;
@@ -131,7 +144,7 @@ function createRenderer(
     },
     link({ href, title, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens);
-      return isSafeLinkUrl(href) ? linkHtml(href, inner, title) : inner;
+      return keepsLink(href) ? linkHtml(href, inner, title) : inner;
     },
     image({ href, title, text }: Tokens.Image) {
       if (showInlineMedia && isInlineImageUrl(href)) {
@@ -189,7 +202,8 @@ function getPurifier(): Purifier {
       return;
     }
     if (data.attrName === "href") {
-      if (!isSafeLinkUrl(data.attrValue)) data.keepAttr = false;
+      if (node.tagName === "A" && appLinkTest(data.attrValue)) data.forceKeepAttr = true;
+      else if (!isSafeLinkUrl(data.attrValue)) data.keepAttr = false;
     } else if (data.attrName === "src") {
       if (emojiSources.has(data.attrValue)) data.forceKeepAttr = true;
       else if (!isSafeMediaUrl(data.attrValue) || !isInlineImageUrl(data.attrValue)) {
@@ -239,6 +253,22 @@ function replaceCustomEmoji(html: string, emojiMap: Map<string, string>): string
  */
 export function renderMarkdown(content: string, options: RenderMarkdownOptions = {}): string {
   const { memberMap, customEmojiMap, highlight = null, showInlineMedia = true } = options;
+  appLinkTest = options.appLinks ?? (() => false);
+  try {
+    return render(content, memberMap, customEmojiMap, highlight, showInlineMedia);
+  } finally {
+    appLinkTest = () => false;
+  }
+}
+
+/** {@link renderMarkdown} with its options read. */
+function render(
+  content: string,
+  memberMap: Map<string, string> | undefined,
+  customEmojiMap: Map<string, string> | undefined,
+  highlight: Highlighter | null,
+  showInlineMedia: boolean,
+): string {
   let text = content;
   let mentions: Array<{ userId: string; displayName: string }> = [];
   if (memberMap && memberMap.size > 0) {

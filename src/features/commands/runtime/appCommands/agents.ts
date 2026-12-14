@@ -18,9 +18,13 @@ import { DESKTOP_ONLY_MESSAGE } from "../../../agents/acp/agentRunner";
 import {
   agentSessionOf,
   isLiveStatus,
+  projectOfSession,
   requestStopAgentSession,
+  useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
 import { askAgent } from "../../../agents/state/useAskAgentStore";
+import { CLOUD_DESKTOP_ONLY } from "../../../agents/cloud/cloudAgentsIpc";
+import { openSendToCloud } from "../../../agents/cloud/useSendToCloudStore";
 import { useConnectedAgentsStore } from "../../../agents/state/useConnectedAgentsStore";
 import { cannotAskAbout, type AskSubject } from "../../../agents/runtime/askContext";
 import { knownConversation } from "../../../conversations/api/useConversation";
@@ -38,13 +42,21 @@ import {
   ASK_AGENT_ABOUT_MESSAGE,
   APPROVE_AGENT_PAIRING,
   APPROVE_AGENT_REQUEST,
+  BRIEF_PROJECT,
   CONNECT_AGENT,
+  NEW_CLOUD_TASK,
   OPEN_AGENT_SESSIONS,
   REFUSE_AGENT_PAIRING,
   REFUSE_AGENT_REQUEST,
+  SEND_CONVERSATION_TO_CLOUD,
+  SEND_MESSAGE_TO_CLOUD,
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
+  WRAP_UP_PROJECT,
 } from "./agentCommandIds";
+import { fillBriefPrompt } from "../../../projects/runtime/briefMe";
+import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { localCommand } from "./localCommand";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE, selectedMessageOf } from "./messageContext";
 
@@ -55,6 +67,9 @@ export const CONNECT_DESKTOP_ONLY_MESSAGE = "Connecting agents needs the desktop
 
 /** What stopping a session says when none is open. */
 export const NO_SESSION_OPEN = "No agent session is open";
+
+/** What Wrap up says off a running session in a project. */
+export const NO_PROJECT_SESSION_OPEN = "Open a session in a project to wrap it up";
 
 /** Whether this app can start agents; when it can't, says so. */
 function canStartAgents(): boolean {
@@ -111,8 +126,23 @@ function forPickedAgent(kind: "disconnect" | "chooseReads" | "choosePlugins"): L
   return (args) => {
     if (!onDesktop()) return;
     const agentId = agentIdArg(args);
-    if (stillConnected(agentId)) openInAgentsSettings({ kind, agentId });
+    if (!stillConnected(agentId)) return;
+    if (kind === "chooseReads" && readsForProject(agentId)) {
+      toast.info(PROJECT_READS);
+      return;
+    }
+    openInAgentsSettings({ kind, agentId });
   };
+}
+
+/** What choosing reads says for an agent that reads what its project allows. */
+export const PROJECT_READS =
+  "This agent reads what its project allows. Change that in the project's settings";
+
+/** Whether the connected agent `agentId` is a project's identity. */
+function readsForProject(agentId: string | undefined): boolean {
+  const agent = useConnectedAgentsStore.getState().agents.find((item) => item.id === agentId);
+  return typeof agent?.projectId === "string";
 }
 
 /**
@@ -176,98 +206,138 @@ function askAbout(withMessage: boolean): LocalHandler {
   };
 }
 
+/**
+ * A command that opens "Send to a cloud agent" for the open channel, or a message in it, in the
+ * desktop app; the same channels as "Ask agent…", with the same reasons for any other.
+ */
+function sendToCloud(withMessage: boolean): LocalHandler {
+  return (_args, commandContext) => {
+    if (detectPlatform() !== "desktop") {
+      toast.info(CLOUD_DESKTOP_ONLY);
+      return;
+    }
+    const subject = askSubjectOf(commandContext, withMessage);
+    if (subject) openSendToCloud(subject);
+  };
+}
+
 export const AGENT_COMMANDS: CommandDefinition[] = [
   localCommand(
     APPROVE_AGENT_REQUEST,
     "Agents",
-    "Approve the Agent's Request…",
+    "Approve the agent's request…",
     "Approve what the waiting agent asked for, after a warning",
   ),
   localCommand(
     REFUSE_AGENT_REQUEST,
     "Agents",
-    "Refuse the Agent's Request",
+    "Refuse the agent's request",
     "Turn down what the waiting agent asked for",
   ),
   localCommand(
     APPROVE_AGENT_PAIRING,
     "Agents",
-    "Connect the Waiting Agent…",
+    "Connect the waiting agent…",
     "Connect the program asking to, after a warning",
   ),
   localCommand(
     REFUSE_AGENT_PAIRING,
     "Agents",
-    "Don't Connect the Waiting Agent",
+    "Don't connect the waiting agent",
     "Turn down the program asking to connect",
   ),
   localCommand(
     "agents.disconnect",
     "Agents",
-    "Disconnect Agent…",
+    "Disconnect agent…",
     "Choose a connected agent and disconnect it",
   ),
   localCommand(
     "agents.choose_reads",
     "Agents",
-    "Choose What an Agent Can Read…",
+    "Choose what an agent can read…",
     "Choose the workspaces and channels a connected agent can read",
   ),
   localCommand(
     "agents.choose_plugin_commands",
     "Agents",
-    "Choose an Agent's Commands…",
+    "Choose an agent's commands…",
     "Choose the RIM and plugin commands a connected agent can ask to run",
   ),
-  localCommand("agents.open_runs", "Agents", "Open Agent Runs", "See every run of your agents"),
+  localCommand("agents.open_runs", "Agents", "Open agent runs", "See every run of your agents"),
   localCommand(
     "agents.open_record",
     "Agents",
-    "What Agents Were Given",
+    "What agents were given",
     "See what RIM handed to agents and what they asked to do",
   ),
   localCommand(
     "agents.clear_record",
     "Agents",
-    "Clear the Agents Record…",
+    "Clear the agents record…",
     "Clear the record of what agents were given, after a confirmation",
   ),
   localCommand(
     CONNECT_AGENT,
     "Agents",
-    "Connect an Agent…",
+    "Add an agent…",
     "Connect a program on this computer and get its token and setup, shown once",
   ),
   localCommand(
     OPEN_AGENT_SESSIONS,
     "Agents",
-    "Open Agent Sessions",
+    "Open agent sessions",
     "See the agent sessions running on this computer and the recent ones",
   ),
   localCommand(
     START_AGENT_SESSION,
     "Agents",
-    "Start Agent Session…",
+    "Start agent session…",
     "Pick an agent program and a folder, and start a session",
   ),
   localCommand(
     STOP_AGENT_SESSION,
     "Agents",
-    "Stop Agent Session",
+    "Stop agent session",
     "End the agent program of the session that is open",
+  ),
+  localCommand(
+    WRAP_UP_PROJECT,
+    "Agents",
+    "Wrap up this session…",
+    "Fill in the request for a handoff note in this project session",
+  ),
+  localCommand(
+    BRIEF_PROJECT,
+    "Agents",
+    "Brief me on this project…",
+    "Fill in the brief prompt in a new project session",
   ),
   localCommand(
     ASK_AGENT_ABOUT_MESSAGE,
     "Agents",
-    "Ask Agent About Message…",
+    "Ask agent about message…",
     "Choose an agent session and write a question about the selected message",
   ),
   localCommand(
     ASK_AGENT_ABOUT_CONVERSATION,
     "Agents",
-    "Ask Agent About Conversation…",
+    "Ask agent about conversation…",
     "Choose an agent session and write a question about the open channel",
   ),
+  localCommand(
+    SEND_MESSAGE_TO_CLOUD,
+    "Agents",
+    "Send message to a cloud agent…",
+    "Hand the selected message to GitHub Copilot or a Claude Code routine",
+  ),
+  localCommand(
+    SEND_CONVERSATION_TO_CLOUD,
+    "Agents",
+    "Send channel to a cloud agent…",
+    "Hand the latest messages of this channel to a cloud agent",
+  ),
+  localCommand(NEW_CLOUD_TASK, "Agents", "New cloud agent task…", "Hand a task to a cloud agent"),
 ];
 
 export const AGENT_HANDLERS: Record<string, LocalHandler> = {
@@ -336,9 +406,23 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
     if (!canStartAgents()) return;
     useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
   },
+  // On a project's page the dialog opens for that project, with its program and folder.
   [START_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;
-    useStartAgentSessionStore.getState().show();
+    const surface = useShellStore.getState().mainSurface;
+    const project =
+      surface.kind === "project"
+        ? useProjectsStore.getState().projects.find((item) => item.id === surface.id)
+        : undefined;
+    if (project) {
+      useStartAgentSessionStore.getState().showFor({
+        projectId: project.id,
+        profileId: project.local.profileId,
+        folder: project.local.folder,
+      });
+    } else {
+      useStartAgentSessionStore.getState().show();
+    }
   },
   // Asks first while a turn is running, as the session's own Stop button does.
   [STOP_AGENT_SESSION]: () => {
@@ -351,8 +435,46 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
     }
     requestStopAgentSession(surface.key);
   },
+  // Only fills the composer: sending the request stays the person's own act.
+  [WRAP_UP_PROJECT]: () => {
+    if (!canStartAgents()) return;
+    const surface = useShellStore.getState().mainSurface;
+    const session = surface.kind === "agent-session" ? agentSessionOf(surface.key) : undefined;
+    const projectId = surface.kind === "agent-session" ? projectOfSession(surface.key) : null;
+    const inProject =
+      projectId !== null &&
+      useProjectsStore.getState().projects.some((project) => project.id === projectId);
+    if (
+      surface.kind !== "agent-session" ||
+      !session ||
+      !isLiveStatus(session.status) ||
+      !inProject
+    ) {
+      toast.info(NO_PROJECT_SESSION_OPEN);
+      return;
+    }
+    const key = surface.key;
+    useRunningAgentSessionsStore.setState((state) => ({
+      fillComposer: { ...state.fillComposer, [key]: WRAP_UP_PROMPT },
+      focusComposerKey: key,
+    }));
+  },
+  // Only fills the composer: the project's Brief me button is what attaches its messages.
+  [BRIEF_PROJECT]: () => {
+    if (!canStartAgents()) return;
+    fillBriefPrompt();
+  },
   [ASK_AGENT_ABOUT_MESSAGE]: askAbout(true),
   [ASK_AGENT_ABOUT_CONVERSATION]: askAbout(false),
+  [SEND_MESSAGE_TO_CLOUD]: sendToCloud(true),
+  [SEND_CONVERSATION_TO_CLOUD]: sendToCloud(false),
+  [NEW_CLOUD_TASK]: () => {
+    if (detectPlatform() !== "desktop") {
+      toast.info(CLOUD_DESKTOP_ONLY);
+      return;
+    }
+    openSendToCloud(null);
+  },
 };
 
 /** The agent commands that ask for a connected agent in the palette before they run. */

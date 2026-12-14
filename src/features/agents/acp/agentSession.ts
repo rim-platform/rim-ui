@@ -7,8 +7,14 @@
 
 import { logger } from "../../../core/logger";
 import { agentBridgeStatus, type AgentBridgeStatus } from "../api/agentBridge";
+import { claudeCodeRimServers, type ClaudeRimServers } from "./agentRunner";
 import type { AgentProgramProfile, PreferredModel } from "../state/useAgentProgramsStore";
-import { isGenericChip, replayedContext, type RimReference } from "../runtime/askContext";
+import {
+  isGenericChip,
+  replayedContext,
+  type AskSubject,
+  type RimReference,
+} from "../runtime/askContext";
 import {
   AcpClient,
   blockText,
@@ -22,6 +28,7 @@ import {
   type PermissionOutcome,
   type PermissionRequest,
   type PlanEntry,
+  type PlanLimits,
   type SessionConfigOption,
   type SessionCost,
   type SessionMode,
@@ -37,15 +44,54 @@ import {
   openAcpConnection,
   type AcpConnection,
 } from "./acpConnection";
+import { modelChoiceLabel } from "../components/sessions/modelChoice";
 
 /** Where a session is. */
 export type AgentSessionStatus = "starting" | "ready" | "working" | "waiting" | "ended" | "failed";
 
 /**
  * Whether the agent has RIM's tools in this session: `bridge_off` when agents may not connect
- * to RIM, `agent_cannot` when the agent cannot reach an MCP server over HTTP.
+ * to RIM, `agent_cannot` when the agent cannot reach an MCP server over HTTP, `no_identity` when
+ * the session's project is gone, so it has no identity to read RIM with.
  */
-export type RimToolsState = "available" | "bridge_off" | "agent_cannot";
+export type RimToolsState = "available" | "bridge_off" | "agent_cannot" | "no_identity";
+
+/** The name of RIM's MCP server in a session outside projects. */
+export const RIM_SERVER_NAME = "rim";
+
+/** The name of RIM's MCP server in a project session, apart from any server the agent has. */
+export const PROJECT_SERVER_NAME = "rim-project";
+
+/**
+ * The name of RIM's MCP server in a project session: {@link PROJECT_SERVER_NAME}, or with a number
+ * after it when a rule that turns off one of Claude Code's own servers would also turn it off.
+ *
+ * @param turnedOff - The rules that turn off Claude Code's own servers in the session.
+ */
+export function projectServerName(turnedOff: readonly string[]): string {
+  const blocked = new Set(turnedOff);
+  let name = PROJECT_SERVER_NAME;
+  for (let n = 2; blocked.has(serverToolsRule(name)); n += 1) name = `${PROJECT_SERVER_NAME}-${n}`;
+  return name;
+}
+
+/** The preset of Claude Code, whose own connections to RIM a project session turns off. */
+export const CLAUDE_CODE_PRESET = "claude-code";
+
+/**
+ * The rule that turns off every tool of one MCP server in Claude Code, as its permission rules
+ * match a whole server: `mcp__` and the server's name with each character other than a letter,
+ * digit, `_` or `-` written as `_`, up to the first `__`, which Claude Code reads as the end of
+ * the server's name.
+ *
+ * @param name - The server's name, as Claude Code's settings give it.
+ * @returns The rule, such as `mcp__rim-local`.
+ */
+export function serverToolsRule(name: string): string {
+  const normal = name.replace(/[^a-zA-Z0-9_-]/gu, "_");
+  const server = `mcp__${normal}__tool`.split("__")[1];
+  return `mcp__${server === "" ? normal : server}`;
+}
 
 /** One entry of a session's transcript, in the order things happened. */
 export type TranscriptItem =
@@ -115,6 +161,18 @@ export interface AgentSessionSnapshot {
   commands: readonly AgentCommand[];
   /** Whether RIM's tools are in the session, once it opened. */
   rimTools: RimToolsState | null;
+  /** The connected agent RIM's tools in this session read as, or `null` with none. */
+  rimAgentId: string | null;
+  /**
+   * The servers of Claude Code's own settings that point at RIM and that this session turned
+   * off, or `null` when none were looked for: outside projects, or for another agent.
+   */
+  ownRimConnectionsOff: string[] | null;
+  /**
+   * Whether Claude Code's settings could be read when they were looked at, or `null` when they
+   * were not.
+   */
+  claudeSettingsReadable: boolean | null;
   /** Why the session failed, as a sentence. */
   error: string | null;
   /**
@@ -133,6 +191,10 @@ export interface AgentSessionSnapshot {
    * not cancelled, without one; then `yes` or `no`.
    */
   usageReported: "unknown" | "yes" | "no";
+  /** The plan limits the agent last reported, by window, or `null` before it reported any. */
+  planLimits: PlanLimits | null;
+  /** The messages the person wrote while the agent worked, oldest first, not sent yet. */
+  queued: readonly QueuedPrompt[];
 }
 
 /** What an agent reported about its context window and, when it did, the session's cost. */
@@ -149,17 +211,50 @@ export interface SessionUsage {
 export interface AgentSessionDeps {
   openConnection: typeof openAcpConnection;
   bridgeStatus: () => Promise<AgentBridgeStatus>;
+  /** The servers of Claude Code's own settings for a folder that point at RIM's bridge. */
+  claudeRimServers: (cwd: string, port: number) => Promise<ClaudeRimServers>;
+  /**
+   * Hears the models a program's session offered, to keep for the program. Absent in tests that
+   * do not look at it.
+   */
+  modelsOffered?: (
+    profileId: string,
+    configId: string | null,
+    options: { value: string; name: string }[],
+    current: string | null,
+  ) => void;
 }
 
 /**
  * What the person attached to a prompt besides their words: links and hints that name what it is
- * about, never content from RIM.
+ * about, or, for a project's brief, its last handoff note and the messages its identity read and
+ * recorded, framed as other people's writing.
  */
 export interface PromptContext {
   /** What the chip said, kept with the prompt in the transcript. */
   label: string;
   /** The blocks sent after the person's text: only `text` and `resource_link`. */
   blocks: readonly ContentBlock[];
+  /** The channel or message the chip was about, kept to put the chip back; never sent. */
+  subject?: AskSubject;
+  /**
+   * Whether the prompt is sent once only: refused for want of signing in, it is not kept to be
+   * sent again, as for a prompt carrying messages that were recorded for this send.
+   */
+  once?: boolean;
+}
+
+/** A message the person wrote while the agent worked, waiting to be sent. */
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  context?: PromptContext;
+}
+
+/** A prompt's words and what the person attached to them. */
+export interface PromptParts {
+  text: string;
+  context?: PromptContext;
 }
 
 /** A prompt as the person sent it, to send again in a new session. */
@@ -178,6 +273,18 @@ export interface StartAgentSession {
    * agent replays its history as updates. Only for an agent that offers `loadSession`.
    */
   reopen?: string;
+  /**
+   * The identity RIM's tools read as: a project's own, `none` for no RIM tools at all, or, when
+   * absent, the profile's.
+   */
+  identity?: { agentId: string; token: string } | "none";
+  /** Whether the session belongs to a project. */
+  projectSession?: boolean;
+  /**
+   * The model a project chose, which a new session switches to instead of the program's
+   * remembered one; the session says so when the agent no longer offers it.
+   */
+  model?: PreferredModel | null;
 }
 
 /**
@@ -192,6 +299,7 @@ export function cannotReopenSentence(name: string): string {
 const DEFAULT_DEPS: AgentSessionDeps = {
   openConnection: openAcpConnection,
   bridgeStatus: agentBridgeStatus,
+  claudeRimServers: (cwd, port) => claudeCodeRimServers(cwd, port),
 };
 
 const INITIAL: AgentSessionSnapshot = {
@@ -210,12 +318,17 @@ const INITIAL: AgentSessionSnapshot = {
   models: null,
   commands: [],
   rimTools: null,
+  rimAgentId: null,
+  ownRimConnectionsOff: null,
+  claudeSettingsReadable: null,
   error: null,
   needsSignIn: false,
   retryPrompt: null,
   stderrTail: [],
   usage: null,
   usageReported: "unknown",
+  planLimits: null,
+  queued: [],
 };
 
 /** The config option category of the model, the one setting RIM remembers per agent. */
@@ -233,6 +346,77 @@ function modelOption(
 ): SessionConfigOption | undefined {
   const models = options.filter((option) => option.category === MODEL_CATEGORY);
   return models.find((option) => option.id === configId) ?? models[0];
+}
+
+/**
+ * The name of the model a session is set to now, as the agent lists it, from its model option or
+ * the older model list; `null` when it reports none.
+ */
+export function sessionModelName(
+  snapshot: Pick<AgentSessionSnapshot, "configOptions" | "models">,
+): string | null {
+  const option = modelOption(snapshot.configOptions, null);
+  if (option) {
+    const choices = option.groups.flatMap((group) => group.choices);
+    const current = choices.find((choice) => choice.value === option.currentValue);
+    return current ? modelChoiceLabel(current) || current.value : null;
+  }
+  if (snapshot.configOptions.length > 0 || !snapshot.models) return null;
+  const { currentModelId, availableModels } = snapshot.models;
+  const current = availableModels.find((model) => model.modelId === currentModelId);
+  return current
+    ? modelChoiceLabel({ ...current, value: current.modelId }) || current.modelId
+    : null;
+}
+
+/** The models an agent offers, as its session settings list them. */
+export interface OfferedModels {
+  /** The id of the model config option, or `null` for the older model list. */
+  configId: string | null;
+  options: { value: string; name: string; description: string | null }[];
+  /** The value the agent reports as current. */
+  current: string | null;
+}
+
+/**
+ * The models a session's settings offer, from its model config option or else the older model
+ * list.
+ *
+ * @returns The models, or `null` when the agent offers none.
+ */
+export function offeredModels(
+  settings: Pick<AgentSessionSnapshot, "configOptions" | "models">,
+): OfferedModels | null {
+  const option = modelOption(settings.configOptions, null);
+  if (option) {
+    const choices = option.groups.flatMap((group) => group.choices);
+    return {
+      configId: option.id,
+      options: choices.map(({ value, name, description }) => ({ value, name, description })),
+      current: option.currentValue,
+    };
+  }
+  const { models } = settings;
+  if (settings.configOptions.length > 0 || !models) return null;
+  return {
+    configId: null,
+    options: models.availableModels.map(({ modelId, name, description }) => ({
+      value: modelId,
+      name,
+      description,
+    })),
+    current: models.currentModelId,
+  };
+}
+
+/**
+ * The notice for a project's model the agent no longer offers.
+ *
+ * @param model - The model's value as the project kept it.
+ * @param agent - What the person calls the agent.
+ */
+export function modelMissingSentence(model: string, agent: string): string {
+  return `${model} isn't offered any more, so the session uses ${agent}'s default.`;
 }
 
 /** Whether `option` offers `value`. */
@@ -256,7 +440,51 @@ export function needsSignInSentence(name: string): string {
   return `${name} needs you to sign in first.`;
 }
 
-function isAuthRequired(error: unknown): boolean {
+/**
+ * Checks what a prompt would carry.
+ *
+ * @throws When `text` is blank, or `context` holds a block that is not text or a link.
+ */
+function checkPrompt(text: string, context?: PromptContext): void {
+  if (text.trim() === "") throw new Error("Write something for the agent first.");
+  const extra = context?.blocks ?? [];
+  if (extra.some((block) => block.type !== "text" && block.type !== "resource_link")) {
+    throw new Error("A prompt can only hold text and links.");
+  }
+}
+
+/**
+ * Joins queued messages into one prompt: their words separated by a blank line, and, when any
+ * has context, the distinct chips joined with " · ", every block in order, and the first subject.
+ */
+export function combineQueued(entries: readonly QueuedPrompt[]): PromptParts {
+  const text = entries.map((entry) => entry.text).join("\n\n");
+  const contexts = entries.flatMap((entry) => (entry.context ? [entry.context] : []));
+  if (contexts.length === 0) return { text };
+  const label = [...new Set(contexts.map((context) => context.label))].join(" · ");
+  const blocks = contexts.flatMap((context) => context.blocks);
+  const subject = contexts.find((context) => context.subject !== undefined)?.subject;
+  return { text, context: subject ? { label, blocks, subject } : { label, blocks } };
+}
+
+/** The JSON-RPC code an agent answers `session/load` with when it has no such session. */
+export const RESOURCE_NOT_FOUND = -32002;
+
+/**
+ * The sentence for a session the agent no longer has, or never kept.
+ *
+ * @param name - What the person calls the agent.
+ */
+export function sessionGoneSentence(name: string): string {
+  return `${name} has no record of this session: an agent keeps a session only once something was sent in it. Start a new session instead.`;
+}
+
+/** Whether the agent answered that it has no such session. */
+export function isSessionGone(error: unknown): boolean {
+  return error instanceof AcpRemoteError && error.code === RESOURCE_NOT_FOUND;
+}
+
+export function isAuthRequired(error: unknown): boolean {
   return error instanceof AcpRemoteError && error.code === AUTH_REQUIRED;
 }
 
@@ -280,9 +508,17 @@ export class AgentSession {
   private connection: AcpConnection | null = null;
   private client: AcpClient | null = null;
   private stopping = false;
+  /** Set when the agent had no record of the session asked to reopen. */
+  private gone = false;
+
+  /** Whether reopening failed because the agent had no record of the session. */
+  wasGone(): boolean {
+    return this.gone;
+  }
   private started = false;
   private nextItem = 0;
   private nextPermission = 0;
+  private nextQueued = 0;
   /** Where the current turn starts in the transcript. */
   private turnStart = 0;
   private readonly waiting = new Map<string, Waiting>();
@@ -336,14 +572,37 @@ export class AgentSession {
    * session again instead, as the agent replays it. Resolves once the session is `ready`, or
    * `failed` with the reason in `error`; it does not reject.
    */
-  async start({ profile, cwd, reopen }: StartAgentSession): Promise<void> {
+  async start({
+    profile,
+    cwd,
+    reopen,
+    identity,
+    projectSession = false,
+    model = null,
+  }: StartAgentSession): Promise<void> {
     if (this.started) throw new Error("This session has already started.");
     this.started = true;
-    this.change({ status: "starting", profileId: profile.id, name: profile.name, cwd });
-    const { token, resolvedProgram } = profile;
+    const reader =
+      identity === "none" ? null : (identity ?? { agentId: profile.agentId, token: profile.token });
+    this.change({
+      status: "starting",
+      profileId: profile.id,
+      name: profile.name,
+      cwd,
+      rimAgentId: reader?.agentId ?? null,
+    });
+    const { resolvedProgram } = profile;
     try {
       if (resolvedProgram === null) throw new Error(ADD_AGAIN);
       const bridge = await this.deps.bridgeStatus().catch(() => null);
+      const turnedOff =
+        projectSession && profile.presetId === CLAUDE_CODE_PRESET
+          ? await this.turnOffOwnRimConnections(cwd, bridge)
+          : [];
+      const meta =
+        turnedOff.length > 0
+          ? { claudeCode: { options: { disallowedTools: [...turnedOff] } } }
+          : undefined;
       const connection = await this.deps.openConnection({
         program: resolvedProgram,
         args: profile.args,
@@ -363,42 +622,52 @@ export class AgentSession {
       const bridgeOn = bridge !== null && bridge.enabled && bridge.listening;
       const rimTools: RimToolsState = !canHttp
         ? "agent_cannot"
-        : bridgeOn
-          ? "available"
-          : "bridge_off";
+        : !bridgeOn
+          ? "bridge_off"
+          : reader === null
+            ? "no_identity"
+            : "available";
       const mcpServers: AcpHttpMcpServer[] =
-        rimTools === "available" && bridge
+        rimTools === "available" && bridge && reader
           ? [
               {
                 type: "http",
-                name: "rim",
+                name: projectSession ? projectServerName(turnedOff) : RIM_SERVER_NAME,
                 url: `http://127.0.0.1:${bridge.port}/mcp`,
-                headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+                headers: [{ name: "Authorization", value: `Bearer ${reader.token}` }],
               },
             ]
           : [];
+      const setup = meta === undefined ? { cwd, mcpServers } : { cwd, mcpServers, meta };
       let opened: OpenedSession;
       if (reopen === undefined) {
-        opened = await client.newSession({ cwd, mcpServers });
+        opened = await client.newSession(setup);
       } else {
         if (!hello.agentCapabilities.loadSession)
           throw new Error(cannotReopenSentence(profile.name));
         // The id goes in first, so the replayed updates are heard as this session's.
         this.change({ sessionId: reopen });
-        const settings = await client.loadSession(reopen, { cwd, mcpServers });
+        const settings = await client.loadSession(reopen, setup);
         opened = { sessionId: reopen, ...settings };
       }
       if (this.isOver()) return;
       this.change({ sessionId: opened.sessionId, rimTools, ...settingsOf(opened) });
-      if (reopen === undefined && profile.preferredModel) {
-        await this.applyPreferredModel(client, opened.sessionId, profile.preferredModel);
+      this.reportModels(profile.id);
+      if (reopen === undefined && (model ?? profile.preferredModel)) {
+        const wanted = (model ?? profile.preferredModel) as PreferredModel;
+        await this.applyPreferredModel(client, opened.sessionId, wanted, model !== null, profile);
         if (this.isOver()) return;
       }
       this.change({ status: "ready" });
     } catch (error) {
       if (this.isOver()) return;
       if (isAuthRequired(error)) this.change({ needsSignIn: true });
-      this.fail(this.startFailure(error, profile));
+      if (reopen !== undefined && isSessionGone(error)) {
+        this.gone = true;
+        this.fail(sessionGoneSentence(profile.name));
+      } else {
+        this.fail(this.startFailure(error, profile));
+      }
       await this.connection?.stop().catch(() => {});
     }
   }
@@ -416,11 +685,8 @@ export class AgentSession {
     if (status !== "ready" || sessionId === null || client === null) {
       throw new Error("The agent can't take a prompt right now.");
     }
-    if (text.trim() === "") throw new Error("Write something for the agent first.");
+    checkPrompt(text, context);
     const extra = context?.blocks ?? [];
-    if (extra.some((block) => block.type !== "text" && block.type !== "resource_link")) {
-      throw new Error("A prompt can only hold text and links.");
-    }
     this.turnStart = this.snapshot.transcript.length;
     const item: TranscriptItem = context
       ? { kind: "user", id: this.itemId(), text, about: context.label }
@@ -436,6 +702,7 @@ export class AgentSession {
       const notice = STOP_NOTICES[reason];
       if (notice) this.notice("info", notice);
       this.change({ status: "ready", needsSignIn: false, retryPrompt: null });
+      if (reason !== "cancelled" && this.snapshot.queued.length > 0) this.sendQueuedNow();
       return reason;
     } catch (error) {
       if (this.isOver()) return null;
@@ -444,13 +711,65 @@ export class AgentSession {
         this.change({
           status: "ready",
           needsSignIn: true,
-          retryPrompt: context ? { text, context } : { text },
+          retryPrompt: context?.once ? null : context ? { text, context } : { text },
         });
         return null;
       }
       this.notice("error", sentence(error, "The agent could not finish this turn."));
       this.change({ status: "ready" });
       return null;
+    }
+  }
+
+  /**
+   * Keeps a message the person wrote while the agent works, to send when the turn ends.
+   *
+   * @param text - The person's words.
+   * @param context - What the person attached to it.
+   * @throws When no turn runs, or the message is one {@link AgentSession.prompt} would refuse.
+   */
+  enqueue(text: string, context?: PromptContext): void {
+    const { status } = this.snapshot;
+    if (status !== "working" && status !== "waiting") {
+      throw new Error("The agent can't take a message right now.");
+    }
+    this.addQueued(text, context);
+  }
+
+  /**
+   * Drops a queued message.
+   *
+   * @returns The message, or `null` when it is no longer queued.
+   */
+  removeQueued(id: string): QueuedPrompt | null {
+    const entry = this.snapshot.queued.find((item) => item.id === id);
+    if (!entry) return null;
+    this.change({ queued: this.snapshot.queued.filter((item) => item.id !== id) });
+    return entry;
+  }
+
+  /**
+   * Sends every queued message as one prompt, with `extra` added at the end first, and waits for
+   * the turn to end. When the prompt is refused, the messages go back to the front of the queue.
+   *
+   * @param extra - One more message, sent after the queued ones.
+   * @returns Why the turn ended, or `null` when the run ended during it.
+   */
+  async sendQueued(extra?: PromptParts): Promise<StopReason | null> {
+    const { status, sessionId } = this.snapshot;
+    if (status !== "ready" || sessionId === null || this.client === null) {
+      throw new Error("The agent can't take a prompt right now.");
+    }
+    if (extra) this.addQueued(extra.text, extra.context);
+    const entries = this.snapshot.queued;
+    if (entries.length === 0) throw new Error("Nothing is queued.");
+    this.change({ queued: [] });
+    const { text, context } = combineQueued(entries);
+    try {
+      return await this.prompt(text, context);
+    } catch (error) {
+      if (!this.isOver()) this.change({ queued: [...entries, ...this.snapshot.queued] });
+      throw error;
     }
   }
 
@@ -563,7 +882,30 @@ export class AgentSession {
     this.waiting.clear();
     this.syncPending();
     if (this.connection) await this.connection.stop();
-    if (!this.isOver()) this.change({ status: "ended" });
+    if (!this.isOver()) this.change({ status: "ended", queued: [] });
+  }
+
+  /**
+   * Looks for Claude Code's own servers that point at RIM's bridge and notes them in the
+   * snapshot.
+   *
+   * @param bridge - The bridge's status, or `null` when it could not be read.
+   * @returns The rules that turn their tools off in this session; none when there are none.
+   */
+  private async turnOffOwnRimConnections(
+    cwd: string,
+    bridge: AgentBridgeStatus | null,
+  ): Promise<string[]> {
+    const found: ClaudeRimServers =
+      bridge === null
+        ? { names: [], readable: false }
+        : await this.deps.claudeRimServers(cwd, bridge.port).catch(() => ({
+            names: [],
+            readable: false,
+          }));
+    const names = [...new Set(found.names)];
+    this.change({ ownRimConnectionsOff: names, claudeSettingsReadable: found.readable });
+    return [...new Set(names.map(serverToolsRule))];
   }
 
   private isOver(): boolean {
@@ -579,6 +921,22 @@ export class AgentSession {
     return `item-${this.nextItem++}`;
   }
 
+  /** Adds a message to the end of the queue, after the checks {@link AgentSession.prompt} makes. */
+  private addQueued(text: string, context?: PromptContext): void {
+    checkPrompt(text, context);
+    const id = `queued-${this.nextQueued++}`;
+    const entry: QueuedPrompt = context ? { id, text, context } : { id, text };
+    this.change({ queued: [...this.snapshot.queued, entry] });
+  }
+
+  /** Starts sending the queue without waiting for the turn; says so when it was not sent. */
+  private sendQueuedNow(): void {
+    void this.sendQueued().catch((error: unknown) => {
+      logger.warn("[RIM:agents] the queued messages were not sent", error);
+      if (!this.isOver()) this.notice("error", "Your queued message was not sent.");
+    });
+  }
+
   private notice(tone: "info" | "error", text: string): void {
     this.change({
       transcript: [...this.snapshot.transcript, { kind: "notice", id: this.itemId(), tone, text }],
@@ -587,7 +945,7 @@ export class AgentSession {
 
   private fail(error: string): void {
     this.waiting.clear();
-    this.change({ status: "failed", error, pendingPermissions: [] });
+    this.change({ status: "failed", error, pendingPermissions: [], queued: [] });
   }
 
   private startFailure(error: unknown, profile: AgentProgramProfile): string {
@@ -595,22 +953,37 @@ export class AgentSession {
     return sentence(error, "The agent could not be started.");
   }
 
+  /** Tells the dependencies which models the opened session offers. */
+  private reportModels(profileId: string): void {
+    const { modelsOffered } = this.deps;
+    if (!modelsOffered) return;
+    const offered = offeredModels(this.snapshot);
+    if (offered) modelsOffered(profileId, offered.configId, offered.options, offered.current);
+  }
+
   /**
-   * Sets the model the person chose last for this agent, when the new session offers it. Says
-   * nothing when it does not, or when the agent refuses it: the agent's own default stays.
+   * Sets the model the person chose last for this agent, or the project's, when the new session
+   * offers it. When it does not, the agent's own default stays, and a project's model is said to
+   * be missing; the agent refusing it is only logged.
+   *
+   * @param ofProject - Whether `preferred` is the project's model.
    */
   private async applyPreferredModel(
     client: AcpClient,
     sessionId: string,
     preferred: PreferredModel,
+    ofProject: boolean,
+    profile: AgentProgramProfile,
   ): Promise<void> {
     const { configOptions, models } = this.snapshot;
+    const missing = () => {
+      if (ofProject) this.notice("info", modelMissingSentence(preferred.value, profile.name));
+    };
     try {
       const option = modelOption(configOptions, preferred.configId);
       if (option) {
-        if (option.currentValue === preferred.value || !offersValue(option, preferred.value)) {
-          return;
-        }
+        if (option.currentValue === preferred.value) return;
+        if (!offersValue(option, preferred.value)) return missing();
         const next = await client.setConfigOption(sessionId, option.id, preferred.value);
         if (this.isOver()) return;
         this.change({
@@ -618,9 +991,11 @@ export class AgentSession {
         });
         return;
       }
-      if (configOptions.length > 0 || !models) return;
+      if (configOptions.length > 0 || !models) return missing();
       if (models.currentModelId === preferred.value) return;
-      if (!models.availableModels.some((model) => model.modelId === preferred.value)) return;
+      if (!models.availableModels.some((model) => model.modelId === preferred.value)) {
+        return missing();
+      }
       await client.setModel(sessionId, preferred.value);
       if (this.isOver() || !this.snapshot.models) return;
       this.change({ models: { ...this.snapshot.models, currentModelId: preferred.value } });
@@ -635,7 +1010,7 @@ export class AgentSession {
     const stderrTail = end.stderrTail;
     // The runner stops a run only when asked to or when the app quits: neither is a failure.
     if (this.stopping || end.reason === "stopped" || (end.reason === null && end.code === 0)) {
-      this.change({ status: "ended", pendingPermissions: [], stderrTail });
+      this.change({ status: "ended", pendingPermissions: [], stderrTail, queued: [] });
       return;
     }
     this.change({ stderrTail });
@@ -679,6 +1054,9 @@ export class AgentSession {
             cost: update.cost ?? this.snapshot.usage?.cost ?? null,
           },
           usageReported: "yes",
+          planLimits: update.limits
+            ? { ...this.snapshot.planLimits, ...update.limits }
+            : this.snapshot.planLimits,
         });
       case "unknown":
         return;

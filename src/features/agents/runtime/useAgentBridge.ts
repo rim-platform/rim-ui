@@ -59,12 +59,13 @@ export function useAgentBridge(): void {
     const pairing = createPairing({
       now: () => Date.now(),
       random: secureRandom,
-      connect: (agent) => {
+      connect: (agent, replaceId) => {
         useConnectedAgentsStore.getState().add(agent);
+        if (replaceId !== undefined) useConnectedAgentsStore.getState().revoke(replaceId);
         toast.success(`“${showInvisibleCharacters(agent.name)}” is connected`, {
           description: "It can't read anything until you choose what.",
           action: {
-            label: "Choose what it can read",
+            label: "Choose what it reads",
             onClick: () => void runCommandFromClick("agents.choose_reads", { agent_id: agent.id }),
           },
           duration: 10000,
@@ -82,8 +83,8 @@ export function useAgentBridge(): void {
       clearTimeout: (timer) => clearTimeout(timer),
     });
     usePendingPairingStore.setState({
-      approve: (requestId) => {
-        pairing.approve(requestId).catch(() => {
+      approve: (requestId, replaceId) => {
+        pairing.approve(requestId, replaceId).catch(() => {
           logger.warn("[RIM:agents] could not connect a program");
           toast.error("RIM could not connect this program");
         });
@@ -109,6 +110,7 @@ export function useAgentBridge(): void {
         unlocked: isVaultUnlocked,
         pairing,
         agents: () => useConnectedAgentsStore.getState().agents,
+        seen: (id) => useConnectedAgentsStore.getState().touch(id, new Date().toISOString()),
         mcp: {
           reads: appAgentReads,
           changes: appAgentChanges,

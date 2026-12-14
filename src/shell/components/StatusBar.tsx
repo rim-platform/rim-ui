@@ -2,6 +2,7 @@ import { cn } from "../../shared/ui/cn";
 import { useConnectionStore } from "../../features/system/state/useConnectionStore";
 import { useShellStore } from "../state/useShellStore";
 import { useLayoutPresetStore } from "../state/useLayoutPresetStore";
+import { useStatusBarPrefsStore } from "../state/useStatusBarPrefsStore";
 import { BUILT_IN_PRESETS } from "../types/layoutPreset";
 import { surfaceToContext } from "../../features/commands/runtime/keybindEngine";
 import { useKeybindProfileStore } from "../../features/commands/state/useKeybindProfileStore";
@@ -69,12 +70,17 @@ export function StatusBar() {
   const activePresetId = useLayoutPresetStore((s) => s.activePresetId);
   const customPresets = useLayoutPresetStore((s) => s.customPresets);
 
+  const showKeyboardStatus = useStatusBarPrefsStore((s) => s.showKeyboardStatus);
+
   const rawContext = surfaceToContext(focusedSurface);
   const contextLabel = humanizeContext(rawContext);
 
   const activePresetName = activePresetId
     ? ([...BUILT_IN_PRESETS, ...customPresets].find((p) => p.id === activePresetId)?.name ?? null)
     : null;
+
+  const showRight =
+    vimMode || activePresetName !== null || displayDensity !== "comfortable" || showKeyboardStatus;
 
   return (
     <div className="flex h-6 shrink-0 items-center border-t border-rim-line bg-rim-void px-3 text-[10px] text-rim-text-faint select-none">
@@ -94,46 +100,48 @@ export function StatusBar() {
       {/* Center spacer */}
       <div className="flex-1" />
 
-      {/* Right: density + layout preset + mode + keybind context */}
-      <div className="flex items-center gap-2">
-        {displayDensity !== "comfortable" && (
-          <span className="rounded bg-rim-panel-soft px-1.5 py-px text-rim-text-faint">
-            {displayDensity === "compact" ? "Compact" : "Ultra Compact"}
-          </span>
-        )}
-        {activePresetName && (
-          <span className="rounded bg-rim-warm/20 px-1.5 py-px font-medium text-rim-warm">
-            {activePresetName}
-          </span>
-        )}
-        {vimMode && (
-          <span
-            role="status"
-            aria-label={`Vim ${vim} mode`}
-            className={cn(
-              "rounded px-1.5 py-px font-medium",
-              vim === "normal"
-                ? "bg-rim-accent/20 text-rim-accent"
-                : "bg-rim-panel-soft text-rim-text-muted",
-            )}
-          >
-            {vim === "normal" ? "NORMAL" : "INSERT"}
-            {vimPending && <span className="ml-1 font-mono">{vimPending}</span>}
-          </span>
-        )}
-        {!vimMode &&
-          mainSurface.kind === "conversation" &&
-          (navigationMode ? (
-            <span className="rounded bg-rim-accent/20 px-1.5 py-px font-medium text-rim-accent">
-              NAVIGATE
+      {/* Right: density + layout preset + mode + keybind context, only when one is in use */}
+      {showRight && (
+        <div className="flex items-center gap-2">
+          {displayDensity !== "comfortable" && (
+            <span className="rounded bg-rim-panel-soft px-1.5 py-px text-rim-text-faint">
+              {displayDensity === "compact" ? "Compact" : "Ultra Compact"}
             </span>
-          ) : (
-            <span className="rounded bg-rim-panel-soft px-1.5 py-px text-rim-text-muted">
-              COMPOSE
+          )}
+          {activePresetName && (
+            <span className="rounded bg-rim-warm/20 px-1.5 py-px font-medium text-rim-warm">
+              {activePresetName}
             </span>
-          ))}
-        {contextLabel && <span className="text-rim-text-faint">{contextLabel}</span>}
-      </div>
+          )}
+          {vimMode && (
+            <span
+              role="status"
+              aria-label={`Vim ${vim} mode`}
+              className={cn(
+                "rounded px-1.5 py-px font-medium",
+                vim === "normal"
+                  ? "bg-rim-accent/20 text-rim-accent"
+                  : "bg-rim-panel-soft text-rim-text-muted",
+              )}
+            >
+              {vim === "normal" ? "NORMAL" : "INSERT"}
+              {vimPending && <span className="ml-1 font-mono">{vimPending}</span>}
+            </span>
+          )}
+          {!vimMode &&
+            mainSurface.kind === "conversation" &&
+            (navigationMode ? (
+              <span className="rounded bg-rim-accent/20 px-1.5 py-px font-medium text-rim-accent">
+                NAVIGATE
+              </span>
+            ) : (
+              <span className="rounded bg-rim-panel-soft px-1.5 py-px text-rim-text-muted">
+                COMPOSE
+              </span>
+            ))}
+          {contextLabel && <span className="text-rim-text-faint">{contextLabel}</span>}
+        </div>
+      )}
     </div>
   );
 }

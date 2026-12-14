@@ -14,6 +14,7 @@ import { MESSAGES_DOCUMENTS, MESSAGES_QUERY } from "../../../core/graphql/querie
 import { MESSAGE_FIELDS } from "../../../graphql/fragments/message";
 import type { MessageItem, MessageCursor, MessagesPage } from "../../../core/types/messages";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { markSaidHello } from "../../home/saidHello";
 import { useConversation } from "../../conversations/api/useConversation";
 import { refusePlaintextIfEncrypted } from "../../e2ee/runtime/pins";
 import { useE2eeStore } from "../../e2ee/state/useE2eeStore";
@@ -44,6 +45,37 @@ const EMPTY_PAGE: MessagesPage = {
   prev: null,
   pageInfo: { hasNext: false, hasPrev: false },
 };
+
+/**
+ * Reads one page of a conversation's timeline from the server: the newest messages without a
+ * cursor, else those older than it. Deleted messages are left out.
+ *
+ * @param cursor - The oldest message of the page before, or `null` for the newest page.
+ * @param limit - The most messages the page holds.
+ * @returns The page, its messages oldest first.
+ */
+export async function fetchMessagesPage(
+  workspaceId: string,
+  conversationId: string,
+  cursor: MessageCursor | null,
+  limit: number,
+): Promise<MessagesPage> {
+  const variables: Record<string, unknown> = {
+    serverId: workspaceId,
+    conversationId,
+    // `messages` is a DESC endpoint (newest-first sort key): `AFTER` means "older than the
+    // cursor" there, and a cursorless request returns the newest page. Infinite scroll-up is
+    // therefore AFTER + `next` (the page's oldest row). `BEFORE` walks toward newer messages and
+    // dead-ends after the first page.
+    dir: "AFTER",
+    limit,
+    includeDeleted: false,
+  };
+  if (cursor) variables.cursor = cursor;
+  const document = await messageReadDocument(MESSAGES_DOCUMENTS);
+  const res = await graphqlClient.request<MessagesResponse>(document, variables);
+  return res.messages;
+}
 
 /**
  * A conversation's timeline. On the desktop app the local message cache serves it
@@ -133,26 +165,8 @@ export function useConversationMessages(workspaceId?: string, conversationId?: s
         // The store's reactions, pins and threads are as of each message's last change.
         return withServerMetadata(workspaceId!, conversationId!, pageParam, PAGE_SIZE, page);
       }
-      const variables: Record<string, unknown> = {
-        serverId: workspaceId!,
-        conversationId: conversationId!,
-        // `messages` is a DESC endpoint (newest-first sort key): `AFTER` means "older than
-        // the cursor" there, and a cursorless request returns the newest page. Infinite
-        // scroll-up is therefore AFTER + `next` (the page's oldest row). `BEFORE` walks toward
-        // newer messages and dead-ends after the first page.
-        dir: "AFTER",
-        limit: PAGE_SIZE,
-        includeDeleted: false,
-      };
-
-      if (pageParam) {
-        variables.cursor = pageParam;
-      }
-
       try {
-        const document = await messageReadDocument(MESSAGES_DOCUMENTS);
-        const res = await graphqlClient.request<MessagesResponse>(document, variables);
-        return res.messages;
+        return await fetchMessagesPage(workspaceId!, conversationId!, pageParam, PAGE_SIZE);
       } catch (err) {
         // The cache stands in only when the server could not be reached.
         const account = isServerUnreachable(err) ? currentCacheAccount() : null;
@@ -224,6 +238,7 @@ export function useSendMessageMutation() {
       // "NewMessage": whichever arrives second finds it there and changes nothing.
       insertTimelineMessage(qc, vars.workspaceId, messageFromSend(data.sendMessage));
       qc.invalidateQueries({ queryKey: queryKeys.conversations(vars.workspaceId) });
+      markSaidHello(useAuthStore.getState().session?.userId);
     },
   });
 }

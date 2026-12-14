@@ -27,6 +27,17 @@ interface MarkdownRendererProps {
   ) => void;
   /** Markdown images render inline when true (the default), as links when false. */
   showInlineMedia?: boolean;
+  /**
+   * Links the app opens itself: `matches` says which addresses they are, kept as links though
+   * outside the safe schemes, and `open` opens one when it is clicked. Keep it stable.
+   */
+  appLink?: AppLink;
+}
+
+/** Addresses the app opens itself, and how. */
+export interface AppLink {
+  matches: (href: string) => boolean;
+  open: (href: string) => void;
 }
 
 export function MarkdownRenderer({
@@ -39,11 +50,19 @@ export function MarkdownRenderer({
   onMentionLeave,
   onMentionContextMenu,
   showInlineMedia = true,
+  appLink,
 }: MarkdownRendererProps) {
   const highlight = useHighlighter(content);
   const html = useMemo(
-    () => renderMarkdown(content, { memberMap, customEmojiMap, highlight, showInlineMedia }),
-    [content, memberMap, customEmojiMap, highlight, showInlineMedia],
+    () =>
+      renderMarkdown(content, {
+        memberMap,
+        customEmojiMap,
+        highlight,
+        showInlineMedia,
+        appLinks: appLink?.matches,
+      }),
+    [content, memberMap, customEmojiMap, highlight, showInlineMedia, appLink],
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -73,10 +92,11 @@ export function MarkdownRenderer({
       if (link) {
         e.preventDefault();
         const href = link.getAttribute("href");
-        if (href && isSafeLinkUrl(href)) openExternalUrl(href);
+        if (href && appLink?.matches(href)) appLink.open(href);
+        else if (href && isSafeLinkUrl(href)) openExternalUrl(href);
       }
     },
-    [onMentionClick],
+    [onMentionClick, appLink],
   );
 
   const handleMouseOver = useCallback(

@@ -117,7 +117,11 @@ export function WebhooksSection({
   return (
     <section ref={sectionRef} className="space-y-3" aria-labelledby="webhooks-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="webhooks-heading" className="text-base font-semibold text-rim-text">
+        <h3
+          id="webhooks-heading"
+          data-settings-anchor="bots.incoming-webhooks"
+          className="text-base font-semibold text-rim-text"
+        >
           Incoming webhooks
         </h3>
         <Button

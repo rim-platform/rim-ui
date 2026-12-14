@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 
+import { queryClient } from "../../../core/query/queryClient";
+import { queryKeys } from "../../../core/query/keys";
+import { markStatusDnd } from "../../settings/state/statusDnd";
 import { showPluginNotification } from "./pluginNotification";
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
@@ -35,5 +38,15 @@ describe("showPluginNotification", () => {
       title: "Poll: Closed",
       body: "Results are in",
     });
+  });
+
+  it("sends no desktop notification while Do not disturb is on", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    markStatusDnd("\u{1F507} Do not disturb");
+    queryClient.setQueryData(queryKeys.me, { statusText: "\u{1F507} Do not disturb" });
+    await showPluginNotification("Poll", "Closed", "Results are in");
+    expect(sendNotification).not.toHaveBeenCalled();
+    localStorage.clear();
+    queryClient.removeQueries({ queryKey: queryKeys.me });
   });
 });

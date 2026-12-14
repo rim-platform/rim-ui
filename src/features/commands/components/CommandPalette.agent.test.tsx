@@ -74,12 +74,13 @@ describe("CommandPalette and the assistant", () => {
     expect(searchPalette("assistant")).not.toContain("Open Assistant");
   });
 
-  it("lists Open Assistant in the desktop app, under Assistant & Agents", () => {
+  it("lists Open Assistant in the desktop app, under Assistant", () => {
     (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
     const shown = searchPalette("assistant");
     expect(shown).toContain("Open Assistant");
     expect(shown).toContain("Open the assistant panel");
-    expect(shown).toContain("Assistant & Agents");
+    expect(shown).toContain("Assistant");
+    expect(shown).not.toContain("Assistant & Agents");
     expect(shown).not.toContain("Open AI Agent");
   });
 

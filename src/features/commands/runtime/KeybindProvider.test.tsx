@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 
 // ─── Lean mocks: the provider only needs its keybinds and the dispatcher ──────
 
@@ -97,6 +97,8 @@ import { trackOpenDialog } from "../../../shared/ui/hostDialogs";
 import { useConfirmationModalStore } from "../../agent/state/confirmationModalStore";
 import { useAgentApprovalWarningStore } from "../../agents/state/useAgentApprovalWarningStore";
 import { OverlayPanel } from "../../../shell/components/OverlayPanel";
+import { SettingsSearch } from "../../settings/components/SettingsSearch";
+import { SETTINGS_TABS } from "../../settings/settingsTabs";
 
 const REFRESH = "plugin.chat.rim.k8s-pods.refresh";
 
@@ -144,7 +146,7 @@ describe("KeybindProvider with a plugin command bound on this device", () => {
 
   it("shows what a local command says when its key runs it", async () => {
     vi.mocked(useCommands).mockReturnValueOnce({
-      data: [{ id: "chat.mark_all_as_read", title: "Mark All as Read" }],
+      data: [{ id: "chat.mark_all_as_read", title: "Mark all as read" }],
     } as never);
     useDeviceKeybindStore
       .getState()
@@ -165,7 +167,7 @@ describe("KeybindProvider with a plugin command bound on this device", () => {
     );
     await vi.waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        "Mark All as Read: All conversations marked as read.",
+        "Mark all as read: All conversations marked as read.",
       ),
     );
   });
@@ -502,6 +504,28 @@ describe("KeybindProvider with the default profile", () => {
       button.focus();
       expect(press(button, "Escape").defaultPrevented).toBe(false);
       expect(dispatchCommand).not.toHaveBeenCalled();
+    } finally {
+      shell.mainSurface = { kind: "conversation" };
+    }
+  });
+  it("clears the Settings search with Escape and closes Settings only once it is empty", () => {
+    const shell = useShellStore.getState() as unknown as { mainSurface: { kind: string } };
+    shell.mainSurface = { kind: "settings" };
+    try {
+      const { getByRole } = renderWith(<SettingsSearch visibleTabs={SETTINGS_TABS} />);
+      const input = getByRole("combobox", { name: "Search settings" }) as HTMLInputElement;
+      input.focus();
+      fireEvent.change(input, { target: { value: "clock" } });
+      let event!: KeyboardEvent;
+      act(() => {
+        event = press(input, "Escape");
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(dispatchCommand).not.toHaveBeenCalled();
+      expect(input.value).toBe("");
+
+      press(input, "Escape");
+      expect(dispatched()).toEqual(["workspace.close_panel"]);
     } finally {
       shell.mainSurface = { kind: "conversation" };
     }

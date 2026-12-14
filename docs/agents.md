@@ -11,11 +11,11 @@ and the other ways.
 
 1. Install the desktop app and sign in ([Install](install.md)). Agents need the desktop app; the
    web app can't start or connect them.
-2. Open **Settings > Agents** and turn on **Let agents on this computer connect**. Under **Agents
-   RIM starts**, choose **Install** next to an agent such as Claude Code, or **Add** next to one
-   that shows **Found on this computer**. Sign in to the agent itself if it asks.
+2. Open **Settings > Agents** and turn on **Let agents on this computer connect**. Under **More >
+   Supported agents**, choose **Install** next to an agent such as Claude Code, or **Add** next to
+   one that shows **Found on this computer**. Sign in to the agent itself if it asks.
 3. Choose **Open agent sessions**, then **Start a session**: pick the agent and the folder it
-   works in.
+   works in. Each agent RIM runs also has **Start a session** in **Settings > Agents**.
 4. In a channel's header choose **Ask an agent** (or **Ask agent about #channel** in its menu),
    pick the session, and answer **Let it read #channel**. Until you do, the agent can read
    nothing in RIM.
@@ -31,7 +31,9 @@ and [What RIM can't promise](#what-rim-cant-promise).
 - The **Assistant** is built into RIM, uses your own AI provider key and answers in a panel
   (<kbd>Ctrl+Shift+A</kbd>). It is set up in Settings > Assistant ([The assistant](ai-agent.md)).
 - **Agents** are programs on your computer, such as Claude Code or Codex, that you connect to RIM
-  or that RIM starts, and they see only what you grant. This page is about them.
+  or that RIM starts, and they see only what you grant. This page is about them, and about
+  **cloud agents**, which work on your repositories in their provider's cloud
+  ([Cloud agents](#cloud-agents)).
 - Both are in the desktop app only, and RIM works the same without either.
 
 The two are separate: what you allow one doesn't carry over to the other. Settings > Agents
@@ -101,22 +103,82 @@ instead: see the next section.
 
 ## Connect another agent
 
-Codex, opencode, Gemini CLI, Cursor, VS Code and other MCP tools connect from inside RIM. Claude
-Code can too, if you'd rather not use the plugin.
+Codex, opencode, Gemini CLI, GitHub Copilot, Cursor, VS Code and other MCP tools connect from
+inside RIM. Claude Code can too, if you'd rather not use the plugin.
 
-1. Open **Settings > Agents** and choose **Connect an agent**. The command palette's **Connect an
-   Agent…** opens the same dialog.
-2. Type a name: what you'll call it in RIM, for example "Codex on laptop". Choose **Connect**.
-3. RIM adds the agent, with nothing granted, and shows its setup **once**:
+1. Open **Settings > Agents** and choose **Add an agent**. The command palette's **Connect an
+   Agent…** opens the same window. It goes step by step, with **Back**, **Cancel** and
+   **Continue**.
+2. **Tool:** pick Claude Code, Codex, Gemini CLI, Copilot CLI, opencode, Cursor, VS Code or Other
+   (MCP).
+3. **How it runs**, only for a tool RIM can start: **RIM starts it** (recommended) installs it if
+   it's missing and offers signing in once, with no token and no terminal; **I run it myself**
+   gives it a token. For the other tools this step is skipped.
+4. **Connect.** When RIM starts it, install it or add the copy on this computer here, with the
+   installer's progress in the step; if that fails, **Run it myself instead** switches to a token.
+   When you run it yourself, RIM adds the agent, with nothing granted, and shows its setup
+   **once**:
    - the address, `http://127.0.0.1:47821/mcp`;
    - the token, hidden until you choose **Show**, with **Copy**;
-   - a tab for each tool, with the setup to paste, the token already in it, and where it goes.
-4. Paste the setup into the tool, then choose **Choose what it can read** to pick its channels,
-   or **Later**. The agent is in the list like one that paired, and can read nothing until you
-   choose what.
+   - a tab for each tool, the one you picked open, with the setup to paste, the token already in
+     it, and where it goes.
+
+   For Claude Code, the desktop app can write that setup for you:
+   [Let RIM add itself to Claude Code](#let-rim-add-itself-to-claude-code).
+5. **Access:** tick the channels it may read. **Continue** stays off until something is ticked;
+   **Skip for now** goes on with nothing granted.
+6. **Done** sums up what you set up and says "Waiting for … to connect…" until the agent first
+   reaches RIM, then "Connected just now". When RIM starts it, **Start a session** opens one.
 
 There is no code to compare: you started it inside RIM. While **Let agents on this computer
-connect** is off, the dialog says so and offers the switch, and connects nothing.
+connect** is off, the Connect step says so and offers **Turn on**, and shows no token until it's
+on.
+
+Closing the window before the Connect step adds nothing. Closing it after the token was shown
+keeps that one agent, listed as **Setup not finished** with **Finish setup**, which opens the
+window again at Connect with a new token. Adding the same tool again offers **Use the unfinished
+one** instead of a second entry.
+
+### Let RIM add itself to Claude Code
+
+On the desktop app, when you pick Claude Code and **I run it myself**, the Connect step looks for
+Claude Code first and says what it found, such as "Found Claude Code's command line and its
+settings, ~/.claude.json." Then it offers one of these:
+
+- **Add it to Claude Code for me**, when Claude Code has no server called `rim` yet.
+- **Update it**, when it has one: it shows that server's address, and updating gives it the new
+  token under the same name.
+- Nothing to press, when RIM can't read the settings file (it isn't JSON, it's a link to another
+  file, or it's very large): RIM says so and leaves the file alone.
+- Nothing to press, when RIM finds no Claude Code. If you use Claude Code inside the Claude app,
+  choose **RIM starts it** instead.
+
+**Do it by hand**, below the offer, always has the setup from the table further down.
+
+Before it changes anything, RIM asks in a system dialog that names the file, for example "RIM
+will add a server called rim to ~/.claude.json, so Claude Code can reach RIM on this computer. A
+copy of the file is kept as ~/.claude.json.rim-backup." Choose **Add** (or **Update**) to go on;
+anything else leaves the file as it was and the step says "You said no, so nothing was changed."
+
+What RIM writes:
+
+- the file Claude Code reads for your user: `~/.claude.json`, or `.claude.json` in
+  `CLAUDE_CONFIG_DIR` when that is set;
+- only `mcpServers.rim`, with `"type": "http"`, the address and an `Authorization: Bearer`
+  header. Every other setting and server keeps its value; the top-level keys may come back in a
+  different order;
+- first a copy of the old file next to it, `.claude.json.rim-backup`, readable only by you. The
+  next change replaces that copy, so keep your own if you want an older one;
+- the new file readable only by you, put in place in one step, so Claude Code never reads half
+  of it.
+
+Then start or restart Claude Code; a session that's already open won't see the change. The step
+shows "Waiting for Claude Code…" with a timer and moves on to **Access** when Claude Code first
+reaches RIM. After two minutes it says "Claude Code hasn't connected yet", with **Check again**
+and the steps to do it by hand.
+
+To undo it, remove `rim` from `mcpServers` in `~/.claude.json` (or put the `.rim-backup` copy
+back while Claude Code is closed), then disconnect the agent in RIM.
 
 The setup each tab gives, with your token in place of `TOKEN`:
 
@@ -126,6 +188,7 @@ The setup each tab gives, with your token in place of `TOKEN`:
 | Codex | `~/.codex/config.toml` | a `[mcp_servers.rim]` table with `url` and `http_headers = { Authorization = "Bearer TOKEN" }` |
 | opencode | `~/.config/opencode/opencode.json` | `mcp.rim` with `"type": "remote"`, `url`, `"enabled": true` and `headers` |
 | Gemini CLI | `~/.gemini/settings.json` | `mcpServers.rim` with `httpUrl` and `headers` |
+| Copilot CLI | `~/.copilot/mcp-config.json` | `mcpServers.rim` with `"type": "http"`, `url`, `headers` and `"tools": ["*"]` |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers.rim` with `url` and `headers` |
 | VS Code | your user `mcp.json` (**MCP: Open User Configuration**) | `servers.rim` with `"type": "http"`, `url` and `headers` |
 | Generic | any MCP client that speaks streamable HTTP | the address, and the header `Authorization: Bearer TOKEN` on every request |
@@ -207,17 +270,17 @@ context.
 
 ## Agents RIM starts
 
-The desktop app can also keep a list of agent programs it may start itself, under **Settings >
-Agents**, **Agents RIM starts**. The web app can't: it says "Starting agents needs the desktop
-app". Each one is a program that speaks the Agent Client Protocol, and RIM starts it as you, with
-access to your files.
+The desktop app can also keep agent programs it may start itself. Each is one row in **Settings >
+Agents**, tagged **Started by RIM**, and **More > Supported agents** installs and adds them. The
+web app can't: it says "Starting agents needs the desktop app". Each one is a program that speaks
+the Agent Client Protocol, and RIM starts it as you, with access to your files.
 
-**The supported agents.** The section lists Claude Code, opencode, Goose, Codex and Gemini CLI,
-one row each, with what RIM finds for it on this computer:
+**The supported agents.** **More > Supported agents** lists Claude Code, opencode, Goose, Codex, Gemini CLI and
+GitHub Copilot, one row each, with what RIM finds for it on this computer:
 
 - **Install**, with the version and licence RIM would install, how big it is and where it comes
   from, when it isn't installed and isn't on your `PATH`. The size is the download for Claude
-  Code, opencode and Goose, and what npm puts on disk for Codex and Gemini CLI.
+  Code, opencode and Goose, and what npm puts on disk for Codex, Gemini CLI and GitHub Copilot.
 - **Installed by RIM** and its version, with what its files use, **Update to** a newer version
   when there is one, and **Remove files**.
 - **Found on this computer**, when it's on your `PATH` because you installed it yourself.
@@ -232,29 +295,30 @@ it is and what Node.js adds. Only **Install** goes on:
 
 - RIM takes the version from the Agent Client Protocol registry, and downloads only from the
   source fixed for each agent: the agent's own release on GitHub for Claude Code, opencode and
-  Goose, the npm package for Codex and Gemini CLI. A registry entry that points elsewhere is
-  refused.
+  Goose, the npm package for Codex, Gemini CLI and GitHub Copilot. A registry entry that points
+  elsewhere is refused.
 - It checks each download against its checksum before it unpacks it, and npm checks its packages
   itself.
-- Codex and Gemini CLI run on Node.js. RIM downloads its own Node.js once, from nodejs.org, and
-  uses it even when your computer has its own. Their packages install without running their
-  install scripts.
+- Codex, Gemini CLI and GitHub Copilot run on Node.js. RIM downloads its own Node.js once, from
+  nodejs.org, and uses it even when your computer has its own. Their packages install without
+  running their install scripts.
 - Everything goes into RIM's own folder; nothing is installed for the whole computer. RIM keeps
   no download cache: each download and npm's cache are deleted once the install ends.
 - RIM may then start the program it installed, so no second dialog asks. RIM adds it to
-  **Your agent programs** and connects an agent for it, with nothing granted.
+  the list of agents and connects an agent for it, with nothing granted.
 
 The row says how far it got: downloading Node.js, downloading with how much of it arrived,
 checking, unpacking and installing. **Update to** installs the new version the same way, moves
 the agent to it and only then deletes the old one. **Remove files** asks first, deletes the
-agent's files, removes it from **Your agent programs** and disconnects its agent; RIM refuses
+agent's files, removes its row from the list and disconnects its agent; RIM refuses
 while one of its sessions runs.
 
 **Or use one you installed.** An agent on your `PATH` keeps working as before.
 
-1. Choose **Add**, then a preset or **Custom…**.
+1. Under **More > Supported agents**, choose **Add a program**, then a preset or **Custom…**.
    - The presets are Claude Code (`claude-agent-acp`), Codex (`codex-acp`), Gemini CLI
-     (`gemini --acp`), opencode (`opencode acp`) and Goose (`goose acp`).
+     (`gemini --acp`), GitHub Copilot (`copilot --acp`), opencode (`opencode acp`) and Goose
+     (`goose acp`).
    - **Custom…** asks for a name, the program (a full path, or a name found on your `PATH`) and
      its arguments, one per line.
    - Each can have a default folder, the full path of the folder its sessions start in. Write it,
@@ -262,17 +326,18 @@ while one of its sessions runs.
 2. Choose **Add**. A system dialog asks whether RIM may start that program with exactly those
    arguments. Only **Allow** saves it. Changing the program or its arguments later asks again;
    changing the name or the folder doesn't.
-3. RIM connects an agent for it, with nothing granted, as **Connect an agent** does. It's in the
-   list above with the others, and you choose what it may read the same way.
+3. RIM connects an agent for it, with nothing granted, as **Add an agent** does. It's one row in
+   the list with the others, and you choose what it may read the same way.
 
-A program that RIM can't find on your `PATH` any more shows **Not found**: install it from its
-row, or **Edit** it to point at the one you installed.
+When RIM can't find a program on your `PATH` any more, its row says so: install it under **More >
+Supported agents**, or choose **Edit program…** in the row's **⋯** menu to point at the one you
+installed.
 
 **Sign in.** Each agent needs you to sign in to its own service once on this computer. RIM can't
 tell whether you already have, so right after installing an agent its row says: "If you haven't
 used it on this computer before, sign in once." If you already use the agent here, skip it: a
-session tells you when the agent needs you to sign in. Choose **Sign in** next to an agent in
-**Your agent programs**, or right after installing it. RIM starts the agent for a moment, asks
+session tells you when the agent needs you to sign in. Choose **Sign in** in an agent's **⋯** menu
+in the list, or right after installing it. RIM starts the agent for a moment, asks
 how it signs in, and shows each way it offers, with its name and description. The dialog says
 you can close it when you're already signed in.
 
@@ -312,11 +377,23 @@ settings. The session says so under its header.
 **Tell it what to do.** Write in the box at the bottom and press Enter; Shift+Enter adds a line.
 Only what you write there is sent to the agent: nothing it reads in RIM, no message from someone
 else, no macro, plugin or command, and nothing the agent itself sends becomes a prompt. The box
-waits while the agent works, and says why.
+waits while the agent starts, and says so.
+
+**Queued messages.** While the agent works or waits for your answer, you can keep writing: Enter
+adds the message to a **Queued** list above the box, with the "About:" chip you attached. When the
+turn ends, RIM sends everything queued as one prompt, the messages in order with a blank line
+between them. After **Cancel turn**, or a turn that ended with an error or a request to sign in,
+the queue is held instead, and **Send** sends it; pressing Enter then sends the queue with your
+new message at its end. **Edit** puts a queued message, and its chip, back in the box, once the
+box is empty; **Remove** drops it. The queue lives only while the session runs: stopping the
+session drops it, and the Stop dialog says so.
 
 **Follow it.** The agent's answer appears as it writes it. Its thinking is folded under
 **Thinking**. Each tool call is a card with its kind, title and status (pending, running, done,
-failed or cancelled); open it to see the files it changed, as removed and added lines, the text it
+failed or cancelled). Two or more actions in a row fold into one line with their count and
+kinds, such as "14 actions · 8 commands, 4 reads, 2 edits", or with what is running now; open it
+to show each action, and a failed action or a wait for your answer shows on the line. Open a
+card to see the files it changed, as removed and added lines, the text it
 returned, the files it touched and what it was called with. A plan shows as a checklist. All of it
 is shown as plain text: nothing the agent sends runs in RIM.
 
@@ -332,6 +409,10 @@ requests; the session stays open for your next prompt. **Stop** ends the agent p
 asking while a turn is running; **Stop Agent Session** does the same for the session that's open.
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
+
+**Wrap up.** In a session that belongs to a project, **Wrap up**, before **Stop**, asks the agent
+for a handoff note for the project and opens the draft beside the transcript; it waits while a
+turn runs. See [Projects](projects.md#handoff-notes).
 
 **Leave it.** Leaving a session's page keeps the session running. The arrow beside the agent's
 name goes to **Agent sessions**. **Back** in the top bar goes to where you were before: the list
@@ -361,6 +442,12 @@ the cost the agent reports, on hover (off). On a subscription plan that cost can
 rates rather than what you pay. RIM doesn't save the figures: a reopened session shows them after
 the agent's next report. The switches stay on this device.
 
+**Plan limits.** After the context use, the session bar shows how much of your plan's 5-hour and
+weekly limits is used ("5h 12%", "Week 3%"), with the reset times on hover. They turn warm from 80%
+and red from 95%, and say so when a limit is reached. Only Claude Code reports them today; for an
+agent that doesn't, nothing is shown. The limits belong to your plan and are shared by all your
+sessions. **Show plan limits** in **Settings > Agents > Agent sessions** turns them off.
+
 **RIM's tools.** When **Let agents on this computer connect** is on and the agent can reach an
 MCP server over HTTP, the session gets RIM's tools under the agent RIM connected for the program,
 with what you granted it and nothing more. Otherwise the session says that RIM's tools are off, or
@@ -374,7 +461,8 @@ the session itself nothing shows. They follow your notification settings, and th
 workspace's pause and quiet hours. Choosing one opens the session.
 
 **Running and recent.** **Agent sessions** lists the sessions running now, as Working, Needs
-you, Ready or Failed, and up to 20 recent ones, with the agent, the title, the folder and when
+you, Ready or Failed, and the recent ones (up to 20 for each project and 20 outside projects, so
+a busy project doesn't push out the rest), with the agent, the title, the folder and when
 it last did something. The title is the one the agent gives the session, or the start of your
 first prompt. A dot marks a session that finished or started waiting since you last had it open.
 The **Agent sessions** box on Home shows the same, up to six, with **New session** and **All
@@ -384,7 +472,7 @@ and opens that list under the bar.
 
 **Transcripts aren't kept.** RIM keeps a session's transcript in memory while the app runs, and
 never stores it. The recent list keeps only the agent, the folder, the agent's id for the session,
-the title and the times, sealed with your account on this device. The agent may keep its own
+the title, the times and the project it belongs to, sealed with your account on this device. The agent may keep its own
 history, in its own way.
 
 **Reopen one.** A session you stopped keeps its transcript in memory until you close it or the
@@ -396,8 +484,10 @@ when the agent can: it shows the history it kept, with your earlier prompts as t
 them and the "About:" chip where you attached a channel or a message. When the agent kept only
 the channel's ids, RIM names the channel in the chip if you can see it, and otherwise says
 "About: a RIM channel" or "About: a message in a RIM channel". An agent that can't says
-"<agent> can't reopen past sessions. Start a new one." **Remove** only takes a session off the
-list.
+"<agent> can't reopen past sessions. Start a new one." An agent keeps a session only once
+something was sent in it, so a session you never wrote in is not offered to reopen. When the agent
+has no record of a session, reopening says so and the session is no longer offered to reopen.
+**Remove** only takes a session off the list.
 
 ## Ask agent about a message or channel
 
@@ -443,6 +533,52 @@ with each id percent-encoded, and whose `name` is "#channel in <workspace>" or "
 conversation <id>, message <id>. Use RIM's tools to read it." The ids are the ones RIM's tools
 take: `workspaceId` and `channelId` for `rim_read_messages`, and the message's `id` in what it
 returns. RIM doesn't resolve `rim://` links itself; an agent reads them with its RIM tools.
+
+## Cloud agents
+
+A cloud agent works on your repositories in its provider's cloud, with your account there, and
+can open a pull request: GitHub Copilot's cloud agent, or a Claude Code routine you made at
+claude.ai. It never reaches RIM. You hand it one task, with the messages you choose, and the work
+happens on GitHub or claude.ai. The desktop app only; the web app says "Cloud agents need the
+desktop app."
+
+**Set it up once,** in Settings > Agents > **Cloud agents**. The tokens stay in this computer's
+vault, the webview never holds them, and they never reach a RIM server.
+
+- **GitHub Copilot.** **Connect…** asks for a fine-grained personal access token with the
+  repository permission **Agent tasks: Read and write**, for the repositories you want to use.
+  RIM checks it with GitHub and shows "Connected as <login>". You need a Copilot plan that
+  includes the cloud agent. **Check** asks GitHub again; **Remove** forgets the token, and tasks
+  already started keep running.
+- **Claude Code.** Make the routine at claude.ai/code/routines first, with its prompt and
+  repositories, then add an API trigger to it. **Add a routine…** takes a name, a note of its
+  repositories (only for you), the trigger URL and its token. RIM can start a routine but can't
+  see its progress. Starting one uses your Claude plan, up to 30 starts an hour per routine.
+
+**Send a task.** A message's menu has **Send to a cloud agent…**, a channel's menu **Send #channel
+to a cloud agent…**, and the commands **Send Message to a Cloud Agent…**, **Send Channel to a
+Cloud Agent…** and **New cloud agent task…** do the same. Direct messages, groups and encrypted
+conversations can't be sent, as with **Ask agent**.
+
+1. **Choose the agent and where.** For Copilot, the repository (`owner/repo`) and a branch, or
+   the default branch, and whether it opens a pull request. For Claude Code, the routine. RIM
+   remembers the choice for the channel on this computer.
+2. **Say what it should do,** and check the messages that go with it: from a message, that one
+   and the four before it; from a channel, the last ten. Remove any with ×, or add earlier ones,
+   up to 50.
+3. **Review.** RIM shows the whole text exactly as it is sent, with hidden characters made
+   visible, and says that it goes to GitHub or Anthropic, naming the others whose messages are in
+   it. Send stays disabled for a second. Nothing leaves RIM before you send it.
+
+**Post a link in #channel when it starts** (off by default) sends an ordinary message from you,
+"Sent to <agent>: <first line>" with the link. The pull request comes back through the channel's
+GitHub webhook, if it has one.
+
+**Follow it** on **Agent sessions > Cloud**: the tasks you sent, from this computer only, newest
+first, each with **Open on GitHub** or **Open on claude.ai** and **Remove**. While the app runs,
+RIM asks GitHub about each active Copilot task every 30 seconds and tells you when it waits for
+you, opens a pull request, finishes or fails. A Claude Code routine shows **Started**: its
+progress is on claude.ai. RIM keeps no copy of the text you sent.
 
 ## Choose what it can read
 
@@ -553,8 +689,9 @@ plugin changes, its ticks stop working until you choose again.
 
 ## See what it was given
 
-Each agent's page in **Settings > Agents** lists the channels it read, how many messages, and when.
-Two buttons show more:
+Each agent's detail, which opens under its row in **Settings > Agents** when you choose its name,
+lists the channels it read, how many messages, and when. Two buttons, also in the row's **⋯** menu,
+show more:
 
 - **What it was given**: every request, with the time, the tool, the channel, the message ids,
   what it asked to post or run, RIM's or a plugin's command, and how that ended, and what RIM
@@ -564,9 +701,14 @@ Two buttons show more:
   minutes between them. It's a grouping by time: RIM can't see where the agent's task starts or
   ends, or what it does between requests.
 
-**What agents were given** and **All runs**, under the list, show the same for every agent,
+The commands **What Agents Were Given** and **Open Agent Runs** show the same for every agent,
 including ones you disconnected. Home can show the newest runs too, in the **Your agents' runs**
 box ([Home](home.md)).
+
+A project's **Brief me** reads the project's new messages as the project's identity, through the
+same checked reads, so each page it read is in the record as that identity's `rim_read_messages`
+before the brief's prompt is sent, with every message id on the page, also those older than the
+messages it handed over ([Projects](projects.md)).
 
 The record stays on this computer for 30 days. **Clear the whole record** empties it for every
 agent and leaves one line saying you did.
@@ -575,7 +717,17 @@ A channel's header says "your agent can read this" when one of your agents may r
 
 ## Disconnect it
 
-Pick the agent in **Settings > Agents** and choose **Disconnect**. From then on it can't reach RIM.
+In **Settings > Agents**, open the agent's **⋯** menu and choose **Disconnect**, or **Remove** for
+an agent RIM starts, which also removes its program. RIM asks first. From then on it can't reach
+RIM.
+
+**Agents in projects.** An agent program has a separate identity in each project it ran in
+(`docs/projects.md`, "What agents can read in a project"). These are not rows of their own: the
+program's row says **Also reads for projects:**, with each project's name, which opens its
+settings, and **Disconnect**. Disconnecting one
+ends only that identity, at once and with a toast that says so, and the program's next session in
+the project makes a new one. An identity whose project is gone is disconnected when RIM loads your
+account's data.
 
 Disconnecting can't take anything back. What the agent already read stays with it.
 

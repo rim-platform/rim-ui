@@ -53,16 +53,30 @@ describe("ShortcutsPanel", () => {
     render(<ShortcutsPanel />);
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
     const rows = within(dialog).getAllByRole("definition");
-    // The web app leaves out the AI agent's binding and quitting.
+    // The web app leaves out the AI agent's binding, quitting and switching projects.
     expect(rows).toHaveLength(
       DEFAULT_BINDINGS.filter(
         (binding) =>
-          binding.commandId !== "workspace.open_agent" && binding.commandId !== "app.quit",
+          binding.commandId !== "workspace.open_agent" &&
+          binding.commandId !== "app.quit" &&
+          binding.commandId !== "workspace.switch_project",
       ).length,
     );
     expect(screen.queryByText("Ctrl+Q")).not.toBeInTheDocument();
-    expect(within(rowFor("Open Command Palette")).getByText("Ctrl+K")).toBeInTheDocument();
-    expect(within(rowFor("Close Panel")).getByText("Escape")).toBeInTheDocument();
+    expect(within(rowFor("Open command palette")).getByText("Ctrl+K")).toBeInTheDocument();
+    expect(within(rowFor("Close panel")).getByText("Escape")).toBeInTheDocument();
+  });
+
+  it("shows the keys with the Mac's symbols on macOS and as stored elsewhere", () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get");
+    userAgent.mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
+    const { unmount } = render(<ShortcutsPanel />);
+    expect(within(rowFor("Open command palette")).getByText("\u2318K")).toBeInTheDocument();
+    unmount();
+    userAgent.mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    render(<ShortcutsPanel />);
+    expect(within(rowFor("Open command palette")).getByText("Ctrl+K")).toBeInTheDocument();
+    userAgent.mockRestore();
   });
 
   it("lists Ctrl+Shift+G as New message", () => {
@@ -70,7 +84,7 @@ describe("ShortcutsPanel", () => {
       data: [
         {
           id: "chat.create_group",
-          title: "Create Group",
+          title: "Create group",
           description: "Create a group conversation",
           category: "Conversation",
           sourceKind: "BUILT_IN",
@@ -86,8 +100,8 @@ describe("ShortcutsPanel", () => {
     } as ReturnType<typeof useCommands>);
     render(<ShortcutsPanel />);
 
-    expect(within(rowFor("New Message")).getByText("Ctrl+Shift+G")).toBeInTheDocument();
-    expect(screen.queryByText("Create Group")).not.toBeInTheDocument();
+    expect(within(rowFor("New message")).getByText("Ctrl+Shift+G")).toBeInTheDocument();
+    expect(screen.queryByText("Create group")).not.toBeInTheDocument();
   });
 
   it("follows the bindings as they change: a plugin binding, the server's, a freed key", () => {

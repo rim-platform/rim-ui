@@ -29,10 +29,17 @@ export type MainSurface =
    * from outside every workspace.
    */
   | { kind: "dm-requests"; workspaceId: string | null }
-  /** The agent sessions RIM started on this computer: those running and the recent ones. */
-  | { kind: "agent-sessions" }
+  /**
+   * The agent sessions page: on its `local` tab (the default) the sessions RIM started on this
+   * computer, running and recent; on its `cloud` tab the tasks handed to cloud agents.
+   */
+  | { kind: "agent-sessions"; tab?: "local" | "cloud" }
   /** One agent session, by RIM's key for it. */
-  | { kind: "agent-session"; key: string };
+  | { kind: "agent-session"; key: string }
+  /** The projects on this device. */
+  | { kind: "projects" }
+  /** One project's page, or with `page` its settings. */
+  | { kind: "project"; id: string; page?: "settings" };
 
 /**
  * A direct message not created yet: with a workspace member, or with someone in a relay's
@@ -86,7 +93,9 @@ export function placeKey(place: Place): string {
           ? `dm-requests:${surface.workspaceId ?? ""}`
           : surface.kind === "agent-session"
             ? `agent-session:${surface.key}`
-            : surface.kind;
+            : surface.kind === "project"
+              ? `project:${surface.id}:${surface.page ?? ""}`
+              : surface.kind;
   const conversation = surface.kind === "conversation" ? (place.conversationId ?? "") : "";
   return `${place.workspaceId}|${page}|${conversation}`;
 }
@@ -143,10 +152,9 @@ type ShellState = {
   /** The width class of the shell, set from its measured width. */
   shellWidth: ShellWidth;
   /**
-   * An account was just created, so the first workspace shown with no conversation selected
-   * opens its first channel. Never kept: a restart or a later sign-in starts without it.
+   * An account was just created, so the shell opens Home once. Never kept: a restart or a later sign-in starts without it.
    */
-  openFirstChannelOnce: boolean;
+  openHomeOnce: boolean;
   /** Whether the navigation drawer is open: the rails and tool panel of a narrow window. */
   navDrawerOpen: boolean;
 
@@ -196,8 +204,8 @@ type ShellState = {
   /** Sets the width class; any width but narrow closes the navigation drawer. */
   setShellWidth: (width: ShellWidth) => void;
   setNavDrawerOpen: (open: boolean) => void;
-  /** Sets or clears {@link ShellState.openFirstChannelOnce}. */
-  setOpenFirstChannelOnce: (pending: boolean) => void;
+  /** Sets or clears {@link ShellState.openHomeOnce}. */
+  setOpenHomeOnce: (pending: boolean) => void;
   toggleNavDrawer: () => void;
   reset: () => void;
 };
@@ -285,7 +293,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   navigationMode: false,
   shellWidth: "wide",
   navDrawerOpen: false,
-  openFirstChannelOnce: false,
+  openHomeOnce: false,
 
   setActivePanel: (panel) => set({ activePanel: panel }),
   setMainSurface: (surface) =>
@@ -307,11 +315,15 @@ export const useShellStore = create<ShellState>((set, get) => ({
     })),
   closePluginDiscovery: () => set({ pluginDiscoveryOpen: false }),
   openDiscoveredPluginPanel: (pluginId, panelId, slot) =>
-    set((state) => ({
-      ...withoutConversationPanels(state),
-      activePluginPanel: { pluginId, panelId, slot, besidePage: true },
-      pluginDiscoveryOpen: false,
-    })),
+    set((state) =>
+      slot === "main_area"
+        ? { activePluginPanel: { pluginId, panelId, slot }, pluginDiscoveryOpen: false }
+        : {
+            ...withoutConversationPanels(state),
+            activePluginPanel: { pluginId, panelId, slot, besidePage: true },
+            pluginDiscoveryOpen: false,
+          },
+    ),
 
   setSelectedConversationId: (id, options) =>
     set((state) => ({
@@ -403,14 +415,14 @@ export const useShellStore = create<ShellState>((set, get) => ({
         : { shellWidth: width, ...(width === "narrow" ? {} : { navDrawerOpen: false }) },
     ),
   setNavDrawerOpen: (open) => set({ navDrawerOpen: open }),
-  setOpenFirstChannelOnce: (pending) => set({ openFirstChannelOnce: pending }),
+  setOpenHomeOnce: (pending) => set({ openHomeOnce: pending }),
   toggleNavDrawer: () => set((state) => ({ navDrawerOpen: !state.navDrawerOpen })),
 
   reset: () =>
     set({
       history: [],
       historyIndex: -1,
-      openFirstChannelOnce: false,
+      openHomeOnce: false,
       activePanel: "inbox",
       mainSurface: { kind: "conversation" },
       activePluginPanel: null,

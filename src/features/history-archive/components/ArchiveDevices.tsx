@@ -8,16 +8,12 @@ import {
   listArchiveDevices,
   type DeviceBackup,
 } from "../api/historyArchive";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 function backupText(device: DeviceBackup): string {
   if (device.unreadable) return "its backup list cannot be read";
   if (device.lastExportMs === null) return "no backup yet";
-  const when = new Date(device.lastExportMs).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    ...hourCycleOptions(),
-  });
+  const when = formatDateTime(device.lastExportMs);
   return `last backup ${when}`;
 }
 

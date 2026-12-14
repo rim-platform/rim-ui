@@ -45,7 +45,7 @@ function definition(id: string, overrides: Partial<CommandDefinition> = {}): Com
   };
 }
 
-const SCROLL_TO_TOP = definition("chat.scroll_to_top", { title: "Scroll to Top" });
+const SCROLL_TO_TOP = definition("chat.scroll_to_top", { title: "Scroll to top" });
 const SET_SLOW_MODE = definition("chat.set_slow_mode", {
   title: "Set Slow Mode",
   executionTarget: "BACKEND",
@@ -77,7 +77,7 @@ describe("useResolvedActions", () => {
     const [resolved] = resolve(["chat.scroll_to_top"]);
 
     expect(resolved).toMatchObject({ command: SCROLL_TO_TOP, reason: null });
-    expect(actionTitle(resolved)).toBe("Scroll to Top");
+    expect(actionTitle(resolved)).toBe("Scroll to top");
   });
 
   it("runs this app's own command", () => {

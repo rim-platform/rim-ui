@@ -66,7 +66,11 @@ export function PauseNotificationsControl({ serverId, settings }: PauseNotificat
     <section aria-labelledby="pause-notifications-heading" className="space-y-3">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h4 id="pause-notifications-heading" className="text-sm font-medium text-rim-text">
+          <h4
+            id="pause-notifications-heading"
+            data-settings-anchor="notifications.pause"
+            className="text-sm font-medium text-rim-text"
+          >
             Pause notifications
           </h4>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-rim-text-muted">

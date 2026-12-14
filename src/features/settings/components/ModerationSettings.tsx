@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { queryKeys } from "../../../core/query/keys";
 import type { KnownServerInfo } from "../../updater/api/serverInfoApi";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { toast } from "../../../shared/toast";
 import { personName } from "../../../shared/utils/handles";
 import { formatTime } from "../../../shared/utils/formatTime";
@@ -57,13 +58,25 @@ export function ModerationSettings({ serverId }: ModerationSettingsProps) {
           Moderation
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          Join requests, bans and reported messages for this workspace. Every action here is
-          recorded in the audit log.
+          Join requests, bans and reported messages for this workspace.
         </p>
+        <MoreInfo>
+          <p>Every action here is recorded in the audit log.</p>
+        </MoreInfo>
       </div>
       {canHaveLink && <JoinRequestsSection serverId={serverId} />}
       <BansList serverId={serverId} />
-      <MessageReportsList serverId={serverId} />
+      <MessageReportsList
+        serverId={serverId}
+        heading={
+          <h3
+            data-settings-anchor="workspace-moderation.reports"
+            className="text-sm font-medium text-rim-text"
+          >
+            Reports
+          </h3>
+        }
+      />
     </section>
   );
 }
@@ -103,7 +116,12 @@ function BansList({ serverId }: { serverId: string }) {
 
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
-      <h3 className="text-sm font-medium text-rim-text">Bans</h3>
+      <h3
+        data-settings-anchor="workspace-moderation.bans"
+        className="text-sm font-medium text-rim-text"
+      >
+        Bans
+      </h3>
       {isPending && <p className="mt-2 text-sm text-rim-text-muted">Loading bans…</p>}
       {isError && (
         <p role="alert" className={`mt-2 ${ERROR_BOX}`}>
@@ -186,7 +204,7 @@ const STATUS_LABEL: Record<MessageReportStatus, string> = {
 
 /**
  * The message reports of `serverId`, newest first, filtered by status, with Resolve, Dismiss
- * and the verified content of reported encrypted messages. Titled `title`.
+ * and the verified content of reported encrypted messages. Titled by `heading`.
  *
  * With `onBlockPrincipal` the list is an instance operator's view of the direct space: it asks
  * for each author's principal id, shows it with a Block account action that calls
@@ -195,12 +213,13 @@ const STATUS_LABEL: Record<MessageReportStatus, string> = {
  */
 export function MessageReportsList({
   serverId,
-  title = "Reports",
+  heading,
   onBlockPrincipal,
   onClearProfile,
 }: {
   serverId: string;
-  title?: string;
+  /** The section's heading element, which carries its Settings search marker. */
+  heading: ReactNode;
   onBlockPrincipal?: (principalId: string) => void;
   onClearProfile?: (principalId: string) => void;
 }) {
@@ -213,7 +232,7 @@ export function MessageReportsList({
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-rim-text">{title}</h3>
+        {heading}
         <label className="flex items-center gap-2 text-xs text-rim-text-muted">
           Status
           <select

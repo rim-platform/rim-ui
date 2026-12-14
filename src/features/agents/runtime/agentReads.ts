@@ -69,15 +69,26 @@ const ID_SHAPE = /^[A-Za-z0-9_:.-]{1,128}$/;
 
 const DENIED_TEXT =
   "You have no grant for this channel. The person can grant it in RIM's Settings > Agents.";
+const DENIED_PROJECT_TEXT =
+  "You have no grant for this channel. The person can add it to this project in RIM, in the project's settings under What agents can read.";
 /** What an agent with no grant is told when it lists workspaces: how the person grants one. */
 export const NO_GRANTS_NOTE =
   "The person hasn't chosen anything for you to read yet. Ask them to choose what you can read in RIM: Settings > Agents > Choose what it can read.";
+/** What an agent reading for a project is told when it lists workspaces and may read none. */
+export const NO_PROJECT_GRANTS_NOTE =
+  "The person hasn't let this project's agents read anything yet. Ask them to turn it on in RIM, in the project's settings under What agents can read.";
 const NOT_STORED_TEXT = "This channel is not stored on this device yet. Try again shortly.";
 const FAILED_TEXT = "RIM could not read this.";
 
-/** The one refusal for a conversation an agent may not reach, whatever the reason. */
-export function denied(): ToolOutcome {
-  return { isError: true, payload: { refusal: "DENIED", message: DENIED_TEXT } };
+/**
+ * The one refusal for a conversation an agent may not reach, whatever the reason.
+ *
+ * @param agent - The agent refused, when known: one reading for a project is pointed at the
+ *   project's settings, where its grants are chosen.
+ */
+export function denied(agent?: Pick<ConnectedAgent, "projectId">): ToolOutcome {
+  const message = agent?.projectId ? DENIED_PROJECT_TEXT : DENIED_TEXT;
+  return { isError: true, payload: { refusal: "DENIED", message } };
 }
 
 /** A refusal for a technical reason. */
@@ -107,11 +118,11 @@ export function idOf(value: unknown): string | null {
 }
 
 /** The refusal for a failure of the message service. Nothing from the failure reaches the agent. */
-function refusalFor(error: unknown): ToolOutcome {
+function refusalFor(error: unknown, agent: ConnectedAgent): ToolOutcome {
   if (!(error instanceof RpcError)) return failed();
-  if (error.code === ErrorCode.CAPABILITY_DENIED) return denied();
+  if (error.code === ErrorCode.CAPABILITY_DENIED) return denied(agent);
   if (error.code === ErrorCode.INVALID_PARAMS && error.message.startsWith("unknown conversation")) {
-    return denied();
+    return denied(agent);
   }
   const { reason } = (error.data ?? {}) as { reason?: unknown };
   return reason === "notCached" ? failed(NOT_STORED_TEXT) : failed();
@@ -273,7 +284,11 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
         query: false,
       };
       if (!Object.keys(grantsOf(agent)).some((id) => workspaceGranted(agent, id))) {
-        return handOver(call, [], { untrusted: true, workspaces: [], note: NO_GRANTS_NOTE });
+        return handOver(call, [], {
+          untrusted: true,
+          workspaces: [],
+          note: agent.projectId ? NO_PROJECT_GRANTS_NOTE : NO_GRANTS_NOTE,
+        });
       }
       let listed: { id: string; name: string }[];
       try {
@@ -297,7 +312,7 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
         query: false,
       };
       if (workspaceId === null || !workspaceGranted(agent, workspaceId)) {
-        return refuse(call, denied());
+        return refuse(call, denied(agent));
       }
       let listed: AgentChannel[];
       try {
@@ -321,7 +336,7 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
         !(await covered(agent, workspaceId, channelId))
       ) {
         noteMissingGrant(agent, workspaceId, channelId);
-        return refuse(call, denied());
+        return refuse(call, denied(agent));
       }
       let page: PluginMessagePage;
       try {
@@ -332,7 +347,7 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
           READ_ONLY,
         )) as PluginMessagePage;
       } catch (error) {
-        return refuse(call, refusalFor(error));
+        return refuse(call, refusalFor(error, agent));
       }
       const messages = page.messages.map(toMessage);
       return handOver(
@@ -358,7 +373,7 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
         : workspaceGranted(agent, workspaceId);
       if (workspaceId === null || !allowed) {
         if (named) noteMissingGrant(agent, workspaceId, channelId);
-        return refuse(call, denied());
+        return refuse(call, denied(agent));
       }
       const limit = limitOf(args.limit);
       if (limit === null) return refuse(call, failed());
@@ -378,7 +393,7 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
           ? answer.messages
           : (await keepCovered(agent, workspaceId, answer.messages)).slice(0, limit);
       } catch (error) {
-        return refuse(call, refusalFor(error));
+        return refuse(call, refusalFor(error, agent));
       }
       const messages = hits.map(toMessage);
       return handOver(

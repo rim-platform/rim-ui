@@ -6,6 +6,7 @@ mod agent_installer;
 mod agent_proxy;
 mod agent_runner;
 mod app_identity;
+mod cloud_agents;
 mod desktop_shell;
 mod e2ee;
 mod history_archive;
@@ -88,6 +89,7 @@ pub fn run() {
             app.manage(account_lock);
             app.manage(e2ee::attachment_state());
             app.manage(relay::direct::DirectState::default());
+            app.manage(relay::home::HomeState::new(vault.clone()));
             app.manage(relay::pow::PowState::default());
             app.manage(vault);
             desktop_shell::setup(app.handle());
@@ -243,6 +245,12 @@ pub fn run() {
             relay::direct::relay_direct_socket_open,
             relay::direct::relay_direct_socket_send,
             relay::direct::relay_direct_socket_close,
+            relay::home::home_open,
+            relay::home::home_fetch,
+            relay::home::home_socket_open,
+            relay::home::home_socket_send,
+            relay::home::home_socket_close,
+            relay::home::home_clear,
             relay::pow::relay_solve_pow,
             relay::pow::relay_cancel_pow,
             key_identity::commands::key_identity_sync_log,
@@ -304,9 +312,22 @@ pub fn run() {
             agent_runner::agent_runner_allowed,
             agent_runner::agent_runner_open_terminal,
             agent_runner::agent_runner_pick_folder,
+            agent_runner::claude_code_rim_servers,
+            agent_runner::claude_code_probe,
+            agent_runner::claude_code_add_rim,
             agent_installer::agent_installer_catalog,
             agent_installer::agent_installer_install,
             agent_installer::agent_installer_remove,
+            cloud_agents::cloud_agent_github_status,
+            cloud_agents::cloud_agent_github_connect,
+            cloud_agents::cloud_agent_github_check,
+            cloud_agents::cloud_agent_github_disconnect,
+            cloud_agents::cloud_agent_github_start,
+            cloud_agents::cloud_agent_github_task,
+            cloud_agents::cloud_agent_claude_routines,
+            cloud_agents::cloud_agent_claude_save_routine,
+            cloud_agents::cloud_agent_claude_remove_routine,
+            cloud_agents::cloud_agent_claude_fire,
         ])
         .build(context)
         .expect("error while building tauri application")

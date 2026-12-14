@@ -7,6 +7,7 @@ import { gql } from "graphql-request";
 import { graphqlClient } from "../../../core/graphql/client";
 import { authHeaders } from "../../../core/graphql/csrf";
 import { getApiOrigin } from "../../../core/graphql/config";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import type {
   AddWorkspacePluginInput,
   UpdateWorkspacePluginInput,
@@ -112,7 +113,7 @@ export interface UploadedBundle {
 export async function uploadPluginBundle(
   serverId: string,
   bytes: Uint8Array,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = serverFetch,
 ): Promise<UploadedBundle> {
   const headers: Record<string, string> = {
     "Content-Type": BUNDLE_MEDIA_TYPE,

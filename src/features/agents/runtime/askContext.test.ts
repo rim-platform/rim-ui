@@ -43,6 +43,7 @@ describe("askContext", () => {
           text: "About this RIM conversation: workspace ws-1, conversation conv-1. Use RIM's tools to read it.",
         },
       ],
+      subject: CHANNEL,
     });
   });
 
@@ -62,6 +63,7 @@ describe("askContext", () => {
           text: "About this RIM conversation: workspace ws-1, conversation conv-1, message msg-1. Use RIM's tools to read it.",
         },
       ],
+      subject: MESSAGE,
     });
   });
 

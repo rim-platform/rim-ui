@@ -4,6 +4,7 @@ import { Link2 } from "lucide-react";
 
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { Dialog } from "../../../shared/ui/Dialog";
 import {
   fetchLinkBundle,
@@ -145,10 +146,13 @@ export function InstallFromLink({ installed, disabled, onInstalled }: InstallFro
               Cancel
             </Button>
           </div>
-          <p className="text-[11px] text-rim-text-faint">
-            The link must end with #sha256= and the bundle&apos;s hash. Plugins from links are not
-            signed: install one only if you trust where the link came from.
+          <p className="text-[13px] text-rim-text-muted">
+            Plugins from links are not signed: install one only if you trust where the link came
+            from.
           </p>
+          <MoreInfo>
+            <p>The link must end with #sha256= and the bundle&apos;s hash.</p>
+          </MoreInfo>
           {error && (
             <p className="text-xs text-rim-danger" role="alert">
               {error}

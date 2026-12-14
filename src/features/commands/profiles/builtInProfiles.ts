@@ -26,6 +26,7 @@ export const DEFAULT_BINDINGS: readonly ProfileBinding[] = [
   bind("Ctrl+Shift+G", "chat.create_group"),
   bind("Ctrl+Shift+M", "chat.mark_all_as_read"),
   bind("Ctrl+Shift+K", "workspace.navigate_to_channel"),
+  bind("Ctrl+Shift+P", "workspace.switch_project"),
   bind("Ctrl+Shift+T", "workspace.reopen_last_thread"),
   bind("Ctrl+R", "workspace.cycle_recent_activity"),
   bind("Ctrl+B", "workspace.toggle_sidebar"),
@@ -95,7 +96,7 @@ export const BUILT_IN_PROFILES: Readonly<Record<BuiltInProfileId, KeybindProfile
   ),
   "mouse-friendly": profile(
     "Mouse-friendly",
-    "Only shortcuts that take no familiar key: reload, bookmarks, bold, redo, word jumps and browser back work as they do elsewhere.",
+    "Leaves reload, bookmarks, bold, redo, word jumps and browser back to the browser.",
     false,
     DEFAULT_BINDINGS.map((binding) =>
       FAMILIAR_KEYSTROKES.has(binding.keystroke) ? { ...binding, commandId: null } : binding,

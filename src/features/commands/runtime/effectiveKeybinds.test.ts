@@ -244,6 +244,15 @@ describe("useEffectiveKeybinds", () => {
     const { result: desktop } = renderHook(() => useEffectiveKeybinds());
     expect(commandFor(desktop.current, "Ctrl+Shift+A")).toBe("workspace.open_agent");
   });
+
+  it("binds Ctrl+Shift+P to switching projects in the desktop app only", () => {
+    const { result: web } = renderHook(() => useEffectiveKeybinds(true));
+    expect(commandFor(web.current, "Ctrl+Shift+P")).toBeNull();
+
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    const { result: desktop } = renderHook(() => useEffectiveKeybinds(true));
+    expect(commandFor(desktop.current, "Ctrl+Shift+P")).toBe("workspace.switch_project");
+  });
 });
 
 describe("app command keybinds of the connected server", () => {

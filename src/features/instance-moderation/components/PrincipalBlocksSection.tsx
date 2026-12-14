@@ -38,7 +38,12 @@ export function PrincipalBlocksSection({ blocks, draft }: PrincipalBlocksSection
 
   return (
     <div className={PANEL}>
-      <h3 className="text-sm font-medium text-rim-text">Blocked accounts</h3>
+      <h3
+        data-settings-anchor="moderation.blocked-accounts"
+        className="text-sm font-medium text-rim-text"
+      >
+        Blocked accounts
+      </h3>
       <p className="mt-1 text-xs text-rim-text-muted">
         A blocked account cannot sign up, sign in or deliver here. Newest first.
       </p>
@@ -135,7 +140,10 @@ function BlockPrincipalForm({
       aria-label="Block an account"
       className="mt-4 space-y-3 border-t border-rim-line pt-4"
     >
-      <h4 className="text-xs font-medium uppercase tracking-wide text-rim-text-faint">
+      <h4
+        data-settings-anchor="moderation.block-account"
+        className="text-xs font-medium uppercase tracking-wide text-rim-text-faint"
+      >
         Block an account
       </h4>
       <div>

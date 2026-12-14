@@ -107,6 +107,7 @@ describe("Plugin discovery", () => {
   it("opens the real panel after install, permission approval and a successful runtime handshake", () => {
     const { onOpen, refresh } = renderDiscovery();
     expect(screen.getByText(check.manifest.description)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set up Hello Web" })).toHaveClass("bg-rim-void");
     fireEvent.click(screen.getByRole("button", { name: "Set up Hello Web" }));
 
     const stopped = installedHello(

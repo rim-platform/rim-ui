@@ -93,8 +93,14 @@ import { AuditLogPage } from "../../features/audit/components/AuditLogPage";
 import { AgentSessionPage } from "../../features/agents/components/sessions/AgentSessionPage";
 import { AgentSessionsPage } from "../../features/agents/components/sessions/AgentSessionsPage";
 import { AskAgentHost } from "../../features/agents/components/sessions/AskAgentDialogs";
+import { SendToCloudHost } from "../../features/agents/cloud/SendToCloudDialog";
+import { useCloudTaskPolling } from "../../features/agents/cloud/useCloudTaskPolling";
 import { StartAgentSessionDialogHost } from "../../features/agents/components/sessions/StartAgentSessionDialog";
 import { HomePage } from "../../features/home/components/HomePage";
+import { NewProjectDialogHost } from "../../features/projects/components/NewProjectDialog";
+import { ProjectMenuHost } from "../../features/projects/components/ProjectMenu";
+import { ProjectPage } from "../../features/projects/components/ProjectPage";
+import { ProjectsPage } from "../../features/projects/components/ProjectsPage";
 import { UnreadsPage } from "../../features/unreads/components/UnreadsPage";
 import { DmRequestsPage } from "../../features/relay/components/DmRequestsPage";
 import { StatusBar } from "../components/StatusBar";
@@ -103,8 +109,9 @@ import { useNavigationHistory } from "../navigation/history";
 import { cn } from "../../shared/ui/cn";
 import { useZenModeTransition } from "../hooks/useZenModeTransition";
 import { useAutoFocusComposer } from "../hooks/useAutoFocusComposer";
-import { useOpenFirstChannelOnce } from "../hooks/useOpenFirstChannelOnce";
+import { useOpenHomeOnce } from "../hooks/useOpenHomeOnce";
 import { useGlobalKeyHandlers } from "../hooks/useGlobalKeyHandlers";
+import { useMacWindowFrame } from "../hooks/useMacWindowFrame";
 import { useObserveShellWidth, useShellWidth } from "../hooks/useShellWidth";
 import { ConversationSelectionRuntime } from "../../features/conversations/components/ConversationSelectionRuntime";
 import { NavDrawer } from "../components/NavDrawer";
@@ -183,6 +190,7 @@ function UnlockedShell() {
   usePluginPrincipalSync();
   usePluginChatRelay();
   useWebPluginRuntime();
+  useCloudTaskPolling();
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const zenMode = useShellStore((s) => s.zenMode);
   const { capabilities } = useRuntime();
@@ -237,8 +245,12 @@ function UnlockedShell() {
 function useNavDrawerTriggers() {
   const selectedConversationId = useShellStore((s) => s.selectedConversationId);
   const drafting = useShellStore((s) => s.draftDirect !== null);
-  const surfaceKey = useShellStore((s) =>
-    s.mainSurface.kind === "plugin" ? `plugin:${s.mainSurface.pluginId}` : s.mainSurface.kind,
+  const surfaceKey = useShellStore(({ mainSurface }) =>
+    mainSurface.kind === "plugin"
+      ? `plugin:${mainSurface.pluginId}`
+      : mainSurface.kind === "project"
+        ? `project:${mainSurface.id}:${mainSurface.page ?? ""}`
+        : mainSurface.kind,
   );
   const panelKey = useShellStore((s) =>
     s.activePluginPanel ? `${s.activePluginPanel.pluginId}/${s.activePluginPanel.panelId}` : "",
@@ -307,6 +319,7 @@ function WorkspaceShell() {
   useTypingEventHandler();
 
   const { capabilities } = useRuntime();
+  const macWindowButtons = useMacWindowFrame();
   const mainSurface = useShellStore((s) => s.mainSurface);
   const isThreadOpen = useShellStore((s) => s.isThreadOpen);
   const selectedRootMessageId = useShellStore((s) => s.selectedRootMessageId);
@@ -352,7 +365,7 @@ function WorkspaceShell() {
   useGlobalKeyHandlers();
   useNavigationHistory();
   useAppKeybindMove();
-  useOpenFirstChannelOnce(workspaceId);
+  useOpenHomeOnce();
   useMoveWorkspaceMacros();
 
   const showThread = capabilities.dockedThreadPane && isThreadOpen && selectedRootMessageId;
@@ -377,7 +390,7 @@ function WorkspaceShell() {
             navDrawerOpen &&
             !zenMode && (
               <NavDrawer onClose={() => useShellStore.getState().setNavDrawerOpen(false)}>
-                <WorkspaceRail />
+                <WorkspaceRail windowButtonsAbove={macWindowButtons} />
                 {mainSurface.kind === "conversation" && (
                   <SurfaceErrorBoundary surface="Tool panel" resetKeys={[selectedConversationId]}>
                     <ToolPanel />
@@ -393,7 +406,7 @@ function WorkspaceShell() {
                 zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
               )}
             >
-              {!zenContentHidden && <WorkspaceRail />}
+              {!zenContentHidden && <WorkspaceRail windowButtonsAbove={macWindowButtons} />}
             </div>
           )}
 
@@ -596,6 +609,29 @@ function WorkspaceShell() {
                   </main>
                 )}
 
+                {mainSurface.kind === "projects" && (
+                  <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
+                    <SurfaceErrorBoundary surface="Projects" resetKeys={[]}>
+                      <ProjectsPage />
+                    </SurfaceErrorBoundary>
+                  </main>
+                )}
+
+                {mainSurface.kind === "project" && (
+                  <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
+                    <SurfaceErrorBoundary
+                      surface="Project"
+                      resetKeys={[mainSurface.id, mainSurface.page]}
+                    >
+                      <ProjectPage
+                        key={mainSurface.id}
+                        id={mainSurface.id}
+                        page={mainSurface.page}
+                      />
+                    </SurfaceErrorBoundary>
+                  </main>
+                )}
+
                 {mainSurface.kind === "audit-log" && (
                   <main {...MAIN_PANEL_PROPS} className="flex min-w-0 flex-1 flex-col outline-none">
                     <SurfaceErrorBoundary surface="Audit log" resetKeys={[]}>
@@ -741,7 +777,10 @@ function WorkspaceShell() {
           <PluginCommandConfirmDialog />
           <CommandArgumentsDialog />
           <StartAgentSessionDialogHost />
+          <NewProjectDialogHost />
+          <ProjectMenuHost />
           <AskAgentHost />
+          <SendToCloudHost />
           <ConversationActionConfirmHost />
           <WorkspaceActionDialogs />
           <AppCommandDialogs />

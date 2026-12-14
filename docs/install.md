@@ -250,12 +250,18 @@ Then, in a checkout of this repository:
 ```sh
 npm ci
 npm run licenses
-VITE_GRAPHQL_ENDPOINT=https://relay.rim-platform.org/api npm run tauri build
+VITE_GRAPHQL_ENDPOINT=https://relay.rim-platform.org/api \
+  npm run tauri build -- --config src-tauri/tauri.release.conf.json
 ```
 
 `VITE_GRAPHQL_ENDPOINT` is the server the app starts with; without it the app expects one at
 `http://localhost:8080/api`. Either way, Use another server at sign-in moves it later. A release
 build stops with an error when `npm run licenses` has not run.
+
+`--config src-tauri/tauri.release.conf.json` gives the app the content security policy of the
+published installers, which lets it connect to any `https:` and `wss:` server. Without it the
+app keeps the development policy, which allows only `localhost`, and the sign-in page says it
+can't reach the server even though the server is up.
 
 The bundles land in `src-tauri/target/release/bundle/`: `deb/`, `rpm/` and `appimage/` on
 Linux, `nsis/` and `msi/` on Windows, `macos/RIM.app` and `dmg/` on macOS.

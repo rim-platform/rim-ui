@@ -7,11 +7,15 @@ import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
 import { ConfirmActionDialog } from "../../../conversations/components/ConfirmActionDialog";
+import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
+import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
+import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import {
   cannotReopenSentence,
   type AgentSession,
   type AgentSessionSnapshot,
+  type QueuedPrompt,
 } from "../../acp/agentSession";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
@@ -36,16 +40,20 @@ import { PageBar } from "./AgentSessionsPage";
 import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
 import { ContextUsage } from "./ContextUsage";
+import { PlanLimits } from "./PlanLimits";
+import { QueuedList } from "./QueuedList";
 import { SessionStatusChip } from "./sessionParts";
 import { SessionSettings } from "./SessionSettings";
 import {
   agentCannotSentence,
   bridgeOffSentence,
+  cannotReadRimSentence,
   openAgentsSettings,
   PROFILE_GONE,
   sandboxSentence,
   UNTITLED_SESSION,
 } from "./sessionText";
+import { useSessionProject } from "./useSessionProject";
 import { useSessionSnapshot } from "./useSessionSnapshot";
 
 /** How close to the bottom, in pixels, still counts as following the transcript. */
@@ -69,7 +77,7 @@ export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
   if (detectPlatform() !== "desktop") {
     return (
       <div className="flex h-full flex-col">
-        <SessionBar name="Agent session" />
+        <SessionBar sessionKey={sessionKey} name="Agent session" />
         <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6">
           <p className="text-sm text-rim-text-muted">{DESKTOP_ONLY_MESSAGE}.</p>
         </div>
@@ -82,19 +90,50 @@ export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
   );
 }
 
-function SessionBar({ name, children }: { name: string; children?: React.ReactNode }) {
+/**
+ * The session's top line: the way back, up to its project's page when it has one that exists, else
+ * to the agent sessions list, and the session's name after the project's.
+ */
+function SessionBar({
+  sessionKey,
+  name,
+  children,
+}: {
+  sessionKey: string;
+  name: string;
+  children?: React.ReactNode;
+}) {
+  const project = useSessionProject(sessionKey);
+  const projectName = project ? showInvisibleCharacters(project.name) : null;
+  const openProject = () => {
+    if (project) goUpTo({ kind: "project", id: project.id });
+  };
   return (
     <PageBar>
       <button
         type="button"
-        aria-label="Back to agent sessions"
-        onClick={backToList}
+        aria-label={projectName !== null ? `Back to ${projectName}` : "Back to agent sessions"}
+        onClick={project ? openProject : backToList}
         className="rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >
         <ArrowLeft className="h-4 w-4" />
       </button>
-      <h1 className="min-w-0 truncate text-sm font-medium text-rim-text">
-        {showInvisibleCharacters(name)}
+      <h1 className="flex min-w-0 items-center gap-1 text-sm font-medium text-rim-text">
+        {projectName !== null && (
+          <>
+            <button
+              type="button"
+              onClick={openProject}
+              className="max-w-48 shrink-0 truncate rounded text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+            >
+              {projectName}
+            </button>
+            <span aria-hidden className="text-rim-text-faint">
+              /
+            </span>
+          </>
+        )}
+        <span className="min-w-0 truncate">{showInvisibleCharacters(name)}</span>
       </h1>
       {children}
     </PageBar>
@@ -136,11 +175,20 @@ function NotRunning({
   const profileThere = useAgentProgramsStore((s) =>
     entry ? s.profiles.some((profile) => profile.id === entry.profileId) : false,
   );
-  const showStart = useStartAgentSessionStore((s) => s.show);
+  const project = useSessionProject(sessionKey);
+  // A new session in the same project starts with this one's program and folder.
+  const showStart = () => {
+    const start = useStartAgentSessionStore.getState();
+    if (project && entry) {
+      start.showFor({ projectId: project.id, profileId: entry.profileId, folder: entry.cwd });
+    } else {
+      start.show();
+    }
+  };
   if (!entry) {
     return (
       <div className="flex h-full flex-col">
-        <SessionBar name="Agent session" />
+        <SessionBar sessionKey={sessionKey} name="Agent session" />
         <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
           <p className="text-sm text-rim-text-muted">That agent session is no longer here.</p>
           <Button type="button" size="sm" variant="secondary" onClick={backToList}>
@@ -157,7 +205,7 @@ function NotRunning({
   };
   return (
     <div className="flex h-full flex-col">
-      <SessionBar name={entry.agentName}>
+      <SessionBar sessionKey={sessionKey} name={entry.agentName}>
         <SessionStatusChip status="ended" />
       </SessionBar>
       <div className="space-y-2 border-b border-rim-line px-4 py-2">
@@ -220,13 +268,31 @@ function LiveSession({
     s.profiles.some((profile) => profile.id === snapshot.profileId),
   );
   const shownName = showInvisibleCharacters(name);
+  const queuedCount = snapshot.queued.length;
+  const queuedSentence =
+    queuedCount === 0
+      ? ""
+      : queuedCount === 1
+        ? " Your queued message is not sent."
+        : " Your queued messages are not sent.";
   const canReopen = !live && entry?.canReopen === true && profileThere;
+  const project = useSessionProject(sessionKey);
+  // An open draft that was closed opens again; otherwise the request goes to the agent.
+  const wrapUp = () => {
+    const current = useWrapUpStore.getState().wrapUps[sessionKey];
+    if (current && !current.shown) {
+      showWrapUp(sessionKey, true);
+      return;
+    }
+    if (project) sendWrapUp(sessionKey, session, project.id).catch(showSendError);
+  };
 
   return (
     <div className="flex h-full flex-col">
-      <SessionBar name={name}>
+      <SessionBar sessionKey={sessionKey} name={name}>
         <SessionStatusChip status={status} />
         <ContextUsage snapshot={snapshot} agentName={shownName} />
+        <PlanLimits snapshot={snapshot} agentName={shownName} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {turnRunning && (
             <Button
@@ -236,6 +302,18 @@ function LiveSession({
               onClick={() => void session.cancel()}
             >
               Cancel turn
+            </Button>
+          )}
+          {live && project && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={status !== "ready"}
+              title={turnRunning ? `Wait until ${shownName} is done` : undefined}
+              onClick={wrapUp}
+            >
+              Wrap up
             </Button>
           )}
           {live ? (
@@ -276,51 +354,56 @@ function LiveSession({
         </div>
       </SessionBar>
 
-      <div className="space-y-2 border-b border-rim-line px-4 py-2">
-        {live && hasSettings(snapshot) && (
-          <div
-            role="group"
-            aria-label={`${shownName}'s settings`}
-            className="flex flex-wrap items-start gap-x-4 gap-y-1"
-          >
-            <SessionSettings sessionKey={sessionKey} session={session} snapshot={snapshot} />
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="space-y-2 border-b border-rim-line px-4 py-2">
+            {live && hasSettings(snapshot) && (
+              <div
+                role="group"
+                aria-label={`${shownName}'s settings`}
+                className="flex flex-wrap items-start gap-x-4 gap-y-1"
+              >
+                <SessionSettings sessionKey={sessionKey} session={session} snapshot={snapshot} />
+              </div>
+            )}
+            {cwd && <FolderLine path={cwd} />}
+            {cwd && <SandboxNote folder={cwd} />}
           </div>
-        )}
-        {cwd && <FolderLine path={cwd} />}
-        {cwd && <SandboxNote folder={cwd} />}
+
+          <ToolsBanner state={snapshot.rimTools} agentName={shownName} />
+
+          <Transcript snapshot={snapshot} agentName={name} sessionKey={sessionKey} />
+
+          {live && (
+            <RefusalCards
+              sessionKey={sessionKey}
+              agentId={snapshot.rimAgentId}
+              agentName={shownName}
+            />
+          )}
+
+          {snapshot.needsSignIn && (
+            <SignInBar sessionKey={sessionKey} snapshot={snapshot} agentName={shownName} />
+          )}
+
+          {snapshot.pendingPermissions.length > 0 && (
+            <Approvals session={session} snapshot={snapshot} agentName={name} />
+          )}
+
+          <Composer
+            sessionKey={sessionKey}
+            session={session}
+            snapshot={snapshot}
+            agentName={shownName}
+          />
+        </div>
+        <WrapUpPanel sessionKey={sessionKey} agentName={shownName} canStop={live} />
       </div>
-
-      <ToolsBanner state={snapshot.rimTools} agentName={shownName} />
-
-      <Transcript snapshot={snapshot} agentName={name} />
-
-      {live && (
-        <RefusalCards
-          sessionKey={sessionKey}
-          profileId={snapshot.profileId}
-          agentName={shownName}
-        />
-      )}
-
-      {snapshot.needsSignIn && (
-        <SignInBar sessionKey={sessionKey} snapshot={snapshot} agentName={shownName} />
-      )}
-
-      {snapshot.pendingPermissions.length > 0 && (
-        <Approvals session={session} snapshot={snapshot} agentName={name} />
-      )}
-
-      <Composer
-        sessionKey={sessionKey}
-        session={session}
-        snapshot={snapshot}
-        agentName={shownName}
-      />
 
       {confirmingStop && (
         <ConfirmActionDialog
           title={`Stop ${shownName}?`}
-          description={`${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.`}
+          description={`${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.${queuedSentence}`}
           confirmLabel="Stop"
           danger
           onConfirm={() => void stopAgentSession(sessionKey)}
@@ -413,6 +496,15 @@ function ToolsBanner({
       </div>
     );
   }
+  if (state === "no_identity") {
+    return (
+      <div className="border-b border-rim-line bg-rim-panel px-4 py-2">
+        <p className="text-xs text-rim-text-muted">
+          {cannotReadRimSentence(agentName, "no_identity")}
+        </p>
+      </div>
+    );
+  }
   return null;
 }
 
@@ -420,9 +512,11 @@ function ToolsBanner({
 function Transcript({
   snapshot,
   agentName,
+  sessionKey,
 }: {
   snapshot: AgentSessionSnapshot;
   agentName: string;
+  sessionKey: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -462,7 +556,12 @@ function Transcript({
               Starting {showInvisibleCharacters(agentName)}…
             </p>
           )}
-          <AgentTranscript items={transcript} agentName={agentName} />
+          <AgentTranscript
+            items={transcript}
+            agentName={agentName}
+            sessionKey={sessionKey}
+            turnStatus={status}
+          />
           {status === "failed" && error && <StartFailure error={error} stderrTail={stderrTail} />}
           {status === "ended" && <p className="text-xs text-rim-text-muted">Session ended.</p>}
         </div>
@@ -554,7 +653,7 @@ function Approvals({
   );
 }
 
-/** Why the composer is off, or `null` when it takes a prompt. */
+/** What Enter does while a turn runs, why the composer is off, or `null` when it sends. */
 function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string | null {
   switch (snapshot.status) {
     case "ready":
@@ -562,9 +661,9 @@ function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string
     case "starting":
       return `${agentName} is starting…`;
     case "working":
-      return `${agentName} is working…`;
+      return `${agentName} is working. Enter queues your message for when it finishes.`;
     case "waiting":
-      return "Waiting for your answer above";
+      return "Waiting for your answer above. Enter queues your message.";
     case "ended":
     case "failed":
       return "Session ended";
@@ -573,7 +672,7 @@ function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string
 
 /**
  * Where the person writes the next prompt: only what is typed here is sent, with the link and
- * hint of what the chip above says it is about.
+ * hint of what the chip above says it is about. While a turn runs, Enter queues the message.
  */
 function Composer({
   sessionKey,
@@ -589,38 +688,109 @@ function Composer({
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const hint = composerHint(snapshot, agentName);
-  const ready = hint === null;
+  const { status, queued } = snapshot;
+  const turnRunning = status === "working" || status === "waiting";
+  const open = status === "ready" || turnRunning;
   const focusWanted = useRunningAgentSessionsStore((s) => s.focusComposerKey === sessionKey);
+  const project = useSessionProject(sessionKey);
+
+  // Takes the text a command put in for this composer, once.
+  useEffect(() => {
+    const take = () => {
+      const fill = useRunningAgentSessionsStore.getState().fillComposer[sessionKey];
+      if (fill === undefined) return;
+      useRunningAgentSessionsStore.setState((state) => {
+        const { [sessionKey]: _taken, ...fillComposer } = state.fillComposer;
+        return { fillComposer };
+      });
+      setText(fill);
+    };
+    take();
+    return useRunningAgentSessionsStore.subscribe(take);
+  }, [sessionKey]);
 
   useEffect(() => {
-    if (!ready || !focusWanted) return;
+    if (!open || !focusWanted) return;
     inputRef.current?.focus();
     useRunningAgentSessionsStore.setState({ focusComposerKey: null });
-  }, [ready, focusWanted]);
+  }, [open, focusWanted]);
 
   const about = useAskAgentStore((s) => s.about[sessionKey]);
 
   const send = () => {
-    if (!ready || text.trim() === "") return;
+    if (!open || text.trim() === "") return;
     const prompt = text;
+    const context = about ? askContext(about) : undefined;
     setText("");
     if (about) removeAbout(sessionKey);
-    session.prompt(prompt, about ? askContext(about) : undefined).catch((error: unknown) => {
+    const putBack = () => {
       setText(prompt);
       if (about) setAbout(sessionKey, about);
-      toast.error(error instanceof Error ? error.message : "The prompt did not reach the agent.");
+    };
+    const current = session.getSnapshot();
+    if (current.status === "working" || current.status === "waiting") {
+      try {
+        session.enqueue(prompt, context);
+      } catch (error) {
+        putBack();
+        showSendError(error);
+      }
+      return;
+    }
+    // The Wrap up request sent unchanged in a project session is a wrap-up, as the button's is.
+    if (current.queued.length === 0 && !about && project && isWrapUpPrompt(prompt)) {
+      sendWrapUp(sessionKey, session, project.id, prompt).catch((error: unknown) => {
+        putBack();
+        showSendError(error);
+      });
+      return;
+    }
+    if (current.queued.length === 0) {
+      session.prompt(prompt, context).catch((error: unknown) => {
+        putBack();
+        showSendError(error);
+      });
+      return;
+    }
+    session.sendQueued({ text: prompt, context }).catch((error: unknown) => {
+      // A refused send keeps every message in the queue; one refused before joining it goes back.
+      if (!session.getSnapshot().queued.some((entry) => entry.text === prompt)) putBack();
+      showSendError(error);
     });
+  };
+
+  const sendQueued = () => {
+    session.sendQueued().catch(showSendError);
+  };
+
+  const canEdit = text === "" && !about;
+  const edit = (entry: QueuedPrompt) => {
+    if (!canEdit || session.removeQueued(entry.id) === null) return;
+    setText(entry.text);
+    if (entry.context?.subject) setAbout(sessionKey, entry.context.subject);
+    inputRef.current?.focus();
   };
 
   return (
     <div className="shrink-0 border-t border-rim-line px-4 py-3">
       <div className="mx-auto max-w-3xl space-y-1">
+        {open && (
+          <QueuedList
+            entries={queued}
+            agentName={agentName}
+            turnRunning={turnRunning}
+            canEdit={canEdit}
+            onEdit={edit}
+            onRemove={(entry) => session.removeQueued(entry.id)}
+            onSend={sendQueued}
+          />
+        )}
         <AboutChip sessionKey={sessionKey} />
         <textarea
           ref={inputRef}
           rows={3}
           value={text}
-          disabled={!ready}
+          disabled={!open}
           aria-label={`Prompt for ${agentName}`}
           aria-describedby={hint !== null ? `${sessionKey}-composer-hint` : undefined}
           placeholder={`Tell ${agentName} what to do…`}
@@ -638,4 +808,9 @@ function Composer({
       </div>
     </div>
   );
+}
+
+/** Says why a prompt or a queued message did not reach the agent. */
+function showSendError(error: unknown): void {
+  toast.error(error instanceof Error ? error.message : "The prompt did not reach the agent.");
 }

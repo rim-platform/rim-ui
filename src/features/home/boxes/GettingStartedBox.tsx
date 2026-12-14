@@ -1,24 +1,38 @@
-import { useJoinedChannels } from "../../conversations/api/useChannels";
-import { sidebarChannels } from "../../conversations/utils";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { agentAvailable } from "../../agent/agentAvailability";
+import { type ReactNode } from "react";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+
+import { Button } from "../../../shared/ui/Button";
+import { toast } from "../../../shared/toast/useToastStore";
+import type { MessagesPage } from "../../../core/types/messages";
+import { agentAvailable, commandOfferedHere } from "../../agent/agentAvailability";
+import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCanManageBots } from "../../bots/availability";
 import { useKeybindLabel } from "../../commands/hooks/useKeybindLabel";
-import { runCommandFromClick } from "../../commands/runtime/runFromClick";
-import { useIsDirectSpace } from "../../relay/state/useRelayStore";
+import { OPEN_PROJECTS } from "../../commands/runtime/appCommands/projectCommandIds";
 import { DISCOVER_PLUGINS_COMMAND_ID } from "../../commands/runtime/appCommands/generalDefinitions";
+import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { settingsTabCommandId } from "../../settings/settingsTabs";
+import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useMyServers } from "../../workspaces/api/useMyServers";
+import { useWorkspaceCreationLimit } from "../../workspaces/hooks/useWorkspaceCreationLimit";
+import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
+import { useInviteSignals } from "../useWorkspaceInvited";
+import { hasSaidHello } from "../saidHello";
+import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
+import { useChannels } from "../../conversations/api/useChannels";
+import { openFirstChannel } from "../../workspaces/api/openFirstChannel";
+import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
 
-/** One first thing to try: what it is called, one muted line, and the command a click runs. */
-interface StartRow {
+/** One more thing to try: what it is called, one muted line, and the command a click runs. */
+interface TryRow {
   id: string;
   title: string;
   hint: string;
   /** A keystroke shown after the hint in parentheses, hidden at phone width. */
   keystroke?: string;
   commandId: string;
-  args?: Record<string, unknown>;
 }
 
 /** The command that opens the search box, which also runs commands. */
@@ -27,42 +41,115 @@ const OPEN_SEARCH_COMMAND_ID = "workspace.open_search";
 const DEFAULT_SEARCH_KEYSTROKE = "Ctrl+Shift+F";
 /** The command that opens the Unreads page. */
 const OPEN_UNREADS_COMMAND_ID = "workspace.open_unreads";
-/** The command that opens a channel, taking its `conversationId`. */
-const OPEN_CHANNEL_COMMAND_ID = "workspace.navigate_to_channel";
+/** The command that creates a workspace or joins one. */
+const ADD_WORKSPACE_COMMAND_ID = "workspace.add";
+/** The command that opens a workspace's invite dialog, taking its `server_id`. */
+const INVITE_COMMAND_ID = "admin.invite_member";
+/** The command that connects an agent from the app. */
+const CONNECT_AGENT_COMMAND_ID = "agents.connect_agent";
+/** The Home page heading, which takes focus once this box is hidden. */
+const HOME_HEADING_SELECTOR = "h1";
+
+/** What the three steps of Getting started know about the person's progress. */
+export interface StartProgress {
+  /** The progress is still loading, so nothing is known to be done. */
+  loading: boolean;
+  /** The step's wording and whether it is done, in the order shown. */
+  steps: StartStep[];
+  /** How many counted steps are done. */
+  done: number;
+  /** How many steps count. */
+  total: number;
+  /** What the first step says once done: where the person is, or what they created. */
+  workspaceTitle: string;
+  /** The workspace the person owns, which Invite your team is about. */
+  ownedWorkspaceId: string | null;
+  /** Why creating a workspace is refused now, else `null`. */
+  creationBlocked: string | null;
+  /** Whether any connected agent has been seen. */
+  agentConnected: boolean;
+}
+
+/** One counted step. */
+export interface StartStep {
+  id: "workspace" | "invite" | "hello";
+  done: boolean;
+}
+
+/** Whether a message of `userId` is in any timeline this session has loaded. */
+function hasLoadedMessageBy(
+  entries: [unknown, InfiniteData<MessagesPage> | undefined][],
+  userId: string | undefined,
+): boolean {
+  if (!userId) return false;
+  return entries.some(([, data]) =>
+    (data?.pages ?? []).some((page) => page.items.some((m) => m.authorId === userId)),
+  );
+}
+
+/** Reads the signals that tick the counted steps off, each from data the app already holds. */
+function useStartProgress(): StartProgress {
+  const userId = useAuthStore((s) => s.session?.userId);
+  const servers = useMyServers();
+  // Direct spaces are not workspaces; subscribing keeps the filter current as spaces load.
+  useRelayStore((s) => s.info?.directSpaceId);
+  useRelayStore((s) => s.spaces);
+  const workspaces = (servers.data ?? []).filter((server) => !isDirectSpace(server.id));
+  const owned = workspaces.filter((server) => server.owner?.id === userId);
+  const ownedWorkspaceId = owned[0]?.id ?? null;
+  const owner = ownedWorkspaceId !== null;
+  const joined = workspaces.find((server) => server.owner?.id !== userId);
+  const workspaceTitle = joined
+    ? `You're in ${joined.name}`
+    : owner
+      ? `You created ${owned[0]!.name}`
+      : "Your workspace";
+  const { invited, pending: invitePending } = useInviteSignals(ownedWorkspaceId, owner);
+  const qc = useQueryClient();
+  const savedLayout = useHomeLayoutStore((s) => s.copy !== null);
+  const { blocked } = useWorkspaceCreationLimit();
+  const agentConnected = useConnectedAgentsStore((s) =>
+    s.agents.some((agent) => agent.lastSeenAt !== undefined),
+  );
+
+  const steps: StartStep[] = [{ id: "workspace", done: workspaces.length > 0 }];
+  if (owner) steps.push({ id: "invite", done: invited });
+  const hello =
+    hasSaidHello(userId) ||
+    savedLayout ||
+    hasLoadedMessageBy(
+      qc.getQueriesData<InfiniteData<MessagesPage>>({ queryKey: ["messages"] }),
+      userId,
+    );
+  steps.push({ id: "hello", done: hello });
+  const loading = servers.isPending || invitePending;
+  return {
+    loading,
+    steps,
+    workspaceTitle,
+    done: steps.filter((step) => step.done).length,
+    total: steps.length,
+    ownedWorkspaceId,
+    creationBlocked: blocked,
+    agentConnected,
+  };
+}
 
 /**
- * The rows the Getting started box offers here, in order.
+ * The rows under More to try, in order.
  *
- * @param firstChannelId - The first channel under Channels in the workspace in view, if any.
  * @param canManageBots - Whether the person is an Owner or Moderator who is offered Bots.
- * @param desktop - Whether this is the desktop app, which has the Assistant and Agents.
+ * @param desktop - Whether this is the desktop app, which has the Assistant.
+ * @param projects - Whether this app offers Projects.
  * @param searchKeystroke - The keystroke bound to search, shown on the search row.
  */
-function startRows(
-  firstChannelId: string | null,
+function tryRows(
   canManageBots: boolean,
   desktop: boolean,
+  projects: boolean,
   searchKeystroke: string,
-): StartRow[] {
-  const rows: StartRow[] = [];
-  if (firstChannelId) {
-    rows.push({
-      id: "hello",
-      title: "Say hello",
-      hint: "Open a channel and send your first message",
-      commandId: OPEN_CHANNEL_COMMAND_ID,
-      args: { conversationId: firstChannelId },
-    });
-  }
-  if (desktop) {
-    rows.push({
-      id: "agents",
-      title: "Give your coding agent a conversation",
-      hint: "Connect Claude Code or another agent, then ask it about a channel",
-      commandId: settingsTabCommandId("agents"),
-    });
-  }
-  rows.push(
+): TryRow[] {
+  const rows: TryRow[] = [
     {
       id: "search",
       title: "Search and run anything",
@@ -76,13 +163,23 @@ function startRows(
       hint: "Everything you haven't read, across workspaces",
       commandId: OPEN_UNREADS_COMMAND_ID,
     },
+    ...(projects
+      ? [
+          {
+            id: "projects",
+            title: "Keep a piece of work together",
+            hint: "A project gathers its channels and links, with what's new in them",
+            commandId: OPEN_PROJECTS,
+          },
+        ]
+      : []),
     {
       id: "plugins",
       title: "Add a tool beside the conversation",
       hint: "Plugins show panels next to your chat",
       commandId: DISCOVER_PLUGINS_COMMAND_ID,
     },
-  );
+  ];
   if (canManageBots) {
     rows.push({
       id: "webhooks",
@@ -108,49 +205,210 @@ function startRows(
   return rows;
 }
 
+const ROW_CLASS = "flex items-start gap-2 rounded-lg px-2 py-1.5";
+const HINT_CLASS = "block text-[13px] text-rim-text-muted";
+
+/** A step's action: the shared secondary button. */
+function ActionButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <Button variant="secondary" size="sm" className="shrink-0" onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
+
+/** The tick or empty circle in front of a step. */
+function Check({ done }: { done: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={
+        done
+          ? "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rim-accent text-[10px] text-rim-void"
+          : "mt-0.5 h-4 w-4 shrink-0 rounded-full border border-rim-text-faint"
+      }
+    >
+      {done ? "✓" : null}
+    </span>
+  );
+}
+
+/** One counted step: its state, its title, a muted line and the action that does it. */
+function StepRow({
+  done,
+  title,
+  hint,
+  action,
+}: {
+  done: boolean;
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <li className={ROW_CLASS} data-done={done ? "true" : "false"}>
+      <Check done={done} />
+      <div className="min-w-0 flex-1">
+        <span className="block text-sm text-rim-text">
+          <span className="sr-only">{done ? "Done: " : "To do: "}</span>
+          <span title={title} className="block truncate">
+            {title}
+          </span>
+        </span>
+        {hint && <span className={HINT_CLASS}>{hint}</span>}
+      </div>
+      {!done && action}
+    </li>
+  );
+}
+
 /**
- * A short list of first things to try, each row a button that runs its command as the palette
- * runs it, and "I'm done with this", which takes the box off Home.
+ * Three first steps that tick themselves off, an optional agent panel outside the count, and a
+ * folded list of more things to try. "I'm done with this" takes the box off Home.
  *
  * @param onDone - Removes the box from the layout; without it the footer is left out.
  */
 export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const direct = useIsDirectSpace(workspaceId);
-  const { data } = useJoinedChannels(workspaceId ?? undefined);
   const canManageBots = useCanManageBots(workspaceId);
-  const firstChannelId = direct ? null : (sidebarChannels(data?.items ?? [])[0]?.id ?? null);
   const searchKeystroke = useKeybindLabel(OPEN_SEARCH_COMMAND_ID) ?? DEFAULT_SEARCH_KEYSTROKE;
-  const rows = startRows(firstChannelId, canManageBots, agentAvailable(), searchKeystroke);
+  const channels = useChannels(workspaceId ?? undefined);
+  const firstChannel = channels.data?.items.find((c) => !c.archivedAt);
+  const progress = useStartProgress();
+  const desktop = agentAvailable();
+  const byId = new Map(progress.steps.map((step) => [step.id, step.done]));
+  const workspaceDone = byId.get("workspace") === true;
 
   return (
     <div className="space-y-3">
+      <p className="text-[13px] text-rim-text-muted">
+        {progress.done} of {progress.total} done
+      </p>
       <ul className="space-y-1" aria-label="Getting started">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <button
-              type="button"
-              onClick={() => void runCommandFromClick(row.commandId, row.args)}
-              className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-            >
-              <span className="text-sm text-rim-text">{row.title}</span>
-              <span className="text-xs text-rim-text-muted">
-                {row.hint}
-                {row.keystroke && <span className="max-[399px]:hidden"> ({row.keystroke})</span>}
-              </span>
-            </button>
-          </li>
-        ))}
+        <StepRow
+          done={workspaceDone}
+          title={workspaceDone ? progress.workspaceTitle : "Your workspace"}
+          hint={
+            workspaceDone
+              ? undefined
+              : (progress.creationBlocked ?? "Create one for your team, or join with an invite")
+          }
+          action={
+            progress.creationBlocked ? undefined : (
+              <ActionButton onClick={() => void runCommandFromClick(ADD_WORKSPACE_COMMAND_ID)}>
+                Create a workspace
+              </ActionButton>
+            )
+          }
+        />
+        {progress.ownedWorkspaceId !== null && (
+          <StepRow
+            done={byId.get("invite") === true}
+            title="Invite your team"
+            hint="Send an invite or share a join link"
+            action={
+              <ActionButton
+                onClick={() =>
+                  void runCommandFromClick(INVITE_COMMAND_ID, {
+                    server_id: progress.ownedWorkspaceId,
+                  })
+                }
+              >
+                Invite people
+              </ActionButton>
+            }
+          />
+        )}
+        <StepRow
+          done={byId.get("hello") === true}
+          title="Say hello"
+          hint="Post a message in any channel."
+          action={
+            workspaceId && firstChannel ? (
+              <ActionButton onClick={() => void openFirstChannel(workspaceId, { force: true })}>
+                Open #{firstChannel.title}
+              </ActionButton>
+            ) : undefined
+          }
+        />
       </ul>
+      {desktop && (
+        <div
+          role="group"
+          aria-label="Optional"
+          className="rounded-lg border border-dashed border-rim-line px-3 py-2"
+        >
+          <p className="text-[13px] text-rim-text-muted">Optional</p>
+          <div className="mt-1 flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm text-rim-text">
+                {progress.agentConnected
+                  ? "Your agent is connected"
+                  : "Give your coding agent your team's context"}
+              </span>
+              {!progress.agentConnected && (
+                <span className={HINT_CLASS}>
+                  Connect Claude Code or another agent, then ask it about a channel
+                </span>
+              )}
+            </div>
+            {!progress.agentConnected && (
+              <ActionButton onClick={() => void runCommandFromClick(CONNECT_AGENT_COMMAND_ID)}>
+                Add an agent
+              </ActionButton>
+            )}
+          </div>
+        </div>
+      )}
+      <details className="group">
+        <summary className="cursor-pointer text-[13px] text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent">
+          More to try
+        </summary>
+        <ul className="mt-1 space-y-1" aria-label="More to try">
+          {tryRows(canManageBots, desktop, commandOfferedHere(OPEN_PROJECTS), searchKeystroke).map(
+            (row) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  onClick={() => void runCommandFromClick(row.commandId)}
+                  className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+                >
+                  <span className="text-sm text-rim-text">{row.title}</span>
+                  <span className="text-[13px] text-rim-text-muted">
+                    {row.hint}
+                    {row.keystroke && (
+                      <span className="max-[399px]:hidden"> ({keystrokeLabel(row.keystroke)})</span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
+        </ul>
+      </details>
       {onDone && (
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded border border-rim-line px-2 py-0.5 text-xs text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            onDone();
+            toast.info("Getting started is hidden. Edit Home brings it back.");
+            document.querySelector<HTMLElement>(HOME_HEADING_SELECTOR)?.focus();
+          }}
         >
           I&apos;m done with this
-        </button>
+        </Button>
       )}
     </div>
   );
+}
+
+/**
+ * Shows `children`, the box's frame, only while Getting started has something left to do: once
+ * every counted step is done the box is not on Home at all.
+ */
+export function GettingStartedGate({ children }: { children: ReactNode }) {
+  const progress = useStartProgress();
+  if (progress.loading || progress.done === progress.total) return null;
+  return <>{children}</>;
 }

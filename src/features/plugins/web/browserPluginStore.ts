@@ -16,6 +16,7 @@ import {
   sealRecord,
   type SealedStore,
 } from "../../../core/accountVault/sealedRecords";
+import { serverFetch } from "../../../core/graphql/serverFetch";
 import { exclusive } from "../../key-identity/browser/persistence";
 import { EMPTY_AUDIT, withCommandRun, withEncryptedReads, withGrant } from "../audit";
 import {
@@ -560,7 +561,7 @@ export class BrowserPluginStore implements PluginServices {
         bytes = await fetchBundle(source.url, record.bundleSha256);
       } else if (source.kind === "registry") {
         const url = serverBundleUrl(source.serverId, record.bundleSha256);
-        bytes = await fetchBundle(url, record.bundleSha256, fetch, "include");
+        bytes = await fetchBundle(url, record.bundleSha256, serverFetch, "include");
       } else {
         throw new Error("no source to fetch from");
       }

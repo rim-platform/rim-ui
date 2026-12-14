@@ -7,6 +7,7 @@ import { graphqlErrorMessage } from "../../../../core/graphql/errors";
 import { queryKeys } from "../../../../core/query/keys";
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
+import { MoreInfo } from "../../../../shared/ui/MoreInfo";
 import { Dialog } from "../../../../shared/ui/Dialog";
 import { FeatureOffNotice } from "../../../updater/components/FeatureOffNotice";
 import { useServerFeature } from "../../../updater/hooks/useServerFeature";
@@ -39,7 +40,7 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
   if (!registry.enabled) {
     return (
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-rim-text">Plugins</h2>
+        <PluginsHeading />
         <FeatureOffNotice feature="workspace_plugins" view={registry} />
       </section>
     );
@@ -75,11 +76,16 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold text-rim-text">Plugins</h2>
+          <PluginsHeading />
           <p className="text-xs text-rim-text-muted">
-            Plugins {workspaceName} recommends or requires. Members are offered them with their
-            publisher&apos;s signature; nothing installs without their consent.
+            Plugins {workspaceName} recommends or requires.
           </p>
+          <MoreInfo>
+            <p>
+              Members are offered them with their publisher&apos;s signature; nothing installs
+              without their consent.
+            </p>
+          </MoreInfo>
         </div>
         <Button variant="secondary" size="sm" onClick={() => setAdding({})}>
           <FilePlus2 className="mr-1.5 h-4 w-4" />
@@ -89,8 +95,8 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
       <LimitNote limit={limit} />
       {items.length === 0 ? (
         <p className="text-xs text-rim-text-muted">
-          No plugins yet. Publish one with Sign and publish… on a plugin in Settings &gt; Plugins
-          (desktop app), or add a signature file someone sent you.
+          No plugins yet. Add a signature file, or publish one from Settings &gt; Plugin development
+          (desktop app).
         </p>
       ) : (
         <ul className="space-y-2">
@@ -202,5 +208,14 @@ export function WorkspacePluginSettings({ serverId }: { serverId: string | null 
         </Dialog>
       )}
     </section>
+  );
+}
+
+/** The section title; Settings search jumps to it. */
+function PluginsHeading() {
+  return (
+    <h2 data-settings-anchor="workspace.plugins" className="text-base font-semibold text-rim-text">
+      Plugins
+    </h2>
   );
 }

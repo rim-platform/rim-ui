@@ -83,6 +83,7 @@ export function settingsTabOffered(key: SettingsTab): boolean {
     desktopShellAvailable: desktopShellAvailable(),
     inDirectSpace: isDirectSpace(workspaceId),
     accountMacros: accountMacrosOn(),
+    pluginHost: getRuntimeCapabilities(detectPlatform()).pluginHost,
   });
   const listed = listedSettingsTab(key);
   return tabs.some((tab) => tab.key === listed);

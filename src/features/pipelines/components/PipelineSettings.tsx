@@ -27,6 +27,7 @@ import {
   type PipelineActionInput,
 } from "../../../core/graphql/generated/schema-types";
 import { cn } from "../../../shared/ui/cn";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { toast } from "../../../shared/toast";
@@ -39,15 +40,15 @@ import { useSpaceHasCapability } from "../../updater/hooks/useSpaceHasCapability
 import { POST_AS_BOT_COMMAND, postAsBotOf, type PostAsBot } from "../postAsBot";
 import { ConversationSelect } from "./ConversationSelect";
 import { PostAsBotFields, PostAsBotSummary, usePostAsBotNames } from "./PostAsBotAction";
-import { hourCycleOptions } from "../../../shared/utils/formatTime";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 const TRIGGER_OPTIONS: { value: PipelineTriggerKindGql; label: string }[] = [
-  { value: PipelineTriggerKindGql.NEW_MESSAGE, label: "New Message" },
-  { value: PipelineTriggerKindGql.MESSAGE_UPDATED, label: "Message Updated" },
-  { value: PipelineTriggerKindGql.MESSAGE_DELETED, label: "Message Deleted" },
-  { value: PipelineTriggerKindGql.REACTIONS_UPDATED, label: "Reactions Updated" },
-  { value: PipelineTriggerKindGql.MEMBER_JOINED, label: "Member Joined" },
-  { value: PipelineTriggerKindGql.WORKSPACE_STATE_CHANGED, label: "Workspace State Changed" },
+  { value: PipelineTriggerKindGql.NEW_MESSAGE, label: "New message" },
+  { value: PipelineTriggerKindGql.MESSAGE_UPDATED, label: "Message updated" },
+  { value: PipelineTriggerKindGql.MESSAGE_DELETED, label: "Message deleted" },
+  { value: PipelineTriggerKindGql.REACTIONS_UPDATED, label: "Reactions updated" },
+  { value: PipelineTriggerKindGql.MEMBER_JOINED, label: "Member joined" },
+  { value: PipelineTriggerKindGql.WORKSPACE_STATE_CHANGED, label: "Workspace state changed" },
 ];
 
 /** Shown under a text condition: the server cannot read encrypted messages. */
@@ -815,11 +816,16 @@ export function PipelineSettings() {
       </div>
 
       <p className="text-sm text-rim-text-muted">
-        A pipeline does something when something happens in this workspace. When a new message
-        matches a filter, someone joins or a state entry changes, it runs commands that need no
-        confirmation, or posts a welcome as a bot. A cooldown keeps it from running too often. Any
-        member can create a pipeline, and it runs as the person who created it.
+        A pipeline runs commands when something happens in this workspace, as the person who created
+        it.
       </p>
+      <MoreInfo>
+        <p>
+          When a new message matches a filter, someone joins or a state entry changes, it runs
+          commands that need no confirmation, or posts a welcome as a bot. A cooldown keeps it from
+          running too often. Any member can create a pipeline.
+        </p>
+      </MoreInfo>
 
       <LimitNote limit={pipelineLimit} />
 
@@ -860,10 +866,7 @@ export function PipelineSettings() {
                     {pipeline.actions.length} action{pipeline.actions.length !== 1 ? "s" : ""}
                   </span>
                   {pipeline.lastFiredAt && (
-                    <span>
-                      Last fired:{" "}
-                      {new Date(pipeline.lastFiredAt).toLocaleString(undefined, hourCycleOptions())}
-                    </span>
+                    <span>Last fired: {formatDateTime(pipeline.lastFiredAt)}</span>
                   )}
                 </div>
                 {workspaceId && pipeline.actions.some((a) => postAsBotOf(a)) && (

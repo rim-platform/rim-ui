@@ -5,8 +5,8 @@ resolved, the keybind profile file, and the opt-in Vim layer.
 
 ## Where a key goes
 
-A key pressed in a keystroke recorder (Settings → Keybinds) goes to the recorder only. Any
-other keydown passes through, in order:
+A key pressed in a keystroke recorder (Settings → Keyboard & shortcuts) goes to the recorder only.
+Any other keydown passes through, in order:
 
 1. **The Vim layer** (only while Vim mode is on). It takes unmodified keys outside text fields
    and `Ctrl+[`. Keys in a text field, a select or a plugin frame pass through untouched.
@@ -28,8 +28,8 @@ other keydown passes through, in order:
    a confirmation included, no keybind runs and typed keys do not go to the composer; a dialog
    that opens over the command palette closes the palette.
 
-The keyboard shortcuts panel (`?` or `Ctrl+/`, or Settings, Keyboard) lists the bindings this
-resolution produces, so it always matches what the keys do.
+The keyboard shortcuts panel (`?` or `Ctrl+/`, or Settings, Keyboard & shortcuts) lists the bindings
+this resolution produces, so it always matches what the keys do.
 
 ## Keybind profiles
 
@@ -44,10 +44,10 @@ A profile is a set of default bindings of a device plus the Vim switch. Three ar
 Mouse-friendly leaves those keys to the browser and the text field: reload, bold, the search bar,
 bookmark, the address bar, redo, word jumps and browser back.
 
-Settings, Keyboard exports the bindings in force and imports a profile file. Importing asks
-how: **Merge** (the usual choice) keeps every default and lets each binding of the file take
-the place of the default on the same keystroke and context, adding the rest; **Replace all**
-uses the file's bindings alone. The device keeps the choice, and a merged profile picks up
+Settings, Keyboard & shortcuts, under More, exports the bindings in force and imports a profile
+file. Importing asks how: **Merge** (the usual choice) keeps every default and lets each binding of
+the file take the place of the default on the same keystroke and context, adding the rest; **Replace
+all** uses the file's bindings alone. The device keeps the choice, and a merged profile picks up
 defaults that later versions add.
 
 The file:

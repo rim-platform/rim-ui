@@ -43,6 +43,7 @@ export function usePrefetchMessages(workspaceId: string | null, conversationIds:
           return res.messages;
         },
         initialPageParam: null,
+        getNextPageParam: (lastPage) => (lastPage.pageInfo.hasNext ? lastPage.next : undefined),
       });
     }
   }, [workspaceId, conversationIds.join(","), qc]);

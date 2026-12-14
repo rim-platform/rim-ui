@@ -27,10 +27,10 @@ function command(id: string, title: string): CommandDefinition {
 }
 
 const COMMANDS = [
-  command("chat.list_channels", "List Channels"),
-  command("chat.list_members", "List Members"),
-  command("chat.get_recent_messages", "Get Recent Messages"),
-  command("state.list", "List State"),
+  command("chat.list_channels", "List channels"),
+  command("chat.list_members", "List members"),
+  command("chat.get_recent_messages", "Get recent messages"),
+  command("state.list", "List state"),
   command("chat.mark_as_read", "Mark As Read"),
 ];
 
@@ -117,9 +117,9 @@ describe("Read command results in the command palette", () => {
         ],
       }),
     });
-    await run("List Channels");
+    await run("List channels");
 
-    expect(screen.getByRole("dialog", { name: "List Channels (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "List channels (2)" })).toBeInTheDocument();
     expect(screen.getByText("general")).toBeInTheDocument();
     expect(screen.getByText("random")).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
@@ -131,7 +131,7 @@ describe("Read command results in the command palette", () => {
         members: [{ username: "alice", role: "ADMIN", joined: "2026-10-01T00:00:00Z" }],
       }),
     });
-    await run("List Members");
+    await run("List members");
 
     expect(screen.getByText("alice")).toBeInTheDocument();
     expect(screen.getByText("admin")).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe("Read command results in the command palette", () => {
         entries: [{ key: "visits", value: 3, version: 2 }],
       }),
     });
-    await run("List State");
+    await run("List state");
 
     expect(screen.getByText("visits = 3")).toBeInTheDocument();
   });
@@ -154,7 +154,7 @@ describe("Read command results in the command palette", () => {
         messages: [{ author: "bob", text: "hello there", sentAt: "2026-10-27T10:00:00Z" }],
       }),
     });
-    await run("Get Recent Messages");
+    await run("Get recent messages");
 
     expect(screen.getByText("hello there")).toBeInTheDocument();
     expect(screen.getByText(/^bob/)).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe("Read command results in the command palette", () => {
       messages: [{ text: "secret hello", author: { displayName: "Carol" }, sentAt: "2026-10-27" }],
       hasOlder: false,
     });
-    await run("Get Recent Messages");
+    await run("Get recent messages");
 
     expect(screen.getByText("secret hello")).toBeInTheDocument();
     expect(cacheList).toHaveBeenCalledWith(
@@ -187,7 +187,7 @@ describe("Read command results in the command palette", () => {
     });
     conversationEncrypted.mockResolvedValue(true);
     cacheList.mockResolvedValue(null);
-    await run("Get Recent Messages");
+    await run("Get recent messages");
 
     expect(screen.getByText(/end-to-end encrypted/)).toBeInTheDocument();
   });
@@ -196,7 +196,7 @@ describe("Read command results in the command palette", () => {
     mutateAsync.mockResolvedValue({
       executeCommand: result("1 entries found", { entries: [{ key: "k", value: "v" }] }),
     });
-    await run("List State");
+    await run("List state");
     expect(screen.getByText("k = v")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -218,9 +218,9 @@ describe("Read command results in the command palette", () => {
     mutateAsync.mockResolvedValue({
       executeCommand: result("0 channels found", { channels: [] }),
     });
-    await run("List Channels");
+    await run("List channels");
 
-    expect(toast.success).toHaveBeenCalledWith("List Channels: 0 channels found.");
+    expect(toast.success).toHaveBeenCalledWith("List channels: 0 channels found.");
     expect(useCommandResultStore.getState().view).toBeNull();
   });
 });

@@ -64,8 +64,7 @@ export function KeywordEditor({
         Keyword alerts
       </label>
       <p className="mt-0.5 text-xs text-rim-text-muted">
-        Get notified when a message contains one of these words (whole words, any case), even in
-        conversations set to Mentions. Up to {MAX_KEYWORDS}.
+        Notify me for these words, even in mentions-only conversations. Up to {MAX_KEYWORDS}.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-rim-line bg-rim-void px-2 py-1.5 focus-within:border-rim-accent/40">
         {keywords.map((keyword) => (

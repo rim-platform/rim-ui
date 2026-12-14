@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-/** How times of day are written: the browser's language decides, or a fixed 12-hour or 24-hour clock. */
+/** How times of day are written: the computer's clock decides, or a fixed 12-hour or 24-hour clock. */
 export type ClockFormat = "auto" | "12h" | "24h";
 
 interface ClockFormatState {

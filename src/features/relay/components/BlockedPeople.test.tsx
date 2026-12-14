@@ -17,6 +17,7 @@ vi.mock("../../../core/graphql/client", () => ({
 }));
 
 import { BlockedPeople } from "./BlockedPeople";
+import { formatDate } from "../../../shared/utils/formatTime";
 
 const BLOCKED_AT = "2026-10-20T09:30:00Z";
 
@@ -67,11 +68,7 @@ describe("BlockedPeople", () => {
     expect(await screen.findByText("Dave D.")).toBeInTheDocument();
     expect(screen.getByText("erin")).toBeInTheDocument();
     expect(screen.getByText("rimp1_abcdefgh")).toBeInTheDocument();
-    const date = new Date(BLOCKED_AT).toLocaleDateString([], {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
+    const date = formatDate(BLOCKED_AT);
     expect(screen.getAllByText(`Blocked ${date}`)).toHaveLength(3);
   });
 

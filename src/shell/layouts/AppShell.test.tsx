@@ -130,7 +130,7 @@ vi.mock("../../core/runtime/RuntimeProvider", async (importOriginal) => {
     },
   };
 });
-vi.mock("../hooks/useOpenFirstChannelOnce", () => ({ useOpenFirstChannelOnce: () => {} }));
+vi.mock("../hooks/useOpenHomeOnce", () => ({ useOpenHomeOnce: () => {} }));
 vi.mock("../hooks/useAutoFocusComposer", () => ({ useAutoFocusComposer: () => {} }));
 vi.mock("../hooks/useGlobalKeyHandlers", () => ({ useGlobalKeyHandlers: () => {} }));
 
@@ -191,18 +191,32 @@ vi.mock("../../features/plugins/registry/components/RegistryHost", () => ({
 }));
 vi.mock("../../features/plugins/registry/components/PluginDiscoveryPanel", () => ({
   PluginDiscoveryPanel: ({ onOpen }: { onOpen: (panel: RunningPluginPanel) => void }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onOpen({
-          pluginId: "chat.rim.k8s-pods",
-          pluginName: "Kubernetes Pods",
-          panel: { id: "pods", title: "Pods", slot: "main_area" },
-        })
-      }
-    >
-      Activate Pods
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          onOpen({
+            pluginId: "chat.rim.k8s-pods",
+            pluginName: "Kubernetes Pods",
+            panel: { id: "pods", title: "Pods", slot: "main_area" },
+          })
+        }
+      >
+        Activate Pods
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onOpen({
+            pluginId: "chat.rim.k8s-pods",
+            pluginName: "Kubernetes Pods",
+            panel: { id: "notes", title: "Notes" },
+          })
+        }
+      >
+        Activate Notes
+      </button>
+    </>
   ),
 }));
 vi.mock("../../features/plugins/components/PluginSlotContainer", () => ({
@@ -454,6 +468,17 @@ describe("AppShell — plugin panels and conversation navigation", () => {
     useShellStore.getState().reset();
   });
 
+  it("opens a main-area panel from discovery in the page's place, not in the sidebar", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    act(() => useShellStore.getState().openPluginDiscovery());
+    await user.click(screen.getByRole("button", { name: "Activate Pods" }));
+
+    expect(screen.queryByRole("complementary", { name: "Pods" })).toBeNull();
+    expect(screen.getByTestId("plugin-slot-pods")).toBeVisible();
+    expect(screen.queryByTestId("conversation-header")).not.toBeInTheDocument();
+  });
+
   it("opens a plugin discovered from chat beside that same conversation", async () => {
     const user = userEvent.setup();
     renderShell();
@@ -464,11 +489,11 @@ describe("AppShell — plugin panels and conversation navigation", () => {
     act(() => useShellStore.getState().openPluginDiscovery());
     const discovery = screen.getByRole("complementary", { name: "Plugin discovery" });
     expect(conversation).toBeVisible();
-    await user.click(within(discovery).getByRole("button", { name: "Activate Pods" }));
+    await user.click(within(discovery).getByRole("button", { name: "Activate Notes" }));
 
     expect(screen.queryByRole("complementary", { name: "Plugin discovery" })).toBeNull();
-    const sidebar = screen.getByRole("complementary", { name: "Pods" });
-    const panel = within(sidebar).getByTestId("plugin-slot-pods");
+    const sidebar = screen.getByRole("complementary", { name: "Notes" });
+    const panel = within(sidebar).getByTestId("plugin-slot-notes");
     expect(sidebar).toHaveFocus();
     expect(screen.getByTestId("conversation-header")).toBe(conversation);
     expect(conversation).toBeVisible();
@@ -477,7 +502,7 @@ describe("AppShell — plugin panels and conversation navigation", () => {
     expect(sidebar).toHaveFocus();
     expect(composer).not.toBeVisible();
     act(() => useShellStore.getState().setShellWidth("wide"));
-    expect(screen.getByTestId("plugin-slot-pods")).toBe(panel);
+    expect(screen.getByTestId("plugin-slot-notes")).toBe(panel);
     expect(screen.getByRole("textbox", { name: "Message draft" })).toBe(composer);
     expect(composer).toHaveValue("A message in progress");
   });
@@ -496,12 +521,12 @@ describe("AppShell — plugin panels and conversation navigation", () => {
     expect(conversation).toBeVisible();
 
     act(() => useShellStore.getState().openPluginDiscovery());
-    await user.click(screen.getByRole("button", { name: "Activate Pods" }));
-    expect(screen.getByTestId("plugin-slot-pods")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Activate Notes" }));
+    expect(screen.getByTestId("plugin-slot-notes")).toBeVisible();
     expect(conversation).not.toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back to #general" }));
-    expect(screen.queryByTestId("plugin-slot-pods")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("plugin-slot-notes")).not.toBeInTheDocument();
     expect(screen.getByTestId("conversation-header")).toBe(conversation);
     expect(conversation).toBeVisible();
     expect(useShellStore.getState().selectedConversationId).toBe("conv-1");
@@ -516,14 +541,14 @@ describe("AppShell — plugin panels and conversation navigation", () => {
     act(() => shell.setPinnedPanelOpen(true));
     expect(screen.getByTestId("pinned-panel")).toBeVisible();
 
-    act(() => shell.openDiscoveredPluginPanel("chat.rim.k8s-pods", "pods", "main_area"));
+    act(() => shell.openDiscoveredPluginPanel("chat.rim.k8s-pods", "pods", "tool_panel"));
     expect(screen.queryByTestId("pinned-panel")).toBeNull();
     act(() => shell.setBotsPanelOpen(true));
     expect(screen.getByTestId("bots-panel")).toBeVisible();
 
     act(() => {
       shell.setShellWidth("narrow");
-      shell.openDiscoveredPluginPanel("chat.rim.k8s-pods", "pods", "main_area");
+      shell.openDiscoveredPluginPanel("chat.rim.k8s-pods", "pods", "tool_panel");
     });
     expect(screen.queryByTestId("bots-panel")).toBeNull();
     act(() => shell.openThreadForMessage("m1"));

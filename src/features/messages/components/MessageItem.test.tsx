@@ -86,6 +86,27 @@ describe("MessageItem", () => {
     expect(screen.getByText("Hello world")).toBeInTheDocument();
   });
 
+  it.each(["comfortable", "compact"] as const)(
+    "gives a follow-up's spacer the avatar's width in the %s layout",
+    (displayDensity) => {
+      const { view, handlers } = props();
+      const gutterWidth = (isFirstInGroup: boolean) => {
+        const { container, unmount } = render(
+          <MessageItem
+            view={{ ...view, displayDensity, isGrouped: true, isFirstInGroup }}
+            handlers={handlers}
+          />,
+        );
+        const gutter = container.querySelector(".group")!.firstElementChild!;
+        const width = /(?:^|[\s"])(w-\d+)(?=[\s"])/.exec(gutter.outerHTML)?.[1];
+        unmount();
+        return width;
+      };
+      expect(gutterWidth(true)).toMatch(/^w-\d+$/);
+      expect(gutterWidth(false)).toBe(gutterWidth(true));
+    },
+  );
+
   it("shows a custom emoji the message names as its image", () => {
     messageEmojiMapMock.mockReturnValue(new Map([["partyblob", "/api/emoji/1"]]));
     try {

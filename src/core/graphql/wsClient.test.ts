@@ -10,6 +10,7 @@ vi.mock("graphql-ws", () => ({
 }));
 
 import { useEdgeStore } from "./edgeRefusals";
+import { ServerSocket } from "./serverFetch";
 import { setSessionSecret } from "./sessionSecret";
 import {
   onWsConnected,
@@ -28,6 +29,10 @@ const options = vi.mocked(createClient).mock.calls[0][0] as ClientOptions;
 const closedWith = (code: number) => new CloseEvent("close", { code });
 
 describe("wsClient", () => {
+  it("opens its socket through ServerSocket, the Tauri side's on the desktop", () => {
+    expect(options.webSocketImpl).toBe(ServerSocket);
+  });
+
   describe("onWsConnected", () => {
     it("registers a listener and returns an unsubscribe function", () => {
       const listener = vi.fn();

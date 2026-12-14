@@ -15,6 +15,7 @@ import {
 } from "../../../core/graphql/generated/schema-types";
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
+import { MoreInfo } from "../../../shared/ui/MoreInfo";
 import { ChoiceGroup } from "../../dm-policy/components/ChoiceGroup";
 import type { DmChoice } from "../../dm-policy/labels";
 import { ToggleSwitch } from "./ToggleSwitch";
@@ -68,12 +69,12 @@ const MODES: DmChoice<PublicJoinLinkMode>[] = [
   {
     value: PublicJoinLinkMode.DIRECT,
     label: "Join directly",
-    description: "Whoever opens the link joins at once.",
+    description: "Joins at once.",
   },
   {
     value: PublicJoinLinkMode.REQUESTS,
     label: "Ask to join",
-    description: "Whoever opens the link asks; you or a moderator accept or decline in Moderation.",
+    description: "Asks; you or a moderator decide in Moderation.",
   },
 ];
 
@@ -145,14 +146,24 @@ function PublicLinkSection({
   return (
     <section className="space-y-4" aria-labelledby="public-link-heading">
       <div>
-        <h2 id="public-link-heading" className="text-base font-semibold text-rim-text">
+        <h2
+          data-settings-anchor="workspace.public-link"
+          id="public-link-heading"
+          className="text-base font-semibold text-rim-text"
+        >
           Public link
         </h2>
         <p className="mt-1 text-sm text-rim-text-muted">
-          One permanent link to this workspace, for a website, a README or a profile. It lets people
-          who already have an account join, or ask to join; it never creates an account. Only the
-          owner sees these settings.
+          One permanent link for a website or README.
         </p>
+        <div className="mt-1">
+          <MoreInfo>
+            <p>
+              People who already have an account join, or ask to join, through it. It never creates
+              an account. Only the owner sees these settings.
+            </p>
+          </MoreInfo>
+        </div>
       </div>
       <div className="space-y-5 rounded-lg border border-rim-line bg-rim-panel p-4">
         {isPending && <p className="text-sm text-rim-text-muted">Loading the public link…</p>}
@@ -179,7 +190,11 @@ function PublicLinkSection({
                 <p className="text-sm font-medium text-rim-text">
                   {link.enabled ? "The link is on" : link.token ? "The link is paused" : "Off"}
                 </p>
-                <p className="mt-1 text-xs text-rim-text-muted">{PUBLIC_LINK_PAUSE_NOTE}</p>
+                <div className="mt-1">
+                  <MoreInfo>
+                    <p>{PUBLIC_LINK_PAUSE_NOTE}</p>
+                  </MoreInfo>
+                </div>
               </div>
               <ToggleSwitch
                 checked={link.enabled}
@@ -208,7 +223,11 @@ function PublicLinkSection({
                 <p className="text-sm font-medium text-rim-text">
                   Accounts from other servers can join
                 </p>
-                <p className="mt-1 text-xs text-rim-text-muted">{ALLOW_REMOTE_NOTE}</p>
+                <div className="mt-1">
+                  <MoreInfo>
+                    <p>{ALLOW_REMOTE_NOTE}</p>
+                  </MoreInfo>
+                </div>
               </div>
               <ToggleSwitch
                 checked={link.allowRemote}

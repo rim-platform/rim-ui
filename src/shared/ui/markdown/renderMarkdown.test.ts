@@ -390,3 +390,23 @@ describe("safe URL checks", () => {
     expect(isHttpUrl("javascript:alert(1)")).toBe(false);
   });
 });
+
+describe("renderMarkdown app links", () => {
+  const RIM = "rim://workspace/w1/conversation/c1/message/m1";
+  const isRim = (href: string) => href.startsWith("rim://workspace/");
+
+  it("keeps a link the app opens itself only when it is allowed", () => {
+    const allowed = dom(renderMarkdown(`[the thread](${RIM})`, { appLinks: isRim }));
+    expect(allowed.querySelector("a")?.getAttribute("href")).toBe(RIM);
+    const plain = dom(renderMarkdown(`[the thread](${RIM})`));
+    expect(plain.querySelector("a")).toBeNull();
+    expect(plain.textContent?.trim()).toBe("the thread");
+  });
+
+  it("allows nothing beyond what the test accepts, and forgets it after the render", () => {
+    const html = renderMarkdown("[x](javascript:alert(1)) [y](rim://other)", { appLinks: isRim });
+    expect(dom(html).querySelector("a")).toBeNull();
+    renderMarkdown(`[a](${RIM})`, { appLinks: isRim });
+    expect(dom(renderMarkdown(`[b](${RIM})`)).querySelector("a")).toBeNull();
+  });
+});

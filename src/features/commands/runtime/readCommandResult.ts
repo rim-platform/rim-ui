@@ -5,6 +5,7 @@ import {
   type CommandResultViewData,
   type ResultRow,
 } from "../state/useCommandResultStore";
+import { formatDateTime } from "../../../shared/utils/formatTime";
 
 /** The server read commands whose answer is a list or an entry worth showing, not only counting. */
 export const READ_RESULT_COMMANDS: ReadonlySet<string> = new Set([
@@ -39,7 +40,7 @@ function text(value: unknown): string {
 
 function sentAtText(value: unknown): string {
   const date = new Date(text(value));
-  return Number.isNaN(date.getTime()) ? text(value) : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? text(value) : formatDateTime(date);
 }
 
 function channelRow(channel: Entry, index: number): ResultRow {

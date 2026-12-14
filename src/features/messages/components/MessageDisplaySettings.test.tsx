@@ -3,16 +3,13 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { MessageDisplaySettings } from "./MessageDisplaySettings";
-import { useClockFormatStore } from "../../../shared/state/useClockFormatStore";
 import { useMessageDisplaySettingsStore } from "../state/useMessageDisplaySettingsStore";
 
 const STORAGE_KEY = "rim:message-display-settings";
 
 afterEach(() => {
   useMessageDisplaySettingsStore.setState({ showInlineMedia: true, markReadByHand: false });
-  useClockFormatStore.setState({ clockFormat: "auto" });
   localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem("rim:clock-format");
 });
 
 describe("MessageDisplaySettings", () => {
@@ -43,11 +40,7 @@ describe("MessageDisplaySettings", () => {
     render(<MessageDisplaySettings />);
     const toggle = screen.getByRole("switch", { name: "Only when I mark it read" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(
-      screen.getByText(
-        "Conversations stay unread until you mark them, even after you read to the end. This needs a server that keeps read markers: on an older one, reading still marks them.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Conversations stay unread until you mark them.")).toBeInTheDocument();
     toggle.focus();
     await user.keyboard(" ");
     expect(useMessageDisplaySettingsStore.getState().markReadByHand).toBe(true);
@@ -56,14 +49,5 @@ describe("MessageDisplaySettings", () => {
       showInlineMedia: true,
       markReadByHand: true,
     });
-  });
-
-  it("sets the clock to 24-hour", async () => {
-    const user = userEvent.setup();
-    render(<MessageDisplaySettings />);
-    const select = screen.getByRole("combobox", { name: "Clock" });
-    expect(select).toHaveValue("auto");
-    await user.selectOptions(select, "24h");
-    expect(useClockFormatStore.getState().clockFormat).toBe("24h");
   });
 });

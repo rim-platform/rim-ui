@@ -174,6 +174,14 @@ describe("TopBar — search box", () => {
     expect(searchBox()).toHaveTextContent("Search RIM Development, or run a command");
   });
 
+  it("says it searches everything on the projects and on a project", () => {
+    renderWithProviders(<TopBar />);
+    for (const surface of [{ kind: "projects" }, { kind: "project", id: "a" }] as const) {
+      act(() => useShellStore.getState().setMainSurface(surface));
+      expect(searchBox(), surface.kind).toHaveTextContent("Search everything, or run a command");
+    }
+  });
+
   it("names a workspace on another server from its stored space", () => {
     useWorkspaceStore.setState({ workspaceId: "remote-1" });
     useRelayStore.setState({
@@ -392,11 +400,14 @@ describe("TopBar — Back and Forward", () => {
 
 describe("TopBar — window frame", () => {
   const dragAreas = () => Array.from(document.querySelectorAll("[data-tauri-drag-region]"));
+  const inset = () => screen.queryByTestId("window-buttons-inset");
 
   it("drags nothing and draws no window controls in a browser", () => {
     renderWithProviders(<TopBar />);
     expect(dragAreas()).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(inset()).not.toBeInTheDocument();
+    expect(topBar().className).toContain("pl-3");
   });
 
   it("drags the window by its empty areas only, with the controls at its far right", () => {
@@ -414,14 +425,38 @@ describe("TopBar — window frame", () => {
     );
     const buttons = within(topBar()).getAllByRole("button");
     expect(buttons.slice(-3)).toEqual(controls);
+    expect(inset()).not.toBeInTheDocument();
   });
 
-  it("leaves the window controls to macOS", () => {
+  it("draws the window controls on Windows too", () => {
+    runtime.customTitleBar = true;
+    runtime.osType = "windows";
+    renderWithProviders(<TopBar />);
+    expect(within(topBar()).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(inset()).not.toBeInTheDocument();
+  });
+
+  it("leaves the window controls to macOS and its left end to their buttons", () => {
     runtime.customTitleBar = true;
     runtime.osType = "macos";
     renderWithProviders(<TopBar />);
     expect(dragAreas()).toContain(topBar());
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Minimize" })).not.toBeInTheDocument();
+    expect(topBar().firstElementChild).toBe(inset());
+    expect(inset()).toHaveAttribute("data-tauri-drag-region");
+    // The 48 px workspace rail fills the rest of the 78 px the buttons take.
+    expect(inset()?.className).toContain("w-[30px]");
+    expect(topBar().className).not.toContain("pl-3");
+  });
+
+  it("keeps all 78 px clear on macOS in a narrow window, where the rail is hidden", () => {
+    runtime.customTitleBar = true;
+    runtime.osType = "macos";
+    useShellStore.setState({ shellWidth: "narrow" });
+    renderWithProviders(<TopBar />);
+    expect(topBar().firstElementChild).toBe(inset());
+    expect(inset()?.className).toContain("w-[78px]");
   });
 });
 

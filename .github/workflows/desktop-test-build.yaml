@@ -1,0 +1,134 @@
+name: Desktop test build
+
+# Installers to try a branch on a real machine before a release. Run by hand (Actions > Desktop
+# test build > Run workflow); the installers are the run's artifacts for seven days.
+#
+# These are debug builds with the release CSP, bundled as "RIM Test" with the identifier
+# com.rim.rim-ui.dev, so they install beside an installed RIM instead of replacing it, and their
+# data, web engine storage and credential store entry stay apart from it. They are not signed,
+# carry no updater and publish nothing. A macOS build is ad-hoc signed only: after copying it to
+# Applications, `xattr -dr com.apple.quarantine "/Applications/RIM Test.app"` lets it open.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: rim-ui commit, branch or tag to build
+        required: true
+        default: master
+      graphql_endpoint:
+        description: API the app connects to first; empty uses the release one
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-test-build-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    # Linux builds in Debian Bookworm, as releases do, so the AppImage runs on older systems too.
+    container: ${{ matrix.container }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            container: debian:bookworm
+            bundles: appimage,deb
+          - name: windows-x86_64
+            runner: windows-latest
+            container: ""
+            bundles: nsis
+          - name: macos-aarch64
+            runner: macos-latest
+            container: ""
+            bundles: dmg
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the Linux build dependencies
+        if: runner.os == 'Linux'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl file git pkg-config wget xdg-utils patchelf \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev libdbus-1-dev \
+            libayatana-appindicator3-dev
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          # Saved only for master, so a run of another ref cannot seed the cache master restores.
+          cache: ${{ inputs.ref == 'master' && 'npm' || '' }}
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri
+          key: desktop-test-build
+          save-if: ${{ inputs.ref == 'master' }}
+          cache-on-failure: true
+
+      - name: Install the dependencies
+        run: npm ci
+
+      # The vendored OpenSSL (SQLCipher's) configures with Perl. Under bash on Windows the first
+      # perl is Git's, which lacks modules OpenSSL's Configure needs; Strawberry Perl has them.
+      - name: Use Strawberry Perl for OpenSSL
+        if: runner.os == 'Windows'
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+
+      - name: Build the installer
+        env:
+          INPUT_ENDPOINT: ${{ inputs.graphql_endpoint }}
+          RELEASE_ENDPOINT: ${{ vars.RELEASE_GRAPHQL_ENDPOINT }}
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          export VITE_GRAPHQL_ENDPOINT=${INPUT_ENDPOINT:-$RELEASE_ENDPOINT}
+          rm -rf src-tauri/target/debug/bundle
+          npm run tauri build -- --debug --bundles "$BUNDLES" \
+            --config src-tauri/tauri.release.conf.json \
+            --config src-tauri/tauri.test-build.conf.json
+
+      - name: Collect the installer
+        env:
+          NAME: ${{ matrix.name }}
+          REF: ${{ inputs.ref }}
+        run: |
+          shopt -s nullglob
+          mkdir test-build
+          files=(src-tauri/target/debug/bundle/*/*.{AppImage,deb,exe,dmg})
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::the build wrote no installer"
+            exit 1
+          fi
+          cp "${files[@]}" test-build/
+          # In the Linux container the checkout belongs to another user, which git refuses by
+          # default.
+          commit=$(git -c safe.directory="$PWD" rev-parse --short HEAD)
+          printf 'Built from %s (%s) for %s, debug, bundle RIM Test, identifier com.rim.rim-ui.dev\n' \
+            "$REF" "$commit" "$NAME" > test-build/BUILD.txt
+          ls -l test-build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rim-test-${{ matrix.name }}
+          path: test-build/
+          if-no-files-found: error
+          retention-days: 7

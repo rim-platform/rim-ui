@@ -79,8 +79,8 @@ of the archive key under it: `docs/identity-key-backup.md`.
 ## Sync
 
 The server contract is rim-server `docs/message-change-feed.md`. The cache stores a cursor per
-conversation and decides what to ask for; the webview makes the `messageChanges` call because it
-holds the session cookie (`src/features/messages/runtime/messageCacheSync.ts`):
+conversation and decides what to ask for; the webview makes the `messageChanges` call through the
+GraphQL client, which carries the session (`src/features/messages/runtime/messageCacheSync.ts`):
 
 ```text
 input = message_cache_sync_begin(conversations)
@@ -103,10 +103,10 @@ while input: input = message_cache_sync_apply(await messageChanges(input))
 A user who signed in on this device before can open the app without a connection:
 
 - The session record (`src-tauri/src/offline_session.rs`) is kept in the secret vault (like the
-  cache key, see `secret-vault.md`): which
-  account was signed in to which server, or that the user signed out. No token is stored; the
-  session stays in the webview's cookie. When the startup session check cannot reach the
-  server, the recorded account opens offline if it is kept signed in on this device: its keep
+  cache key, see `secret-vault.md`): which account was signed in to which server, or that the
+  user signed out. No token is stored in it; the session is the cookie in the app server's jar
+  on the Tauri side ([relay-client.md](relay-client.md#the-desktops-session-with-its-server)).
+  When the startup session check cannot reach the server, the recorded account opens offline if it is kept signed in on this device: its keep
   key unlocks it without the server (`account_unlock_kept`). An account that is not kept stays on
   sign-in, which says "Signing in needs a connection to the server", and the server is asked
   again until it answers. When the server answers that the session is no longer valid, the app

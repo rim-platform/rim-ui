@@ -194,6 +194,39 @@ describe("MessageAttachments in the desktop app", () => {
     );
   });
 
+  it("saves a file chip through a download with the session, offering no Open", async () => {
+    setDesktop(true);
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:tauri://localhost/notes");
+    const followed: { href: string; download: string }[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      followed.push({ href: this.href, download: this.download });
+    });
+    render(
+      <MessageAttachments
+        attachments={[
+          attachment({ id: "desk-3", filename: "notes.pdf", contentType: "application/pdf" }),
+        ]}
+        hasText
+      />,
+    );
+    const chip = screen.getByRole("link", { name: /notes\.pdf/ });
+    expect(chip).toHaveAttribute("href", "#");
+    fireEvent.contextMenu(chip);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["Download"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Download" }));
+    await waitFor(() =>
+      expect(followed).toEqual([{ href: "blob:tauri://localhost/notes", download: "notes.pdf" }]),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/attachments\/desk-3\/download$/),
+      { credentials: "include" },
+    );
+    click.mockRestore();
+  });
+
   it("waits for a click before downloading a large video", async () => {
     setDesktop(true);
     vi.stubGlobal("fetch", fetchMock);

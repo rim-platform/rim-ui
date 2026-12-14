@@ -33,6 +33,8 @@ import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
+import { makeProject } from "../../../projects/__fixtures__/projects";
+import { DEFAULT_BRIEF_PROMPT, useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../../agents/state/useStartAgentSessionStore";
 import { resetAskAgent, useAskAgentStore } from "../../../agents/state/useAskAgentStore";
 import { NOT_FOR_DIRECT, NOT_FOR_ENCRYPTED } from "../../../agents/runtime/askContext";
@@ -42,12 +44,18 @@ import { queryClient } from "../../../../core/query/queryClient";
 import { makeConversation } from "../../../conversations/__fixtures__/conversations";
 import { useRelayStore } from "../../../relay/state/useRelayStore";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE } from "./messageContext";
+import { CLOUD_DESKTOP_ONLY } from "../../../agents/cloud/cloudAgentsIpc";
+import { closeSendToCloud, useSendToCloudStore } from "../../../agents/cloud/useSendToCloudStore";
 import {
   AGENT_COMMANDS,
   CONNECT_DESKTOP_ONLY_MESSAGE,
   keybindAnswersWaitingAgent,
+  NO_PROJECT_SESSION_OPEN,
   NO_SESSION_OPEN,
+  PROJECT_READS,
 } from "./agents";
+import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
+import { OPEN_A_PROJECT } from "../../../projects/runtime/briefMe";
 
 const IDS = [
   "agents.approve_request",
@@ -64,8 +72,13 @@ const IDS = [
   "workspace.open_agent_sessions",
   "agents.start_session",
   "agents.stop_session",
+  "agents.wrap_up_project",
+  "agents.brief_project",
   "agents.ask_about_message",
   "agents.ask_about_conversation",
+  "agents.send_message_to_cloud",
+  "agents.send_conversation_to_cloud",
+  "agents.new_cloud_task",
 ];
 
 const executeBackend = vi.fn();
@@ -176,6 +189,8 @@ describe("agent commands", () => {
       "workspace.open_agent_sessions",
       "agents.start_session",
       "agents.stop_session",
+      "agents.wrap_up_project",
+      "agents.brief_project",
       "agents.ask_about_message",
       "agents.ask_about_conversation",
     ];
@@ -194,6 +209,8 @@ describe("agent commands", () => {
         sessions: {},
         stopConfirmKey: null,
         focusComposerKey: null,
+        fillComposer: {},
+        projectIds: {},
       });
       useAgentSessionsStore.setState({ recent: [] });
       useStartAgentSessionStore.getState().close();
@@ -207,6 +224,32 @@ describe("agent commands", () => {
     it("opens the start dialog", async () => {
       await run("agents.start_session");
       expect(useStartAgentSessionStore.getState().open).toBe(true);
+      expect(useStartAgentSessionStore.getState().start).toBeNull();
+    });
+
+    describe("on a project's page", () => {
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      it("opens the start dialog for the project with its program and folder", async () => {
+        useProjectsStore.setState({
+          projects: [makeProject("a", "Relay", {}, { folder: "/home/a/relay", profileId: "p9" })],
+        });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.start_session");
+        expect(useStartAgentSessionStore.getState().open).toBe(true);
+        expect(useStartAgentSessionStore.getState().start).toEqual({
+          projectId: "a",
+          profileId: "p9",
+          folder: "/home/a/relay",
+        });
+      });
+
+      it("opens the plain dialog when the project is gone", async () => {
+        useShellStore.getState().setMainSurface({ kind: "project", id: "gone" });
+        await run("agents.start_session");
+        expect(useStartAgentSessionStore.getState().open).toBe(true);
+        expect(useStartAgentSessionStore.getState().start).toBeNull();
+      });
     });
 
     it("stops the session that is open when no turn is running", async () => {
@@ -237,6 +280,98 @@ describe("agent commands", () => {
       await run("agents.stop_session");
       expect(toast.info).toHaveBeenCalledTimes(3);
       expect(stop).not.toHaveBeenCalled();
+    });
+
+    describe("brief_project", () => {
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      it("says to open a project off a project's page, and starts nothing", async () => {
+        await run("agents.brief_project");
+        expect(toast.info).toHaveBeenLastCalledWith(OPEN_A_PROJECT);
+        expect(OPEN_A_PROJECT).toBe("Open a project to brief you on it");
+        useShellStore.getState().setMainSurface({ kind: "project", id: "gone" });
+        await run("agents.brief_project");
+        expect(toast.info).toHaveBeenCalledTimes(2);
+        expect(useStartAgentSessionStore.getState().open).toBe(false);
+      });
+
+      it("opens the start dialog for a project without a program and fills the new composer", async () => {
+        useProjectsStore.setState({
+          projects: [
+            makeProject("a", "Relay", {}, { folder: "/home/a/relay", briefPrompt: "What now?" }),
+          ],
+        });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.brief_project");
+        const dialog = useStartAgentSessionStore.getState();
+        expect(dialog.start).toEqual({ projectId: "a", profileId: null, folder: "/home/a/relay" });
+        const { session } = heldSession("k1", "ready");
+        const prompt = vi.spyOn(session, "prompt");
+        dialog.onStarted?.("k1");
+        expect(useRunningAgentSessionsStore.getState()).toMatchObject({
+          fillComposer: { k1: "What now?" },
+          focusComposerKey: "k1",
+        });
+        expect(prompt).not.toHaveBeenCalled();
+      });
+
+      it("fills in the default prompt when the project has none of its own", async () => {
+        useProjectsStore.setState({ projects: [makeProject("a", "Relay", {})] });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.brief_project");
+        useStartAgentSessionStore.getState().onStarted?.("k1");
+        expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({
+          k1: DEFAULT_BRIEF_PROMPT,
+        });
+      });
+    });
+
+    describe("wrap_up_project", () => {
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      /** A running session `s1` in the project `a`, open on the main surface. */
+      function projectSession(status: "ready" | "working" | "ended" = "ready") {
+        const held = heldSession("s1", status);
+        useRunningAgentSessionsStore.setState({ projectIds: { s1: "a" } });
+        useProjectsStore.setState({ projects: [makeProject("a", "Relay", {})] });
+        useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+        return held;
+      }
+
+      it("fills the composer with the request and focuses it, sending nothing", async () => {
+        const { session } = projectSession();
+        const prompt = vi.spyOn(session, "prompt");
+        await run("agents.wrap_up_project");
+        expect(useRunningAgentSessionsStore.getState()).toMatchObject({
+          fillComposer: { s1: WRAP_UP_PROMPT },
+          focusComposerKey: "s1",
+        });
+        expect(prompt).not.toHaveBeenCalled();
+        expect(toast.info).not.toHaveBeenCalled();
+      });
+
+      it("refuses outside a running session in a project", async () => {
+        projectSession();
+        useProjectsStore.setState({ projects: [] });
+        await run("agents.wrap_up_project");
+        expect(toast.info).toHaveBeenLastCalledWith(NO_PROJECT_SESSION_OPEN);
+        expect(NO_PROJECT_SESSION_OPEN).toBe("Open a session in a project to wrap it up");
+        useProjectsStore.setState({ projects: [makeProject("a", "Relay", {})] });
+        useRunningAgentSessionsStore.setState({ projectIds: {} });
+        await run("agents.wrap_up_project");
+        useRunningAgentSessionsStore.setState({ projectIds: { s1: "a" } });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("agents.wrap_up_project");
+        expect(toast.info).toHaveBeenCalledTimes(3);
+        expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      });
+
+      it("refuses a session that has ended", async () => {
+        projectSession("ended");
+        await run("agents.wrap_up_project");
+        expect(toast.info).toHaveBeenLastCalledWith(NO_PROJECT_SESSION_OPEN);
+        expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      });
     });
 
     it("refuses each outside the desktop app", async () => {
@@ -335,6 +470,97 @@ describe("agent commands", () => {
       await runIn("agents.ask_about_conversation", CHANNEL);
       expect(toast.info).toHaveBeenCalledWith(NOT_FOR_DIRECT);
       expect(useAskAgentStore.getState().choosing).toBeNull();
+    });
+  });
+
+  describe("send_message_to_cloud, send_conversation_to_cloud and new_cloud_task", () => {
+    const CHANNEL = { workspaceId: "ws-1", conversationId: "conv-1" };
+    const CLOUD_COMMANDS = [
+      "agents.send_message_to_cloud",
+      "agents.send_conversation_to_cloud",
+      "agents.new_cloud_task",
+    ];
+
+    function runIn(id: string, commandContext: Record<string, unknown>) {
+      const command = LOCAL_COMMANDS.find((c) => c.id === id)!;
+      return dispatchCommand(command, executeBackend, { commandContext });
+    }
+
+    function cache(overrides: Parameters<typeof makeConversation>[0] = {}) {
+      queryClient.setQueryData(queryKeys.conversations("ws-1"), {
+        items: [makeConversation(overrides)],
+      });
+      queryClient.setQueryData(queryKeys.myServers(), [{ id: "ws-1", name: "Acme" }]);
+    }
+
+    afterEach(() => {
+      queryClient.clear();
+      closeSendToCloud();
+      useRelayStore.setState({ info: null });
+    });
+
+    it("opens the dialog for the open channel", async () => {
+      cache();
+      await runIn("agents.send_conversation_to_cloud", CHANNEL);
+      expect(useSendToCloudStore.getState()).toMatchObject({
+        open: true,
+        subject: { ...CHANNEL, messageId: null, channelName: "general", workspaceName: "Acme" },
+      });
+    });
+
+    it("opens the dialog for the selected message", async () => {
+      cache();
+      await runIn("agents.send_message_to_cloud", { ...CHANNEL, selectedMessageId: "msg-7" });
+      expect(useSendToCloudStore.getState().subject).toMatchObject({ messageId: "msg-7" });
+    });
+
+    it("opens a new task with no channel", async () => {
+      await runIn("agents.new_cloud_task", {});
+      expect(useSendToCloudStore.getState()).toMatchObject({ open: true, subject: null });
+    });
+
+    it("asks for a message, and for a conversation, first", async () => {
+      cache();
+      await runIn("agents.send_message_to_cloud", CHANNEL);
+      expect(toast.info).toHaveBeenLastCalledWith(SELECT_A_MESSAGE);
+      await runIn("agents.send_conversation_to_cloud", { workspaceId: "ws-1" });
+      expect(toast.info).toHaveBeenLastCalledWith(OPEN_A_CONVERSATION);
+      expect(useSendToCloudStore.getState().open).toBe(false);
+    });
+
+    it.each([
+      ["a direct message", { conversationType: ConversationTypeEnum.DIRECT }, NOT_FOR_DIRECT],
+      ["a group", { conversationType: ConversationTypeEnum.GROUP }, NOT_FOR_DIRECT],
+      ["an encrypted channel", { encryptedAt: "2026-10-01T09:00:00Z" }, NOT_FOR_ENCRYPTED],
+    ])("refuses %s", async (_what, overrides, sentence) => {
+      cache(overrides);
+      for (const id of ["agents.send_conversation_to_cloud", "agents.send_message_to_cloud"]) {
+        vi.mocked(toast.info).mockClear();
+        await runIn(id, { ...CHANNEL, selectedMessageId: "msg-7" });
+        expect(toast.info, id).toHaveBeenCalledWith(sentence);
+      }
+      expect(useSendToCloudStore.getState().open).toBe(false);
+    });
+
+    it("refuses each outside the desktop app", async () => {
+      vi.mocked(detectPlatform).mockReturnValue("web");
+      cache();
+      for (const id of CLOUD_COMMANDS) {
+        vi.mocked(toast.info).mockClear();
+        await runIn(id, { ...CHANNEL, selectedMessageId: "msg-7" });
+        expect(toast.info, id).toHaveBeenCalledWith(CLOUD_DESKTOP_ONLY);
+      }
+      expect(useSendToCloudStore.getState().open).toBe(false);
+    });
+
+    it("never runs one for the AI agent, a plugin or another caller", () => {
+      cache();
+      for (const id of CLOUD_COMMANDS) {
+        expect(AGENT_MANAGEMENT_COMMAND_IDS.has(id), id).toBe(true);
+        expect(runDesktopLocalCommand(id), id).toBe(false);
+        expect(LOCAL_COMMANDS.find((c) => c.id === id)?.pluginRunnable, id).toBeUndefined();
+      }
+      expect(useSendToCloudStore.getState().open).toBe(false);
     });
   });
 
@@ -466,6 +692,13 @@ describe("agent commands", () => {
       });
     });
 
+    it("sends choosing reads of a project's identity to the project", async () => {
+      useConnectedAgentsStore.setState({ agents: [{ ...AGENT, projectId: "project-1" }] });
+      await run("agents.choose_reads", { agentId: "agent-1" });
+      expect(toast.info).toHaveBeenCalledWith(PROJECT_READS);
+      expect(useAgentsSettingsRequestStore.getState().request).toBeNull();
+    });
+
     it("says so when the agent picked is gone", async () => {
       await run("agents.choose_reads", { agentId: "gone" });
       expect(toast.info).toHaveBeenCalledWith("That agent is no longer connected");
@@ -540,5 +773,12 @@ describe("agent commands", () => {
       const tools = commandsToBackendTools([...listed, makeCommand({ id: "chat.send_message" })]);
       expect(tools.map((tool) => tool.definition.name)).toEqual(["chat.send_message"]);
     });
+  });
+
+  it("names adding an agent and the cloud hand-offs in sentence case", () => {
+    const title = (id: string) => LOCAL_COMMANDS.find((c) => c.id === id)?.title;
+    expect(title("agents.connect_agent")).toBe("Add an agent…");
+    expect(title("agents.send_message_to_cloud")).toBe("Send message to a cloud agent…");
+    expect(title("agents.send_conversation_to_cloud")).toBe("Send channel to a cloud agent…");
   });
 });

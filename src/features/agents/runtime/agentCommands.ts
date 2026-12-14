@@ -205,7 +205,7 @@ const ASK_NOT_RECORDED_TEXT = "RIM could not ask the person about this.";
 const RUN_FAILED_TEXT = "The command did not run.";
 
 /**
- * Whether RIM offers the command to an outside agent: one the server lists for agents and runs
+ * Whether RIM offers the command to an agent: one the server lists for agents and runs
  * itself, that changes something, that is not a plugin's, and that neither manages agents nor has
  * a tool of its own.
  */
@@ -220,12 +220,12 @@ export function isOfferedToOutsideAgent(command: AgentCommand): boolean {
   );
 }
 
-/** @returns The commands of `commands` RIM offers to an outside agent, in the order given. */
+/** @returns The commands of `commands` RIM offers to an agent, in the order given. */
 export function offeredCommands<T extends AgentCommand>(commands: readonly T[]): T[] {
   return commands.filter(isOfferedToOutsideAgent);
 }
 
-/** How an approved command goes for an outside agent: a dangerous one is only proposed. */
+/** How an approved command goes for an agent: a dangerous one is only proposed. */
 export function commandModeOf(command: Pick<AgentCommand, "dangerous">): AgentCommandMode {
   return command.dangerous ? "proposal" : "asks_first";
 }

@@ -63,6 +63,83 @@ describe("Dialog", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("closes only the dialog on top when Escape is pressed", async () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    render(
+      <>
+        <Dialog open={true} onClose={outer} title="Outer">
+          <p>Outer content</p>
+        </Dialog>
+        <Dialog open={true} onClose={inner} title="Inner">
+          <p>Inner content</p>
+        </Dialog>
+      </>,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(inner).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stack order when the outer dialog re-renders with a new onClose", async () => {
+    const inner = vi.fn();
+    const outer = vi.fn();
+    const outer2 = vi.fn();
+    const tree = (o: () => void) => (
+      <>
+        <Dialog open={true} onClose={o} title="Outer">
+          <p>Outer content</p>
+        </Dialog>
+        <Dialog open={true} onClose={inner} title="Inner">
+          <p>Inner content</p>
+        </Dialog>
+      </>
+    );
+    const { rerender } = render(tree(outer));
+    rerender(tree(outer2));
+    await userEvent.keyboard("{Escape}");
+    expect(inner).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
+    expect(outer2).not.toHaveBeenCalled();
+  });
+
+  it("scrolls its body and keeps the footer outside it", () => {
+    render(
+      <Dialog open={true} onClose={vi.fn()} title="Long" footer={<button>Save</button>}>
+        <p>Body text</p>
+      </Dialog>,
+    );
+    const body = screen.getByText("Body text").parentElement!;
+    expect(body.className).toContain("overflow-y-auto");
+    expect(body.contains(screen.getByText("Save"))).toBe(false);
+    expect(screen.getByRole("dialog").className).toContain("max-h-[calc(100dvh-2rem)]");
+  });
+
+  it("uses the title level it is given", () => {
+    render(
+      <Dialog open={true} onClose={vi.fn()} title="Deep" titleLevel={4}>
+        <p>x</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole("heading", { level: 4, name: "Deep" })).toBeTruthy();
+  });
+
+  it("lets a persistent dialog on top keep Escape from the one below", async () => {
+    const outer = vi.fn();
+    render(
+      <>
+        <Dialog open={true} onClose={outer} title="Outer">
+          <p>Outer content</p>
+        </Dialog>
+        <Dialog open={true} onClose={() => {}} title="Inner" persistent>
+          <p>Inner content</p>
+        </Dialog>
+      </>,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(outer).not.toHaveBeenCalled();
+  });
+
   it("calls onClose when backdrop is clicked", async () => {
     const onClose = vi.fn();
     const { container } = render(

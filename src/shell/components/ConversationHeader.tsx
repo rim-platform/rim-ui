@@ -1,6 +1,9 @@
 import { useRef, useEffect, useCallback } from "react";
-import { ArrowLeft, Hash, Pin, Search, Sparkles, UserPlus } from "lucide-react";
+import { ArrowLeft, Hash, Pin, Search, SquareTerminal, UserPlus } from "lucide-react";
 
+import { useLensStore } from "../../features/lenses/state/useLensStore";
+import { useHasAgent } from "../../features/agents/hooks/useHasAgent";
+import { useLenses } from "../../features/lenses/api/useLenses";
 import { LensPicker } from "../../features/lenses/components/LensPicker";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useWorkspace } from "../../features/workspaces/api/useWorkspace";
@@ -25,7 +28,7 @@ import { updateConversationTopic } from "../../features/conversations/api/useUpd
 import { queryClient } from "../../core/query/queryClient";
 import { Avatar } from "../../shared/ui/Avatar";
 import { HoverTooltip } from "../../shared/ui/HoverTooltip";
-import { useKeybindLabel } from "../../features/commands/hooks/useKeybindLabel";
+import { useKeybindDisplay, useKeybindLabel } from "../../features/commands/hooks/useKeybindLabel";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { useAgentsReadingChannel } from "../../features/agents/hooks/useAgentsReadingChannel";
 import { botsInChannel, useWorkspaceBots } from "../../features/bots/hooks/useWorkspaceBots";
@@ -49,6 +52,7 @@ import { cannotAskAbout } from "../../features/agents/runtime/askContext";
 import { ASK_AGENT_ABOUT_CONVERSATION } from "../../features/commands/runtime/appCommands/agentCommandIds";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { cn } from "../../shared/ui/cn";
+import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /** The main area's header: the selected conversation, or the draft direct message. */
 export function ConversationHeader() {
@@ -95,6 +99,13 @@ function SelectedConversationHeader() {
   const { data: conversation } = useConversation(workspaceId, conversationId);
   const isChannel = conversation?.conversationType === ConversationTypeEnum.CHANNEL;
   const narrow = useShellWidth() === "narrow";
+  const hasAgent = useHasAgent();
+  const lensUsedOrActive = useLensStore(
+    (s) =>
+      s.lensUsed || (conversationId ? (s.activeLenses[conversationId] ?? null) !== null : false),
+  );
+  const { data: channelLenses } = useLenses(workspaceId ?? undefined, conversationId ?? undefined);
+  const lensShown = lensUsedOrActive || (channelLenses?.length ?? 0) > 0;
 
   // A DM shows the other person's name, a group without a title its members' names.
   let displayTitle = conversation?.title ?? undefined;
@@ -286,7 +297,7 @@ function SelectedConversationHeader() {
       </div>
       {conversationId && (
         <div className="flex max-w-full flex-wrap items-center gap-1">
-          {conversation && workspaceId && !viewerInvited && (
+          {conversation && workspaceId && !viewerInvited && hasAgent && (
             <AskAgentButton
               workspaceId={workspaceId}
               conversation={conversation}
@@ -295,7 +306,11 @@ function SelectedConversationHeader() {
           )}
           {canInvite && <InviteButton />}
           {isChannel && workspaceId && (
-            <LensPicker serverId={workspaceId} conversationId={conversationId} />
+            <LensPicker
+              serverId={workspaceId}
+              conversationId={conversationId}
+              showButton={lensShown}
+            />
           )}
           {isChannel && <PinnedMessagesButton />}
           {!viewerInvited && (
@@ -320,7 +335,7 @@ function BackToWorkspaceButton() {
   const { data: servers } = useMyServers();
   const spaces = useRelayStore((s) => s.spaces);
   const forked = useRelayStore((s) => s.forked);
-  const keybind = useKeybindLabel("workspace.back_to_workspace");
+  const keybind = useKeybindDisplay("workspace.back_to_workspace");
   const name = origin ? workspaceNameOf(origin.workspaceId, servers, spaces, forked) : null;
   if (!name) return null;
   return (
@@ -359,7 +374,7 @@ function AskAgentButton({
   conversation: ConversationSummary;
   title: string | undefined;
 }) {
-  const keybind = useKeybindLabel(ASK_AGENT_ABOUT_CONVERSATION);
+  const keybind = useKeybindDisplay(ASK_AGENT_ABOUT_CONVERSATION);
   const narrow = useShellWidth() === "narrow";
   const inDirectSpace = useIsDirectSpace(workspaceId);
   if (
@@ -393,7 +408,7 @@ function AskAgentButton({
         aria-label={label}
         className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
       >
-        <Sparkles className="h-4 w-4" />
+        <SquareTerminal className="h-4 w-4" />
         {!narrow && <span className="@max-[550px]/conversation:hidden">Ask an agent</span>}
       </button>
     </HoverTooltip>
@@ -402,7 +417,7 @@ function AskAgentButton({
 
 /** Invite member: runs the invite command, which opens the invite dialog. */
 function InviteButton() {
-  const keybind = useKeybindLabel("admin.invite_member");
+  const keybind = useKeybindDisplay("admin.invite_member");
   return (
     <HoverTooltip
       content={
@@ -502,7 +517,9 @@ function ConversationSearchButton({
 }) {
   const keystroke = useKeybindLabel("workspace.search_in_channel");
   const noun = isChannel ? "channel" : "conversation";
-  const label = keystroke ? `Search in ${noun} (${keystroke})` : `Search in ${noun}`;
+  const label = keystroke
+    ? `Search in ${noun} (${keystrokeLabel(keystroke)})`
+    : `Search in ${noun}`;
   const accessibleName = displayTitle
     ? `Search in ${isChannel ? `#${displayTitle}` : displayTitle}`
     : `Search in ${isChannel ? "channel" : "this conversation"}`;

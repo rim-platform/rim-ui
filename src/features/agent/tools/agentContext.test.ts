@@ -94,6 +94,14 @@ describe("readAgentContext", () => {
     expect(context.workspaceOnScreen).toBe(false);
     expect(context.surface).toBe("Unreads, across every workspace");
   });
+
+  it("says a project is open without naming it or a workspace as on screen", () => {
+    useWorkspaceStore.getState().setWorkspaceId("w1");
+    useShellStore.getState().setMainSurface({ kind: "project", id: "a", page: "settings" });
+    expect(readAgentContext()).toMatchObject({ surface: "a project", workspaceOnScreen: false });
+    useShellStore.getState().setMainSurface({ kind: "projects" });
+    expect(readAgentContext()).toMatchObject({ surface: "Projects", workspaceOnScreen: false });
+  });
 });
 
 describe("workspaces on other servers", () => {
