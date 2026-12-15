@@ -22,6 +22,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+## [0.0.17] - 2026-12-15
+
 ### Added
 
 - A first-channel welcome points newcomers to the conversation and its tools. **Discover
@@ -1697,7 +1699,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   nothing without a secret the tab holds in memory, so a session cookie left in the browser is
   worthless; reloading the page within a minute keeps the account open.
 
-[Unreleased]: https://github.com/rim-platform/rim-ui/compare/v0.0.16...HEAD
+[Unreleased]: https://github.com/rim-platform/rim-ui/compare/v0.0.17...HEAD
+[0.0.17]: https://github.com/rim-platform/rim-ui/compare/v0.0.16...v0.0.17
 [0.0.16]: https://github.com/rim-platform/rim-ui/compare/v0.0.15...v0.0.16
 [0.0.15]: https://github.com/rim-platform/rim-ui/compare/v0.0.14...v0.0.15
 [0.0.14]: https://github.com/rim-platform/rim-ui/compare/v0.0.13...v0.0.14
