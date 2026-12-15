@@ -11,7 +11,7 @@ commands and their sensitivity, and rim-server's
 - The **Assistant** is built into RIM, uses your own AI provider key and answers in a panel
   (<kbd>Ctrl+Shift+A</kbd>). This page is about it.
 - **Agents** are programs on your computer, such as Claude Code or Codex, that you connect to RIM
-  or that RIM starts, and they see only what you grant ([Connect an AI agent](agents.md)).
+  or that RIM starts, and they see only what you grant ([Connect an agent](agents.md)).
 - Both are in the desktop app only, and RIM works the same without either.
 
 ## What it is and is not
@@ -240,7 +240,7 @@ text or keys.
 ## Agents that connect to RIM
 
 Apart from the assistant, a program that runs on your computer with its own model provider, such
-as Claude Code, can ask to connect to the desktop app. [Connect an AI agent](agents.md) walks
+as Claude Code, can ask to connect to the desktop app. [Connect an agent](agents.md) walks
 through it step by step; this section has every detail. **Settings > Agents** holds the switch,
 which is off by default. It is optional, and RIM works the same without it. The web app does not have it.
 
@@ -254,7 +254,7 @@ which is off by default. It is optional, and RIM works the same without it. The 
   nobody answers expires after two minutes. After a refusal or an expiry, a new request is turned
   away for ten seconds. An account has to be unlocked for any of this, and locking it closes the
   dialog.
-- **Connecting from the app.** **Add an agent** in the tab, or the **Connect an Agent…**
+- **Connecting from the app.** **Add an agent** in the tab, or the **Connect an agent…**
   command, opens a step-by-step window: the tool, whether RIM starts it or you run it, connecting
   it, what it reads, and whether it has connected. For a tool you run yourself, RIM adds it with
   nothing granted when it shows the address, its token behind **Show**, and the setup for Claude
@@ -350,7 +350,7 @@ confirming that one change, unless a plugin says a command you approved only rea
 - **The record.** **What it was given** lists what RIM handed to that program, what it asked to send
   or run and what it refused: when, which tool, which channel, how many messages and their ids, how a
   request to send ended, with the message's id if it went out, and which RIM or plugin command was run,
-  asked for or suggested. It never holds a command's arguments or what it returned. The **What Agents Were Given** command lists it
+  asked for or suggested. It never holds a command's arguments or what it returned. The **What agents were given** command lists it
   for every program, including those since disconnected. It holds no message text and no search
   text. It stays on this device for 30 days. Each program has its own limits for each kind of
   entry: 2,000 that handed over messages, 1,000 requests that were asked, ran or were answered, 500
@@ -393,12 +393,12 @@ claude plugin install rim@rim-platform
 ```
 
 Then type "connect to RIM" in Claude Code's chat. The steps, and how to add the plugin from a local
-checkout, are in [Connect an AI agent](agents.md#connect-claude-code) and the
+checkout, are in [Connect an agent](agents.md#connect-claude-code) and the
 [plugin's README](../integrations/claude-code/README.md).
 
 ## Next
 
-- [Connect an AI agent](agents.md): connecting Claude Code or another program on this computer.
+- [Connect an agent](agents.md): connecting Claude Code or another program on this computer.
 - [Commands and automation](commands-and-automation.md): sensitivity, the palette, macros and
   pipelines.
 - [Plugins](plugins.md): installing and trusting plugins, and approving their commands for the

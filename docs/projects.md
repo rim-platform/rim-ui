@@ -52,7 +52,7 @@ open last, or the list when there is none.
 
 ## Sessions in a project
 
-**New session** on a project's page, or **Start Agent Session…** (`agents.start_session`) while a
+**New session** on a project's page, or **Start agent session…** (`agents.start_session`) while a
 project's page is open, starts an agent session in that project. The dialog begins with the agent
 program and folder you chose in the project's settings; both can be changed before **Start**.
 Opened anywhere else, the dialog's **Project** select starts at **No project**: choosing a project
@@ -144,7 +144,7 @@ Change anything before you save. **Save note** keeps it as the project's newest 
 keeps nothing, and the note before stays. Nothing is kept before **Save note**; leaving the
 session's page keeps the draft until RIM closes.
 
-**Wrap Up This Session…** (`agents.wrap_up_project`) puts the same request in the composer of the
+**Wrap up this session…** (`agents.wrap_up_project`) puts the same request in the composer of the
 session that's open, without sending it. Send it unchanged and the answer becomes a draft as with
 the button; change it and it is an ordinary prompt. Like every command that manages agents, no
 agent or plugin can run it.
@@ -197,7 +197,7 @@ brief before stays as it was.
 Link to the messages you mention, and look at the recent commits in the folder." Change it, up to
 4,000 characters, or choose **Use the default**, and **Save changes**.
 
-**Brief Me on This Project…** (`agents.brief_project`) on a project's page starts a session in
+**Brief me on this project…** (`agents.brief_project`) on a project's page starts a session in
 the project and puts what Brief me asks in its composer, without sending it. Sent from there, it is
 an ordinary prompt: no note and no messages are attached, and its answer is not kept as the brief.
 Only the Brief me button attaches them. Off a project's page the command says "Open a project to
@@ -211,7 +211,7 @@ it, and the arrow keys, **Home** and **End** move through the list. The project 
 ticked, and one with unread mentions says how many. At the bottom, whatever you typed, are **All
 projects** and **New project…**. **Escape** closes the menu and puts focus back where it was.
 
-**Ctrl+Shift+P** (`workspace.switch_project`, **Switch Project…**) opens the same menu from anywhere,
+**Ctrl+Shift+P** (`workspace.switch_project`, **Switch project…**) opens the same menu from anywhere,
 and closes it when it is open.
 
 ## Change or delete a project

@@ -21,7 +21,7 @@ nothing read.
 
 | Box | Shows | Runs |
 |---|---|---|
-| Getting started | A short list of first things to try, each row a click away, and **I'm done with this** | everywhere |
+| Getting started | Up to three first steps that tick themselves off, an optional agent panel, **More to try** and **I'm done with this**; it leaves Home once the steps are done | everywhere |
 | Waiting for you | Message requests and join requests to decide on | everywhere |
 | Mentions and replies | Unread mentions and replies across your workspaces | everywhere |
 | Unread | Unread messages per workspace, and See all unread | everywhere |
@@ -34,22 +34,41 @@ nothing read.
 
 ### Getting started
 
-Getting started is the first box of a new Home, full width. Each row runs a command, as a button on
-Home does:
+Getting started is the first box of a new Home, full width. It shows "1 of 3 done" and these steps,
+each ticked off by the app when it sees the thing happen:
+
+| Step | Ticks when | Button |
+|---|---|---|
+| Your workspace | You are in a workspace: one you created or joined (a direct space does not count) | **Create a workspace**, hidden where the workspace limit is reached, which the hint says instead |
+| Invite your team | Only for a workspace you own. An invite was sent, the join link is on, or a second member is in. | **Invite people**, which opens that workspace's invite dialog |
+| Say hello | You posted a message from this device, a message of yours is loaded, or you have saved a Home layout | **Open #channel**, the first channel of the workspace in view that is not archived; no button where there is none |
+
+The first step reads "You created <name>" or "You're in <name>" once done. A person who owns no
+workspace sees two steps, so "of 3" is "of 2".
+
+In the desktop app an **Optional** panel sits under the steps and is not counted. It offers **Add an
+agent**, which starts connecting an agent, until a connected agent has been seen; then it says
+"Your agent is connected".
+
+**More to try** is folded away. Its rows, each running a command:
 
 | Row | Runs |
 |---|---|
-| Say hello | Opens the first channel under Channels in the workspace in view; shown only where it has a channel |
-| Give your coding agent a conversation | Opens Settings > Agents; the desktop app, shown second, or first where there is no Say hello |
 | Search and run anything | Opens the search box, which finds messages and channels and runs commands; the hint shows its keystroke, except at phone width |
 | Catch up on Unreads | Opens Unreads |
-| Add a tool beside the conversation | Opens Plugins with the workspace's recommendations and panels you can use |
+| Keep a piece of work together | Opens Projects; only where the app offers Projects |
+| Add a tool beside the conversation | Opens plugin discovery, with the workspace's recommendations and panels you can use |
 | Bring alerts into a channel | Opens Settings > Bots & webhooks; shown to an Owner or Moderator |
 | Ask the assistant | Opens Settings > Assistant; the desktop app |
 | Make Home yours | Runs Edit Home |
 
-**I'm done with this** takes the box off Home and saves the layout, as **Remove** does. **Add a
-box** puts it back. A layout you saved before this box existed is left as it is.
+Once every counted step is done the box is no longer on Home. **I'm done with this** takes it off
+sooner and saves the layout, as **Remove** does; Edit Home brings it back. A layout you saved before
+this box existed is left as it is.
+
+The **Invite your team** card at the top of an empty channel, shown to the workspace's owners, hides
+itself by the same signal: once someone is invited it is gone. **Hide** on the card keeps it away
+for that workspace on this device.
 
 **Add a box** doesn't list a box the device can't run: the web app leaves out Your agents' runs
 and Agent sessions. A saved layout that already holds one still shows it, with its reason.

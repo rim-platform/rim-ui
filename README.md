@@ -10,7 +10,7 @@ In RIM Desktop, you can hand a channel to your coding agent, such as Claude Code
 In the demo, Codex uses the Kubernetes Pods plugin to find the startup error.
 
 The agent reads only the channels you allow and works in your project. RIM asks you to
-approve before it posts a reply. See [Connect an AI agent](docs/agents.md). Agents are optional.
+approve before it posts a reply. See [Connect an agent](docs/agents.md). Agents are optional.
 
 The workspace is programmable, with a command palette, keybinds, macros that chain commands,
 pipelines that react to events, and plugins that add panels and commands. Each person has a key
@@ -24,7 +24,7 @@ The product vision and the server live in the separate `rim-server` repository.
   workspace. Creating an account needs no email. The relay is a test run, with no promise that it
   stays up or keeps your data
   ([a first test run](https://rim-platform.org/docs/operations/relay-public.html#a-first-test-run)).
-- **What needs the desktop app**: [coding agents](docs/agents.md), the built-in AI agent, plugins
+- **What needs the desktop app**: [coding agents](docs/agents.md), the assistant, plugins
   that run programs on your computer, and the history archive. See [Download](#download) below.
 - **On your own server**: [Self-hosting](https://rim-platform.org/docs/self-hosting.html) covers
   running one for yourself or your team.
@@ -55,7 +55,7 @@ This repository is the client, in two builds from one React 19 and TypeScript co
 - **The web app**, the same React app as static files, which a RIM server deployment serves on
   its own domain. It signs up and signs in with a key and a password, or as a linked device of a
   desktop app, keeps the account's keys and data encrypted in the browser, and runs web plugins.
-  It has no local plugin processes, no AI agent and no updater.
+  It has no local plugin processes, no assistant and no updater.
 
 ## What is in it
 
@@ -66,7 +66,7 @@ This repository is the client, in two builds from one React 19 and TypeScript co
   device-local overrides, three built-in profiles (Minimal, Vim, Mouse-friendly), and profile
   export and import (`docs/keyboard.md`).
 - **Macros and pipelines.** Macros chain commands, and the macro builder can draft one with the
-  AI agent; pipelines are server-side rules that run commands when events happen. Channel lenses
+  assistant; pipelines are server-side rules that run commands when events happen. Channel lenses
   filter a timeline, and workspace state is a key-value store commands can read and write.
 - **Plugins.** Local process plugins (`DesktopLocalProcess`) run on the desktop under the plugin
   host, with capability prompts and a trust-on-first-use bundle fingerprint. Web plugins
@@ -87,8 +87,8 @@ This repository is the client, in two builds from one React 19 and TypeScript co
   encrypted SQLCipher database with local search, and can export history to an encrypted archive
   in a folder, Google Drive, Dropbox, OneDrive, S3-compatible storage or a backup endpoint the
   user runs (`docs/local-message-cache.md`, `docs/specs/history-archive-v1.md`).
-- **AI agent.** Desktop only. The user brings an Anthropic or OpenAI key, kept in the secret
-  vault; the agent calls the server's AI-callable commands and every dangerous call waits for
+- **Assistant.** Desktop only. The user brings an Anthropic or OpenAI key, kept in the secret
+  vault; the assistant calls the server's AI-callable commands and every dangerous call waits for
   the user's confirmation. It works in encrypted conversations only where the user switches it
   on.
 - **Updater.** The desktop app can update itself with Tauri's signed updater. It ships dormant
