@@ -169,12 +169,17 @@ What RIM writes:
 - the file Claude Code reads for your user: `~/.claude.json`, or `.claude.json` in
   `CLAUDE_CONFIG_DIR` when that is set;
 - only `mcpServers.rim`, with `"type": "http"`, the address and an `Authorization: Bearer`
-  header. Every other setting and server keeps its value; the top-level keys may come back in a
-  different order;
-- first a copy of the old file next to it, `.claude.json.rim-backup`, readable only by you. The
-  next change replaces that copy, so keep your own if you want an older one;
-- the new file readable only by you, put in place in one step, so Claude Code never reads half
-  of it.
+  header. Every other setting and server keeps its value, but RIM writes the whole file again:
+  the keys at every level come back sorted by name (capital letters before small ones), indented
+  with two spaces, and a number may be spelt differently, such as `1e3` as `1000.0`. The order of
+  items in a list is kept;
+- first a copy of the old file next to it, `.claude.json.rim-backup`. The next change replaces
+  that copy, so keep your own if you want an older one;
+- the new file, put in place in one step, so Claude Code never reads half of it.
+
+On Linux and macOS both files are readable only by you (mode 0600, or narrower when the old file
+was). On Windows RIM sets no permissions of its own: both files get the access rules of the
+folder they're in, as any new file there does.
 
 Then start or restart Claude Code; a session that's already open won't see the change. The step
 shows "Waiting for Claude Code…" with a timer and moves on to **Access** when Claude Code first
@@ -185,7 +190,7 @@ To undo it, choose **Disconnect** (or **Remove**) for that agent in Settings > A
 Claude Code's settings still hold that agent's token, the confirmation adds "This also removes
 RIM from Claude Code's settings (a backup is kept).", and once the agent is disconnected RIM
 takes `rim` out of `mcpServers` (and `mcpServers` itself when nothing else is left in it), with
-the same rules as adding it: a copy first, readable only by you, the file put in place in one
+the same rules as adding it: a copy first, the same permissions, the file put in place in one
 step, a link or a file RIM can't read left alone. A `rim` server with another token, such as one
 you changed by hand, is left as it is. If the file can't be changed, RIM says why and the agent
 stays disconnected; remove `rim` by hand then, or put the `.rim-backup` copy back while Claude
