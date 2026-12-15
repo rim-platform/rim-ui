@@ -244,7 +244,9 @@ sign_up() {
 
   step="open the sign-up form"
   ax press AXLink "Create account" >/dev/null 2>&1 || press "*" "Create account"
-  wait_for 60 "More options" || fail "the sign-up form did not open in 60 s"
+  # The sign-up form of this release shows More options; the older app the cookie-bug leg builds
+  # shows the device name instead.
+  wait_for 60 "More options" "Name of this device" || fail "the sign-up form did not open in 60 s"
   shot "sign-up-form"
 
   step="fill in the sign-up form"
