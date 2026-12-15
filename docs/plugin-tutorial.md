@@ -219,7 +219,7 @@ count_messages: {
 ```
 
 The host adds `conversation_id` to `args` and lists the command only while a conversation is open.
-Run `npm run bundle`, uninstall the old copy in Settings → Plugins and install the folder again.
+Run `npm run bundle`, uninstall the old copy in Settings → Plugins and install the folder again in Settings → Plugin development (under Advanced).
 The prompt now has a second checkbox, "Read your conversations: this plugin sees the messages
 stored on this device, except those of encrypted DMs and groups." Unchecked, the command fails
 with `CAPABILITY_DENIED`. The Permissions button reopens the prompt; revoking any permission stops

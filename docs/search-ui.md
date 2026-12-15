@@ -57,7 +57,7 @@ opens the row (a conversation, a workspace, a message in its conversation, or ru
 and <kbd>Esc</kbd> closes the box. The footer reads "Enter open · Tab all workspaces · >
 commands only", and **Search all messages** opens `SearchOverlay`, below, with the text as typed,
 filters included. <kbd>Ctrl+F</kbd> (`workspace.search_in_channel`) still opens the overlay on
-the open conversation.
+the open conversation. In Settings it goes to the settings search instead (see [Navigation](navigation.md#settings-search)).
 
 ## Recency ordering, not relevance
 

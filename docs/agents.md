@@ -1,6 +1,6 @@
-# Connect an AI agent
+# Connect an agent
 
-An outside agent is a program on your computer that works with its own AI model, such as Claude
+An agent is a program on your computer that works with its own AI model, such as Claude
 Code. You can connect it to the RIM desktop app, choose which channels it may read, and approve
 each message before it posts. This page shows how. It is for the person using RIM.
 
@@ -392,8 +392,8 @@ A session is one agent program, started by RIM in a folder you choose, that you 
 Sessions run in the desktop app only; the web app says "Starting agents needs the desktop app".
 
 **Start one.** Open **Agent sessions**: the **Open agent sessions** button in **Settings > Agents**,
-or **Open Agent Sessions** in the command palette. Choose **Start a session**, or run **Start
-Agent Session…**. Pick one of your agent programs (one RIM can't find is shown but can't be
+or **Open agent sessions** in the command palette. Choose **Start a session**, or run **Start
+agent session…**. Pick one of your agent programs (one RIM can't find is shown but can't be
 picked) and the full path of the folder it works in, which starts as the program's default folder.
 Write the path, or choose **Browse…** to pick the folder in your system's folder dialog.
 RIM doesn't sandbox the agent: it runs as you in that folder, with its own tools and permission
@@ -431,7 +431,7 @@ Team", above what the agent sent.
 
 **Cancel or stop.** **Cancel turn** stops what the agent is doing now and refuses its waiting
 requests; the session stays open for your next prompt. **Stop** ends the agent program, after
-asking while a turn is running; **Stop Agent Session** does the same for the session that's open.
+asking while a turn is running; **Stop agent session** does the same for the session that's open.
 Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
 out stops them.
 
@@ -739,7 +739,7 @@ show more:
   minutes between them. It's a grouping by time: RIM can't see where the agent's task starts or
   ends, or what it does between requests.
 
-The commands **What Agents Were Given** and **Open Agent Runs** show the same for every agent,
+The commands **What agents were given** and **Open agent runs** show the same for every agent,
 including ones you disconnected. Home can show the newest runs too, in the **Your agents' runs**
 box ([Home](home.md)).
 

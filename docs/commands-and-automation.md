@@ -125,19 +125,19 @@ Workspace plugins, the registry's plugins this device has not installed, as "Ins
 match.
 
 Each row shows where the command comes from (built in, plugin or yours), its category and its
-keybind. A command that needs an argument nothing around it fills, such as **Kick Member** (the
-member), **Do Not Disturb** (the mode) or **Mark as Read** with no conversation open, is listed and
+keybind. A command that needs an argument nothing around it fills, such as **Kick member** (the
+member), **Pause notifications** (the mode) or **Mark as read** with no conversation open, is listed and
 asks for it when run (see "The argument form" below). Left out are a command that needs a selected
-message, which the palette never has, such as **Pin Message**; a plugin command that needs arguments, which its plugin's
-panel runs, or a conversation while none is open; **Archive Channel** outside a channel that is not
-archived and **Unarchive Channel** outside an archived one. **Leave Conversation** and **Archive Channel** ask first, as the conversation's menu
+message, which the palette never has, such as **Pin message**; a plugin command that needs arguments, which its plugin's
+panel runs, or a conversation while none is open; **Archive channel** outside a channel that is not
+archived and **Unarchive channel** outside an archived one. **Leave conversation** and **Archive channel** ask first, as the conversation's menu
 does: "Archive \<channel\>?" always, "Leave \<name\>?" for a group or a private channel; a
 public channel, which you can join again, is left at once. Running a command closes the palette
-at once; a toast gives its title and the result's message on success, such as "List Channels: 3
+at once; a toast gives its title and the result's message on success, such as "List channels: 3
 channels found.", except for a command that opens or moves something in the app, which shows
 that instead, or "\<title\>: \<message\>" on failure, and a plugin command answers in its
 words.
-**Search Messages** run from the palette or a keybind without a `query` opens the full message
+**Search messages** run from the palette or a keybind without a `query` opens the full message
 search, as **Search all messages** in the search box does; with a `query`, such as a keybind's preset argument, or as a pipe stage,
 the server runs the search.
 
@@ -166,7 +166,7 @@ and `keybind` for a key in a list. A control acts on what it shows: a sidebar
 row's menu on that row's conversation, a person's menu on that person, a notification's menu on
 its conversation, never on whatever happens to be open.
 
-A click asks for the same confirmation the palette asks for: **Archive Channel…** and **Leave
+A click asks for the same confirmation the palette asks for: **Archive channel…** and **Leave
 channel…** in a conversation's menu ask "Archive \<channel\>?" or "Leave \<name\>?", as the
 palette does, and only once. A control with its own confirmation, such as the Kick, Ban, Change
 role, Time out and Delete messages dialogs or a member row's **Remove**, is that confirmation:
@@ -186,7 +186,7 @@ new device. On macOS the app shows them with ⌘ (⇧⌘F for Ctrl+Shift+F), and
 |---|---|
 | <kbd>Ctrl+K</kbd> | Open the command palette |
 | <kbd>Ctrl+Alt+S</kbd> | Open Settings |
-| <kbd>Ctrl+F</kbd> | Search in this conversation |
+| <kbd>Ctrl+F</kbd> | Search in this conversation; in Settings, go to the settings search |
 | <kbd>Ctrl+Shift+F</kbd> | Search the workspace |
 | <kbd>Ctrl+Shift+X</kbd> | Browse plugins: Settings > Plugins |
 | <kbd>Ctrl+Shift+A</kbd> | Open the assistant (desktop app) |
@@ -230,7 +230,7 @@ Composer, Message list and so on.
   field for each: the ones filled in are saved with the keybind, and a required one left empty is
   asked for when the key is pressed. A member or a conversation saved there keeps its workspace.
   Saved arguments are used as given, here and in a Home quick action, even for a command such as
-  **Create Channel** whose dialog opens when none are saved, and "Until tomorrow" means 09:00
+  **Create channel** whose dialog opens when none are saved, and "Until tomorrow" means 09:00
   tomorrow in your timezone, worked out when the command runs. The field records any keys, even ones already bound,
   and runs nothing while it has focus; <kbd>Escape</kbd> alone stops recording and keeps the
   earlier keys. Keys already bound in the chosen context show "\<keys\> is used by \<command\>.
@@ -292,7 +292,7 @@ kept on your home server for your account, and nobody else sees or runs them.
 share one), a **Description** and up to 20 **Steps**. Each step has a command, picked from a
 list you can search, grouped by category, with each command's description: the built-ins, the
 app's own commands and the commands of the plugins installed on this device. Macros, the
-commands that connect, answer and manage agents (**Connect an Agent…** among them), and Edit Home
+commands that connect, answer and manage agents (**Connect an agent…** among them), and Edit Home
 are not offered. Under the command is a
 field for each of its arguments. Fill one in to fix it, or tick **Ask when I run it** to be
 asked each time. A step that takes a channel also offers the workspace's public channels you
@@ -321,7 +321,7 @@ argument is neither fixed nor asked for, and the step says so. On the desktop, *
 turns a description into steps with their arguments filled in, which open in the form to check.
 
 **Running one.** Run a macro from the palette, a key, a quick box, the play button on its row
-in Settings → Macros, **Run Macro…**, `/` in the composer, or `/macro <title>`, which finds it
+in Settings → Macros, **Run macro…**, `/` in the composer, or `/macro <title>`, which finds it
 whatever the letter case. The app runs it step by step, in the workspace, conversation and
 thread you are in when it starts:
 
@@ -459,8 +459,8 @@ from one person. The lens button in the channel's header opens the picker: it li
 lenses, with **Clear lens** while one is applied, and **Create lens** opens the editor, with a
 **Name**, a **Match** setting, conditions (Has Links, Has Attachments, Is Pinned, Author, Text
 Contains) and **Share with channel members**. A shared lens is listed for every member of the
-channel; only its creator edits or deletes it. In the command palette, **Apply Lens…** chooses a
-lens for the open channel, **Clear Lens** removes it and **Toggle Channel Lenses** shows or hides
+channel; only its creator edits or deletes it. In the command palette, **Apply lens…** chooses a
+lens for the open channel, **Clear lens** removes it and **Toggle channel lenses** shows or hides
 the picker.
 
 ## Workspace state
@@ -504,7 +504,7 @@ and [Using a plugin](plugins.md#using-a-plugin) covers approving a plugin's comm
 server's operator can turn its access off. In the web app it is not offered: the palette, the
 keybind, the `/agent` suggestion and **Build with AI** are left out, and `/agent` typed in full
 shows "The assistant is available in the desktop app." Programs on your computer, such as Claude
-Code, are agents, not the assistant: [Connect an AI agent](agents.md).
+Code, are agents, not the assistant: [Connect an agent](agents.md).
 
 ## Next
 

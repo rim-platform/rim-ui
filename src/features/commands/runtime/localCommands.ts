@@ -285,7 +285,7 @@ export const CLIENT_COMMAND_LABELS: Readonly<
   },
   "workspace.open_marketplace": {
     title: "Browse plugins",
-    description: "Install plugins from a folder, a git URL or a link, and manage them",
+    description: "Install plugins from a link or your workspace's registry, and manage them",
   },
   "workspace.next_unread_channel": {
     title: "Next unread conversation",
