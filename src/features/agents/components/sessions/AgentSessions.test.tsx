@@ -56,6 +56,7 @@ import {
 } from "../../state/useAgentSessionsStore";
 import { resetAskAgent, setAbout } from "../../state/useAskAgentStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
+import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import { AgentSessionPage } from "./AgentSessionPage";
 import { AgentSessionsPage } from "./AgentSessionsPage";
 import {
@@ -65,7 +66,7 @@ import {
   FOLDER_NEEDED,
   sandboxSentence,
 } from "./sessionText";
-import { StartAgentSessionDialogHost } from "./StartAgentSessionDialog";
+import { PROGRAM_PAUSED, StartAgentSessionDialogHost } from "./StartAgentSessionDialog";
 
 const PROFILE: AgentProgramProfile = {
   id: "p1",
@@ -152,6 +153,7 @@ describe("agent session screens", () => {
     await act(() => stopAllAgentSessions());
     useAgentSessionsStore.setState({ recent: [] });
     useAgentProgramsStore.setState({ profiles: [] });
+    useConnectedAgentsStore.setState({ agents: [] });
     useStartAgentSessionStore.getState().close();
     act(() => resetAskAgent());
     useShellStore.getState().reset();
@@ -207,6 +209,36 @@ describe("agent session screens", () => {
   });
 
   describe("starting", () => {
+    it("lists the program of a paused agent as unavailable", async () => {
+      const other = { ...PROFILE, id: "p3", name: "Other Agent", agentId: "a3" };
+      useAgentProgramsStore.setState({ profiles: [PROFILE, other] });
+      useConnectedAgentsStore.setState({
+        agents: [
+          {
+            id: "a1",
+            name: "Fake Agent",
+            tokenHash: "hash",
+            pairedAt: "2026-11-10T10:00:00.000Z",
+            grants: {},
+            pluginApprovals: {},
+            commandApprovals: [],
+            projectId: null,
+            paused: true,
+          },
+        ],
+      });
+      useStartAgentSessionStore
+        .getState()
+        .showFor({ projectId: null, profileId: "p1", folder: null });
+      render(<Shell />);
+      const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
+      expect(within(dialog).getByRole("radio", { name: /Fake Agent/u })).toBeDisabled();
+      expect(within(dialog).getByText(PROGRAM_PAUSED)).toHaveTextContent(
+        "Paused. Resume it in Settings › Agents.",
+      );
+      expect(within(dialog).getByRole("radio", { name: /Other Agent/u })).toBeChecked();
+    });
+
     it("starts a session in the folder from the dialog and focuses the composer", async () => {
       useAgentProgramsStore.setState({ profiles: [PROFILE, MISSING] });
       useShellStore.getState().setMainSurface({ kind: "agent-sessions" });

@@ -259,6 +259,40 @@ describe("handleBridgeRequest", () => {
       expect(await ask("/mcp", "not json", null)).toEqual(NOT_PAIRED);
     });
 
+    it("refuses every tool call of a paused agent until it is resumed, and runs nothing", async () => {
+      const token = await pairedToken();
+      const call = (name: string) =>
+        ask(
+          "/mcp",
+          { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name } },
+          `Bearer ${token}`,
+        );
+      agents = agents.map((agent) => ({ ...agent, paused: true }));
+      for (const name of ["rim_list_workspaces", "rim_send_message", "rim_run_command"]) {
+        expect(await call(name)).toEqual({
+          status: 200,
+          body: {
+            jsonrpc: "2.0",
+            id: 3,
+            error: {
+              code: -32001,
+              message: "Claude Code is paused in RIM. Resume it in Settings › Agents.",
+            },
+          },
+        });
+      }
+      expect(listWorkspaces).not.toHaveBeenCalled();
+      expect(mcp.changes.sendMessage).not.toHaveBeenCalled();
+      expect(mcp.commands.runCommand).not.toHaveBeenCalled();
+      expect(agents[0].tokenHash).toBe(await sha256Base64Url(token));
+
+      agents = agents.map(({ paused: _resumed, ...agent }) => agent);
+      listWorkspaces.mockResolvedValueOnce({ isError: false, payload: { workspaces: [] } });
+      const { body } = await call("rim_list_workspaces");
+      expect(body).toMatchObject({ id: 3, result: { content: [{ type: "text" }] } });
+      expect(listWorkspaces).toHaveBeenCalledTimes(1);
+    });
+
     it("says not_paired for a revoked token", async () => {
       const token = await pairedToken();
       agents = [];

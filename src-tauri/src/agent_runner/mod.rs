@@ -1133,3 +1133,50 @@ pub async fn claude_code_add_rim<R: Runtime>(
     .await
     .map_err(|_| "RIM couldn't change Claude Code's settings.".to_owned())?
 }
+
+/// Whether Claude Code's global settings file has a `rim` server whose token hashes to
+/// `token_hash`, the hash RIM keeps of an agent's token. A file that is missing or can't be read
+/// has none.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window.
+#[tauri::command]
+pub async fn claude_code_rim_entry_is<R: Runtime>(
+    webview: Webview<R>,
+    token_hash: String,
+) -> Result<bool, String> {
+    from_main_window(&webview)?;
+    let Some(path) = claude_config_write::config_path() else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        claude_config_write::rim_entry_is(&path, &token_hash)
+    })
+    .await
+    .map_err(|_| "RIM couldn't look at Claude Code's settings.".to_owned())
+}
+
+/// Removes the `rim` server from Claude Code's global settings file when its token hashes to
+/// `token_hash`, keeping a copy of the old file. Returns whether it was removed; a missing file,
+/// a missing server or another token leaves the file as it was.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window, or the file could
+/// not be read as a JSON object or written.
+#[tauri::command]
+pub async fn claude_code_remove_rim<R: Runtime>(
+    webview: Webview<R>,
+    token_hash: String,
+) -> Result<bool, String> {
+    from_main_window(&webview)?;
+    let Some(path) = claude_config_write::config_path() else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        claude_config_write::remove_rim_entry(&path, &token_hash)
+    })
+    .await
+    .map_err(|_| "RIM couldn't change Claude Code's settings.".to_owned())?
+}

@@ -8,7 +8,7 @@ import { formatRelativeTime } from "../../../shared/utils/formatTime";
 import type { AgentRow as AgentRowData } from "../runtime/agentRows";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
-import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { AgentDetail, grantSummary, type ChannelName } from "./AgentDetail";
 
 /** What a row's buttons and menu ask of the page. */
@@ -30,12 +30,17 @@ export interface AgentRowActions {
   rename: (row: AgentRowData) => void;
 }
 
+/** Why a paused agent's program can't start a session, on its row. */
+const START_PAUSED = "Paused. Resume it to start a session.";
+
 /**
  * The row's status line: what it reads, then whether and when it was used; for an agent added
- * in the app that has not reached RIM yet, that its setup is not finished.
+ * in the app that has not reached RIM yet, that its setup is not finished; for a paused agent,
+ * only that.
  */
 function agentStatusLine(row: AgentRowData, channelName?: ChannelName): string {
   if (!row.agent) return "Not connected";
+  if (row.agent.paused === true) return "Paused";
   if (row.agent.setupPending === true) return "Setup not finished";
   const used = row.sessionRunning
     ? "Session running"
@@ -80,6 +85,7 @@ export function AgentRow({
   const menuRef = useRef<HTMLButtonElement>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const pending = agent?.setupPending === true;
+  const paused = agent?.paused === true;
 
   const items: DropdownMenuItem[] = [
     ...(agent && !pending
@@ -91,6 +97,23 @@ export function AgentRow({
     ...(profile && agent && signInOffered
       ? [{ id: "sign-in", label: "Sign in", onSelect: () => actions.signIn(profile) }]
       : []),
+    ...(agent && paused
+      ? [
+          {
+            id: "resume",
+            label: "Resume",
+            onSelect: () => useConnectedAgentsStore.getState().resume(agent.id),
+          },
+        ]
+      : agent && !pending
+        ? [
+            {
+              id: "pause",
+              label: "Pause",
+              onSelect: () => useConnectedAgentsStore.getState().pause(agent.id),
+            },
+          ]
+        : []),
     ...(agent ? [{ id: "rename", label: "Rename…", onSelect: () => actions.rename(row) }] : []),
     ...(profile
       ? [{ id: "edit", label: "Edit program…", onSelect: () => actions.editProgram(profile) }]
@@ -137,6 +160,8 @@ export function AgentRow({
                 variant="secondary"
                 size="sm"
                 aria-label={`Start a session with ${name}`}
+                disabled={paused}
+                title={paused ? START_PAUSED : undefined}
                 onClick={() => actions.startSession(profile)}
               >
                 Start a session
@@ -290,7 +315,9 @@ function RowHead({
       </span>
       <span
         className={`block text-[13px] ${
-          row.agent?.setupPending === true ? "text-rim-warm" : "text-rim-text-muted"
+          row.agent?.setupPending === true || row.agent?.paused === true
+            ? "text-rim-warm"
+            : "text-rim-text-muted"
         }`}
       >
         {agentStatusLine(row, channelName)}

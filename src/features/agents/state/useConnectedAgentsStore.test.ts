@@ -185,6 +185,30 @@ describe("useConnectedAgentsStore", () => {
     }
   });
 
+  it("keeps paused only when it is true", () => {
+    const read = (paused: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, paused }] }).agents[0];
+    expect(read(true).paused).toBe(true);
+    for (const other of [false, "yes", 1, undefined]) {
+      expect("paused" in read(other)).toBe(false);
+    }
+  });
+
+  it("pauses and resumes one agent, keeping its token and grants", () => {
+    const agent = migrateConnectedAgents({ agents: [STORED] }).agents[0];
+    const other = { ...agent, id: "agent-2" };
+    useConnectedAgentsStore.setState({ agents: [agent, other] });
+
+    useConnectedAgentsStore.getState().pause("agent-1");
+    expect(useConnectedAgentsStore.getState().agents).toEqual([{ ...agent, paused: true }, other]);
+
+    useConnectedAgentsStore.getState().resume("agent-1");
+    const [resumed, untouched] = useConnectedAgentsStore.getState().agents;
+    expect(resumed).toEqual(agent);
+    expect("paused" in resumed).toBe(false);
+    expect(untouched).toBe(other);
+  });
+
   it("keeps a stored lastSeenAt that is a string and drops anything else", () => {
     const read = (lastSeenAt: unknown) =>
       migrateConnectedAgents({ agents: [{ ...STORED, lastSeenAt }] }).agents[0].lastSeenAt;

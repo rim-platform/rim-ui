@@ -620,7 +620,10 @@ describe("AddAgentWizard", () => {
       );
       expect(byHand().open).toBe(false);
       expect(dialog()).not.toHaveTextContent("Waiting for Claude Code");
-      const waitless = within(dialog()).getByRole("button", { name: "Continue without waiting" });
+      // The wizard learns that the step offers to add it one render after the step shows it.
+      const waitless = await within(dialog()).findByRole("button", {
+        name: "Continue without waiting",
+      });
       expect(waitless).toBeEnabled();
       expect(within(dialog()).queryByRole("button", { name: "Continue" })).toBeNull();
       const token = await shownToken(user);

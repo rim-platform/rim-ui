@@ -9,6 +9,7 @@ import { ADD_AGAIN } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
 import { AGENT_TITLE_LENGTH, startAgentSession } from "../../state/useAgentSessionsStore";
+import { useConnectedAgentsStore, type ConnectedAgent } from "../../state/useConnectedAgentsStore";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentFolderField } from "../AgentFolderField";
@@ -31,11 +32,18 @@ export function StartAgentSessionDialogHost() {
   return <StartAgentSessionDialog onClose={close} />;
 }
 
+/** Why the program of a paused agent can't start a session. */
+export const PROGRAM_PAUSED = "Paused. Resume it in Settings › Agents.";
+
 /** Why a profile can't start, or `null` when it can as far as RIM knows. */
 function unavailable(
   profile: AgentProgramProfile,
   found: Map<string, string | null>,
+  agents: readonly ConnectedAgent[],
 ): string | null {
+  if (agents.some((agent) => agent.id === profile.agentId && agent.paused === true)) {
+    return PROGRAM_PAUSED;
+  }
   const state = programState(profile, found);
   if (state === "add_again") return ADD_AGAIN;
   if (state === "not_found") return `${profile.program} is not found on this computer.`;
@@ -45,6 +53,7 @@ function unavailable(
 /** Picks an agent program and a folder, and starts a session there. */
 export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   const profiles = useAgentProgramsStore((s) => s.profiles);
+  const agents = useConnectedAgentsStore((s) => s.agents);
   const names = useMemo(
     () => [...new Set(profiles.map((profile) => profile.program).filter(isBareName))].sort(),
     [profiles],
@@ -69,7 +78,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const baseId = useId();
 
-  const usable = profiles.filter((profile) => unavailable(profile, found) === null);
+  const usable = profiles.filter((profile) => unavailable(profile, found, agents) === null);
   const chosen = usable.find((profile) => profile.id === chosenId) ?? usable[0] ?? null;
   const folderValue = folder ?? chosen?.defaultFolder ?? "";
 
@@ -178,7 +187,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
           <fieldset className="min-w-0 space-y-1">
             <legend className={LABEL_CLASS}>Agent</legend>
             {profiles.map((profile) => {
-              const reason = unavailable(profile, found);
+              const reason = unavailable(profile, found, agents);
               const id = `${baseId}-${profile.id}`;
               return (
                 <label
