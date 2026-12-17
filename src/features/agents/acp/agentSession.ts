@@ -108,6 +108,8 @@ export type TranscriptItem =
       aboutReference?: RimReference;
       /** The agent's message id of a prompt it replayed, when it sent one. */
       messageId?: string;
+      /** The name of the team's lead that sent this prompt; absent for the person's own. */
+      fromLead?: string;
     }
   | {
       kind: "agent_message" | "thought";
@@ -673,13 +675,19 @@ export class AgentSession {
   }
 
   /**
-   * Sends what the person wrote as the next prompt and waits for the turn to end.
+   * Sends what the person, or the lead of the session's team, wrote as the next prompt and waits
+   * for the turn to end.
    *
-   * @param text - The person's words; nothing else they type becomes a prompt.
+   * @param text - The words of the person or the lead; nothing else they type becomes a prompt.
    * @param context - What the person attached to it, sent after their words.
+   * @param fromLead - The name of the team's lead that sent it, when the lead did.
    * @returns Why the turn ended, or `null` when the run ended during it.
    */
-  async prompt(text: string, context?: PromptContext): Promise<StopReason | null> {
+  async prompt(
+    text: string,
+    context?: PromptContext,
+    fromLead?: string,
+  ): Promise<StopReason | null> {
     const { status, sessionId } = this.snapshot;
     const client = this.client;
     if (status !== "ready" || sessionId === null || client === null) {
@@ -688,9 +696,13 @@ export class AgentSession {
     checkPrompt(text, context);
     const extra = context?.blocks ?? [];
     this.turnStart = this.snapshot.transcript.length;
-    const item: TranscriptItem = context
-      ? { kind: "user", id: this.itemId(), text, about: context.label }
-      : { kind: "user", id: this.itemId(), text };
+    const item: TranscriptItem = {
+      kind: "user",
+      id: this.itemId(),
+      text,
+      ...(context ? { about: context.label } : {}),
+      ...(fromLead !== undefined ? { fromLead } : {}),
+    };
     this.change({ status: "working", transcript: [...this.snapshot.transcript, item] });
     try {
       const reason = await client.prompt(sessionId, [{ type: "text", text }, ...extra]);

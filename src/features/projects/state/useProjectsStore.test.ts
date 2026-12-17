@@ -6,6 +6,7 @@ import { flushSealedStorage, readSealedItem } from "../../../core/accountVault/s
 import { unlockTestVault } from "../../../test/accountVault";
 import { makeProject } from "../__fixtures__/projects";
 import { NOTE_FIELD_LENGTH } from "./handoffNote";
+import { defaultTeam } from "./projectTeam";
 import {
   EMPTY_SYNC,
   BRIEF_LENGTH,
@@ -70,6 +71,8 @@ describe("useProjectsStore", () => {
         brief: null,
         briefPrompt: null,
         lastSeenBriefAt: null,
+        team: defaultTeam(),
+        leadIdentities: {},
       },
     });
   });
@@ -85,6 +88,46 @@ describe("useProjectsStore", () => {
     expect(store().projects[0].local.notes).toHaveLength(1);
     store().setIdentity(id, "p1", null);
     expect(store().projects[0].local.identities).toEqual({});
+  });
+
+  it("keeps and forgets a program's lead identity, apart from its ordinary one", () => {
+    const id = store().add(INPUT);
+    store().setIdentity(id, "p1", { agentId: "id-1", token: "rimagent_fake" });
+    store().setLeadIdentity(id, "p1", { agentId: "lead-1", token: "rimagent_lead" });
+    store().setLeadIdentity(id, "p2", { agentId: "lead-2", token: "rimagent_lead2" });
+    expect(store().projects[0].local.leadIdentities).toEqual({
+      p1: { agentId: "lead-1", token: "rimagent_lead" },
+      p2: { agentId: "lead-2", token: "rimagent_lead2" },
+    });
+    store().setLeadIdentity(id, "p1", null);
+    expect(store().projects[0].local.leadIdentities).toEqual({
+      p2: { agentId: "lead-2", token: "rimagent_lead2" },
+    });
+    expect(store().projects[0].local.identities).toEqual({
+      p1: { agentId: "id-1", token: "rimagent_fake" },
+    });
+  });
+
+  it("keeps the team settings cleaned, without a change to send", () => {
+    const id = store().add(INPUT);
+    store().settleChange(id, store().sync.pending[id].editedAt);
+    const editedAt = store().projects[0].about.editedAt;
+    store().setTeam(id, {
+      on: true,
+      programs: { p1: { models: ["opus", "opus", ""] }, p2: { models: "any" } },
+      maxWorkers: 12,
+      reportChannel: { workspaceId: "w1", channelId: "" },
+    });
+    expect(store().projects[0].local.team).toEqual({
+      on: true,
+      programs: { p1: { models: ["opus"] }, p2: { models: "any" } },
+      maxWorkers: 5,
+      reportChannel: null,
+    });
+    expect(store().projects[0].about.editedAt).toBe(editedAt);
+    expect(store().sync.pending).toEqual({});
+    store().setTeam("missing", defaultTeam());
+    expect(store().projects).toHaveLength(1);
   });
 
   it("adds a channel for the project's agents and lets them read", () => {
@@ -452,6 +495,8 @@ describe("migrateProjects", () => {
       brief: null,
       briefPrompt: null,
       lastSeenBriefAt: null,
+      team: defaultTeam(),
+      leadIdentities: {},
     });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
@@ -503,6 +548,48 @@ describe("migrateProjects", () => {
     const [project] = migrateProjects({ projects: [stored] }).projects;
     expect(project.local.identities).toEqual({ good: { agentId: "id-1", token: "rimagent_fake" } });
     expect(project.local.ownRimConnections).toEqual({ good: { names: ["rim"], readable: true } });
+  });
+
+  it("gives a project stored without team settings or lead identities the defaults", () => {
+    const stored = {
+      id: "a",
+      createdAt: "2026-12-10T08:00:00.000Z",
+      about: { name: "A", places: {}, links: [] },
+      local: {},
+    };
+    const [project] = migrateProjects({ projects: [stored] }).projects;
+    expect(project.local.team).toEqual(defaultTeam());
+    expect(project.local.leadIdentities).toEqual({});
+  });
+
+  it("reads stored team settings and lead identities", () => {
+    const stored = {
+      id: "a",
+      createdAt: "2026-12-10T08:00:00.000Z",
+      about: { name: "A", places: {}, links: [] },
+      local: {
+        team: {
+          on: true,
+          programs: { p1: { models: "any" }, bad: { models: 3 } },
+          maxWorkers: 2,
+          reportChannel: { workspaceId: "w1", channelId: "c1" },
+        },
+        leadIdentities: {
+          p1: { agentId: "lead-1", token: "rimagent_lead" },
+          noToken: { agentId: "lead-2" },
+        },
+      },
+    };
+    const [project] = migrateProjects({ projects: [stored] }).projects;
+    expect(project.local.team).toEqual({
+      on: true,
+      programs: { p1: { models: "any" } },
+      maxWorkers: 2,
+      reportChannel: { workspaceId: "w1", channelId: "c1" },
+    });
+    expect(project.local.leadIdentities).toEqual({
+      p1: { agentId: "lead-1", token: "rimagent_lead" },
+    });
   });
 
   it("reads the notes defensively, the newest first and no more than the limit", () => {

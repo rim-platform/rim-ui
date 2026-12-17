@@ -42,6 +42,8 @@ export interface ConnectedAgent {
    * keeps its token and grants. Left out when not.
    */
   paused?: boolean;
+  /** Whether it is a project's lead identity, which alone gets the lead's tools. Left out when not. */
+  lead?: true;
 }
 
 interface ConnectedAgentsState {
@@ -84,7 +86,7 @@ const STORE_VERSION = 1;
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
  * existed gets none, a missing `pluginApprovals` becomes none, a `projectId` that is not a
  * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped, and
- * `setupPending` and `paused` are kept only when they are `true`.
+ * `setupPending`, `paused` and `lead` are kept only when they are `true`.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -94,12 +96,13 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
     agents: agents.map(
-      ({ lastSeenAt, setupPending, paused, ...agent }) =>
+      ({ lastSeenAt, setupPending, paused, lead, ...agent }) =>
         ({
           ...agent,
           ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
           ...(setupPending === true ? { setupPending } : {}),
           ...(paused === true ? { paused } : {}),
+          ...(lead === true ? { lead } : {}),
           pluginApprovals: agent.pluginApprovals ?? {},
           commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
           projectId:

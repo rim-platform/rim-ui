@@ -37,8 +37,8 @@ export function applyProjectGrants(): void {
 }
 
 /**
- * Disconnects every project identity whose project is gone, and forgets the identities a project
- * keeps whose connected agent is gone. Runs only once both stores hold the account's data.
+ * Disconnects every project identity whose project is gone, and forgets the identities and lead
+ * identities a project keeps whose connected agent is gone. Runs only once both stores hold the account's data.
  */
 export function dropOrphanIdentities(): void {
   const { projects } = useProjectsStore.getState();
@@ -52,6 +52,11 @@ export function dropOrphanIdentities(): void {
     for (const [profileId, identity] of Object.entries(project.local.identities)) {
       if (!connected.has(identity.agentId)) {
         useProjectsStore.getState().setIdentity(project.id, profileId, null);
+      }
+    }
+    for (const [profileId, identity] of Object.entries(project.local.leadIdentities)) {
+      if (!connected.has(identity.agentId)) {
+        useProjectsStore.getState().setLeadIdentity(project.id, profileId, null);
       }
     }
   }

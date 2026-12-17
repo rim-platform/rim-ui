@@ -1,0 +1,940 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../agents/acp/agentRunner", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/acp/agentRunner")>()),
+  ...(await import("../../../test/fakeAcpAgent")).fakeAcpAgent.module(),
+  allowedAgentPrograms: vi.fn(() => Promise.resolve([])),
+  findAgentPrograms: vi.fn((names: string[]) => Promise.resolve(names.map(() => null))),
+}));
+vi.mock("../../notifications/runtime/desktopNotification", () => ({
+  showDesktopNotification: vi.fn(() => Promise.resolve()),
+}));
+
+import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
+import type {
+  AgentSession,
+  AgentSessionStatus,
+  TranscriptItem,
+} from "../../agents/acp/agentSession";
+import type { WorkerFolder } from "../../agents/acp/workerFolder";
+import {
+  useAgentProgramsStore,
+  type AgentProgramProfile,
+} from "../../agents/state/useAgentProgramsStore";
+import {
+  agentSessionOf,
+  setAgentSessionDepsForTests,
+  stopAllAgentSessions,
+  useAgentSessionsStore,
+  useRunningAgentSessionsStore,
+  type RecentAgentSession,
+  type SessionStartOptions,
+  type SessionTeam,
+} from "../../agents/state/useAgentSessionsStore";
+import {
+  useConnectedAgentsStore,
+  type ConnectedAgent,
+} from "../../agents/state/useConnectedAgentsStore";
+import { makeProject } from "../__fixtures__/projects";
+import type { ProjectTeam } from "../state/projectTeam";
+import { useProjectsStore } from "../state/useProjectsStore";
+import {
+  WORKER_READ_BUDGET,
+  WORKER_START_TIMEOUT_MS,
+  applyTeamSettings,
+  listWorkers,
+  messageWorker,
+  readWorker,
+  startLeadSession,
+  startWorker,
+  stopTeam,
+  stopWorker,
+  waitForWorkers,
+  workerPrograms,
+  type TeamDeps,
+  type WorkerStartConfirmation,
+  type WorkerStartDecision,
+} from "./agentTeam";
+
+function profile(id: string, name: string, extra: Partial<AgentProgramProfile> = {}) {
+  return {
+    id,
+    name,
+    program: `/usr/bin/${id}`,
+    resolvedProgram: `/usr/bin/${id}`,
+    args: [],
+    defaultFolder: null,
+    presetId: null,
+    agentId: `own-${id}`,
+    token: `rimagent_own-token-of-${id}`,
+    addedAt: "2026-12-10T10:00:00.000Z",
+    ...extra,
+  } satisfies AgentProgramProfile;
+}
+
+const CLAUDE = profile("p-claude", "Claude Code", {
+  knownModels: {
+    configId: "model",
+    options: [
+      { value: "opus", name: "Opus", description: null },
+      { value: "sonnet", name: "Sonnet", description: "Fast" },
+    ],
+    current: "opus",
+    seenAt: "2026-12-10T10:00:00.000Z",
+  },
+});
+const CODEX = profile("p-codex", "Codex", {
+  knownModels: {
+    configId: null,
+    options: [
+      { value: "gpt-5", name: "GPT-5", description: null },
+      { value: "o3", name: "o3", description: null },
+      { value: "o4", name: "o4", description: null },
+    ],
+    current: null,
+    seenAt: "2026-12-10T10:00:00.000Z",
+  },
+});
+const GEMINI = profile("p-gemini", "Gemini");
+
+const TEAM: ProjectTeam = {
+  on: true,
+  programs: {
+    "p-claude": { models: "any" },
+    "p-codex": { models: ["gpt-5", "o3"] },
+    "p-gone": { models: "any" },
+  },
+  maxWorkers: 2,
+  reportChannel: null,
+};
+
+const LEAD: ConnectedAgent = {
+  id: "lead-agent",
+  name: "Claude Code lead in Relay",
+  tokenHash: "hash-lead",
+  pairedAt: "2026-12-10T10:00:00.000Z",
+  grants: {},
+  pluginApprovals: {},
+  commandApprovals: [],
+  projectId: "relay",
+  lead: true,
+};
+const OTHER_LEAD: ConnectedAgent = { ...LEAD, id: "other-lead", name: "Codex lead in Relay" };
+
+const FOLDER: WorkerFolder = {
+  folder: "/home/a/relay-workers/fix-build-abc123",
+  worktree: "/home/a/relay-workers/fix-build-abc123",
+  branch: "rim/fix-build-abc123",
+};
+
+function workerTeam(lead: ConnectedAgent = LEAD, branch = FOLDER.branch): SessionTeam {
+  return {
+    role: "worker",
+    leadAgentId: lead.id,
+    branch,
+    worktree: FOLDER.worktree,
+    leadName: lead.name,
+  };
+}
+
+interface FakeSnapshot {
+  status: AgentSessionStatus;
+  transcript: TranscriptItem[];
+  error: string | null;
+  profileId: string | null;
+  name: string;
+  cwd: string | null;
+}
+
+/** A session that only holds a snapshot, which the test changes. */
+class FakeSession {
+  snapshot: FakeSnapshot;
+  readonly listeners = new Set<() => void>();
+  readonly prompt = vi.fn((_text: string, _context?: unknown, _fromLead?: string) => {
+    this.set({ status: "working" });
+    return Promise.resolve("end_turn");
+  });
+  readonly stop = vi.fn(() => {
+    this.set({ status: "ended" });
+    return Promise.resolve();
+  });
+
+  constructor(status: AgentSessionStatus = "ready", transcript: TranscriptItem[] = []) {
+    this.snapshot = {
+      status,
+      transcript,
+      error: null,
+      profileId: CLAUDE.id,
+      name: CLAUDE.name,
+      cwd: FOLDER.folder,
+    };
+  }
+
+  get status() {
+    return this.snapshot.status;
+  }
+
+  get transcript() {
+    return this.snapshot.transcript;
+  }
+
+  getSnapshot() {
+    return this.snapshot;
+  }
+
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  set(patch: Partial<FakeSnapshot>) {
+    this.snapshot = { ...this.snapshot, ...patch };
+    for (const listener of [...this.listeners]) listener();
+  }
+}
+
+/** Puts `session` in memory under `key` with its team place and project. */
+function put(key: string, session: FakeSession, team: SessionTeam | null, projectId = "relay") {
+  useRunningAgentSessionsStore.setState((state) => ({
+    sessions: { ...state.sessions, [key]: session as unknown as AgentSession },
+    projectIds: { ...state.projectIds, [key]: projectId },
+    teams: team === null ? state.teams : { ...state.teams, [key]: team },
+  }));
+  return session;
+}
+
+/** A recent entry of a worker that is not in memory. */
+function recentWorker(key: string, at: string, extra: Partial<RecentAgentSession> = {}) {
+  useAgentSessionsStore.getState().upsert({
+    key,
+    profileId: CODEX.id,
+    agentName: CODEX.name,
+    cwd: `/home/a/relay-workers/${key}`,
+    acpSessionId: `acp-${key}`,
+    title: null,
+    customTitle: `Worker ${key}`,
+    startedAt: at,
+    lastActivityAt: at,
+    canReopen: true,
+    projectId: "relay",
+    team: workerTeam(LEAD, `rim/${key}`),
+    ...extra,
+  });
+}
+
+function setTeam(team: Partial<ProjectTeam> = {}, local = {}) {
+  useProjectsStore.setState({
+    projects: [
+      makeProject(
+        "relay",
+        "Relay",
+        { w1: { all: false, channelIds: ["c1"] } },
+        { folder: "/home/a/relay", team: { ...TEAM, ...team }, ...local },
+      ),
+    ],
+    lastOpenedId: null,
+  });
+}
+
+/** Test dependencies: a folder maker, a start that holds a fake session, and a confirmation. */
+function fakes(decision: WorkerStartDecision = "refused") {
+  const session = new FakeSession("starting");
+  const made = vi.fn((_folder: string, _slug: string) => Promise.resolve(FOLDER));
+  const start = vi.fn(
+    (
+      started: AgentProgramProfile,
+      _cwd: string,
+      projectId: string | null = null,
+      _name = "",
+      options: SessionStartOptions = { team: null },
+    ) => {
+      session.snapshot = { ...session.snapshot, profileId: started.id, name: started.name };
+      put("w-new", session, options.team, projectId ?? "");
+      return "w-new";
+    },
+  );
+  const confirm = vi.fn((_request: WorkerStartConfirmation) => Promise.resolve(decision));
+  const stop = vi.fn((_key: string) => Promise.resolve());
+  const deps: Partial<TeamDeps> = {
+    makeWorkerFolder: made,
+    startAgentSession: start,
+    stopAgentSession: stop,
+    confirm,
+  };
+  return { session, made, start, confirm, stop, deps };
+}
+
+const TASK = { program: CLAUDE.id, name: "Fix build", task: "Make the build pass." };
+
+/** Starts a worker with `deps` and makes its fake session ready once it was started. */
+async function startedWorker(
+  input: Parameters<typeof startWorker>[1],
+  use: ReturnType<typeof fakes>,
+  lead: ConnectedAgent = LEAD,
+) {
+  const pending = startWorker(lead, input, use.deps);
+  await vi.waitFor(() => expect(use.start).toHaveBeenCalled());
+  use.session.set({ status: "ready" });
+  return pending;
+}
+
+const refused = (message: string) => ({ ok: false, message });
+
+describe("agent teams", () => {
+  beforeEach(() => {
+    useAgentProgramsStore.setState({ profiles: [CLAUDE, CODEX, GEMINI] });
+    useConnectedAgentsStore.setState({ agents: [] });
+    setTeam();
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await stopAllAgentSessions();
+    useAgentSessionsStore.setState({ recent: [] });
+    useAgentProgramsStore.setState({ profiles: [] });
+    useConnectedAgentsStore.setState({ agents: [] });
+    useProjectsStore.setState({ projects: [], lastOpenedId: null });
+  });
+
+  describe("starting the lead", () => {
+    it("refuses a project that is gone, with teams off, or without a folder", () => {
+      const { deps, start } = fakes();
+      expect(startLeadSession(CLAUDE, "gone", "", deps)).toEqual(refused("The project is gone."));
+      setTeam({ on: false });
+      expect(startLeadSession(CLAUDE, "relay", "", deps)).toEqual(
+        refused("Agent teams are off in this project."),
+      );
+      setTeam({}, { folder: null });
+      expect(startLeadSession(CLAUDE, "relay", "", deps)).toEqual(
+        refused("The project has no folder."),
+      );
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it("refuses a second lead while one runs in the project, and not after it ended", () => {
+      const { deps, start } = fakes();
+      const running = put("lead-1", new FakeSession("working"), { role: "lead" });
+      put("lead-elsewhere", new FakeSession("ready"), { role: "lead" }, "site");
+      expect(startLeadSession(CLAUDE, "relay", "", deps)).toEqual(
+        refused("A lead is already running in this project."),
+      );
+      running.set({ status: "ended" });
+      expect(startLeadSession(CLAUDE, "relay", "Lead", deps)).toEqual({
+        ok: true,
+        value: "w-new",
+      });
+      expect(start).toHaveBeenCalledWith(CLAUDE, "/home/a/relay", "relay", "Lead", {
+        team: { role: "lead" },
+      });
+    });
+  });
+
+  describe("the programs a lead may start", () => {
+    it("lists the allowance's programs that are still added, with their models", () => {
+      put("w1", new FakeSession("working"), workerTeam());
+      put("w2", new FakeSession("ended"), workerTeam());
+      put("w3", new FakeSession("ready"), workerTeam(OTHER_LEAD));
+      expect(workerPrograms(LEAD)).toEqual({
+        ok: true,
+        value: {
+          programs: [
+            {
+              id: "p-claude",
+              name: "Claude Code",
+              models: "any",
+              knownModels: [
+                { value: "opus", name: "Opus" },
+                { value: "sonnet", name: "Sonnet" },
+              ],
+            },
+            {
+              id: "p-codex",
+              name: "Codex",
+              models: ["gpt-5", "o3"],
+              knownModels: [
+                { value: "gpt-5", name: "GPT-5" },
+                { value: "o3", name: "o3" },
+                { value: "o4", name: "o4" },
+              ],
+            },
+          ],
+          running: 1,
+          maxWorkers: 2,
+        },
+      });
+    });
+
+    it("answers only a team's lead of a project with teams on", () => {
+      const { lead: _lead, ...notLead } = LEAD;
+      expect(workerPrograms(notLead)).toEqual(refused("Only a team's lead can start workers."));
+      setTeam({ on: false });
+      expect(workerPrograms(LEAD)).toEqual(refused("Agent teams are off in this project."));
+    });
+  });
+
+  describe("starting a worker", () => {
+    it("refuses an agent that is not a team's lead", async () => {
+      const use = fakes();
+      const { lead: _lead, ...notLead } = LEAD;
+      for (const caller of [notLead, { ...LEAD, projectId: null }]) {
+        expect(await startWorker(caller, TASK, use.deps)).toEqual(
+          refused("Only a team's lead can start workers."),
+        );
+      }
+      expect(use.start).not.toHaveBeenCalled();
+    });
+
+    it("refuses when the project is gone or teams are off", async () => {
+      const use = fakes();
+      setTeam({ on: false });
+      expect(await startWorker(LEAD, TASK, use.deps)).toEqual(
+        refused("Agent teams are off in this project."),
+      );
+      useProjectsStore.setState({ projects: [] });
+      expect(await startWorker(LEAD, TASK, use.deps)).toEqual(refused("The project is gone."));
+    });
+
+    it("refuses a program that is not added", async () => {
+      const use = fakes();
+      expect(await startWorker(LEAD, { ...TASK, program: "p-gone" }, use.deps)).toEqual(
+        refused("There is no agent program with that id. List them with rim_list_worker_programs."),
+      );
+    });
+
+    it("refuses a worker without a name or a task, or with too long a one", async () => {
+      const use = fakes();
+      const sentence = refused("Give the worker a name and a task.");
+      for (const input of [
+        { ...TASK, name: "   " },
+        { ...TASK, task: "" },
+        { ...TASK, name: "n".repeat(81) },
+        { ...TASK, task: "t".repeat(20_001) },
+      ]) {
+        expect(await startWorker(LEAD, input, use.deps)).toEqual(sentence);
+      }
+      expect(use.made).not.toHaveBeenCalled();
+    });
+
+    it("refuses a model the program does not offer", async () => {
+      const use = fakes();
+      expect(await startWorker(LEAD, { ...TASK, model: "gpt-5" }, use.deps)).toEqual(
+        refused("That program doesn't offer that model."),
+      );
+      expect(
+        await startWorker(LEAD, { ...TASK, program: GEMINI.id, model: "x" }, use.deps),
+      ).toEqual(refused("That program doesn't offer that model."));
+    });
+
+    it("starts within the allowance without asking, in a new worktree, and sends the task as the lead's", async () => {
+      const use = fakes();
+      const result = await startedWorker({ ...TASK, name: "  Fix build ", model: "sonnet" }, use);
+      expect(use.confirm).not.toHaveBeenCalled();
+      expect(use.made).toHaveBeenCalledWith(
+        "/home/a/relay",
+        expect.stringMatching(/^fix-build-[a-z0-9]{6}$/u),
+      );
+      expect(use.start).toHaveBeenCalledWith(CLAUDE, FOLDER.folder, "relay", "Fix build", {
+        team: workerTeam(),
+        model: { configId: "model", value: "sonnet" },
+      });
+      expect(use.session.prompt).toHaveBeenCalledWith(
+        "Make the build pass.",
+        undefined,
+        "Claude Code lead in Relay",
+      );
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          id: "w-new",
+          name: "Fix build",
+          program: "Claude Code",
+          programId: "p-claude",
+          model: "sonnet",
+          status: "working",
+          folder: FOLDER.folder,
+          branch: FOLDER.branch,
+          lastActivityAt: null,
+        },
+      });
+    });
+
+    it("takes the allowance's first model when none is given, else the program's default", async () => {
+      const codex = fakes();
+      await startedWorker({ ...TASK, program: CODEX.id }, codex);
+      expect(codex.start.mock.calls[0][4]).toMatchObject({
+        model: { configId: null, value: "gpt-5" },
+      });
+      await stopAllAgentSessions();
+      const claude = fakes();
+      const result = await startedWorker(TASK, claude);
+      expect(claude.start.mock.calls[0][4]).toMatchObject({ model: null });
+      expect(result.ok && result.value.model).toBeNull();
+    });
+
+    describe("outside the allowance", () => {
+      it("asks the person for another program, and refuses when nobody can answer", async () => {
+        const use = fakes();
+        const result = await startWorker(LEAD, { ...TASK, program: GEMINI.id }, use.deps);
+        expect(use.confirm).toHaveBeenCalledWith({
+          projectId: "relay",
+          leadName: "Claude Code lead in Relay",
+          programName: "Gemini",
+          model: null,
+          task: "Make the build pass.",
+          name: "Fix build",
+          branch: expect.stringMatching(/^rim\/fix-build-[a-z0-9]+$/),
+        });
+        expect(result).toEqual(
+          refused(
+            "That start is outside this project's allowance. Ask the person to allow it in the project's settings.",
+          ),
+        );
+        expect(use.made).not.toHaveBeenCalled();
+      });
+
+      it("asks for a model the allowance does not list", async () => {
+        const use = fakes();
+        await startWorker(LEAD, { ...TASK, program: CODEX.id, model: "o4" }, use.deps);
+        expect(use.confirm).toHaveBeenCalledWith(expect.objectContaining({ model: "o4" }));
+      });
+
+      it("asks once the lead's live workers reach the limit, and counts only those", async () => {
+        put("w1", new FakeSession("working"), workerTeam());
+        put("w-other", new FakeSession("working"), workerTeam(OTHER_LEAD));
+        put("w-ended", new FakeSession("failed"), workerTeam());
+        const within = fakes();
+        await startedWorker(TASK, within);
+        expect(within.confirm).not.toHaveBeenCalled();
+        const over = fakes();
+        expect(await startWorker(LEAD, TASK, over.deps)).toMatchObject({ ok: false });
+        expect(over.confirm).toHaveBeenCalledTimes(1);
+      });
+
+      it("says when the person did not answer, or said no", async () => {
+        expect(
+          await startWorker(LEAD, { ...TASK, program: GEMINI.id }, fakes("expired").deps),
+        ).toEqual(refused("The person didn't answer in time."));
+        expect(
+          await startWorker(LEAD, { ...TASK, program: GEMINI.id }, fakes("discarded").deps),
+        ).toEqual(refused("The person said no."));
+      });
+
+      it("starts once the person approves", async () => {
+        const use = fakes("approved");
+        const result = await startedWorker({ ...TASK, program: GEMINI.id }, use);
+        expect(result).toMatchObject({ ok: true, value: { program: "Gemini" } });
+        const asked = use.confirm.mock.calls[0][0].branch;
+        expect(asked).toBe(`rim/${use.made.mock.calls[0][1]}`);
+      });
+
+      it("asks nothing by default, and refuses", async () => {
+        const { confirm: _confirm, ...deps } = fakes().deps;
+        expect(await startWorker(LEAD, { ...TASK, program: GEMINI.id }, deps)).toEqual(
+          refused(
+            "That start is outside this project's allowance. Ask the person to allow it in the project's settings.",
+          ),
+        );
+      });
+    });
+
+    it("says why the folder could not be made", async () => {
+      const use = fakes();
+      use.made.mockRejectedValueOnce(new Error("The project's folder isn't a git repository."));
+      expect(await startWorker(LEAD, TASK, use.deps)).toEqual(
+        refused("The project's folder isn't a git repository."),
+      );
+      expect(use.start).not.toHaveBeenCalled();
+    });
+
+    it("refuses with the session's error when its program fails, and a sentence when it ends", async () => {
+      const failing = fakes();
+      const pending = startWorker(LEAD, TASK, failing.deps);
+      await vi.waitFor(() => expect(failing.start).toHaveBeenCalled());
+      failing.session.set({ status: "failed", error: "The agent could not be started." });
+      expect(await pending).toEqual(refused("The agent could not be started."));
+      expect(failing.session.prompt).not.toHaveBeenCalled();
+      expect(failing.session.listeners.size).toBe(0);
+
+      await stopAllAgentSessions();
+      const ending = fakes();
+      const ended = startWorker(LEAD, TASK, ending.deps);
+      await vi.waitFor(() => expect(ending.start).toHaveBeenCalled());
+      ending.session.set({ status: "ended" });
+      expect(await ended).toEqual(refused("The worker's program didn't start."));
+    });
+
+    it("refuses when the program takes too long to start", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const use = fakes();
+      const pending = startWorker(LEAD, TASK, use.deps);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(use.start).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(WORKER_START_TIMEOUT_MS - 1);
+      expect(use.session.listeners.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toEqual(refused("The worker's program took too long to start."));
+      expect(use.session.listeners.size).toBe(0);
+      expect(use.session.prompt).not.toHaveBeenCalled();
+      expect(use.stop).toHaveBeenCalledWith("w-new");
+    });
+
+    it("runs a real worker session that reads with the project's identity and shows the lead's prompt", async () => {
+      agent.reset();
+      agent
+        .on("initialize", () => helloAnswer())
+        .on("session/new", () => ({ sessionId: "sess_1" }))
+        .on("session/prompt", () => ({ stopReason: "end_turn" }))
+        .on("session/cancel", () => undefined);
+      setAgentSessionDepsForTests({
+        bridgeStatus: () =>
+          Promise.resolve({ enabled: true, listening: true, error: null, port: 47821 }),
+      });
+      try {
+        const made = vi.fn(() => Promise.resolve(FOLDER));
+        const result = await startWorker(LEAD, TASK, { makeWorkerFolder: made });
+        expect(result.ok).toBe(true);
+        const key = result.ok ? result.value.id : "";
+        await vi.waitFor(() =>
+          expect(agentSessionOf(key)?.transcript[0]).toMatchObject({
+            kind: "user",
+            text: "Make the build pass.",
+            fromLead: "Claude Code lead in Relay",
+          }),
+        );
+        expect(agent.requests("session/new")[0].params).toMatchObject({ cwd: FOLDER.folder });
+        const identity = useProjectsStore.getState().projects[0].local.identities[CLAUDE.id];
+        expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.agentId);
+        await vi.waitFor(() =>
+          expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+            key,
+            customTitle: "Fix build",
+            team: workerTeam(),
+          }),
+        );
+      } finally {
+        setAgentSessionDepsForTests({});
+      }
+    });
+  });
+
+  describe("listing workers", () => {
+    it("lists the lead's workers, running or not, the newest activity first", () => {
+      recentWorker("old", "2026-12-10T08:00:00.000Z");
+      recentWorker("newer", "2026-12-10T09:00:00.000Z");
+      recentWorker("theirs", "2026-12-10T10:00:00.000Z", { team: workerTeam(OTHER_LEAD) });
+      recentWorker("lead", "2026-12-10T10:00:00.000Z", { team: { role: "lead" } });
+      put("fresh", new FakeSession("starting"), workerTeam());
+      put("person", new FakeSession("ready"), null);
+      const result = listWorkers(LEAD);
+      expect(result.ok && result.value.map((worker) => worker.id)).toEqual([
+        "fresh",
+        "newer",
+        "old",
+      ]);
+      expect(result.ok && result.value[1]).toEqual({
+        id: "newer",
+        name: "Worker newer",
+        program: "Codex",
+        programId: "p-codex",
+        model: null,
+        status: "not_running",
+        folder: "/home/a/relay-workers/newer",
+        branch: "rim/newer",
+        lastActivityAt: "2026-12-10T09:00:00.000Z",
+      });
+      expect(result.ok && result.value[0]).toMatchObject({
+        status: "starting",
+        branch: FOLDER.branch,
+        folder: FOLDER.folder,
+      });
+    });
+
+    it("tells a waiting worker as waiting for the person", () => {
+      put("w1", new FakeSession("waiting"), workerTeam());
+      expect(listWorkers(LEAD)).toMatchObject({
+        ok: true,
+        value: [{ id: "w1", status: "waiting_for_person" }],
+      });
+    });
+  });
+
+  describe("reading a worker", () => {
+    const TRANSCRIPT: TranscriptItem[] = [
+      { kind: "user", id: "i0", text: "Fix the build.", fromLead: "Claude Code lead in Relay" },
+      { kind: "thought", id: "i1", messageId: null, content: [{ type: "text", text: "hmm" }] },
+      {
+        kind: "agent_message",
+        id: "i2",
+        messageId: null,
+        content: [
+          { type: "text", text: "Looking." },
+          { type: "image", mimeType: "image/png", uri: null },
+          { type: "text", text: "Found it." },
+        ],
+      },
+      {
+        kind: "tool_call",
+        id: "i3",
+        call: {
+          toolCallId: "c1",
+          title: "Run npm test",
+          kind: "execute",
+          status: "completed",
+          content: [],
+          locations: [],
+        },
+      },
+      {
+        kind: "plan",
+        id: "i4",
+        entries: [
+          { content: "Fix the import", priority: "high", status: "completed" },
+          { content: "Run the tests", priority: "medium", status: "in_progress" },
+        ],
+      },
+      { kind: "notice", id: "i5", tone: "info", text: "The agent stopped: it hit its limit." },
+      { kind: "user", id: "i6", text: "Also update the docs." },
+    ];
+
+    it("refuses a worker that is not the lead's", () => {
+      put("w1", new FakeSession("ready", TRANSCRIPT), workerTeam(OTHER_LEAD));
+      put("mine-person", new FakeSession("ready", TRANSCRIPT), null);
+      for (const id of ["w1", "mine-person", "missing"]) {
+        expect(readWorker(LEAD, id)).toEqual(refused("That worker isn't one of yours."));
+      }
+    });
+
+    it("reads nothing of a worker that is not in memory", () => {
+      recentWorker("gone", "2026-12-10T08:00:00.000Z");
+      expect(readWorker(LEAD, "gone")).toEqual({
+        ok: true,
+        value: { items: [], next: 0, more: false, status: "not_running" },
+      });
+    });
+
+    it("reads its prompts, messages, tool calls, plan and notices, without its thoughts", () => {
+      put("w1", new FakeSession("ready", TRANSCRIPT), workerTeam());
+      expect(readWorker(LEAD, "w1")).toEqual({
+        ok: true,
+        value: {
+          items: [
+            { at: 0, kind: "prompt", text: "From the lead: Fix the build." },
+            { at: 2, kind: "message", text: "Looking.\nFound it." },
+            { at: 3, kind: "tool", text: "Run npm test (completed)" },
+            {
+              at: 4,
+              kind: "plan",
+              text: "- [completed] Fix the import\n- [in_progress] Run the tests",
+            },
+            { at: 5, kind: "notice", text: "The agent stopped: it hit its limit." },
+            { at: 6, kind: "prompt", text: "From the person: Also update the docs." },
+          ],
+          next: 7,
+          more: false,
+          status: "ready",
+        },
+      });
+    });
+
+    it("reads from a cursor", () => {
+      put("w1", new FakeSession("working", TRANSCRIPT), workerTeam());
+      expect(readWorker(LEAD, "w1", 5)).toEqual({
+        ok: true,
+        value: {
+          items: [
+            { at: 5, kind: "notice", text: "The agent stopped: it hit its limit." },
+            { at: 6, kind: "prompt", text: "From the person: Also update the docs." },
+          ],
+          next: 7,
+          more: false,
+          status: "working",
+        },
+      });
+      expect(readWorker(LEAD, "w1", 7)).toMatchObject({ value: { items: [], next: 7 } });
+      expect(readWorker(LEAD, "w1", 99)).toMatchObject({ value: { items: [], next: 7 } });
+      expect(readWorker(LEAD, "w1", -3)).toMatchObject({ value: { next: 7 } });
+    });
+
+    it("stops before the text passes the budget, giving at least one entry", () => {
+      const notice = (index: number, length: number): TranscriptItem => ({
+        kind: "notice",
+        id: `n${index}`,
+        tone: "info",
+        text: "x".repeat(length),
+      });
+      const half = WORKER_READ_BUDGET / 2;
+      put(
+        "w1",
+        new FakeSession("ready", [
+          notice(0, half),
+          notice(1, half),
+          notice(2, 1),
+          notice(3, WORKER_READ_BUDGET + 10),
+          notice(4, 1),
+        ]),
+        workerTeam(),
+      );
+      const first = readWorker(LEAD, "w1");
+      expect(first).toMatchObject({ ok: true, value: { next: 2, more: true } });
+      expect(first.ok && first.value.items.map((item) => item.at)).toEqual([0, 1]);
+      const second = readWorker(LEAD, "w1", 2);
+      expect(second.ok && second.value.items.map((item) => item.at)).toEqual([2]);
+      expect(second).toMatchObject({ value: { next: 3, more: true } });
+      const third = readWorker(LEAD, "w1", 3);
+      expect(third.ok && third.value.items.map((item) => item.at)).toEqual([3]);
+      expect(third).toMatchObject({ value: { next: 4, more: true } });
+      expect(readWorker(LEAD, "w1", 4)).toMatchObject({ value: { next: 5, more: false } });
+    });
+  });
+
+  describe("messaging a worker", () => {
+    it("refuses a worker that is not the lead's, or not running", () => {
+      put("theirs", new FakeSession("ready"), workerTeam(OTHER_LEAD));
+      expect(messageWorker(LEAD, "theirs", "Hi")).toEqual(
+        refused("That worker isn't one of yours."),
+      );
+      recentWorker("gone", "2026-12-10T08:00:00.000Z");
+      expect(messageWorker(LEAD, "gone", "Hi")).toEqual(refused("That worker isn't running."));
+      put("ended", new FakeSession("ended"), workerTeam());
+      expect(messageWorker(LEAD, "ended", "Hi")).toEqual(refused("That worker isn't running."));
+    });
+
+    it("refuses while the worker is busy", () => {
+      for (const status of ["starting", "working", "waiting"] as const) {
+        put("w1", new FakeSession(status), workerTeam());
+        expect(messageWorker(LEAD, "w1", "Hi")).toEqual(
+          refused("The worker is busy. Wait for it with rim_wait_for_workers, then send."),
+        );
+      }
+    });
+
+    it("refuses an empty or too long message", () => {
+      put("w1", new FakeSession("ready"), workerTeam());
+      for (const text of ["  ", "m".repeat(20_001)]) {
+        expect(messageWorker(LEAD, "w1", text)).toEqual(refused("Give the worker a message."));
+      }
+    });
+
+    it("sends the message as the lead's, without waiting for the turn", () => {
+      const session = put("w1", new FakeSession("ready"), workerTeam());
+      session.prompt.mockReturnValueOnce(new Promise(() => {}));
+      expect(messageWorker(LEAD, "w1", "  Now the docs.  ")).toEqual({ ok: true, value: "sent" });
+      expect(session.prompt).toHaveBeenCalledWith(
+        "Now the docs.",
+        undefined,
+        "Claude Code lead in Relay",
+      );
+    });
+  });
+
+  describe("waiting for workers", () => {
+    it("refuses a worker that is not the lead's", async () => {
+      put("mine", new FakeSession("working"), workerTeam());
+      put("theirs", new FakeSession("working"), workerTeam(OTHER_LEAD));
+      expect(await waitForWorkers(LEAD, ["mine", "theirs"])).toEqual(
+        refused("That worker isn't one of yours."),
+      );
+    });
+
+    it("answers at once when none of them is busy", async () => {
+      put("ready", new FakeSession("ready"), workerTeam());
+      put("waiting", new FakeSession("waiting"), workerTeam());
+      expect(await waitForWorkers(LEAD, undefined)).toEqual({ ok: true, value: [] });
+      const result = await waitForWorkers(LEAD, ["ready", "waiting"]);
+      expect(result.ok && result.value.map((worker) => worker.status)).toEqual([
+        "ready",
+        "waiting_for_person",
+      ]);
+    });
+
+    it("answers when one of the lead's busy workers stops working", async () => {
+      const first = put("w1", new FakeSession("working"), workerTeam());
+      const second = put("w2", new FakeSession("starting"), workerTeam());
+      put("idle", new FakeSession("ready"), workerTeam());
+      let done = false;
+      const pending = waitForWorkers(LEAD, undefined).then((result) => {
+        done = true;
+        return result;
+      });
+      await Promise.resolve();
+      first.set({ transcript: [{ kind: "notice", id: "n", tone: "info", text: "Still going." }] });
+      await Promise.resolve();
+      expect(done).toBe(false);
+      second.set({ status: "ready" });
+      const result = await pending;
+      expect(result.ok && result.value.map((worker) => [worker.id, worker.status])).toEqual([
+        ["w1", "working"],
+        ["w2", "ready"],
+      ]);
+      expect(first.listeners.size).toBe(0);
+      expect(second.listeners.size).toBe(0);
+    });
+
+    it("answers at the timeout, which is at most 50 seconds", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const session = put("w1", new FakeSession("working"), workerTeam());
+      let done = false;
+      const pending = waitForWorkers(LEAD, ["w1"], 600).then((result) => {
+        done = true;
+        return result;
+      });
+      await vi.advanceTimersByTimeAsync(49_999);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toMatchObject({ ok: true, value: [{ id: "w1", status: "working" }] });
+      expect(session.listeners.size).toBe(0);
+    });
+
+    it("waits 45 seconds by default and at least one", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      put("w1", new FakeSession("working"), workerTeam());
+      let done = false;
+      void waitForWorkers(LEAD, ["w1"]).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(44_999);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+      done = false;
+      void waitForWorkers(LEAD, ["w1"], 0).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(done).toBe(true);
+    });
+  });
+
+  describe("stopping", () => {
+    it("stops one of the lead's workers, and refuses another's", async () => {
+      const { deps, stop } = fakes();
+      put("mine", new FakeSession("working"), workerTeam());
+      put("theirs", new FakeSession("working"), workerTeam(OTHER_LEAD));
+      expect(await stopWorker(LEAD, "theirs", deps)).toEqual(
+        refused("That worker isn't one of yours."),
+      );
+      expect(await stopWorker(LEAD, "mine", deps)).toEqual({ ok: true, value: "stopped" });
+      expect(stop.mock.calls).toEqual([["mine"]]);
+    });
+
+    it("stops the project's live lead and workers, and nothing else", async () => {
+      const { deps, stop } = fakes();
+      put("lead", new FakeSession("ready"), { role: "lead" });
+      put("w1", new FakeSession("working"), workerTeam());
+      put("w2", new FakeSession("waiting"), workerTeam(OTHER_LEAD));
+      put("ended", new FakeSession("ended"), workerTeam());
+      put("person", new FakeSession("ready"), null);
+      put("other-project", new FakeSession("ready"), { role: "lead" }, "site");
+      await stopTeam("relay", deps);
+      expect(stop.mock.calls.map(([key]) => key).sort()).toEqual(["lead", "w1", "w2"]);
+    });
+
+    it("stops the team when its settings turn it off, and only then", async () => {
+      const { deps, stop } = fakes();
+      put("lead", new FakeSession("ready"), { role: "lead" });
+      await applyTeamSettings("relay", { ...TEAM, maxWorkers: 9 }, deps);
+      expect(stop).not.toHaveBeenCalled();
+      expect(useProjectsStore.getState().projects[0].local.team.maxWorkers).toBe(5);
+      await applyTeamSettings("relay", { ...TEAM, on: false }, deps);
+      expect(stop.mock.calls).toEqual([["lead"]]);
+      await applyTeamSettings("relay", { ...TEAM, on: false }, deps);
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
+  });
+});
