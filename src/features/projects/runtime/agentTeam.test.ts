@@ -40,7 +40,7 @@ import type { ProjectTeam } from "../state/projectTeam";
 import { useProjectsStore } from "../state/useProjectsStore";
 import {
   WORKER_READ_BUDGET,
-  WORKER_START_TIMEOUT_MS,
+  WORKER_START_BUDGET_MS,
   applyTeamSettings,
   listWorkers,
   messageWorker,
@@ -563,19 +563,55 @@ describe("agent teams", () => {
       expect(await ended).toEqual(refused("The worker's program didn't start."));
     });
 
-    it("refuses when the program takes too long to start", async () => {
+    it("answers a worker still starting when the time is up, and sends its task once it is ready", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const use = fakes();
-      const pending = startWorker(LEAD, TASK, use.deps);
+      const pending = startWorker(LEAD, TASK, { ...use.deps, now: () => 0 });
       await vi.advanceTimersByTimeAsync(0);
       expect(use.start).toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(WORKER_START_TIMEOUT_MS - 1);
+      await vi.advanceTimersByTimeAsync(WORKER_START_BUDGET_MS - 1);
       expect(use.session.listeners.size).toBe(1);
       await vi.advanceTimersByTimeAsync(1);
-      expect(await pending).toEqual(refused("The worker's program took too long to start."));
-      expect(use.session.listeners.size).toBe(0);
+      expect(await pending).toMatchObject({ ok: true, value: { id: "w-new", status: "starting" } });
       expect(use.session.prompt).not.toHaveBeenCalled();
-      expect(use.stop).toHaveBeenCalledWith("w-new");
+      expect(use.stop).not.toHaveBeenCalled();
+      use.session.set({ status: "ready" });
+      expect(use.session.prompt).toHaveBeenCalledWith(
+        "Make the build pass.",
+        undefined,
+        "Claude Code lead in Relay",
+      );
+      expect(use.session.listeners.size).toBe(0);
+    });
+
+    it("waits for the program only as long as the call has left", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const use = fakes("approved");
+      let clock = 0;
+      use.confirm.mockImplementation(() => {
+        clock = WORKER_START_BUDGET_MS - 5_000;
+        return Promise.resolve("approved");
+      });
+      const pending = startWorker(
+        LEAD,
+        { ...TASK, program: GEMINI.id },
+        { ...use.deps, now: () => clock },
+      );
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(use.start).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toMatchObject({ ok: true, value: { status: "starting" } });
+    });
+
+    it("sends no task to a worker that fails after the time is up", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const use = fakes();
+      const pending = startWorker(LEAD, TASK, { ...use.deps, now: () => 0 });
+      await vi.advanceTimersByTimeAsync(WORKER_START_BUDGET_MS);
+      expect(await pending).toMatchObject({ ok: true });
+      use.session.set({ status: "failed", error: "No." });
+      expect(use.session.prompt).not.toHaveBeenCalled();
+      expect(use.session.listeners.size).toBe(0);
     });
 
     it("runs a real worker session that reads with the project's identity and shows the lead's prompt", async () => {
