@@ -13,8 +13,12 @@ import { deleteProject } from "../runtime/projectIdentity";
 import { ProjectAgentsSection } from "./ProjectAgentsSection";
 import { ProjectForm } from "./ProjectForm";
 import { ProjectNameButton } from "./ProjectNameButton";
+import { ProjectTeamsSection } from "./ProjectTeamsSection";
 
-/** Changes or deletes a project; without the agent, as on the web, it has no agents section. */
+/**
+ * Changes or deletes a project; without the agent, as on the web, it has no agents or agent teams
+ * section.
+ */
 export function ProjectSettings({ project }: { project: Project }) {
   const [confirming, setConfirming] = useState(false);
   const desktop = agentAvailable();
@@ -48,6 +52,7 @@ export function ProjectSettings({ project }: { project: Project }) {
             }}
           />
           {desktop && <ProjectAgentsSection project={project} />}
+          {desktop && <ProjectTeamsSection project={project} />}
           <div className="border-t border-rim-line pt-6">
             <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
               Delete project…
