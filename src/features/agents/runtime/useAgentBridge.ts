@@ -9,6 +9,7 @@ import { toast } from "../../../shared/toast";
 import { rejectOutsideAgentConfirmation } from "../../agent/state/confirmationModalStore";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { desktopShowWindow } from "../../desktop-shell/api/desktopShell";
+import { startWorker } from "../../projects/runtime/agentTeam";
 import { BUILD_VERSION } from "../../updater/api/updaterApi";
 import {
   AGENT_BRIDGE_REQUEST_EVENT,
@@ -26,8 +27,9 @@ import { appAgentPlugins } from "./appAgentPlugins";
 import { appAgentReads } from "./appAgentReads";
 import { handleBridgeRequest } from "./bridgeHandler";
 import { showInvisibleCharacters } from "./invisibleCharacters";
-import { defaultLeadTeam } from "./leadTools";
+import { defaultLeadTeam, type LeadTeam } from "./leadTools";
 import { createPairing } from "./pairing";
+import { confirmWorkerStart } from "./workerStartConfirm";
 
 /** Whether the bridge is still listening. A status that cannot be read counts as not. */
 async function stillListening(): Promise<boolean> {
@@ -45,6 +47,13 @@ async function warnIfNotSaved(): Promise<void> {
   if (storageFailed("account")) {
     toast.error("Connected, but RIM couldn't save this connection. It ends when RIM restarts.");
   }
+}
+
+/** The lead's team tools the bridge answers with: a start outside the allowance asks the person. */
+export function bridgeLeadTeam(): LeadTeam {
+  return defaultLeadTeam({
+    startWorker: (lead, input) => startWorker(lead, input, { confirm: confirmWorkerStart }),
+  });
 }
 
 /**
@@ -117,7 +126,7 @@ export function useAgentBridge(): void {
           changes: appAgentChanges,
           plugins: appAgentPlugins,
           commands: appAgentCommands,
-          team: defaultLeadTeam(),
+          team: bridgeLeadTeam(),
           version: BUILD_VERSION,
         },
       });
