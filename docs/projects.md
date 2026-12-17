@@ -253,6 +253,15 @@ branches stay, so their work is not lost. Only you answer what a worker asks for
 lead only sees that the worker is waiting for you. You can send a worker a prompt of your own, or
 stop it, at any time.
 
+**On the project's page**, **Agent teams** lists each team with its lead and workers: what each
+is doing, its program, model and branch, and **Answer** when one waits for you. Each team folds to
+one line, and this device keeps it folded or open. A team's line also shows its workers running
+against its limit, its report channel and the context its sessions use. A worker's page names its
+team, its lead, its branch and its folder, and shows which prompts came from the lead, with what
+RIM added to them in a block of its own. A start outside the team's allowance asks you in the same
+dialog as an agent's message, showing the team, program, model, branch and the whole task; it
+expires after 60 seconds.
+
 **Stop a team** to stop its lead and workers at once. **Stop an agent team…**
 (`agents.stop_team`) on a team's lead or worker session stops that team, and on a project's page
 stops the one team that is running there, after a confirmation. Turning agent teams off stops every

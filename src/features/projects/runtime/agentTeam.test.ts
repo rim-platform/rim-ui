@@ -13,6 +13,7 @@ vi.mock("../../notifications/runtime/desktopNotification", () => ({
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import type {
   AgentSession,
+  AgentSessionSnapshot,
   AgentSessionStatus,
   TranscriptItem,
 } from "../../agents/acp/agentSession";
@@ -46,6 +47,7 @@ import {
   applyTeamSettings,
   listWorkers,
   messageWorker,
+  projectTeamViews,
   readWorker,
   startLeadSession,
   startWorker,
@@ -175,6 +177,9 @@ interface FakeSnapshot {
   name: string;
   cwd: string | null;
   title: string | null;
+  configOptions: AgentSessionSnapshot["configOptions"];
+  models: AgentSessionSnapshot["models"];
+  usage: AgentSessionSnapshot["usage"];
 }
 
 /** A session that only holds a snapshot, which the test changes. */
@@ -199,6 +204,9 @@ class FakeSession {
       name: CLAUDE.name,
       cwd: FOLDER.folder,
       title: null,
+      configOptions: [],
+      models: null,
+      usage: null,
     };
   }
 
@@ -639,6 +647,14 @@ describe("agent teams", () => {
         const over = fakes();
         expect(await startWorker(LEAD, TASK, over.deps)).toMatchObject({ ok: false });
         expect(over.confirm).toHaveBeenCalledTimes(1);
+      });
+
+      it("says when the person is answering another request", async () => {
+        const use = fakes("busy");
+        expect(await startWorker(LEAD, { ...TASK, program: GEMINI.id }, use.deps)).toEqual(
+          refused("The person is answering another request. Try again in a moment."),
+        );
+        expect(use.made).not.toHaveBeenCalled();
       });
 
       it("says when the person did not answer, or said no", async () => {
@@ -1419,6 +1435,111 @@ describe("agent teams", () => {
       expect(stop.mock.calls.map(([key]) => key).sort()).toEqual(["lead", "ops-lead"]);
       await applyTeamSettings("relay", { ...TEAMS, on: false }, deps);
       expect(stop).toHaveBeenCalledTimes(2);
+    });
+  });
+  describe("the project page's view of the teams", () => {
+    /** A recent entry of a lead of `teamId` in the project. */
+    function recentLead(key: string, teamId: string, lastActivityAt: string, title = "Plan") {
+      useAgentSessionsStore.getState().upsert({
+        key,
+        profileId: CLAUDE.id,
+        agentName: "Claude Code",
+        cwd: "/home/a/relay",
+        acpSessionId: `acp-${key}`,
+        title,
+        customTitle: null,
+        startedAt: lastActivityAt,
+        lastActivityAt,
+        canReopen: true,
+        projectId: "relay",
+        team: { role: "lead", teamId },
+      });
+    }
+
+    it("gives one view per team in the person's order, and none for a project that is gone", () => {
+      expect(projectTeamViews("relay").map((view) => view.team.name)).toEqual([
+        "Frontend",
+        "DevOps",
+      ]);
+      expect(projectTeamViews("gone")).toEqual([]);
+    });
+
+    it("takes the live lead in memory before a recent one", () => {
+      recentLead("old-lead", "t-front", "2026-12-10T11:00:00.000Z", "Earlier plan");
+      const lead = new FakeSession("working");
+      lead.set({ title: "Ship the release" });
+      put("lead", lead, FRONT_LEAD);
+      const [front, ops] = projectTeamViews("relay");
+      expect(front.lead).toEqual({
+        key: "lead",
+        name: "Ship the release",
+        program: "Claude Code",
+        model: null,
+        status: "working",
+        branch: null,
+        contextUsed: null,
+      });
+      expect(ops.lead).toBeNull();
+    });
+
+    it("takes the team's latest recent lead, not running, when none is in memory", () => {
+      recentLead("older", "t-front", "2026-12-10T09:00:00.000Z", "Older");
+      recentLead("newer", "t-front", "2026-12-10T11:00:00.000Z", "Newer");
+      recentLead("ops", "t-ops", "2026-12-10T12:00:00.000Z", "Ops plan");
+      const [front, ops] = projectTeamViews("relay");
+      expect(front.lead).toMatchObject({ key: "newer", name: "Newer", status: "not_running" });
+      expect(ops.lead).toMatchObject({ key: "ops", program: "Claude Code" });
+    });
+
+    it("lists the team's workers in memory only, the newest activity first", async () => {
+      const use = fakes("refused", "started");
+      await startedWorker(TASK, use);
+      put("no-time", new FakeSession("working"), workerTeam(LEAD, "rim/no-time"));
+      put("ops-worker", new FakeSession("working"), workerTeam(OTHER_LEAD));
+      put("elsewhere", new FakeSession("working"), workerTeam(), "site");
+      const [front, ops] = projectTeamViews("relay");
+      expect(front.workers.map((worker) => worker.key)).toEqual(["no-time", "started"]);
+      expect(front.workers[1]).toMatchObject({
+        name: "Fix build",
+        program: "Claude Code",
+        branch: FOLDER.branch,
+      });
+      expect(ops.workers.map((worker) => worker.key)).toEqual(["ops-worker"]);
+    });
+
+    it("counts the running workers and lists the members waiting, lead first", () => {
+      put("lead", new FakeSession("waiting"), FRONT_LEAD);
+      put("w-wait", new FakeSession("waiting"), workerTeam());
+      put("w-ready", new FakeSession("ready"), workerTeam());
+      put("w-ended", new FakeSession("ended"), workerTeam());
+      const [front] = projectTeamViews("relay");
+      expect(front.runningWorkers).toBe(2);
+      expect(front.waiting.map((member) => member.key)).toEqual(["lead", "w-wait"]);
+      expect(front.waiting[0].status).toBe("waiting_for_person");
+    });
+
+    it("gives each member's context use and the model its session is set to", () => {
+      const lead = new FakeSession("ready");
+      lead.set({
+        usage: { used: 41_200, size: 200_000, cost: null },
+        configOptions: [
+          {
+            id: "model",
+            name: "Model",
+            description: null,
+            category: "model",
+            currentValue: "sonnet",
+            groups: [
+              { name: null, choices: [{ value: "sonnet", name: "Sonnet", description: null }] },
+            ],
+          },
+        ],
+      });
+      put("lead", lead, FRONT_LEAD);
+      put("w1", new FakeSession("working"), workerTeam());
+      const [front] = projectTeamViews("relay");
+      expect(front.lead).toMatchObject({ contextUsed: 41_200, model: "Sonnet" });
+      expect(front.workers[0]).toMatchObject({ contextUsed: null, model: null });
     });
   });
 });

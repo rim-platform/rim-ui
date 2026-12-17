@@ -27,6 +27,8 @@ export interface AgentSessionRow {
   lastActivityAt: string | null;
   /** Whether it finished a turn or started waiting since the person last had its page open. */
   unseen: boolean;
+  /** The id of the project's team its recent entry says it leads, or `null`. */
+  leadOf: string | null;
 }
 
 /** A short list of agent sessions, and how many wait for the person. */
@@ -80,6 +82,7 @@ export function useAgentSessionRows(
         contextShare: shares[key] ?? null,
         lastActivityAt: entry?.lastActivityAt ?? null,
         unseen: unseen[key] === true,
+        leadOf: entry?.team?.role === "lead" ? entry.team.teamId : null,
       };
     });
     for (const entry of recent) {
@@ -92,6 +95,7 @@ export function useAgentSessionRows(
         contextShare: null,
         lastActivityAt: entry.lastActivityAt,
         unseen: unseen[entry.key] === true,
+        leadOf: entry.team?.role === "lead" ? entry.team.teamId : null,
       });
     }
     const waiting = running.filter((key) => statuses[key] === "waiting").length;

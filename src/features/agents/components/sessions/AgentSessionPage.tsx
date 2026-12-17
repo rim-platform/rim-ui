@@ -8,7 +8,9 @@ import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
 import { ConfirmActionDialog } from "../../../conversations/components/ConfirmActionDialog";
 import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
+import { useProjectTeamViews } from "../../../projects/hooks/useProjectTeamViews";
 import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import {
@@ -22,6 +24,7 @@ import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import {
   dismissAgentSession,
+  endedWithLead,
   endRenameAgentSession,
   isLiveStatus,
   markAgentSessionSeen,
@@ -35,6 +38,7 @@ import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
   type RecentAgentSession,
+  type SessionTeam,
 } from "../../state/useAgentSessionsStore";
 import { removeAbout, setAbout, useAskAgentStore } from "../../state/useAskAgentStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
@@ -53,12 +57,13 @@ import {
   agentCannotSentence,
   bridgeOffSentence,
   cannotReadRimSentence,
+  openAgentSession,
   openAgentsSettings,
   PROFILE_GONE,
   sandboxSentence,
   UNTITLED_SESSION,
 } from "./sessionText";
-import { useSessionProject } from "./useSessionProject";
+import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useSessionSnapshot } from "./useSessionSnapshot";
 
 /** How close to the bottom, in pixels, still counts as following the transcript. */
@@ -67,6 +72,34 @@ const FOLLOW_SLACK = 40;
 /** Goes up to the agent sessions list, back through the history when the list came just before. */
 function backToList(): void {
   goUpTo({ kind: "agent-sessions" });
+}
+
+/** A session's place in its project's agent team, with the team's name. */
+interface SessionTeamPlace {
+  place: SessionTeam;
+  /** The team's name, or `null` when the team is gone. */
+  teamName: string | null;
+}
+
+/**
+ * The team place of the session with `key`, the one in memory first, then its recent entry, with
+ * the team's name from its project.
+ *
+ * @returns The place, or `null` when the session has none.
+ */
+function useSessionTeam(key: string): SessionTeamPlace | null {
+  const running = useRunningAgentSessionsStore((s) => s.teams[key]);
+  const stored = useAgentSessionsStore((s) => s.recent.find((item) => item.key === key)?.team);
+  const project = useSessionProject(key);
+  const place = running ?? stored ?? null;
+  const teamName = useProjectsStore((s) =>
+    place === null || project === null
+      ? null
+      : (s.projects
+          .find((item) => item.id === project.id)
+          ?.local.teams.teams.find((team) => team.id === place.teamId)?.name ?? null),
+  );
+  return place === null ? null : { place, teamName };
 }
 
 /** One agent session's page, by its key. */
@@ -117,6 +150,8 @@ function SessionBar({
   useRestoreRenameFocus(renaming, renameRef);
   const project = useSessionProject(sessionKey);
   const projectName = project ? showInvisibleCharacters(project.name) : null;
+  const team = useSessionTeam(sessionKey);
+  const leads = team?.place.role === "lead" && team.teamName !== null ? team.teamName : null;
   const openProject = () => {
     if (project) goUpTo({ kind: "project", id: project.id });
   };
@@ -168,6 +203,11 @@ function SessionBar({
           </>
         )}
       </h1>
+      {leads !== null && (
+        <span className="max-w-40 shrink-0 truncate text-xs text-rim-text-muted">
+          {showInvisibleCharacters(leads)} lead
+        </span>
+      )}
       {entry && !renaming && (
         <button
           ref={renameRef}
@@ -235,7 +275,11 @@ function NotRunning({
       <div className="flex h-full flex-col">
         <SessionBar sessionKey={sessionKey} name="Agent session" />
         <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
-          <p className="text-sm text-rim-text-muted">That agent session is no longer here.</p>
+          <p className="text-sm text-rim-text-muted">
+            {endedWithLead(sessionKey)
+              ? "This worker ended with its team's lead."
+              : "That agent session is no longer here."}
+          </p>
           <Button type="button" size="sm" variant="secondary" onClick={backToList}>
             Agent sessions
           </Button>
@@ -289,6 +333,48 @@ function NotRunning({
   );
 }
 
+/**
+ * A worker's team line: its team, its lead, opening the lead's session when it is known, the
+ * lead's program, and the worker's branch and folder.
+ */
+function WorkerTeamLine({
+  project,
+  place,
+  teamName,
+}: {
+  project: SessionProject;
+  place: Extract<SessionTeam, { role: "worker" }>;
+  teamName: string | null;
+}) {
+  const views = useProjectTeamViews(project.id);
+  const lead = views.find((view) => view.team.id === place.teamId)?.lead ?? null;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-1 text-xs text-rim-text-muted">
+      <span>
+        {teamName !== null ? `${showInvisibleCharacters(teamName)} team` : "Its team"}, led by
+      </span>
+      {lead ? (
+        <>
+          <button
+            type="button"
+            onClick={() => openAgentSession(lead.key)}
+            className="rounded text-rim-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+          >
+            {showInvisibleCharacters(lead.name)}
+          </button>
+          <span>({showInvisibleCharacters(lead.program)})</span>
+        </>
+      ) : (
+        <span>{showInvisibleCharacters(place.leadName)}</span>
+      )}
+      <span aria-hidden>·</span>
+      <code className="break-all font-mono text-rim-text">{place.branch}</code>
+      <span aria-hidden>·</span>
+      <code className="break-all font-mono text-rim-text">{place.worktree}</code>
+    </p>
+  );
+}
+
 /** Whether the agent offers settings the header shows. */
 function hasSettings(snapshot: AgentSessionSnapshot): boolean {
   return snapshot.configOptions.length > 0 || snapshot.models !== null || snapshot.modes.length > 0;
@@ -322,6 +408,7 @@ function LiveSession({
         : " Your queued messages are not sent.";
   const canReopen = !live && entry?.canReopen === true && profileThere;
   const project = useSessionProject(sessionKey);
+  const team = useSessionTeam(sessionKey);
   // An open draft that was closed opens again; otherwise the request goes to the agent.
   const wrapUp = () => {
     const current = useWrapUpStore.getState().wrapUps[sessionKey];
@@ -402,6 +489,9 @@ function LiveSession({
       <div className="relative flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="space-y-2 border-b border-rim-line px-4 py-2">
+            {team?.place.role === "worker" && project && (
+              <WorkerTeamLine project={project} place={team.place} teamName={team.teamName} />
+            )}
             {live && hasSettings(snapshot) && (
               <div
                 role="group"
@@ -417,7 +507,12 @@ function LiveSession({
 
           <ToolsBanner state={snapshot.rimTools} agentName={shownName} />
 
-          <Transcript snapshot={snapshot} agentName={name} sessionKey={sessionKey} />
+          <Transcript
+            snapshot={snapshot}
+            agentName={name}
+            sessionKey={sessionKey}
+            teamName={team?.teamName ?? null}
+          />
 
           {live && (
             <RefusalCards
@@ -558,10 +653,12 @@ function Transcript({
   snapshot,
   agentName,
   sessionKey,
+  teamName,
 }: {
   snapshot: AgentSessionSnapshot;
   agentName: string;
   sessionKey: string;
+  teamName: string | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -606,6 +703,7 @@ function Transcript({
             agentName={agentName}
             sessionKey={sessionKey}
             turnStatus={status}
+            teamName={teamName}
           />
           {status === "failed" && error && <StartFailure error={error} stderrTail={stderrTail} />}
           {status === "ended" && <p className="text-xs text-rim-text-muted">Session ended.</p>}

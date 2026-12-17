@@ -3,6 +3,7 @@ import { FolderKanban } from "lucide-react";
 import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
@@ -27,8 +28,8 @@ function ListAction({ label, onClick }: { label: string; onClick: () => void }) 
 }
 
 /**
- * One session: its agent, its project unless the list is a project's own, its status or when it
- * was last active, and its title.
+ * One session: its agent, the team it leads, its project unless the list is a project's own, its
+ * status or when it was last active, and its title.
  */
 function SessionRowButton({
   row,
@@ -42,14 +43,22 @@ function SessionRowButton({
   const sessionProject = useSessionProject(row.key);
   const project =
     showProject && sessionProject ? showInvisibleCharacters(sessionProject.name) : null;
+  const teamName = useProjectsStore((s) => {
+    if (row.leadOf === null || !sessionProject) return null;
+    const team = s.projects
+      .find((item) => item.id === sessionProject.id)
+      ?.local.teams.teams.find((item) => item.id === row.leadOf);
+    return team ? showInvisibleCharacters(team.name) : null;
+  });
   const title = row.title ? showInvisibleCharacters(row.title) : UNTITLED_SESSION;
   const name = showInvisibleCharacters(row.agentName);
+  const role = teamName !== null ? `${teamName} lead` : null;
   const showContext = useAgentSessionDisplayStore((s) => s.showListContext);
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${name}${project !== null ? ` in ${project}` : ""}: ${title}${row.unseen ? ", new" : ""}`}
+      aria-label={`Open ${name}${role !== null ? `, ${role}` : ""}${project !== null ? ` in ${project}` : ""}: ${title}${row.unseen ? ", new" : ""}`}
       className={ROW_CLASS}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -57,6 +66,11 @@ function SessionRowButton({
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-rim-accent" />
         )}
         <span className={cn("min-w-0 truncate", row.unseen && "font-semibold")}>{name}</span>
+        {role !== null && (
+          <span className="min-w-0 max-w-32 shrink truncate text-xs text-rim-text-muted">
+            {role}
+          </span>
+        )}
         {project !== null && (
           <span className="flex min-w-0 max-w-32 shrink items-center gap-1 text-xs text-rim-text-muted">
             <FolderKanban aria-hidden="true" className="h-3 w-3 shrink-0" />

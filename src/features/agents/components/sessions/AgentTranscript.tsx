@@ -68,20 +68,24 @@ const TOOL_STATUS: Record<ToolCallStatus, { label: string; className: string }> 
 };
 
 /**
- * The transcript of a session: the person's prompts and everything the agent showed, runs of
- * actions folded into one line. With a `sessionKey` the folds' open state outlives the page;
- * `turnStatus` lets the last fold say what is running or waited for.
+ * The transcript of a session: the person's and a team lead's prompts and everything the agent
+ * showed, runs of actions folded into one line. With a `sessionKey` the folds' open state outlives
+ * the page; `turnStatus` lets the last fold say what is running or waited for.
+ *
+ * @param teamName - The name of the team the session is in, which a lead's prompts name.
  */
 export function AgentTranscript({
   items,
   agentName,
   sessionKey,
   turnStatus,
+  teamName = null,
 }: {
   items: readonly TranscriptItem[];
   agentName: string;
   sessionKey?: string;
   turnStatus?: AgentSessionStatus;
+  teamName?: string | null;
 }) {
   const rows = useMemo(() => groupTranscript(items), [items]);
   return (
@@ -89,11 +93,12 @@ export function AgentTranscript({
       {rows.map((row, index) => (
         <li key={row.kind === "item" ? row.item.id : row.id}>
           {row.kind === "item" ? (
-            <TranscriptEntry item={row.item} agentName={agentName} />
+            <TranscriptEntry item={row.item} agentName={agentName} teamName={teamName} />
           ) : (
             <ActionGroup
               row={row}
               agentName={agentName}
+              teamName={teamName}
               sessionKey={sessionKey}
               turnStatus={index === rows.length - 1 ? turnStatus : undefined}
             />
@@ -108,11 +113,13 @@ export function AgentTranscript({
 function ActionGroup({
   row,
   agentName,
+  teamName,
   sessionKey,
   turnStatus,
 }: {
   row: Extract<TranscriptRow, { kind: "actions" }>;
   agentName: string;
+  teamName: string | null;
   sessionKey?: string;
   turnStatus?: AgentSessionStatus;
 }) {
@@ -185,7 +192,7 @@ function ActionGroup({
         >
           {row.items.map((item) => (
             <li key={item.id}>
-              <TranscriptEntry item={item} agentName={agentName} />
+              <TranscriptEntry item={item} agentName={agentName} teamName={teamName} />
             </li>
           ))}
         </ol>
@@ -194,9 +201,69 @@ function ActionGroup({
   );
 }
 
-function TranscriptEntry({ item, agentName }: { item: TranscriptItem; agentName: string }) {
+/** Where the part RIM adds to a lead's prompt to a worker starts. */
+const ADDED_BY_RIM = "\n\nFrom RIM, for the ";
+
+/**
+ * A lead's prompt split into the lead's own words and the part RIM added after them, which starts
+ * at the last {@link ADDED_BY_RIM}, so a lead can't pass its own words off as RIM's.
+ *
+ * @returns The lead's words and the added lines after the first, or `null` added lines when RIM
+ *   added nothing.
+ */
+function splitLeadPrompt(text: string): { own: string; added: string | null } {
+  const at = text.lastIndexOf(ADDED_BY_RIM);
+  if (at === -1) return { own: text, added: null };
+  const rest = text.slice(at + 2);
+  const lineEnd = rest.indexOf("\n");
+  return { own: text.slice(0, at), added: lineEnd === -1 ? "" : rest.slice(lineEnd + 1) };
+}
+
+/** A prompt a team's lead sent: its words, then what RIM added for the team, set apart. */
+function LeadPrompt({
+  text,
+  fromLead,
+  teamName,
+}: {
+  text: string;
+  fromLead: string;
+  teamName: string | null;
+}) {
+  const { own, added } = splitLeadPrompt(text);
+  const team = teamName !== null ? showInvisibleCharacters(teamName) : null;
+  return (
+    <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
+      <p className="text-xs font-medium text-rim-text-faint">
+        {team !== null ? `From ${team}'s lead, ` : "From the lead, "}
+        {showInvisibleCharacters(fromLead)}
+      </p>
+      {own !== "" && <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{own}</p>}
+      {added !== null && (
+        <div className="mt-2 border-t border-dashed border-rim-line pt-2">
+          <p className="text-xs font-medium text-rim-text-faint">
+            {team !== null ? `Added by RIM for the ${team} team` : "Added by RIM for the team"}
+          </p>
+          <p className="whitespace-pre-wrap break-words text-xs text-rim-text-muted">{added}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TranscriptEntry({
+  item,
+  agentName,
+  teamName,
+}: {
+  item: TranscriptItem;
+  agentName: string;
+  teamName: string | null;
+}) {
   switch (item.kind) {
     case "user":
+      if (item.fromLead !== undefined) {
+        return <LeadPrompt text={item.text} fromLead={item.fromLead} teamName={teamName} />;
+      }
       return (
         <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
           <p className="text-xs font-medium text-rim-text-faint">You</p>
