@@ -13,14 +13,15 @@ import {
   type PreferredModel,
 } from "../../agents/state/useAgentProgramsStore";
 import {
+  AGENT_TITLE_LENGTH,
   agentSessionOf,
   isLiveStatus,
+  onWorkersForgotten,
   projectOfSession,
-  shownTitle,
+  shortenTitle,
   startAgentSession,
   stopAgentSession,
   teamOfSession,
-  useAgentSessionsStore,
   useRunningAgentSessionsStore,
   type SessionTeam,
 } from "../../agents/state/useAgentSessionsStore";
@@ -40,7 +41,7 @@ export type WorkerStatus =
 export interface WorkerInfo {
   /** The worker's session key. */
   id: string;
-  /** The shown title of its session, else the name it was started with. */
+  /** The agent's title for its session, shortened, else the name it was started with. */
   name: string;
   /** The agent program's name. */
   program: string;
@@ -52,7 +53,10 @@ export interface WorkerInfo {
   /** The worker's folder, a full path. */
   folder: string;
   branch: string;
-  /** When its session last started or ended a turn, waited or ended, ISO 8601, or `null`. */
+  /**
+   * When it started, or its session last started or ended a turn, waited or ended, ISO 8601, or
+   * `null` when unknown.
+   */
   lastActivityAt: string | null;
 }
 
@@ -186,11 +190,35 @@ const RUNNING_STATUSES: ReadonlySet<WorkerStatus> = new Set([
 /** Statuses in which a worker is busy with its start or a turn. */
 const BUSY_STATUSES: ReadonlySet<WorkerStatus> = new Set(["starting", "working"]);
 
-/** The model each worker started in this run of the app was started with, by session key. */
-const startedModels = new Map<string, string | null>();
+/** What RIM remembers of a worker it started, for as long as the worker's session is in memory. */
+interface WorkerMemo {
+  /** The name it was started with. */
+  name: string;
+  /** The model value it was started with, or `null` for the program's default. */
+  model: string | null;
+  /** When it started, or its session's status last changed, ISO 8601. */
+  lastActivityAt: string;
+}
 
-/** The name each worker started in this run of the app was given, by session key. */
-const startedNames = new Map<string, string>();
+/** The workers started in this run of the app, by session key. */
+const workerMemos = new Map<string, WorkerMemo>();
+
+/** Whether {@link workerMemos} drops the memos of forgotten workers yet. */
+let forgettingMemos = false;
+
+/**
+ * Remembers a worker RIM started. The first time, it also starts dropping the memos of the
+ * workers the sessions store forgets; not at module load, since the two modules import each other.
+ */
+function rememberWorker(key: string, memo: WorkerMemo): void {
+  if (!forgettingMemos) {
+    forgettingMemos = true;
+    onWorkersForgotten((keys) => {
+      for (const forgotten of keys) workerMemos.delete(forgotten);
+    });
+  }
+  workerMemos.set(key, memo);
+}
 
 function refuse<T>(message: string): TeamResult<T> {
   return { ok: false, message };
@@ -228,32 +256,51 @@ function workerOf(
     : null;
 }
 
-/** The keys of every session in memory or in the recent list that is a worker of `lead`'s team. */
+/** The keys of every session in memory that is a worker of `lead`'s team. */
 function workerKeys(lead: ConnectedAgent): string[] {
-  const keys = new Set([
-    ...Object.keys(useRunningAgentSessionsStore.getState().teams),
-    ...useAgentSessionsStore.getState().recent.map((entry) => entry.key),
-  ]);
-  return [...keys].filter((key) => workerOf(lead, key) !== null);
+  return Object.keys(useRunningAgentSessionsStore.getState().teams).filter(
+    (key) => workerOf(lead, key) !== null,
+  );
 }
 
-/** What a lead is told of its worker with `key`. */
+/** What a lead is told of its worker with `key`, from its session and what RIM remembers of it. */
 function infoOf(key: string, team: Extract<SessionTeam, { role: "worker" }>): WorkerInfo {
-  const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+  const memo = workerMemos.get(key);
   const session = agentSessionOf(key);
   const snapshot = session?.getSnapshot();
-  const programId = entry?.profileId ?? snapshot?.profileId ?? "";
+  const programId = snapshot?.profileId ?? "";
+  const title = snapshot?.title ?? null;
   return {
     id: key,
-    name: (entry ? shownTitle(entry) : null) ?? startedNames.get(key) ?? "",
-    program: profileOf(programId)?.name ?? entry?.agentName ?? snapshot?.name ?? "",
+    name:
+      title !== null && title.trim() !== ""
+        ? shortenTitle(title, AGENT_TITLE_LENGTH)
+        : (memo?.name ?? ""),
+    program: profileOf(programId)?.name ?? snapshot?.name ?? "",
     programId,
-    model: startedModels.get(key) ?? null,
+    model: memo?.model ?? null,
     status: statusOf(session),
-    folder: entry?.cwd ?? snapshot?.cwd ?? team.worktree,
+    folder: snapshot?.cwd ?? team.worktree,
     branch: team.branch,
-    lastActivityAt: entry?.lastActivityAt ?? null,
+    lastActivityAt: memo?.lastActivityAt ?? null,
   };
+}
+
+/**
+ * Keeps the time of the worker session's latest status change in its memo, until the session
+ * ends or fails.
+ */
+function followWorker(key: string, session: AgentSession, now: () => number): void {
+  let status = session.getSnapshot().status;
+  if (status === "ended" || status === "failed") return;
+  const unsubscribe = session.subscribe(() => {
+    const after = session.getSnapshot().status;
+    if (after === status) return;
+    status = after;
+    const memo = workerMemos.get(key);
+    if (memo) workerMemos.set(key, { ...memo, lastActivityAt: new Date(now()).toISOString() });
+    if (after === "ended" || after === "failed") unsubscribe();
+  });
 }
 
 /** The workers of `lead`'s team whose sessions are live. */
@@ -493,10 +540,10 @@ export async function startWorker(
     },
     model: preferred,
   });
-  startedModels.set(key, model);
-  startedNames.set(key, name);
+  rememberWorker(key, { name, model, lastActivityAt: new Date(use.now()).toISOString() });
   const session = agentSessionOf(key);
   if (!session) return refuse(DID_NOT_START);
+  followWorker(key, session, use.now);
   const left = Math.max(0, WORKER_START_BUDGET_MS - (use.now() - began));
   const outcome = await untilReady(session, use, left);
   if (outcome === "starting") sendTaskWhenReady(session, task, lead.name);
@@ -514,7 +561,7 @@ export function listWorkers(lead: ConnectedAgent): TeamResult<WorkerInfo[]> {
   const found = leadTeam(lead);
   if (!found.ok) return found;
   const workers = workerKeys(lead).map((key) => infoOf(key, workerOf(lead, key)!));
-  // A worker not yet in the recent list has just started, so it counts as the newest.
+  // A worker with no time of its own counts as the newest.
   workers.sort((a, b) => (b.lastActivityAt ?? "￿").localeCompare(a.lastActivityAt ?? "￿"));
   return { ok: true, value: workers };
 }

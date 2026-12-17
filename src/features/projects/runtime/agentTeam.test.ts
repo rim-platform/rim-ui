@@ -23,11 +23,11 @@ import {
 } from "../../agents/state/useAgentProgramsStore";
 import {
   agentSessionOf,
+  endTeamWorkers,
   setAgentSessionDepsForTests,
   stopAllAgentSessions,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
-  type RecentAgentSession,
   type SessionStartOptions,
   type SessionTeam,
 } from "../../agents/state/useAgentSessionsStore";
@@ -167,6 +167,7 @@ interface FakeSnapshot {
   profileId: string | null;
   name: string;
   cwd: string | null;
+  title: string | null;
 }
 
 /** A session that only holds a snapshot, which the test changes. */
@@ -190,6 +191,7 @@ class FakeSession {
       profileId: CLAUDE.id,
       name: CLAUDE.name,
       cwd: FOLDER.folder,
+      title: null,
     };
   }
 
@@ -226,25 +228,6 @@ function put(key: string, session: FakeSession, team: SessionTeam | null, projec
   return session;
 }
 
-/** A recent entry of a worker that is not in memory. */
-function recentWorker(key: string, at: string, extra: Partial<RecentAgentSession> = {}) {
-  useAgentSessionsStore.getState().upsert({
-    key,
-    profileId: CODEX.id,
-    agentName: CODEX.name,
-    cwd: `/home/a/relay-workers/${key}`,
-    acpSessionId: `acp-${key}`,
-    title: null,
-    customTitle: `Worker ${key}`,
-    startedAt: at,
-    lastActivityAt: at,
-    canReopen: true,
-    projectId: "relay",
-    team: workerTeam(LEAD, `rim/${key}`),
-    ...extra,
-  });
-}
-
 /** Keeps the project with both teams, `patch` applied to the Frontend team and `on` to teams. */
 function setTeam(patch: Partial<AgentTeam> & { on?: boolean } = {}, local = {}) {
   const { on = true, ...team } = patch;
@@ -265,8 +248,11 @@ function setTeam(patch: Partial<AgentTeam> & { on?: boolean } = {}, local = {}) 
   });
 }
 
-/** Test dependencies: a folder maker, a start that holds a fake session, and a confirmation. */
-function fakes(decision: WorkerStartDecision = "refused") {
+/**
+ * Test dependencies: a folder maker, a start that holds a fake session under `key`, and a
+ * confirmation.
+ */
+function fakes(decision: WorkerStartDecision = "refused", key = "w-new") {
   const session = new FakeSession("starting");
   const made = vi.fn((_folder: string, _slug: string) => Promise.resolve(FOLDER));
   const start = vi.fn(
@@ -278,8 +264,8 @@ function fakes(decision: WorkerStartDecision = "refused") {
       options: SessionStartOptions = { team: null },
     ) => {
       session.snapshot = { ...session.snapshot, profileId: started.id, name: started.name };
-      put("w-new", session, options.team, projectId ?? "");
-      return "w-new";
+      put(key, session, options.team, projectId ?? "");
+      return key;
     },
   );
   const confirm = vi.fn((_request: WorkerStartConfirmation) => Promise.resolve(decision));
@@ -506,7 +492,7 @@ describe("agent teams", () => {
           status: "working",
           folder: FOLDER.folder,
           branch: FOLDER.branch,
-          lastActivityAt: null,
+          lastActivityAt: expect.any(String),
         },
       });
     });
@@ -624,7 +610,8 @@ describe("agent teams", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(use.start).toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(WORKER_START_BUDGET_MS - 1);
-      expect(use.session.listeners.size).toBe(1);
+      // The wait for the program to be ready, and the worker's activity time.
+      expect(use.session.listeners.size).toBe(2);
       await vi.advanceTimersByTimeAsync(1);
       expect(await pending).toMatchObject({ ok: true, value: { id: "w-new", status: "starting" } });
       expect(use.session.prompt).not.toHaveBeenCalled();
@@ -635,6 +622,9 @@ describe("agent teams", () => {
         undefined,
         "Claude Code lead in Relay",
       );
+      // Only the worker's activity time is still followed, until it ends.
+      expect(use.session.listeners.size).toBe(1);
+      use.session.set({ status: "ended" });
       expect(use.session.listeners.size).toBe(0);
     });
 
@@ -694,13 +684,11 @@ describe("agent teams", () => {
         expect(agent.requests("session/new")[0].params).toMatchObject({ cwd: FOLDER.folder });
         const identity = useProjectsStore.getState().projects[0].local.identities[CLAUDE.id];
         expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.agentId);
-        await vi.waitFor(() =>
-          expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
-            key,
-            customTitle: "Fix build",
-            team: workerTeam(),
-          }),
-        );
+        expect(listWorkers(LEAD)).toMatchObject({
+          ok: true,
+          value: [{ id: key, name: "Fix build", folder: FOLDER.folder }],
+        });
+        expect(useAgentSessionsStore.getState().recent).toEqual([]);
       } finally {
         setAgentSessionDepsForTests({});
       }
@@ -708,34 +696,78 @@ describe("agent teams", () => {
   });
 
   describe("listing workers", () => {
-    it("lists the lead's workers, running or not, the newest activity first", () => {
-      recentWorker("old", "2026-12-10T08:00:00.000Z");
-      recentWorker("newer", "2026-12-10T09:00:00.000Z");
-      recentWorker("theirs", "2026-12-10T10:00:00.000Z", { team: workerTeam(OTHER_LEAD) });
-      recentWorker("lead", "2026-12-10T10:00:00.000Z", { team: { role: "lead" } });
+    it("lists the lead's workers from memory, running or not, the newest activity first", async () => {
+      let clock = Date.UTC(2026, 11, 10, 8);
+      const now = () => clock;
+      const old = fakes("refused", "old");
+      await startedWorker({ ...TASK, model: "sonnet" }, { ...old, deps: { ...old.deps, now } });
+      clock = Date.UTC(2026, 11, 10, 9);
+      const newer = fakes("refused", "newer");
+      await startedWorker({ ...TASK, name: "Docs" }, { ...newer, deps: { ...newer.deps, now } });
+      put("theirs", new FakeSession("working"), workerTeam(OTHER_LEAD));
+      put("lead", new FakeSession("ready"), FRONT_LEAD);
       put("fresh", new FakeSession("starting"), workerTeam());
       put("person", new FakeSession("ready"), null);
+      const ids = () => {
+        const result = listWorkers(LEAD);
+        return result.ok ? result.value.map((worker) => worker.id) : [];
+      };
+      expect(ids()).toEqual(["fresh", "newer", "old"]);
+      expect(useAgentSessionsStore.getState().recent).toEqual([]);
       const result = listWorkers(LEAD);
-      expect(result.ok && result.value.map((worker) => worker.id)).toEqual([
-        "fresh",
-        "newer",
-        "old",
-      ]);
-      expect(result.ok && result.value[1]).toEqual({
-        id: "newer",
-        name: "Worker newer",
-        program: "Codex",
-        programId: "p-codex",
-        model: null,
-        status: "not_running",
-        folder: "/home/a/relay-workers/newer",
-        branch: "rim/newer",
-        lastActivityAt: "2026-12-10T09:00:00.000Z",
+      expect(result.ok && result.value[2]).toEqual({
+        id: "old",
+        name: "Fix build",
+        program: "Claude Code",
+        programId: "p-claude",
+        model: "sonnet",
+        status: "working",
+        folder: FOLDER.folder,
+        branch: FOLDER.branch,
+        lastActivityAt: "2026-12-10T08:00:00.000Z",
       });
       expect(result.ok && result.value[0]).toMatchObject({
         status: "starting",
         branch: FOLDER.branch,
         folder: FOLDER.folder,
+        lastActivityAt: null,
+      });
+
+      clock = Date.UTC(2026, 11, 10, 10);
+      old.session.set({ status: "ready", title: "Agent's title", cwd: null });
+      expect(ids()).toEqual(["fresh", "old", "newer"]);
+      expect(listWorkers(LEAD)).toMatchObject({
+        ok: true,
+        value: [
+          {},
+          {
+            id: "old",
+            name: "Agent's title",
+            status: "ready",
+            folder: FOLDER.worktree,
+            lastActivityAt: "2026-12-10T10:00:00.000Z",
+          },
+          { id: "newer", name: "Docs", model: null },
+        ],
+      });
+    });
+
+    it("lists no forgotten worker, and keeps nothing of it", async () => {
+      const use = fakes("refused", "w1");
+      await startedWorker(TASK, use);
+      expect(listWorkers(LEAD)).toMatchObject({
+        ok: true,
+        value: [{ id: "w1", name: "Fix build" }],
+      });
+      await endTeamWorkers("relay", "t-front");
+      expect(use.stop).not.toHaveBeenCalled();
+      expect(use.session.stop).toHaveBeenCalledTimes(1);
+      expect(listWorkers(LEAD)).toEqual({ ok: true, value: [] });
+      expect(readWorker(LEAD, "w1")).toEqual(refused("That worker isn't one of yours."));
+      put("w1", new FakeSession("ready"), workerTeam());
+      expect(listWorkers(LEAD)).toMatchObject({
+        ok: true,
+        value: [{ id: "w1", name: "", model: null, lastActivityAt: null }],
       });
     });
 
@@ -794,12 +826,8 @@ describe("agent teams", () => {
       }
     });
 
-    it("reads nothing of a worker that is not in memory", () => {
-      recentWorker("gone", "2026-12-10T08:00:00.000Z");
-      expect(readWorker(LEAD, "gone")).toEqual({
-        ok: true,
-        value: { items: [], next: 0, more: false, status: "not_running" },
-      });
+    it("takes a worker that is not in memory for none of the lead's", () => {
+      expect(readWorker(LEAD, "gone")).toEqual(refused("That worker isn't one of yours."));
     });
 
     it("reads its prompts, messages, tool calls, plan and notices, without its thoughts", () => {
@@ -883,8 +911,6 @@ describe("agent teams", () => {
       expect(messageWorker(LEAD, "theirs", "Hi")).toEqual(
         refused("That worker isn't one of yours."),
       );
-      recentWorker("gone", "2026-12-10T08:00:00.000Z");
-      expect(messageWorker(LEAD, "gone", "Hi")).toEqual(refused("That worker isn't running."));
       put("ended", new FakeSession("ended"), workerTeam());
       expect(messageWorker(LEAD, "ended", "Hi")).toEqual(refused("That worker isn't running."));
     });
@@ -1010,7 +1036,7 @@ describe("agent teams", () => {
     it("lets a later lead of the same team, of another program, reach the earlier lead's workers", async () => {
       const { deps, stop } = fakes();
       const session = put("w1", new FakeSession("ready"), workerTeam());
-      recentWorker("old", "2026-12-10T08:00:00.000Z");
+      put("old", new FakeSession("ended"), workerTeam());
       expect(listWorkers(SAME_TEAM_LEAD)).toMatchObject({
         ok: true,
         value: [{ id: "w1" }, { id: "old" }],

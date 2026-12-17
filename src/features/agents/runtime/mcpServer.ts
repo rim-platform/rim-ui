@@ -218,7 +218,7 @@ const LEAD_TOOLS: Tool[] = [
   {
     name: "rim_list_workers",
     description:
-      "List the workers you started in this project, running or not, with their status, folder and branch. A worker waiting_for_person needs the person, not you.",
+      "List your team's workers since you started, running or ended, with their status, folder and branch. A worker waiting_for_person needs the person, not you. Workers end when you end.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     run: ({ team }, agent, args) => team.listWorkers(agent, args),
   },
