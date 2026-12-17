@@ -46,7 +46,7 @@ const START_INVALID = invalid(
   "Give program, name and task as text, and model as text if there is one.",
 );
 const READ_INVALID = invalid(
-  "Give workerId as text, and after as a whole number from 0 if there is one.",
+  "Give workerId as text, after as a whole number from 0 and detail as result or all, if there are any.",
 );
 const MESSAGE_INVALID = invalid("Give workerId and text as text.");
 const WAIT_INVALID = invalid(
@@ -86,6 +86,9 @@ describe("defaultLeadTeam", () => {
       ["a negative after", { workerId: "w-1", after: -1 }],
       ["an after that is not whole", { workerId: "w-1", after: 1.5 }],
       ["an after that is text", { workerId: "w-1", after: "3" }],
+      ["a detail it does not know", { workerId: "w-1", detail: "everything" }],
+      ["a detail in another case", { workerId: "w-1", detail: "All" }],
+      ["a detail that is not text", { workerId: "w-1", detail: 1 }],
     ])("refuses a read with %s", async (_what, args) => {
       expect(await team.readWorker(LEAD, args)).toEqual(READ_INVALID);
       expect(fakes.readWorker).not.toHaveBeenCalled();
@@ -139,13 +142,19 @@ describe("defaultLeadTeam", () => {
       ]);
     });
 
-    it("reads from after, or from the start when it is left out", async () => {
+    it("reads from after, or from the start when it is left out, the result unless all is asked", async () => {
       fakes.readWorker.mockReturnValue({ ok: true, value: READING });
       await team.readWorker(LEAD, { workerId: "w-1", after: 4 });
       await team.readWorker(LEAD, { workerId: "w-1" });
+      await team.readWorker(LEAD, { workerId: "w-1", after: 2, detail: "all" });
+      await team.readWorker(LEAD, { workerId: "w-1", detail: "result" });
+      await team.readWorker(LEAD, { workerId: "w-1", after: null, detail: null });
       expect(fakes.readWorker.mock.calls).toEqual([
-        [LEAD, "w-1", 4],
-        [LEAD, "w-1", undefined],
+        [LEAD, "w-1", 4, "result"],
+        [LEAD, "w-1", undefined, "result"],
+        [LEAD, "w-1", 2, "all"],
+        [LEAD, "w-1", undefined, "result"],
+        [LEAD, "w-1", undefined, "result"],
       ]);
     });
 
@@ -213,7 +222,7 @@ describe("defaultLeadTeam", () => {
       });
       expect(await team.waitForWorkers(LEAD, {})).toEqual({
         isError: false,
-        payload: { workers: [WORKER] },
+        payload: { untrusted: true, workers: [WORKER] },
       });
       expect(await team.stopWorker(LEAD, { workerId: "w-1" })).toEqual({
         isError: false,

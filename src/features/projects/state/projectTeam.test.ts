@@ -4,6 +4,7 @@ import {
   DEFAULT_MAX_WORKERS,
   MAX_TEAMS,
   MAX_WORKERS_LIMIT,
+  TEAM_INSTRUCTIONS_LENGTH,
   defaultTeams,
   newTeam,
   readTeams,
@@ -22,7 +23,15 @@ function readOne(fields: Record<string, unknown>): AgentTeam {
 
 /** A well-formed team with `id` and `name` and nothing allowed. */
 function team(id: string, name: string): AgentTeam {
-  return { id, name, programs: {}, maxWorkers: DEFAULT_MAX_WORKERS, reportChannel: null };
+  return {
+    id,
+    name,
+    programs: {},
+    maxWorkers: DEFAULT_MAX_WORKERS,
+    reportChannel: null,
+    leadInstructions: "",
+    workerInstructions: "",
+  };
 }
 
 describe("project team settings", () => {
@@ -57,9 +66,11 @@ describe("project team settings", () => {
         {
           id: "t1",
           name: "Frontend",
-          programs: { p: { models: "any" } },
+          programs: { p: { models: "any", defaultModel: null } },
           maxWorkers: 2,
           reportChannel: null,
+          leadInstructions: "",
+          workerInstructions: "",
         },
         team("t2", "DevOps"),
       ],
@@ -128,9 +139,11 @@ describe("project team settings", () => {
         {
           id: "team",
           name: "Team",
-          programs: { "p-claude": { models: "any" } },
+          programs: { "p-claude": { models: "any", defaultModel: null } },
           maxWorkers: 4,
           reportChannel: { workspaceId: "w1", channelId: "c1" },
+          leadInstructions: "",
+          workerInstructions: "",
         },
       ],
     });
@@ -157,9 +170,9 @@ describe("project team settings", () => {
       },
     });
     expect(read.programs).toEqual({
-      "p-claude": { models: "any" },
-      "p-codex": { models: ["gpt-5", "o3"] },
-      "p-none": { models: [] },
+      "p-claude": { models: "any", defaultModel: null },
+      "p-codex": { models: ["gpt-5", "o3"], defaultModel: null },
+      "p-none": { models: [], defaultModel: null },
     });
   });
 
@@ -176,8 +189,54 @@ describe("project team settings", () => {
         b: { models: many },
       },
     });
-    expect(read.programs.a).toEqual({ models: ["opus", "sonnet"] });
-    expect(read.programs.b).toEqual({ models: many.slice(0, 50) });
+    expect(read.programs.a).toEqual({ models: ["opus", "sonnet"], defaultModel: null });
+    expect(read.programs.b).toEqual({ models: many.slice(0, 50), defaultModel: null });
+  });
+
+  it("keeps a default model that is text and, with a list of models, one of them", () => {
+    const read = readOne({
+      programs: {
+        any: { models: "any", defaultModel: "opus" },
+        listed: { models: ["opus", "sonnet"], defaultModel: "sonnet" },
+        outside: { models: ["opus"], defaultModel: "haiku" },
+        cutOff: {
+          models: [...Array.from({ length: 50 }, (_, i) => `m${i}`), "late"],
+          defaultModel: "late",
+        },
+        empty: { models: "any", defaultModel: "" },
+        number: { models: "any", defaultModel: 4 },
+        object: { models: ["opus"], defaultModel: { value: "opus" } },
+        missing: { models: "any" },
+      },
+    });
+    expect(read.programs.any.defaultModel).toBe("opus");
+    expect(read.programs.listed.defaultModel).toBe("sonnet");
+    expect(read.programs.outside.defaultModel).toBeNull();
+    expect(read.programs.cutOff.defaultModel).toBeNull();
+    expect(read.programs.empty.defaultModel).toBeNull();
+    expect(read.programs.number.defaultModel).toBeNull();
+    expect(read.programs.object.defaultModel).toBeNull();
+    expect(read.programs.missing.defaultModel).toBeNull();
+  });
+
+  it("keeps lead and worker instructions trimmed and cut, and reads anything else as empty", () => {
+    const read = readOne({
+      leadInstructions: "  Plan first.\n ",
+      workerInstructions: "Run tests.",
+    });
+    expect(read.leadInstructions).toBe("Plan first.");
+    expect(read.workerInstructions).toBe("Run tests.");
+    const long = readOne({
+      leadInstructions: ` ${"a".repeat(TEAM_INSTRUCTIONS_LENGTH + 10)}`,
+      workerInstructions: "b".repeat(TEAM_INSTRUCTIONS_LENGTH),
+    });
+    expect(long.leadInstructions).toBe("a".repeat(TEAM_INSTRUCTIONS_LENGTH));
+    expect(long.workerInstructions).toBe("b".repeat(TEAM_INSTRUCTIONS_LENGTH));
+    for (const junk of [undefined, null, 7, ["x"], { text: "x" }, true]) {
+      const junkRead = readOne({ leadInstructions: junk, workerInstructions: junk });
+      expect(junkRead.leadInstructions).toBe("");
+      expect(junkRead.workerInstructions).toBe("");
+    }
   });
 
   it("clamps a whole number of workers into 1 to 5, and reads anything else as 3", () => {
@@ -226,7 +285,7 @@ describe("project team settings", () => {
 });
 
 describe("a new team", () => {
-  it("gets a new id, the trimmed name and nothing allowed", () => {
+  it("gets a new id, the trimmed name, nothing allowed and no instructions", () => {
     const made = newTeam("  Frontend ", []);
     expect(made).toEqual({
       id: expect.any(String),
@@ -234,6 +293,8 @@ describe("a new team", () => {
       programs: {},
       maxWorkers: 3,
       reportChannel: null,
+      leadInstructions: "",
+      workerInstructions: "",
     });
     expect(made?.id).not.toBe("");
     expect(newTeam("Frontend", [])?.id).not.toBe(made?.id);

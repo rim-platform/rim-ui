@@ -6,6 +6,11 @@
 /** What a lead may start of one program: any model it offers, or only these model values. */
 export interface TeamProgram {
   models: "any" | string[];
+  /**
+   * The model value a worker of this program starts with when its lead names none, or `null` for
+   * the allowance's first model, else the program's default.
+   */
+  defaultModel: string | null;
 }
 
 /** A channel of the project that a lead's reports go to. */
@@ -26,6 +31,16 @@ export interface AgentTeam {
   maxWorkers: number;
   /** Where the team's lead may ask to post reports, or `null` to keep them in the app. */
   reportChannel: ReportChannel | null;
+  /**
+   * What the composer of the team's lead is filled with when it starts, at most
+   * {@link TEAM_INSTRUCTIONS_LENGTH} characters, or `""` for nothing.
+   */
+  leadInstructions: string;
+  /**
+   * What RIM adds to every prompt a worker of the team gets, at most
+   * {@link TEAM_INSTRUCTIONS_LENGTH} characters, or `""` for nothing.
+   */
+  workerInstructions: string;
 }
 
 /** A project's agent team settings, kept on the device. */
@@ -48,6 +63,9 @@ export const MAX_TEAMS = 10;
 /** The longest a team's name may be, in characters. */
 export const TEAM_NAME_LENGTH = 40;
 
+/** The longest a team's lead or worker instructions may be, in characters. */
+export const TEAM_INSTRUCTIONS_LENGTH = 4000;
+
 /** The id and name a project's single team stored before teams had names is read with. */
 const SINGLE_TEAM = { id: "team", name: "Team" };
 
@@ -67,13 +85,27 @@ function isFilled(value: unknown): value is string {
   return typeof value === "string" && value !== "";
 }
 
-/** A stored program allowance, or `null` when its models are neither `"any"` nor a list. */
+/**
+ * A stored program allowance, or `null` when its models are neither `"any"` nor a list. A default
+ * model that is not text, or not in the list of models, reads as `null`.
+ */
 function readProgram(value: unknown): TeamProgram | null {
   if (!isObject(value)) return null;
-  const { models } = value;
-  if (models === "any") return { models: "any" };
+  const { models, defaultModel } = value;
+  if (models === "any") {
+    return { models: "any", defaultModel: isFilled(defaultModel) ? defaultModel : null };
+  }
   if (!Array.isArray(models)) return null;
-  return { models: [...new Set(models.filter(isFilled))].slice(0, TEAM_MODELS_LIMIT) };
+  const kept = [...new Set(models.filter(isFilled))].slice(0, TEAM_MODELS_LIMIT);
+  return {
+    models: kept,
+    defaultModel: isFilled(defaultModel) && kept.includes(defaultModel) ? defaultModel : null,
+  };
+}
+
+/** Stored instructions trimmed and cut to {@link TEAM_INSTRUCTIONS_LENGTH} characters, or `""`. */
+function readInstructions(value: unknown): string {
+  return typeof value === "string" ? value.trim().slice(0, TEAM_INSTRUCTIONS_LENGTH) : "";
 }
 
 /** A team's settings apart from its id and name, with every part not well formed at its default. */
@@ -97,6 +129,8 @@ function readTeamFields(stored: Record<string, unknown>): Omit<AgentTeam, "id" |
       isFilled(channel.workspaceId) && isFilled(channel.channelId)
         ? { workspaceId: channel.workspaceId, channelId: channel.channelId }
         : null,
+    leadInstructions: readInstructions(stored.leadInstructions),
+    workerInstructions: readInstructions(stored.workerInstructions),
   };
 }
 
@@ -142,7 +176,7 @@ export function readTeams(value: unknown): ProjectTeams {
 }
 
 /**
- * A new team named `name`, with nothing allowed and the default worker limit.
+ * A new team named `name`, with nothing allowed, no instructions and the default worker limit.
  *
  * @param name - The name the person gave it; it is trimmed.
  * @param existing - The project's teams now.
@@ -158,5 +192,7 @@ export function newTeam(name: string, existing: AgentTeam[]): AgentTeam | null {
     programs: {},
     maxWorkers: DEFAULT_MAX_WORKERS,
     reportChannel: null,
+    leadInstructions: "",
+    workerInstructions: "",
   };
 }

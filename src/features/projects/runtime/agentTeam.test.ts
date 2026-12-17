@@ -40,6 +40,8 @@ import type { AgentTeam, ProjectTeams } from "../state/projectTeam";
 import { useProjectsStore } from "../state/useProjectsStore";
 import {
   WORKER_READ_BUDGET,
+  WORKER_REPORT_LINE,
+  WORKER_RESULT_LENGTH,
   WORKER_START_BUDGET_MS,
   applyTeamSettings,
   listWorkers,
@@ -51,6 +53,7 @@ import {
   stopWorker,
   waitForWorkers,
   workerPrograms,
+  workerPrompt,
   type TeamDeps,
   type WorkerStartConfirmation,
   type WorkerStartDecision,
@@ -101,19 +104,23 @@ const FRONTEND: AgentTeam = {
   id: "t-front",
   name: "Frontend",
   programs: {
-    "p-claude": { models: "any" },
-    "p-codex": { models: ["gpt-5", "o3"] },
-    "p-gone": { models: "any" },
+    "p-claude": { models: "any", defaultModel: null },
+    "p-codex": { models: ["gpt-5", "o3"], defaultModel: null },
+    "p-gone": { models: "any", defaultModel: null },
   },
   maxWorkers: 2,
   reportChannel: null,
+  leadInstructions: "",
+  workerInstructions: "",
 };
 const DEVOPS: AgentTeam = {
   id: "t-ops",
   name: "DevOps",
-  programs: { "p-claude": { models: "any" } },
+  programs: { "p-claude": { models: "any", defaultModel: null } },
   maxWorkers: 1,
   reportChannel: null,
+  leadInstructions: "",
+  workerInstructions: "",
 };
 const TEAMS: ProjectTeams = { on: true, teams: [FRONTEND, DEVOPS] };
 
@@ -281,6 +288,9 @@ function fakes(decision: WorkerStartDecision = "refused", key = "w-new") {
 
 const TASK = { program: CLAUDE.id, name: "Fix build", task: "Make the build pass." };
 
+/** {@link TASK}'s task as a worker of the Frontend team without worker instructions gets it. */
+const TASK_PROMPT = `Make the build pass.\n\nFrom RIM, for the Frontend team:\n${WORKER_REPORT_LINE}`;
+
 /** Starts a worker with `deps` and makes its fake session ready once it was started. */
 async function startedWorker(
   input: Parameters<typeof startWorker>[1],
@@ -364,6 +374,45 @@ describe("agent teams", () => {
       );
       expect(startLeadSession(CODEX, "relay", "t-front", "", deps)).toEqual(
         refused("This team's lead is already running."),
+      );
+    });
+  });
+
+  describe("the lead's instructions", () => {
+    it("fill the composer of a lead that starts, for the person to send", () => {
+      setTeam({ leadInstructions: "Plan the work, then start workers." });
+      const { deps } = fakes();
+      expect(startLeadSession(CLAUDE, "relay", "t-front", "", deps)).toEqual({
+        ok: true,
+        value: "w-new",
+      });
+      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({
+        "w-new": "Plan the work, then start workers.",
+      });
+    });
+
+    it("fill nothing when the team has none, or the lead is refused", () => {
+      const { deps } = fakes();
+      startLeadSession(CLAUDE, "relay", "t-front", "", deps);
+      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      setTeam({ leadInstructions: "Plan first." });
+      expect(startLeadSession(CODEX, "relay", "t-front", "", deps)).toMatchObject({ ok: false });
+      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+    });
+  });
+
+  describe("a worker's prompt", () => {
+    it("adds the team's name and the report line to the lead's text", () => {
+      expect(workerPrompt("Fix the build.", FRONTEND)).toBe(
+        `Fix the build.\n\nFrom RIM, for the Frontend team:\n${WORKER_REPORT_LINE}`,
+      );
+    });
+
+    it("adds the team's worker instructions before the report line", () => {
+      expect(
+        workerPrompt("Fix the build.", { ...DEVOPS, workerInstructions: "Never push.\nRun lint." }),
+      ).toBe(
+        `Fix the build.\n\nFrom RIM, for the DevOps team:\nNever push.\nRun lint.\n${WORKER_REPORT_LINE}`,
       );
     });
   });
@@ -477,7 +526,7 @@ describe("agent teams", () => {
         model: { configId: "model", value: "sonnet" },
       });
       expect(use.session.prompt).toHaveBeenCalledWith(
-        "Make the build pass.",
+        TASK_PROMPT,
         undefined,
         "Claude Code lead in Relay",
       );
@@ -508,6 +557,48 @@ describe("agent teams", () => {
       const result = await startedWorker(TASK, claude);
       expect(claude.start.mock.calls[0][4]).toMatchObject({ model: null });
       expect(result.ok && result.value.model).toBeNull();
+    });
+
+    it("takes the team's default model of the program first when none is given", async () => {
+      setTeam({
+        programs: {
+          "p-claude": { models: "any", defaultModel: "sonnet" },
+          "p-codex": { models: ["gpt-5", "o3"], defaultModel: "o3" },
+        },
+      });
+      const codex = fakes();
+      const result = await startedWorker({ ...TASK, program: CODEX.id }, codex);
+      expect(codex.confirm).not.toHaveBeenCalled();
+      expect(codex.start.mock.calls[0][4]).toMatchObject({
+        model: { configId: null, value: "o3" },
+      });
+      expect(result.ok && result.value.model).toBe("o3");
+      await stopAllAgentSessions();
+      const claude = fakes();
+      await startedWorker(TASK, claude);
+      expect(claude.start.mock.calls[0][4]).toMatchObject({
+        model: { configId: "model", value: "sonnet" },
+      });
+      await stopAllAgentSessions();
+      const named = fakes();
+      await startedWorker({ ...TASK, model: "opus" }, named);
+      expect(named.start.mock.calls[0][4]).toMatchObject({
+        model: { configId: "model", value: "opus" },
+      });
+    });
+
+    it("sends the task with the team's worker instructions, limiting only the lead's text", async () => {
+      const workerInstructions = "w".repeat(4000);
+      setTeam({ workerInstructions });
+      const use = fakes();
+      const task = "t".repeat(20_000);
+      const result = await startedWorker({ ...TASK, task }, use);
+      expect(result).toMatchObject({ ok: true });
+      expect(use.session.prompt).toHaveBeenCalledWith(
+        `${task}\n\nFrom RIM, for the Frontend team:\n${workerInstructions}\n${WORKER_REPORT_LINE}`,
+        undefined,
+        "Claude Code lead in Relay",
+      );
     });
 
     describe("outside the allowance", () => {
@@ -618,7 +709,7 @@ describe("agent teams", () => {
       expect(use.stop).not.toHaveBeenCalled();
       use.session.set({ status: "ready" });
       expect(use.session.prompt).toHaveBeenCalledWith(
-        "Make the build pass.",
+        TASK_PROMPT,
         undefined,
         "Claude Code lead in Relay",
       );
@@ -677,7 +768,7 @@ describe("agent teams", () => {
         await vi.waitFor(() =>
           expect(agentSessionOf(key)?.transcript[0]).toMatchObject({
             kind: "user",
-            text: "Make the build pass.",
+            text: TASK_PROMPT,
             fromLead: "Claude Code lead in Relay",
           }),
         );
@@ -830,9 +921,9 @@ describe("agent teams", () => {
       expect(readWorker(LEAD, "gone")).toEqual(refused("That worker isn't one of yours."));
     });
 
-    it("reads its prompts, messages, tool calls, plan and notices, without its thoughts", () => {
+    it("reads all its prompts, messages, tool calls, plan and notices, without its thoughts", () => {
       put("w1", new FakeSession("ready", TRANSCRIPT), workerTeam());
-      expect(readWorker(LEAD, "w1")).toEqual({
+      expect(readWorker(LEAD, "w1", 0, "all")).toEqual({
         ok: true,
         value: {
           items: [
@@ -856,7 +947,7 @@ describe("agent teams", () => {
 
     it("reads from a cursor", () => {
       put("w1", new FakeSession("working", TRANSCRIPT), workerTeam());
-      expect(readWorker(LEAD, "w1", 5)).toEqual({
+      expect(readWorker(LEAD, "w1", 5, "all")).toEqual({
         ok: true,
         value: {
           items: [
@@ -868,9 +959,9 @@ describe("agent teams", () => {
           status: "working",
         },
       });
-      expect(readWorker(LEAD, "w1", 7)).toMatchObject({ value: { items: [], next: 7 } });
-      expect(readWorker(LEAD, "w1", 99)).toMatchObject({ value: { items: [], next: 7 } });
-      expect(readWorker(LEAD, "w1", -3)).toMatchObject({ value: { next: 7 } });
+      expect(readWorker(LEAD, "w1", 7, "all")).toMatchObject({ value: { items: [], next: 7 } });
+      expect(readWorker(LEAD, "w1", 99, "all")).toMatchObject({ value: { items: [], next: 7 } });
+      expect(readWorker(LEAD, "w1", -3, "all")).toMatchObject({ value: { next: 7 } });
     });
 
     it("stops before the text passes the budget, giving at least one entry", () => {
@@ -892,16 +983,89 @@ describe("agent teams", () => {
         ]),
         workerTeam(),
       );
-      const first = readWorker(LEAD, "w1");
+      const first = readWorker(LEAD, "w1", 0, "all");
       expect(first).toMatchObject({ ok: true, value: { next: 2, more: true } });
       expect(first.ok && first.value.items.map((item) => item.at)).toEqual([0, 1]);
-      const second = readWorker(LEAD, "w1", 2);
+      const second = readWorker(LEAD, "w1", 2, "all");
       expect(second.ok && second.value.items.map((item) => item.at)).toEqual([2]);
       expect(second).toMatchObject({ value: { next: 3, more: true } });
-      const third = readWorker(LEAD, "w1", 3);
+      const third = readWorker(LEAD, "w1", 3, "all");
       expect(third.ok && third.value.items.map((item) => item.at)).toEqual([3]);
       expect(third).toMatchObject({ value: { next: 4, more: true } });
-      expect(readWorker(LEAD, "w1", 4)).toMatchObject({ value: { next: 5, more: false } });
+      expect(readWorker(LEAD, "w1", 4, "all")).toMatchObject({ value: { next: 5, more: false } });
+    });
+
+    it("reads by default its latest result: the last message after the last prompt", () => {
+      const message = (id: string, text: string): TranscriptItem => ({
+        kind: "agent_message",
+        id,
+        messageId: null,
+        content: [{ type: "text", text }],
+      });
+      put(
+        "w1",
+        new FakeSession("ready", [
+          ...TRANSCRIPT,
+          message("i7", "Updating them."),
+          TRANSCRIPT[3],
+          message("i9", "Done.\nReport: docs updated."),
+          { kind: "notice", id: "i10", tone: "info", text: "Turn ended." },
+        ]),
+        workerTeam(),
+      );
+      expect(readWorker(LEAD, "w1", 3)).toEqual({
+        ok: true,
+        value: {
+          items: [{ at: 9, kind: "message", text: "Done.\nReport: docs updated." }],
+          next: 11,
+          more: false,
+          status: "ready",
+        },
+      });
+      expect(readWorker(LEAD, "w1", 0, "result")).toEqual(readWorker(LEAD, "w1"));
+    });
+
+    it("reads no result when no message follows the last prompt, and the last one without a prompt", () => {
+      put("w1", new FakeSession("working", TRANSCRIPT), workerTeam());
+      expect(readWorker(LEAD, "w1")).toEqual({
+        ok: true,
+        value: { items: [], next: 7, more: false, status: "working" },
+      });
+      put("w2", new FakeSession("ready", TRANSCRIPT.slice(1, 6)), workerTeam());
+      expect(readWorker(LEAD, "w2")).toMatchObject({
+        value: { items: [{ at: 1, kind: "message", text: "Looking.\nFound it." }], next: 5 },
+      });
+      put("w3", new FakeSession("ready", []), workerTeam());
+      expect(readWorker(LEAD, "w3")).toMatchObject({ value: { items: [], next: 0 } });
+    });
+
+    it("cuts a long result from the start, keeping its end", () => {
+      const text = `${"a".repeat(100)}${"b".repeat(WORKER_RESULT_LENGTH)}`;
+      put(
+        "w1",
+        new FakeSession("ready", [
+          { kind: "agent_message", id: "m", messageId: null, content: [{ type: "text", text }] },
+        ]),
+        workerTeam(),
+      );
+      const read = readWorker(LEAD, "w1");
+      const result = read.ok ? read.value.items[0].text : "";
+      expect(result).toHaveLength(WORKER_RESULT_LENGTH);
+      expect(result).toBe(`…${"b".repeat(WORKER_RESULT_LENGTH - 1)}`);
+      const exact = "c".repeat(WORKER_RESULT_LENGTH);
+      put(
+        "w2",
+        new FakeSession("ready", [
+          {
+            kind: "agent_message",
+            id: "m",
+            messageId: null,
+            content: [{ type: "text", text: exact }],
+          },
+        ]),
+        workerTeam(),
+      );
+      expect(readWorker(LEAD, "w2")).toMatchObject({ value: { items: [{ text: exact }] } });
     });
   });
 
@@ -936,7 +1100,19 @@ describe("agent teams", () => {
       session.prompt.mockReturnValueOnce(new Promise(() => {}));
       expect(messageWorker(LEAD, "w1", "  Now the docs.  ")).toEqual({ ok: true, value: "sent" });
       expect(session.prompt).toHaveBeenCalledWith(
-        "Now the docs.",
+        `Now the docs.\n\nFrom RIM, for the Frontend team:\n${WORKER_REPORT_LINE}`,
+        undefined,
+        "Claude Code lead in Relay",
+      );
+    });
+
+    it("sends the team's worker instructions with the message, limiting only the lead's text", () => {
+      setTeam({ workerInstructions: "Keep commits small." });
+      const session = put("w1", new FakeSession("ready"), workerTeam());
+      const text = "m".repeat(20_000);
+      expect(messageWorker(LEAD, "w1", text)).toEqual({ ok: true, value: "sent" });
+      expect(session.prompt).toHaveBeenCalledWith(
+        `${text}\n\nFrom RIM, for the Frontend team:\nKeep commits small.\n${WORKER_REPORT_LINE}`,
         undefined,
         "Claude Code lead in Relay",
       );
@@ -984,6 +1160,49 @@ describe("agent teams", () => {
       ]);
       expect(first.listeners.size).toBe(0);
       expect(second.listeners.size).toBe(0);
+    });
+
+    it("adds the latest result only to the workers that are done", async () => {
+      const said = (text: string): TranscriptItem[] => [
+        { kind: "user", id: "p", text: "Go.", fromLead: LEAD.name },
+        { kind: "agent_message", id: "m", messageId: null, content: [{ type: "text", text }] },
+      ];
+      put("ended", new FakeSession("ended", said("Ended report.")), workerTeam());
+      put(
+        "failed",
+        new FakeSession("failed", said("x".repeat(WORKER_RESULT_LENGTH + 1))),
+        workerTeam(),
+      );
+      put("silent", new FakeSession("ready", said("").slice(0, 1)), workerTeam());
+      put("waiting", new FakeSession("waiting", said("Asking.")), workerTeam());
+      put("working", new FakeSession("working", said("Halfway.")), workerTeam());
+      const turning = put(
+        "turning",
+        new FakeSession("working", said("").slice(0, 1)),
+        workerTeam(),
+      );
+      const pending = waitForWorkers(LEAD, [
+        "turning",
+        "ended",
+        "failed",
+        "silent",
+        "waiting",
+        "working",
+      ]);
+      await Promise.resolve();
+      turning.set({ status: "ready", transcript: said("Done. Report: fixed.") });
+      const result = await pending;
+      expect(result.ok && result.value.map((worker) => [worker.id, worker.result])).toEqual([
+        ["turning", "Done. Report: fixed."],
+        ["ended", "Ended report."],
+        ["failed", `…${"x".repeat(WORKER_RESULT_LENGTH - 1)}`],
+        ["silent", null],
+        ["waiting", undefined],
+        ["working", undefined],
+      ]);
+      expect(result.ok && result.value.slice(4).some((worker) => "result" in worker)).toBe(false);
+      const listed = listWorkers(LEAD);
+      expect(listed.ok && listed.value.some((worker) => "result" in worker)).toBe(false);
     });
 
     it("answers at the timeout, which is at most 50 seconds", async () => {
@@ -1043,7 +1262,11 @@ describe("agent teams", () => {
       });
       expect(readWorker(SAME_TEAM_LEAD, "w1")).toMatchObject({ ok: true });
       expect(messageWorker(SAME_TEAM_LEAD, "w1", "Go on")).toEqual({ ok: true, value: "sent" });
-      expect(session.prompt).toHaveBeenCalledWith("Go on", undefined, SAME_TEAM_LEAD.name);
+      expect(session.prompt).toHaveBeenCalledWith(
+        workerPrompt("Go on", FRONTEND),
+        undefined,
+        SAME_TEAM_LEAD.name,
+      );
       expect(await stopWorker(SAME_TEAM_LEAD, "w1", deps)).toEqual({
         ok: true,
         value: "stopped",
