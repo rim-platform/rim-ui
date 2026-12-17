@@ -26,6 +26,7 @@ import { appAgentPlugins } from "./appAgentPlugins";
 import { appAgentReads } from "./appAgentReads";
 import { handleBridgeRequest } from "./bridgeHandler";
 import { showInvisibleCharacters } from "./invisibleCharacters";
+import { defaultLeadTeam } from "./leadTools";
 import { createPairing } from "./pairing";
 
 /** Whether the bridge is still listening. A status that cannot be read counts as not. */
@@ -116,6 +117,7 @@ export function useAgentBridge(): void {
           changes: appAgentChanges,
           plugins: appAgentPlugins,
           commands: appAgentCommands,
+          team: defaultLeadTeam(),
           version: BUILD_VERSION,
         },
       });
