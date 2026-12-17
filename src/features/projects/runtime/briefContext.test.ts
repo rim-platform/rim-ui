@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createAgentReads, type AgentChannel } from "../../agents/runtime/agentReads";
 import type { RecordEntry } from "../../agents/state/useAgentRecordStore";
@@ -8,6 +8,7 @@ import type { PluginChatMessage, PluginMessagePage } from "../../plugins/chat/ch
 import { makeNote, makeProject } from "../__fixtures__/projects";
 import type { ProjectBrief, ProjectPlaces } from "../state/useProjectsStore";
 import {
+  agentLocalTime,
   briefPromptBlocks,
   briefSince,
   gatherBriefMessages,
@@ -15,6 +16,22 @@ import {
   type BriefSources,
   type GatheredMessages,
 } from "./briefContext";
+
+const ORIGINAL_TZ = process.env.TZ;
+
+/** Runs each test of the enclosing suite in the time zone `zone`. */
+function useTimeZone(zone: string): void {
+  beforeEach(() => {
+    process.env.TZ = zone;
+  });
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = ORIGINAL_TZ;
+    }
+  });
+}
 
 const SINCE = "2026-12-10T12:00:00.000Z";
 const SINCE_TIME = Date.parse(SINCE);
@@ -336,6 +353,8 @@ describe("briefSince", () => {
 });
 
 describe("briefPromptBlocks", () => {
+  useTimeZone("Europe/Prague");
+
   const gathered: GatheredMessages = {
     messages: [
       {
@@ -361,7 +380,7 @@ describe("briefPromptBlocks", () => {
     expect(blocks).toHaveLength(2);
     expect(blocks[0]).toEqual({
       type: "text",
-      text: "My last handoff note for this project, saved 2026-12-10T18:57:00.000Z:\nDone: Fixed it.\nNext: Test.",
+      text: "My last handoff note for this project, saved 2026-12-10 19:57 (UTC+01:00):\nDone: Fixed it.\nNext: Test.",
     });
     const messages = blocks[1].type === "text" ? blocks[1].text : "";
     const [intro, ...json] = messages.split("\n");
@@ -422,5 +441,47 @@ describe("briefPromptBlocks", () => {
     const [listed] = JSON.parse(json) as { text: string }[];
     expect(listed.text).toHaveLength(4000);
     expect(listed.text.endsWith("…")).toBe(true);
+  });
+});
+
+describe("agentLocalTime", () => {
+  describe("in Prague", () => {
+    useTimeZone("Europe/Prague");
+
+    it("gives winter time with the +01:00 offset", () => {
+      expect(agentLocalTime("2026-12-16T11:02:41.123Z")).toBe("2026-12-16 12:02 (UTC+01:00)");
+    });
+
+    it("gives summer time with the +02:00 offset", () => {
+      expect(agentLocalTime("2026-07-01T10:00:00Z")).toBe("2026-07-01 12:00 (UTC+02:00)");
+    });
+
+    it("returns text that is not a timestamp unchanged", () => {
+      expect(agentLocalTime("not a time")).toBe("not a time");
+    });
+  });
+
+  describe("in New York", () => {
+    useTimeZone("America/New_York");
+
+    it("gives a negative offset", () => {
+      expect(agentLocalTime("2026-12-16T11:02:00Z")).toBe("2026-12-16 06:02 (UTC-05:00)");
+    });
+  });
+
+  describe("in Kolkata", () => {
+    useTimeZone("Asia/Kolkata");
+
+    it("gives a half-hour offset", () => {
+      expect(agentLocalTime("2026-12-16T11:02:00Z")).toBe("2026-12-16 16:32 (UTC+05:30)");
+    });
+  });
+
+  describe("in UTC", () => {
+    useTimeZone("UTC");
+
+    it("gives a zero offset", () => {
+      expect(agentLocalTime("2026-12-16T11:02:00Z")).toBe("2026-12-16 11:02 (UTC+00:00)");
+    });
   });
 });
