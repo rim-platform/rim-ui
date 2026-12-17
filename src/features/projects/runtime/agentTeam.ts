@@ -6,7 +6,11 @@
 
 import { logger } from "../../../core/logger";
 import type { ContentBlock } from "../../agents/acp/acpClient";
-import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";
+import {
+  sessionModelName,
+  type AgentSession,
+  type AgentSessionStatus,
+} from "../../agents/acp/agentSession";
 import { makeWorkerFolder, workerSlug } from "../../agents/acp/workerFolder";
 import {
   useAgentProgramsStore,
@@ -20,9 +24,11 @@ import {
   onWorkersForgotten,
   projectOfSession,
   shortenTitle,
+  shownTitle,
   startAgentSession,
   stopAgentSession,
   teamOfSession,
+  useAgentSessionsStore,
   useRunningAgentSessionsStore,
   type SessionTeam,
 } from "../../agents/state/useAgentSessionsStore";
@@ -116,8 +122,11 @@ export interface WorkerStartConfirmation {
   branch: string;
 }
 
-/** The person's answer to a worker start outside the allowance. */
-export type WorkerStartDecision = "approved" | "refused" | "expired" | "discarded";
+/**
+ * The person's answer to a worker start outside the allowance; `"busy"` when another
+ * confirmation was open, so the person was not asked.
+ */
+export type WorkerStartDecision = "approved" | "refused" | "expired" | "discarded" | "busy";
 
 /** What the team functions reach outside themselves; tests replace these. */
 export interface TeamDeps {
@@ -189,6 +198,7 @@ const OUTSIDE_ALLOWANCE =
   "That start is outside your team's allowance. Ask the person to allow it in the team's settings.";
 const NO_ANSWER = "The person didn't answer in time.";
 const SAID_NO = "The person said no.";
+const PERSON_BUSY = "The person is answering another request. Try again in a moment.";
 const DID_NOT_START = "The worker's program didn't start.";
 const NOT_YOURS = "That worker isn't one of yours.";
 const NOT_RUNNING = "That worker isn't running.";
@@ -569,6 +579,7 @@ export async function startWorker(
     });
     if (decision === "expired") return refuse(NO_ANSWER);
     if (decision === "discarded") return refuse(SAID_NO);
+    if (decision === "busy") return refuse(PERSON_BUSY);
     if (decision !== "approved") return refuse(OUTSIDE_ALLOWANCE);
   }
   let made;
@@ -851,6 +862,134 @@ export async function stopTeam(
     })
     .map(([key]) => key);
   await Promise.all(keys.map((key) => use.stopAgentSession(key)));
+}
+
+/** One member of a team, lead or worker, as the project page shows it. */
+export interface TeamMemberView {
+  /** The member's session key. */
+  key: string;
+  /** Its title, else the name a worker was started with, else the team's lead. */
+  name: string;
+  /** The agent program's name. */
+  program: string;
+  /** The model the session is set to now, else the one a worker was started with, or `null`. */
+  model: string | null;
+  status: WorkerStatus;
+  /** A worker's git branch; `null` for the lead. */
+  branch: string | null;
+  /** The tokens the session reports in use in its context, or `null` when not reported. */
+  contextUsed: number | null;
+}
+
+/** One of a project's teams as the project page shows it. */
+export interface TeamView {
+  team: AgentTeam;
+  /** The team's lead in memory, live or not, else its latest recent session, or `null`. */
+  lead: TeamMemberView | null;
+  /** The team's workers in memory, the newest activity first. */
+  workers: TeamMemberView[];
+  /** How many of the workers run against the team's limit. */
+  runningWorkers: number;
+  /** The members, lead first, that wait for the person's answer. */
+  waiting: TeamMemberView[];
+}
+
+/**
+ * The key of the session that leads `teamId` in the project: a live one in memory, else the team's
+ * latest recent lead session, else one in memory that is no longer live.
+ */
+function teamLeadKey(projectId: string, teamId: string): string | null {
+  const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
+  const inMemory = Object.keys(sessions).filter((key) => {
+    const team = teams[key];
+    return team?.role === "lead" && team.teamId === teamId && projectIds[key] === projectId;
+  });
+  const live = inMemory.find((key) => isLiveStatus(sessions[key].status));
+  if (live !== undefined) return live;
+  const entry = useAgentSessionsStore
+    .getState()
+    .recent.find(
+      (item) =>
+        item.projectId === projectId && item.team?.role === "lead" && item.team.teamId === teamId,
+    );
+  return entry?.key ?? inMemory[0] ?? null;
+}
+
+/** The lead of `team` with session `key`, from its session in memory and its recent entry. */
+function leadView(key: string, team: AgentTeam): TeamMemberView {
+  const session = agentSessionOf(key);
+  const snapshot = session?.getSnapshot();
+  const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+  const title = entry
+    ? shownTitle(entry)
+    : snapshot?.title
+      ? shortenTitle(snapshot.title, AGENT_TITLE_LENGTH)
+      : null;
+  const profileId = snapshot?.profileId ?? entry?.profileId ?? "";
+  return {
+    key,
+    name: title !== null && title.trim() !== "" ? title : `${team.name} lead`,
+    program: profileOf(profileId)?.name ?? snapshot?.name ?? entry?.agentName ?? "",
+    model: snapshot ? sessionModelName(snapshot) : null,
+    status: statusOf(session),
+    branch: null,
+    contextUsed: snapshot?.usage?.used ?? null,
+  };
+}
+
+/** A worker of a team, from its session in memory and what RIM remembers of it. */
+function workerView(key: string, place: Extract<SessionTeam, { role: "worker" }>): TeamMemberView {
+  const info = infoOf(key, place);
+  const snapshot = agentSessionOf(key)?.getSnapshot();
+  return {
+    key,
+    name: info.name,
+    program: info.program,
+    model: (snapshot ? sessionModelName(snapshot) : null) ?? info.model,
+    status: info.status,
+    branch: info.branch,
+    contextUsed: snapshot?.usage?.used ?? null,
+  };
+}
+
+/**
+ * The project's teams as its page shows them, in the person's order: each team's lead, its
+ * workers in memory, how many of them run, and the members that wait for the person.
+ *
+ * @returns One view per team; none when the project is gone.
+ */
+export function projectTeamViews(projectId: string): TeamView[] {
+  const project = projectOf(projectId);
+  if (!project) return [];
+  const { teams, projectIds } = useRunningAgentSessionsStore.getState();
+  return project.local.teams.teams.map((team) => {
+    const leadKey = teamLeadKey(projectId, team.id);
+    const lead = leadKey === null ? null : leadView(leadKey, team);
+    const workers: (TeamMemberView & { lastActivityAt: string | null })[] = [];
+    for (const [key, place] of Object.entries(teams)) {
+      if (place.role !== "worker" || place.teamId !== team.id || projectIds[key] !== projectId) {
+        continue;
+      }
+      workers.push({
+        ...workerView(key, place),
+        lastActivityAt: workerMemos.get(key)?.lastActivityAt ?? null,
+      });
+    }
+    // A worker with no time of its own counts as the newest.
+    workers.sort((a, b) =>
+      (b.lastActivityAt ?? "\uffff").localeCompare(a.lastActivityAt ?? "\uffff"),
+    );
+    const members = workers.map(({ lastActivityAt: _time, ...member }) => member);
+    return {
+      team,
+      lead,
+      workers: members,
+      runningWorkers: members.filter((member) => RUNNING_STATUSES.has(member.status)).length,
+      waiting: [...(lead ? [lead] : []), ...members].filter(
+        (member) => member.status === "waiting_for_person",
+      ),
+    };
+  });
 }
 
 /**

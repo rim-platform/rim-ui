@@ -779,6 +779,14 @@ export function onWorkersForgotten(listener: (keys: string[]) => void): () => vo
   };
 }
 
+/** The keys of the worker sessions forgotten when their lead ended, in this run of the app. */
+const workersEndedWithLead = new Set<string>();
+
+/** Whether the session with `key` was a team's worker, forgotten when its lead ended. */
+export function endedWithLead(key: string): boolean {
+  return workersEndedWithLead.has(key);
+}
+
 /** Stops a team's live workers in a project and forgets every worker session of that team. */
 export async function endTeamWorkers(projectId: string, teamId: string): Promise<void> {
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
@@ -802,6 +810,7 @@ export async function endTeamWorkers(projectId: string, teamId: string): Promise
   const without = <T>(record: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(record).filter(([key]) => !gone.has(key)));
   const clear = (key: string | null): string | null => (key !== null && gone.has(key) ? null : key);
+  for (const key of keys) workersEndedWithLead.add(key);
   useRunningAgentSessionsStore.setState((state) => ({
     sessions: without(state.sessions),
     projectIds: without(state.projectIds),

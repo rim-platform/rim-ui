@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const askPerson = vi.hoisted(() => vi.fn());
+vi.mock("./appAgentChanges", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./appAgentChanges")>()),
+  askPerson,
+}));
+const startWorker = vi.hoisted(() => vi.fn());
+vi.mock("../../projects/runtime/agentTeam", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../projects/runtime/agentTeam")>()),
+  startWorker,
+}));
+
+import { CommandSensitivity } from "../../../core/graphql/generated/schema-types";
+import type { WorkerStartConfirmation } from "../../projects/runtime/agentTeam";
+import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { bridgeLeadTeam } from "./useAgentBridge";
+import { confirmWorkerStart, WORKER_CONFIRM_MS } from "./workerStartConfirm";
+
+const REQUEST: WorkerStartConfirmation = {
+  projectId: "relay",
+  teamName: "Frontend",
+  leadName: "Claude Code, Frontend lead in Relay",
+  programName: "Gemini",
+  model: null,
+  task: "Make the build pass.\nThen run the tests.",
+  name: "Fix build",
+  branch: "rim/frontend-fix-build-abc123",
+};
+
+const NOW = Date.parse("2026-12-17T10:00:00.000Z");
+
+describe("confirming a worker start", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it("asks the person with the team, program, model, branch, folder and whole task", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    askPerson.mockResolvedValue("approved");
+    await confirmWorkerStart(REQUEST);
+    expect(askPerson).toHaveBeenCalledTimes(1);
+    const asked = askPerson.mock.calls[0][0];
+    expect(asked).toEqual({
+      initiator: "agent",
+      commandId: "rim_start_worker",
+      toolName: "start a worker",
+      args: {},
+      sensitivity: CommandSensitivity.MUTATING,
+      verb: null,
+      description: "Start a worker outside the team's allowance",
+      token: expect.any(String),
+      argsHash: "",
+      expiresAt: new Date(NOW + WORKER_CONFIRM_MS).toISOString(),
+      outsideAgent: {
+        name: "Claude Code, Frontend lead in Relay",
+        target: [
+          { label: "Team", value: "Frontend" },
+          { label: "Program", value: "Gemini" },
+          { label: "Model", value: "Gemini's own default" },
+          { label: "Branch", value: "rim/frontend-fix-build-abc123" },
+          { label: "Folder", value: "A new git worktree next to the project's folder" },
+        ],
+        text: "Make the build pass.\nThen run the tests.",
+      },
+    });
+    expect(asked.token).not.toBe("");
+  });
+
+  it("names the model when the lead chose one", async () => {
+    askPerson.mockResolvedValue("approved");
+    await confirmWorkerStart({ ...REQUEST, model: "gemini-2.5-pro" });
+    expect(askPerson.mock.calls[0][0].outsideAgent.target[2]).toEqual({
+      label: "Model",
+      value: "gemini-2.5-pro",
+    });
+  });
+
+  it("answers approved, busy and discarded as the person did", async () => {
+    askPerson.mockResolvedValueOnce("approved");
+    expect(await confirmWorkerStart(REQUEST)).toBe("approved");
+    askPerson.mockResolvedValueOnce("busy");
+    expect(await confirmWorkerStart(REQUEST)).toBe("busy");
+    askPerson.mockResolvedValueOnce("discarded");
+    expect(await confirmWorkerStart(REQUEST)).toBe("discarded");
+  });
+
+  it("answers expired when the dialog ended after the time ran out", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    askPerson.mockImplementation(() => {
+      vi.setSystemTime(NOW + WORKER_CONFIRM_MS);
+      return Promise.resolve("discarded");
+    });
+    expect(await confirmWorkerStart(REQUEST)).toBe("expired");
+  });
+
+  it("is what the bridge's lead tools start workers with", async () => {
+    startWorker.mockResolvedValue({ ok: false, message: "No." });
+    const lead = { id: "lead", leadOf: "t-front", projectId: "relay" } as ConnectedAgent;
+    await bridgeLeadTeam().startWorker(lead, {
+      program: "p-gemini",
+      name: "Fix build",
+      task: "Make the build pass.",
+    });
+    expect(startWorker).toHaveBeenCalledWith(
+      lead,
+      { program: "p-gemini", name: "Fix build", task: "Make the build pass." },
+      { confirm: confirmWorkerStart },
+    );
+  });
+});
