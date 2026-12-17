@@ -425,8 +425,9 @@ function sendTaskWhenReady(session: AgentSession, task: string, leadName: string
 /**
  * Starts a worker of `lead`'s team in a new git worktree of the project's folder, on a branch
  * named after the team and the worker, and sends it its task once its program is ready, without
- * waiting for the turn. A start outside the team's allowance waits for the person. It answers within {@link WORKER_START_BUDGET_MS}: a worker
- * whose program is still starting by then is answered as starting, and gets its task once ready.
+ * waiting for the turn. A start outside the team's allowance waits for the person. It answers
+ * within {@link WORKER_START_BUDGET_MS}: a worker whose program is still starting by then is
+ * answered as starting, and gets its task once ready.
  *
  * @returns The worker, or why it was not started.
  */
@@ -510,6 +511,8 @@ export async function startWorker(
  * newest activity first.
  */
 export function listWorkers(lead: ConnectedAgent): TeamResult<WorkerInfo[]> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   const workers = workerKeys(lead).map((key) => infoOf(key, workerOf(lead, key)!));
   // A worker not yet in the recent list has just started, so it counts as the newest.
   workers.sort((a, b) => (b.lastActivityAt ?? "￿").localeCompare(a.lastActivityAt ?? "￿"));
@@ -559,6 +562,8 @@ export function readWorker(
   workerId: string,
   after = 0,
 ): TeamResult<WorkerReading> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   const session = agentSessionOf(workerId);
   if (!session) {
@@ -592,6 +597,8 @@ export function messageWorker(
   workerId: string,
   text: string,
 ): TeamResult<"sent"> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   const session = agentSessionOf(workerId);
   if (!session || !isLiveStatus(session.status)) return refuse(NOT_RUNNING);
@@ -619,6 +626,8 @@ export async function waitForWorkers(
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<WorkerInfo[]>> {
   const use = withDefaults(deps);
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   const ids =
     workerIds ?? workerKeys(lead).filter((key) => BUSY_STATUSES.has(statusOf(agentSessionOf(key))));
   if (ids.some((id) => workerOf(lead, id) === null)) return refuse(NOT_YOURS);
@@ -661,6 +670,8 @@ export async function stopWorker(
   workerId: string,
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<"stopped">> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   await withDefaults(deps).stopAgentSession(workerId);
   return { ok: true, value: "stopped" };

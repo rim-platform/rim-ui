@@ -1039,6 +1039,19 @@ describe("agent teams", () => {
       expect(use.start).not.toHaveBeenCalled();
     });
 
+    it("refuses every worker tool to a lead whose team is gone or whose project has teams off", async () => {
+      put("w1", new FakeSession("ready"), workerTeam(), "relay");
+      const gone = { ...LEAD, leadOf: "t-gone" };
+      expect(listWorkers(gone)).toEqual(refused("This team is gone."));
+      expect(readWorker(gone, "w1")).toEqual(refused("This team is gone."));
+      expect(messageWorker(gone, "w1", "Go on.")).toEqual(refused("This team is gone."));
+      expect(await waitForWorkers(gone, ["w1"], 1)).toEqual(refused("This team is gone."));
+      expect(await stopWorker(gone, "w1")).toEqual(refused("This team is gone."));
+      setTeam({ on: false });
+      expect(listWorkers(LEAD)).toEqual(refused("Agent teams are off in this project."));
+      expect(readWorker(LEAD, "w1")).toEqual(refused("Agent teams are off in this project."));
+    });
+
     it("gives each team its own allowance and limit", async () => {
       put("front-1", new FakeSession("working"), workerTeam());
       expect(workerPrograms(OTHER_LEAD)).toMatchObject({
