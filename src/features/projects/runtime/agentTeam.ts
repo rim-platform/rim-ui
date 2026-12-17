@@ -113,6 +113,8 @@ export interface TeamDeps {
   /** Runs `run` after `ms` milliseconds; returns what {@link TeamDeps.clearTimer} takes. */
   setTimer: (run: () => void, ms: number) => unknown;
   clearTimer: (timer: unknown) => void;
+  /** The time now, in milliseconds since the epoch. */
+  now: () => number;
   confirm: (request: WorkerStartConfirmation) => Promise<WorkerStartDecision>;
 }
 
@@ -124,13 +126,18 @@ function withDefaults(deps: Partial<TeamDeps>): TeamDeps {
     stopAgentSession,
     setTimer: (run, ms) => setTimeout(run, ms),
     clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    now: () => Date.now(),
     confirm: () => Promise.resolve("refused"),
     ...deps,
   };
 }
 
-/** The longest a worker's program may take to start, in milliseconds. */
-export const WORKER_START_TIMEOUT_MS = 120_000;
+/**
+ * The longest {@link startWorker} takes in all, in milliseconds, so that its answer reaches the
+ * lead before the bridge gives up on the call. A worker still starting by then gets its task
+ * once it is ready.
+ */
+export const WORKER_START_BUDGET_MS = 100_000;
 
 /** The longest a worker's name may be, in characters. */
 export const WORKER_NAME_LENGTH = 80;
@@ -158,7 +165,6 @@ const OUTSIDE_ALLOWANCE =
 const NO_ANSWER = "The person didn't answer in time.";
 const SAID_NO = "The person said no.";
 const DID_NOT_START = "The worker's program didn't start.";
-const START_TIMEOUT = "The worker's program took too long to start.";
 const NOT_YOURS = "That worker isn't one of yours.";
 const NOT_RUNNING = "That worker isn't running.";
 const BUSY = "The worker is busy. Wait for it with rim_wait_for_workers, then send.";
@@ -342,12 +348,11 @@ function withinAllowance(
 }
 
 /**
- * Resolves once the session is ready, or with why it did not get there: it failed or ended, or
- * did not start within {@link WORKER_START_TIMEOUT_MS}.
+ * Resolves once the session is ready, failed or ended, or `ms` milliseconds pass.
  *
- * @returns `null` once ready, else the sentence.
+ * @returns `null` once ready, `"starting"` when the time passed first, else why it did not start.
  */
-function untilReady(session: AgentSession, deps: TeamDeps): Promise<string | null> {
+function untilReady(session: AgentSession, deps: TeamDeps, ms: number): Promise<string | null> {
   return new Promise((resolve) => {
     let timer: unknown = null;
     let unsubscribe = () => {};
@@ -365,14 +370,32 @@ function untilReady(session: AgentSession, deps: TeamDeps): Promise<string | nul
     };
     if (check()) return;
     unsubscribe = session.subscribe(() => void check());
-    timer = deps.setTimer(() => settle(START_TIMEOUT), WORKER_START_TIMEOUT_MS);
+    timer = deps.setTimer(() => settle("starting"), ms);
+  });
+}
+
+/** Sends a worker its task as the lead's prompt. */
+function sendTask(session: AgentSession, task: string, leadName: string): void {
+  session.prompt(task, undefined, leadName).catch((error: unknown) => {
+    logger.warn("[RIM:agents] a worker's task was not sent", error);
+  });
+}
+
+/** Sends a worker that is still starting its task once it is ready; nothing when it fails or ends. */
+function sendTaskWhenReady(session: AgentSession, task: string, leadName: string): void {
+  const unsubscribe = session.subscribe(() => {
+    const { status } = session.getSnapshot();
+    if (status === "starting") return;
+    unsubscribe();
+    if (status === "ready") sendTask(session, task, leadName);
   });
 }
 
 /**
  * Starts a worker for `lead` in a new git worktree of the project's folder, and sends it its task
  * once its program is ready, without waiting for the turn. A start outside the project's
- * allowance waits for the person.
+ * allowance waits for the person. It answers within {@link WORKER_START_BUDGET_MS}: a worker
+ * whose program is still starting by then is answered as starting, and gets its task once ready.
  *
  * @returns The worker, or why it was not started.
  */
@@ -382,6 +405,7 @@ export async function startWorker(
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<WorkerInfo>> {
   const use = withDefaults(deps);
+  const began = use.now();
   const found = leadProject(lead);
   if (!found.ok) return found;
   const project = found.value;
@@ -441,18 +465,11 @@ export async function startWorker(
   startedNames.set(key, name);
   const session = agentSessionOf(key);
   if (!session) return refuse(DID_NOT_START);
-  const failure = await untilReady(session, use);
-  if (failure !== null) {
-    if (failure === START_TIMEOUT) {
-      await use.stopAgentSession(key).catch((error: unknown) => {
-        logger.warn("[RIM:agents] a worker that didn't start was not stopped", error);
-      });
-    }
-    return refuse(failure);
-  }
-  session.prompt(task, undefined, lead.name).catch((error: unknown) => {
-    logger.warn("[RIM:agents] a worker's task was not sent", error);
-  });
+  const left = Math.max(0, WORKER_START_BUDGET_MS - (use.now() - began));
+  const outcome = await untilReady(session, use, left);
+  if (outcome === "starting") sendTaskWhenReady(session, task, lead.name);
+  else if (outcome !== null) return refuse(outcome);
+  else sendTask(session, task, lead.name);
   const worker = workerOf(lead, key);
   return worker ? { ok: true, value: infoOf(key, worker) } : refuse(DID_NOT_START);
 }

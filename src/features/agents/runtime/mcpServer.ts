@@ -196,7 +196,7 @@ const LEAD_TOOLS: Tool[] = [
   {
     name: "rim_start_worker",
     description:
-      "Start a worker: an agent program from rim_list_worker_programs, in a new git worktree of the project on its own branch, with task as its first prompt. Within the project's allowance it starts at once; outside it the person decides in RIM, and this call waits up to a minute. Returns the worker's id, folder and branch.",
+      "Start a worker: an agent program from rim_list_worker_programs, in a new git worktree of the project on its own branch, with task as its first prompt. Within the project's allowance it starts at once; outside it the person decides in RIM, and this call waits up to a minute. Returns the worker's id, folder, branch and status; a worker still starting gets its task once it is ready, so wait for it with rim_wait_for_workers.",
     inputSchema: {
       type: "object",
       properties: {
