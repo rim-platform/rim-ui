@@ -312,6 +312,7 @@ pub fn run() {
             agent_runner::agent_runner_allowed,
             agent_runner::agent_runner_open_terminal,
             agent_runner::agent_runner_pick_folder,
+            agent_runner::agent_runner_make_worker_folder,
             agent_runner::claude_code_rim_servers,
             agent_runner::claude_code_probe,
             agent_runner::claude_code_add_rim,

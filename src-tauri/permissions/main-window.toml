@@ -210,6 +210,7 @@ commands.allow = [
   "agent_runner_allowed",
   "agent_runner_open_terminal",
   "agent_runner_pick_folder",
+  "agent_runner_make_worker_folder",
   "claude_code_rim_servers",
   "claude_code_probe",
   "claude_code_add_rim",
