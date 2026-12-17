@@ -343,12 +343,32 @@ function cutText(text: string): string {
     : text;
 }
 
+/**
+ * An ISO timestamp as the computer's local time with its UTC offset, for the agent's text.
+ *
+ * @param iso - The timestamp, such as a note's `savedAt`.
+ * @returns `YYYY-MM-DD HH:MM (UTC±HH:MM)` on a 24-hour clock, or `iso` unchanged when it does not parse.
+ */
+export function agentLocalTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  const east = -date.getTimezoneOffset();
+  const offset = Math.abs(east);
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const zone = `UTC${east < 0 ? "-" : "+"}${pad(Math.floor(offset / 60))}:${pad(offset % 60)}`;
+  return `${day} ${time} (${zone})`;
+}
+
 /** The note's fields that have text, each on its own line after its label. */
 function noteText(note: HandoffNote): string {
   const fields = noteFieldsShown(note)
     .map(({ label, text }) => `${label}: ${text}`)
     .join("\n");
-  return `My last handoff note for this project, saved ${note.savedAt}:\n${fields}`;
+  return `My last handoff note for this project, saved ${agentLocalTime(note.savedAt)}:\n${fields}`;
 }
 
 /** What a brief's prompt says of the messages it carries. */
