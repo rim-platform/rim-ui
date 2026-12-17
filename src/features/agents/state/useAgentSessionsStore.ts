@@ -542,7 +542,10 @@ export function startAgentSession(
   if (cleaned !== null) startNames.set(key, cleaned);
   const session = newSession();
   hold(key, session, new Date().toISOString(), projectId, options.team);
-  useRunningAgentSessionsStore.setState({ focusComposerKey: key });
+  // A worker is started by its lead, so it doesn't take the person's composer focus.
+  if (options.team?.role !== "worker") {
+    useRunningAgentSessionsStore.setState({ focusComposerKey: key });
+  }
   void begin(session, profile, cwd, projectId, undefined, options);
   return key;
 }

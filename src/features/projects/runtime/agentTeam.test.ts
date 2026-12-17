@@ -482,6 +482,7 @@ describe("agent teams", () => {
           model: null,
           task: "Make the build pass.",
           name: "Fix build",
+          branch: expect.stringMatching(/^rim\/fix-build-[a-z0-9]+$/),
         });
         expect(result).toEqual(
           refused(
@@ -522,6 +523,8 @@ describe("agent teams", () => {
         const use = fakes("approved");
         const result = await startedWorker({ ...TASK, program: GEMINI.id }, use);
         expect(result).toMatchObject({ ok: true, value: { program: "Gemini" } });
+        const asked = use.confirm.mock.calls[0][0].branch;
+        expect(asked).toBe(`rim/${use.made.mock.calls[0][1]}`);
       });
 
       it("asks nothing by default, and refuses", async () => {
@@ -572,6 +575,7 @@ describe("agent teams", () => {
       expect(await pending).toEqual(refused("The worker's program took too long to start."));
       expect(use.session.listeners.size).toBe(0);
       expect(use.session.prompt).not.toHaveBeenCalled();
+      expect(use.stop).toHaveBeenCalledWith("w-new");
     });
 
     it("runs a real worker session that reads with the project's identity and shows the lead's prompt", async () => {

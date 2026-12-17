@@ -391,6 +391,16 @@ describe("agent sessions store", () => {
       expect(teamOfSession("missing")).toBeNull();
     });
 
+    it("takes the composer focus for a lead's start, never for a worker's", async () => {
+      useRunningAgentSessionsStore.setState({ focusComposerKey: null });
+      const worker = startAgentSession(PROFILE, "/p", "a", "", { team: WORKER });
+      expect(useRunningAgentSessionsStore.getState().focusComposerKey).toBeNull();
+      const lead = startAgentSession(PROFILE, "/p", "a", "", { team: { role: "lead" } });
+      expect(useRunningAgentSessionsStore.getState().focusComposerKey).toBe(lead);
+      await vi.waitFor(() => expect(agentSessionOf(worker)?.status).toBe("ready"));
+      await stopAllAgentSessions();
+    });
+
     it("keeps no team place for a session outside a team", async () => {
       const key = await started();
       expect(teamOfSession(key)).toBeNull();

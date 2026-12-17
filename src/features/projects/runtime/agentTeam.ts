@@ -98,6 +98,8 @@ export interface WorkerStartConfirmation {
   model: string | null;
   task: string;
   name: string;
+  /** The git branch the worker would work on. */
+  branch: string;
 }
 
 /** The person's answer to a worker start outside the allowance. */
@@ -402,6 +404,7 @@ export async function startWorker(
     const allowed = team.programs[profile.id]?.models;
     model = Array.isArray(allowed) && allowed.length > 0 ? allowed[0] : null;
   }
+  const slug = workerSlug(name);
   if (!withinAllowance(team, profile.id, model, lead)) {
     const decision = await use.confirm({
       projectId: project.id,
@@ -410,6 +413,7 @@ export async function startWorker(
       model,
       task,
       name,
+      branch: `rim/${slug}`,
     });
     if (decision === "expired") return refuse(NO_ANSWER);
     if (decision === "discarded") return refuse(SAID_NO);
@@ -417,7 +421,7 @@ export async function startWorker(
   }
   let made;
   try {
-    made = await use.makeWorkerFolder(folder, workerSlug(name));
+    made = await use.makeWorkerFolder(folder, slug);
   } catch (error) {
     return refuse(error instanceof Error ? error.message : String(error));
   }
@@ -438,7 +442,14 @@ export async function startWorker(
   const session = agentSessionOf(key);
   if (!session) return refuse(DID_NOT_START);
   const failure = await untilReady(session, use);
-  if (failure !== null) return refuse(failure);
+  if (failure !== null) {
+    if (failure === START_TIMEOUT) {
+      await use.stopAgentSession(key).catch((error: unknown) => {
+        logger.warn("[RIM:agents] a worker that didn't start was not stopped", error);
+      });
+    }
+    return refuse(failure);
+  }
   session.prompt(task, undefined, lead.name).catch((error: unknown) => {
     logger.warn("[RIM:agents] a worker's task was not sent", error);
   });
