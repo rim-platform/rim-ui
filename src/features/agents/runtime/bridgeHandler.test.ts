@@ -285,12 +285,15 @@ describe("handleBridgeRequest", () => {
       expect(mcp.changes.sendMessage).not.toHaveBeenCalled();
       expect(mcp.commands.runCommand).not.toHaveBeenCalled();
       expect(agents[0].tokenHash).toBe(await sha256Base64Url(token));
+      expect(seen).not.toHaveBeenCalled();
 
       agents = agents.map(({ paused: _resumed, ...agent }) => agent);
       listWorkspaces.mockResolvedValueOnce({ isError: false, payload: { workspaces: [] } });
       const { body } = await call("rim_list_workspaces");
       expect(body).toMatchObject({ id: 3, result: { content: [{ type: "text" }] } });
       expect(listWorkspaces).toHaveBeenCalledTimes(1);
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(seen).toHaveBeenLastCalledWith(agents[0].id);
     });
 
     it("says not_paired for a revoked token", async () => {
