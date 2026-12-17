@@ -617,7 +617,7 @@ describe("agent teams", () => {
         });
         expect(result).toEqual(
           refused(
-            "That start is outside this project's allowance. Ask the person to allow it in the project's settings.",
+            "That start is outside your team's allowance. Ask the person to allow it in the team's settings.",
           ),
         );
         expect(use.made).not.toHaveBeenCalled();
@@ -662,7 +662,7 @@ describe("agent teams", () => {
         const { confirm: _confirm, ...deps } = fakes().deps;
         expect(await startWorker(LEAD, { ...TASK, program: GEMINI.id }, deps)).toEqual(
           refused(
-            "That start is outside this project's allowance. Ask the person to allow it in the project's settings.",
+            "That start is outside your team's allowance. Ask the person to allow it in the team's settings.",
           ),
         );
       });

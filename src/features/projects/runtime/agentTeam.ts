@@ -101,7 +101,7 @@ export interface WorkerReading {
   status: WorkerStatus;
 }
 
-/** A worker start outside the project's allowance, for the person to confirm. */
+/** A worker start outside the team's allowance, for the person to confirm. */
 export interface WorkerStartConfirmation {
   projectId: string;
   /** The name of the lead's team. */
@@ -186,7 +186,7 @@ const UNKNOWN_PROGRAM =
 const NAME_AND_TASK = "Give the worker a name and a task.";
 const UNKNOWN_MODEL = "That program doesn't offer that model.";
 const OUTSIDE_ALLOWANCE =
-  "That start is outside this project's allowance. Ask the person to allow it in the project's settings.";
+  "That start is outside your team's allowance. Ask the person to allow it in the team's settings.";
 const NO_ANSWER = "The person didn't answer in time.";
 const SAID_NO = "The person said no.";
 const DID_NOT_START = "The worker's program didn't start.";
