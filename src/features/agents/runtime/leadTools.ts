@@ -43,7 +43,8 @@ export interface TeamFunctions {
 const WAIT_SECONDS = { least: 1, most: 50 };
 
 const START_INVALID = "Give program, name and task as text, and model as text if there is one.";
-const READ_INVALID = "Give workerId as text, and after as a whole number from 0 if there is one.";
+const READ_INVALID =
+  "Give workerId as text, after as a whole number from 0 and detail as result or all, if there are any.";
 const MESSAGE_INVALID = "Give workerId and text as text.";
 const WAIT_INVALID =
   "Give workerIds as a list of text and seconds as a whole number from 1 to 50, or leave them out.";
@@ -132,15 +133,22 @@ export function defaultLeadTeam(functions: Partial<TeamFunctions> = {}): LeadTea
       ),
 
     readWorker: (agent, args) => {
-      const { workerId, after } = args;
+      const { workerId, after, detail } = args;
       if (
         typeof workerId !== "string" ||
-        !(absent(after) || wholeWithin(after, 0, Number.MAX_SAFE_INTEGER))
+        !(absent(after) || wholeWithin(after, 0, Number.MAX_SAFE_INTEGER)) ||
+        !(absent(detail) || detail === "result" || detail === "all")
       ) {
         return Promise.resolve(invalid(READ_INVALID));
       }
       return outcomeOf(
-        () => team.readWorker(agent, workerId, absent(after) ? undefined : after),
+        () =>
+          team.readWorker(
+            agent,
+            workerId,
+            absent(after) ? undefined : after,
+            absent(detail) ? "result" : detail,
+          ),
         (reading) => ({ untrusted: true, ...reading }),
       );
     },
@@ -171,7 +179,7 @@ export function defaultLeadTeam(functions: Partial<TeamFunctions> = {}): LeadTea
             absent(workerIds) ? undefined : (workerIds as string[]),
             absent(seconds) ? undefined : seconds,
           ),
-        (workers) => ({ workers }),
+        (workers) => ({ untrusted: true, workers }),
       );
     },
 

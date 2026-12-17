@@ -131,8 +131,18 @@ describe("useProjectsStore", () => {
           programs: { p1: { models: ["opus", "opus", ""] }, p2: { models: "any" } },
           maxWorkers: 12,
           reportChannel: { workspaceId: "w1", channelId: "" },
+          leadInstructions: " Plan first. ",
+          workerInstructions: "",
         },
-        { id: "t2", name: "frontend", programs: {}, maxWorkers: 3, reportChannel: null },
+        {
+          id: "t2",
+          name: "frontend",
+          programs: {},
+          maxWorkers: 3,
+          reportChannel: null,
+          leadInstructions: "",
+          workerInstructions: "",
+        },
       ],
     });
     expect(store().projects[0].local.teams).toEqual({
@@ -141,9 +151,14 @@ describe("useProjectsStore", () => {
         {
           id: "t1",
           name: "Frontend",
-          programs: { p1: { models: ["opus"] }, p2: { models: "any" } },
+          programs: {
+            p1: { models: ["opus"], defaultModel: null },
+            p2: { models: "any", defaultModel: null },
+          },
           maxWorkers: 5,
           reportChannel: null,
+          leadInstructions: "Plan first.",
+          workerInstructions: "",
         },
       ],
     });
@@ -610,9 +625,11 @@ describe("migrateProjects", () => {
         {
           id: "team",
           name: "Team",
-          programs: { p1: { models: "any" } },
+          programs: { p1: { models: "any", defaultModel: null } },
           maxWorkers: 2,
           reportChannel: { workspaceId: "w1", channelId: "c1" },
+          leadInstructions: "",
+          workerInstructions: "",
         },
       ],
     });
@@ -642,7 +659,17 @@ describe("migrateProjects", () => {
     const [project] = migrateProjects({ projects: [stored] }).projects;
     expect(project.local.teams).toEqual({
       on: true,
-      teams: [{ id: "t1", name: "Frontend", programs: {}, maxWorkers: 3, reportChannel: null }],
+      teams: [
+        {
+          id: "t1",
+          name: "Frontend",
+          programs: {},
+          maxWorkers: 3,
+          reportChannel: null,
+          leadInstructions: "",
+          workerInstructions: "",
+        },
+      ],
     });
     expect(project.local.leadIdentities).toEqual({
       t1: { p1: { agentId: "lead-1", token: "rimagent_lead" } },

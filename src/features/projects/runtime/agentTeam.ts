@@ -5,6 +5,7 @@
  */
 
 import { logger } from "../../../core/logger";
+import type { ContentBlock } from "../../agents/acp/acpClient";
 import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";
 import { makeWorkerFolder, workerSlug } from "../../agents/acp/workerFolder";
 import {
@@ -58,6 +59,11 @@ export interface WorkerInfo {
    * `null` when unknown.
    */
   lastActivityAt: string | null;
+  /**
+   * The worker's latest result, when {@link waitForWorkers} answers it done: the last message of
+   * its last turn, cut to {@link WORKER_RESULT_LENGTH} characters, or `null` when it has none.
+   */
+  result?: string | null;
 }
 
 /** A program a lead may start workers of, as the allowance permits. */
@@ -95,7 +101,7 @@ export interface WorkerReading {
   status: WorkerStatus;
 }
 
-/** A worker start outside the project's allowance, for the person to confirm. */
+/** A worker start outside the team's allowance, for the person to confirm. */
 export interface WorkerStartConfirmation {
   projectId: string;
   /** The name of the lead's team. */
@@ -156,6 +162,16 @@ export const WORKER_TEXT_LENGTH = 20_000;
 /** The most text one reading of a worker gives, in characters, past its first entry. */
 export const WORKER_READ_BUDGET = 32_000;
 
+/** The most text of a worker's latest result a lead is given, in characters. */
+export const WORKER_RESULT_LENGTH = 8000;
+
+/** What RIM asks every worker to end its turn with, so its lead reads a short result. */
+export const WORKER_REPORT_LINE =
+  "When you finish, end your last message with a short report: what you changed, which files, the tests you ran and their result, and what is still open.";
+
+/** How much of a worker's transcript a lead reads: its latest result, or every entry. */
+export type WorkerDetail = "result" | "all";
+
 /** The default, least and most seconds {@link waitForWorkers} waits. */
 const WAIT_SECONDS = { default: 45, least: 1, most: 50 };
 
@@ -170,7 +186,7 @@ const UNKNOWN_PROGRAM =
 const NAME_AND_TASK = "Give the worker a name and a task.";
 const UNKNOWN_MODEL = "That program doesn't offer that model.";
 const OUTSIDE_ALLOWANCE =
-  "That start is outside this project's allowance. Ask the person to allow it in the project's settings.";
+  "That start is outside your team's allowance. Ask the person to allow it in the team's settings.";
 const NO_ANSWER = "The person didn't answer in time.";
 const SAID_NO = "The person said no.";
 const DID_NOT_START = "The worker's program didn't start.";
@@ -189,6 +205,9 @@ const RUNNING_STATUSES: ReadonlySet<WorkerStatus> = new Set([
 
 /** Statuses in which a worker is busy with its start or a turn. */
 const BUSY_STATUSES: ReadonlySet<WorkerStatus> = new Set(["starting", "working"]);
+
+/** Statuses in which a worker is done with its turn, for good or until its next prompt. */
+const DONE_STATUSES: ReadonlySet<WorkerStatus> = new Set(["ready", "ended", "failed"]);
 
 /** What RIM remembers of a worker it started, for as long as the worker's session is in memory. */
 interface WorkerMemo {
@@ -348,8 +367,9 @@ function trimmedWithin(text: string, length: number): string | null {
 }
 
 /**
- * Starts the lead of one of a project's agent teams in the project's folder. Each team has at
- * most one lead running.
+ * Starts the lead of one of a project's agent teams in the project's folder, with the team's lead
+ * instructions in its composer for the person to edit and send. Each team has at most one lead
+ * running.
  *
  * @param teamId - The id of the team it leads.
  * @param name - A name the person gave the session.
@@ -365,13 +385,20 @@ export function startLeadSession(
   const project = projectOf(projectId);
   if (!project) return refuse(PROJECT_GONE);
   if (!project.local.teams.on) return refuse(TEAMS_OFF);
-  if (!teamOf(project, teamId)) return refuse(TEAM_GONE);
+  const team = teamOf(project, teamId);
+  if (!team) return refuse(TEAM_GONE);
   const { folder } = project.local;
   if (folder === null) return refuse(NO_FOLDER);
   if (leadRunning(projectId, teamId)) return refuse(LEAD_RUNNING);
   const key = withDefaults(deps).startAgentSession(profile, folder, projectId, name, {
     team: { role: "lead", teamId },
   });
+  const { leadInstructions } = team;
+  if (leadInstructions !== "") {
+    useRunningAgentSessionsStore.setState((state) => ({
+      fillComposer: { ...state.fillComposer, [key]: leadInstructions },
+    }));
+  }
   return { ok: true, value: key };
 }
 
@@ -404,7 +431,10 @@ export function workerPrograms(lead: ConnectedAgent): TeamResult<WorkerPrograms>
 export interface WorkerStartInput {
   /** The program's profile id. */
   program: string;
-  /** The model value, or none for the allowance's first model or else the program's default. */
+  /**
+   * The model value, or none for the team's default model of the program, else the allowance's
+   * first model, else the program's default.
+   */
   model?: string;
   name: string;
   task: string;
@@ -452,6 +482,22 @@ function untilReady(session: AgentSession, deps: TeamDeps, ms: number): Promise<
   });
 }
 
+/**
+ * The prompt a worker gets: the lead's text, then the team's worker instructions and the report
+ * line.
+ *
+ * @param text - What the lead wrote.
+ * @param team - The lead's team.
+ * @returns `text`, a blank line, a line naming the team, its worker instructions when it has
+ *   any, and {@link WORKER_REPORT_LINE}.
+ */
+export function workerPrompt(text: string, team: AgentTeam): string {
+  const lines = [`From RIM, for the ${team.name} team:`];
+  if (team.workerInstructions !== "") lines.push(team.workerInstructions);
+  lines.push(WORKER_REPORT_LINE);
+  return `${text}\n\n${lines.join("\n")}`;
+}
+
 /** Sends a worker its task as the lead's prompt. */
 function sendTask(session: AgentSession, task: string, leadName: string): void {
   session.prompt(task, undefined, leadName).catch((error: unknown) => {
@@ -471,10 +517,11 @@ function sendTaskWhenReady(session: AgentSession, task: string, leadName: string
 
 /**
  * Starts a worker of `lead`'s team in a new git worktree of the project's folder, on a branch
- * named after the team and the worker, and sends it its task once its program is ready, without
- * waiting for the turn. A start outside the team's allowance waits for the person. It answers
- * within {@link WORKER_START_BUDGET_MS}: a worker whose program is still starting by then is
- * answered as starting, and gets its task once ready.
+ * named after the team and the worker, and sends it its task, with the team's worker instructions
+ * and the report line, once its program is ready, without waiting for the turn. A start outside
+ * the team's allowance waits for the person. It answers within {@link WORKER_START_BUDGET_MS}: a
+ * worker whose program is still starting by then is answered as starting, and gets its task once
+ * ready.
  *
  * @returns The worker, or why it was not started.
  */
@@ -503,8 +550,10 @@ export async function startWorker(
     }
     model = input.model;
   } else {
-    const allowed = team.programs[profile.id]?.models;
-    model = Array.isArray(allowed) && allowed.length > 0 ? allowed[0] : null;
+    const allowed = team.programs[profile.id];
+    const firstAllowed =
+      Array.isArray(allowed?.models) && allowed.models.length > 0 ? allowed.models[0] : null;
+    model = allowed?.defaultModel ?? firstAllowed;
   }
   const slug = workerSlug(`${team.name} ${name}`);
   if (!withinAllowance(team, profile.id, model, lead)) {
@@ -546,9 +595,10 @@ export async function startWorker(
   followWorker(key, session, use.now);
   const left = Math.max(0, WORKER_START_BUDGET_MS - (use.now() - began));
   const outcome = await untilReady(session, use, left);
-  if (outcome === "starting") sendTaskWhenReady(session, task, lead.name);
+  const prompt = workerPrompt(task, team);
+  if (outcome === "starting") sendTaskWhenReady(session, prompt, lead.name);
   else if (outcome !== null) return refuse(outcome);
-  else sendTask(session, task, lead.name);
+  else sendTask(session, prompt, lead.name);
   const worker = workerOf(lead, key);
   return worker ? { ok: true, value: infoOf(key, worker) } : refuse(DID_NOT_START);
 }
@@ -577,12 +627,7 @@ function readItem(
         text: `${item.fromLead !== undefined ? "From the lead: " : "From the person: "}${item.text}`,
       };
     case "agent_message":
-      return {
-        kind: "message",
-        text: item.content
-          .flatMap((block) => (block.type === "text" ? [block.text] : []))
-          .join("\n"),
-      };
+      return { kind: "message", text: messageText(item.content) };
     case "thought":
       return null;
     case "tool_call":
@@ -597,17 +642,50 @@ function readItem(
   }
 }
 
+/** The text of an agent message's content, its text blocks joined by line breaks. */
+function messageText(content: readonly ContentBlock[]): string {
+  return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+}
+
 /**
- * Reads what one of `lead`'s workers did, from transcript index `after`: its prompts, messages,
- * tool calls, plans and the app's notices, without its thoughts. One reading stops before its
- * text passes {@link WORKER_READ_BUDGET} characters, and gives at least one entry.
+ * Where a worker's latest result is in its transcript: the last agent message after the last
+ * prompt, or the last agent message when there is no prompt.
  *
+ * @returns The entry's index and its text cut to {@link WORKER_RESULT_LENGTH} characters, keeping
+ *   the end and starting with "…" when cut, or `null` when there is no such message.
+ */
+function latestResult(transcript: AgentSession["transcript"]): { at: number; text: string } | null {
+  for (let at = transcript.length - 1; at >= 0; at -= 1) {
+    const item = transcript[at];
+    if (item.kind === "user") return null;
+    if (item.kind !== "agent_message") continue;
+    const text = messageText(item.content);
+    return {
+      at,
+      text:
+        text.length > WORKER_RESULT_LENGTH
+          ? `…${text.slice(text.length - (WORKER_RESULT_LENGTH - 1))}`
+          : text,
+    };
+  }
+  return null;
+}
+
+/**
+ * Reads one of `lead`'s workers. With `detail` `"result"`, its latest result: the last message of
+ * its last turn, cut to {@link WORKER_RESULT_LENGTH} characters keeping the end. With `"all"`,
+ * what it did from transcript index `after`: its prompts, messages, tool calls, plans and the
+ * app's notices, without its thoughts; one such reading stops before its text passes
+ * {@link WORKER_READ_BUDGET} characters, and gives at least one entry.
+ *
+ * @param after - Where an `"all"` reading starts; a `"result"` reading ignores it.
  * @returns The entries, where to read from next, and whether more remain.
  */
 export function readWorker(
   lead: ConnectedAgent,
   workerId: string,
   after = 0,
+  detail: WorkerDetail = "result",
 ): TeamResult<WorkerReading> {
   const found = leadTeam(lead);
   if (!found.ok) return found;
@@ -617,6 +695,18 @@ export function readWorker(
     return { ok: true, value: { items: [], next: 0, more: false, status: "not_running" } };
   }
   const transcript = session.transcript;
+  if (detail === "result") {
+    const result = latestResult(transcript);
+    return {
+      ok: true,
+      value: {
+        items: result === null ? [] : [{ at: result.at, kind: "message", text: result.text }],
+        next: transcript.length,
+        more: false,
+        status: statusOf(session),
+      },
+    };
+  }
   const start = Math.min(Math.max(0, Math.floor(after) || 0), transcript.length);
   const items: WorkerItem[] = [];
   let used = 0;
@@ -635,7 +725,8 @@ export function readWorker(
 }
 
 /**
- * Sends one of `lead`'s workers a prompt, marked as the lead's, without waiting for the turn.
+ * Sends one of `lead`'s workers a prompt, marked as the lead's, with the team's worker
+ * instructions and the report line after `text`, without waiting for the turn.
  *
  * @returns `"sent"`, or why it was not sent.
  */
@@ -652,14 +743,17 @@ export function messageWorker(
   if (session.status !== "ready") return refuse(BUSY);
   const message = trimmedWithin(text, WORKER_TEXT_LENGTH);
   if (message === null) return refuse(EMPTY_MESSAGE);
-  session.prompt(message, undefined, lead.name).catch((error: unknown) => {
-    logger.warn("[RIM:agents] a lead's message to a worker was not sent", error);
-  });
+  session
+    .prompt(workerPrompt(message, found.value.team), undefined, lead.name)
+    .catch((error: unknown) => {
+      logger.warn("[RIM:agents] a lead's message to a worker was not sent", error);
+    });
   return { ok: true, value: "sent" };
 }
 
 /**
- * Waits until one of `lead`'s workers is no longer starting or working, or `seconds` pass.
+ * Waits until one of `lead`'s workers is no longer starting or working, or `seconds` pass. Each
+ * waited-on worker that is then ready, ended or failed comes with its latest result.
  *
  * @param workerIds - The workers to wait for; by default every one of `lead`'s that is starting
  *   or working.
@@ -704,7 +798,16 @@ export async function waitForWorkers(
       timer = use.setTimer(settle, clamped * 1000);
     });
   }
-  return { ok: true, value: ids.map((id) => infoOf(id, workerOf(lead, id)!)) };
+  return {
+    ok: true,
+    value: ids.map((id) => {
+      const info = infoOf(id, workerOf(lead, id)!);
+      if (!DONE_STATUSES.has(info.status)) return info;
+      const session = agentSessionOf(id);
+      const result = session ? latestResult(session.transcript) : null;
+      return { ...info, result: result?.text ?? null };
+    }),
+  };
 }
 
 /**
