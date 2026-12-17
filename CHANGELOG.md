@@ -22,6 +22,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Fixed
+
+- A paused agent's refused calls no longer change its Last used in Settings › Agents.
+
 ## [0.0.17] - 2026-12-15
 
 ### Added
