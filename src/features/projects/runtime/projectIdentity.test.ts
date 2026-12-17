@@ -7,8 +7,10 @@ vi.mock("../../agents/acp/agentRunner", () => ({
   findAgentPrograms: vi.fn((names: string[]) => Promise.resolve(names.map(() => null))),
 }));
 
-const team = vi.hoisted(() => ({ stopTeam: vi.fn((_projectId: string) => Promise.resolve()) }));
-vi.mock("./agentTeam", () => team);
+const agentTeam = vi.hoisted(() => ({
+  stopTeam: vi.fn((_projectId: string) => Promise.resolve()),
+}));
+vi.mock("./agentTeam", () => agentTeam);
 
 import { disconnectAgent, removeAgentProgram } from "../../agents/acp/agentPrograms";
 import { sha256Base64Url } from "../../agents/runtime/agentCrypto";
@@ -30,6 +32,7 @@ import {
   ensureLeadIdentity,
   ensureProjectIdentity,
   revokeProjectIdentities,
+  revokeTeamIdentities,
 } from "./projectIdentity";
 
 function profile(id: string, name: string): AgentProgramProfile {
@@ -50,8 +53,23 @@ function profile(id: string, name: string): AgentProgramProfile {
 const CLAUDE = profile("p-claude", "Claude Code");
 const CODEX = profile("p-codex", "Codex");
 
-const RELAY = makeProject("relay", "Relay", { w1: { all: false, channelIds: ["c1"] } });
-const SITE = makeProject("site", "Site", { w2: { all: true, channelIds: [] } });
+/** A team with `id` and `name` and nothing allowed. */
+function team(id: string, name: string) {
+  return { id, name, programs: {}, maxWorkers: 3, reportChannel: null };
+}
+
+const RELAY = makeProject(
+  "relay",
+  "Relay",
+  { w1: { all: false, channelIds: ["c1"] } },
+  { teams: { on: true, teams: [team("t1", "Frontend"), team("t2", "DevOps")] } },
+);
+const SITE = makeProject(
+  "site",
+  "Site",
+  { w2: { all: true, channelIds: [] } },
+  { teams: { on: true, teams: [team("t1", "Docs")] } },
+);
 
 function ownAgent(id: string): ConnectedAgent {
   return {
@@ -95,7 +113,7 @@ describe("project identities", () => {
     useAgentProgramsStore.setState({ profiles: [] });
     useConnectedAgentsStore.setState({ agents: [] });
     useProjectsStore.setState({ projects: [], lastOpenedId: null });
-    team.stopTeam.mockClear();
+    agentTeam.stopTeam.mockClear();
   });
 
   it("makes a separate identity for the program in the project, with nothing granted while reads are off", async () => {
@@ -160,64 +178,104 @@ describe("project identities", () => {
   });
 
   describe("lead identities", () => {
-    it("makes a lead identity apart from the program's ordinary one, marked as a lead's", async () => {
+    it("makes a lead identity apart from the program's ordinary one, marked with its team", async () => {
       setReads("relay", true);
       const member = await ensureProjectIdentity("relay", CLAUDE);
-      const lead = await ensureLeadIdentity("relay", CLAUDE);
+      const lead = await ensureLeadIdentity("relay", "t1", CLAUDE);
       expect(lead?.agentId).not.toBe(member?.agentId);
       expect(lead?.token).not.toBe(member?.token);
       expect(agentOf(lead!.agentId)).toMatchObject({
-        name: "Claude Code lead in Relay",
+        name: "Claude Code, Frontend lead in Relay",
         projectId: "relay",
-        lead: true,
+        leadOf: "t1",
         grants: { w1: { all: false, channelIds: ["c1"] } },
       });
-      expect("lead" in agentOf(member!.agentId)!).toBe(false);
-      expect(projectOf("relay").local.leadIdentities).toEqual({ "p-claude": lead });
+      expect("leadOf" in agentOf(member!.agentId)!).toBe(false);
+      expect(projectOf("relay").local.leadIdentities).toEqual({ t1: { "p-claude": lead } });
       expect(projectOf("relay").local.identities).toEqual({ "p-claude": member });
     });
 
-    it("keeps the lead identity, and never shares one being made with the ordinary one", async () => {
-      const [lead, member, again] = await Promise.all([
-        ensureLeadIdentity("relay", CLAUDE),
+    it("gives the same program a lead identity of its own in each team", async () => {
+      const frontend = await ensureLeadIdentity("relay", "t1", CLAUDE);
+      const devops = await ensureLeadIdentity("relay", "t2", CLAUDE);
+      expect(devops?.agentId).not.toBe(frontend?.agentId);
+      expect(agentOf(devops!.agentId)).toMatchObject({
+        name: "Claude Code, DevOps lead in Relay",
+        leadOf: "t2",
+      });
+      expect(projectOf("relay").local.leadIdentities).toEqual({
+        t1: { "p-claude": frontend },
+        t2: { "p-claude": devops },
+      });
+    });
+
+    it("keeps the lead identity, and never shares one being made with another kind or team", async () => {
+      const [lead, member, again, other] = await Promise.all([
+        ensureLeadIdentity("relay", "t1", CLAUDE),
         ensureProjectIdentity("relay", CLAUDE),
-        ensureLeadIdentity("relay", CLAUDE),
+        ensureLeadIdentity("relay", "t1", CLAUDE),
+        ensureLeadIdentity("relay", "t2", CLAUDE),
       ]);
       expect(again).toEqual(lead);
       expect(member?.agentId).not.toBe(lead?.agentId);
-      expect(await ensureLeadIdentity("relay", CLAUDE)).toEqual(lead);
-      expect(agents().filter((agent) => agent.projectId === "relay")).toHaveLength(2);
+      expect(other?.agentId).not.toBe(lead?.agentId);
+      expect(await ensureLeadIdentity("relay", "t1", CLAUDE)).toEqual(lead);
+      expect(agents().filter((agent) => agent.projectId === "relay")).toHaveLength(3);
     });
 
-    it("makes none for a project or a program that is gone", async () => {
-      expect(await ensureLeadIdentity("gone", CLAUDE)).toBeNull();
-      const removed = ensureLeadIdentity("site", CODEX);
+    it("makes none for a project, a team or a program that is gone", async () => {
+      expect(await ensureLeadIdentity("gone", "t1", CLAUDE)).toBeNull();
+      expect(await ensureLeadIdentity("relay", "t9", CLAUDE)).toBeNull();
+      const removed = ensureLeadIdentity("site", "t1", CODEX);
       useAgentProgramsStore.setState({ profiles: [CLAUDE] });
       expect(await removed).toBeNull();
+      const teamRemoved = ensureLeadIdentity("relay", "t2", CLAUDE);
+      useProjectsStore.getState().setTeams("relay", { on: true, teams: [team("t1", "Frontend")] });
+      expect(await teamRemoved).toBeNull();
       expect(agents().filter((agent) => agent.projectId !== null)).toEqual([]);
     });
 
-    it("removing one program keeps another program's lead identity, and revokes its own", async () => {
-      const claudeLead = await ensureLeadIdentity("relay", CLAUDE);
+    it("removing one program keeps another program's lead identities, and revokes its own in every team", async () => {
+      const claudeFrontend = await ensureLeadIdentity("relay", "t1", CLAUDE);
+      const claudeDevops = await ensureLeadIdentity("relay", "t2", CLAUDE);
       const claudeMember = await ensureProjectIdentity("relay", CLAUDE);
-      const codexLead = await ensureLeadIdentity("relay", CODEX);
+      const codexLead = await ensureLeadIdentity("relay", "t1", CODEX);
       revokeProjectIdentities("relay", CLAUDE.id);
-      expect(agentOf(claudeLead!.agentId)).toBeUndefined();
+      expect(agentOf(claudeFrontend!.agentId)).toBeUndefined();
+      expect(agentOf(claudeDevops!.agentId)).toBeUndefined();
       expect(agentOf(claudeMember!.agentId)).toBeUndefined();
       expect(agentOf(codexLead!.agentId)).toBeDefined();
-      expect(projectOf("relay").local.leadIdentities).toEqual({ "p-codex": codexLead });
+      expect(projectOf("relay").local.leadIdentities).toEqual({ t1: { "p-codex": codexLead } });
       expect(projectOf("relay").local.identities).toEqual({});
     });
 
     it("revoking a project's identities takes its lead identities too", async () => {
-      const lead = await ensureLeadIdentity("relay", CLAUDE);
+      const lead = await ensureLeadIdentity("relay", "t1", CLAUDE);
+      const other = await ensureLeadIdentity("relay", "t2", CODEX);
       revokeProjectIdentities("relay");
       expect(agentOf(lead!.agentId)).toBeUndefined();
+      expect(agentOf(other!.agentId)).toBeUndefined();
       expect(projectOf("relay").local.leadIdentities).toEqual({});
     });
 
+    it("revoking a team's identities takes that team's alone", async () => {
+      const frontendClaude = await ensureLeadIdentity("relay", "t1", CLAUDE);
+      const frontendCodex = await ensureLeadIdentity("relay", "t1", CODEX);
+      const devops = await ensureLeadIdentity("relay", "t2", CLAUDE);
+      const member = await ensureProjectIdentity("relay", CLAUDE);
+      const site = await ensureLeadIdentity("site", "t1", CLAUDE);
+      revokeTeamIdentities("relay", "t1");
+      expect(agentOf(frontendClaude!.agentId)).toBeUndefined();
+      expect(agentOf(frontendCodex!.agentId)).toBeUndefined();
+      expect(agentOf(devops!.agentId)).toBeDefined();
+      expect(agentOf(member!.agentId)).toBeDefined();
+      expect(agentOf(site!.agentId)).toBeDefined();
+      expect(projectOf("relay").local.leadIdentities).toEqual({ t2: { "p-claude": devops } });
+      expect(projectOf("site").local.leadIdentities).toEqual({ t1: { "p-claude": site } });
+    });
+
     it("Disconnect forgets a lead identity in its project", async () => {
-      const lead = await ensureLeadIdentity("relay", CLAUDE);
+      const lead = await ensureLeadIdentity("relay", "t1", CLAUDE);
       const member = await ensureProjectIdentity("relay", CLAUDE);
       expect(disconnectProjectIdentity(lead!.agentId)).toBe(true);
       expect(agentOf(lead!.agentId)).toBeUndefined();
@@ -226,29 +284,31 @@ describe("project identities", () => {
     });
 
     it("on load, forgets lead identities whose agent is gone", async () => {
-      const lead = await ensureLeadIdentity("relay", CLAUDE);
-      const kept = await ensureLeadIdentity("relay", CODEX);
+      const lead = await ensureLeadIdentity("relay", "t1", CLAUDE);
+      const kept = await ensureLeadIdentity("relay", "t1", CODEX);
+      const gone = await ensureLeadIdentity("relay", "t2", CODEX);
       useConnectedAgentsStore.getState().revoke(lead!.agentId);
+      useConnectedAgentsStore.getState().revoke(gone!.agentId);
       dropOrphanIdentities();
-      expect(projectOf("relay").local.leadIdentities).toEqual({ "p-codex": kept });
+      expect(projectOf("relay").local.leadIdentities).toEqual({ t1: { "p-codex": kept } });
     });
 
-    it("deleting a project stops its team before its identities are revoked", async () => {
-      const lead = await ensureLeadIdentity("relay", CLAUDE);
+    it("deleting a project stops its teams before its identities are revoked", async () => {
+      const lead = await ensureLeadIdentity("relay", "t1", CLAUDE);
       let connectedThen: boolean | null = null;
-      team.stopTeam.mockImplementationOnce(() => {
+      agentTeam.stopTeam.mockImplementationOnce(() => {
         connectedThen = agentOf(lead!.agentId) !== undefined;
         return Promise.resolve();
       });
       deleteProject("relay");
-      expect(team.stopTeam).toHaveBeenCalledWith("relay");
+      expect(agentTeam.stopTeam).toHaveBeenCalledWith("relay");
       expect(connectedThen).toBe(true);
       expect(agentOf(lead!.agentId)).toBeUndefined();
     });
 
-    it("a project the home server deleted stops its team as well", () => {
+    it("a project the home server deleted stops its teams as well", () => {
       dropDeletedProject("site");
-      expect(team.stopTeam).toHaveBeenCalledWith("site");
+      expect(agentTeam.stopTeam).toHaveBeenCalledWith("site");
       expect(projectOf("site")).toBeUndefined();
     });
   });

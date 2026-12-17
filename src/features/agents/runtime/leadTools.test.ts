@@ -13,7 +13,7 @@ const LEAD: ConnectedAgent = {
   pluginApprovals: {},
   commandApprovals: [],
   projectId: "relay",
-  lead: true,
+  leadOf: "t1",
 };
 
 const WORKER: WorkerInfo = {

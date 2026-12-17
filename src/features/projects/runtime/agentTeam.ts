@@ -1,7 +1,7 @@
 /**
- * A project's agent team: the lead the person starts, and the workers the lead starts, reads,
- * prompts, waits for and stops. Every function that a lead calls takes the lead's connected agent
- * and returns plain data or the sentence that says why it refused.
+ * A project's agent teams: in each named team, the lead the person starts, and the workers the
+ * team's leads start, read, prompt, wait for and stop. Every function that a lead calls takes the
+ * lead's connected agent and returns plain data or the sentence that says why it refused.
  */
 
 import { logger } from "../../../core/logger";
@@ -15,6 +15,7 @@ import {
 import {
   agentSessionOf,
   isLiveStatus,
+  projectOfSession,
   shownTitle,
   startAgentSession,
   stopAgentSession,
@@ -24,8 +25,9 @@ import {
   type SessionTeam,
 } from "../../agents/state/useAgentSessionsStore";
 import type { ConnectedAgent } from "../../agents/state/useConnectedAgentsStore";
-import type { ProjectTeam } from "../state/projectTeam";
+import type { AgentTeam, ProjectTeams } from "../state/projectTeam";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import { revokeTeamIdentities } from "./projectIdentity";
 
 /** What a team function gives back: its value, or the sentence that says why it refused. */
 export type TeamResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -92,6 +94,8 @@ export interface WorkerReading {
 /** A worker start outside the project's allowance, for the person to confirm. */
 export interface WorkerStartConfirmation {
   projectId: string;
+  /** The name of the lead's team. */
+  teamName: string;
   leadName: string;
   programName: string;
   /** The model value, or `null` for the program's default. */
@@ -154,7 +158,8 @@ const WAIT_SECONDS = { default: 45, least: 1, most: 50 };
 const PROJECT_GONE = "The project is gone.";
 const TEAMS_OFF = "Agent teams are off in this project.";
 const NO_FOLDER = "The project has no folder.";
-const LEAD_RUNNING = "A lead is already running in this project.";
+const TEAM_GONE = "This team is gone.";
+const LEAD_RUNNING = "This team's lead is already running.";
 const ONLY_LEAD = "Only a team's lead can start workers.";
 const UNKNOWN_PROGRAM =
   "There is no agent program with that id. List them with rim_list_worker_programs.";
@@ -206,16 +211,24 @@ function statusOf(session: AgentSession | undefined): WorkerStatus {
   return status === "waiting" ? "waiting_for_person" : status;
 }
 
-/** The worker place of the session with `key`, when the session is a worker of `lead`. */
+/**
+ * The worker place of the session with `key`, when the session is a worker of the team `lead`
+ * leads, in the lead's project; whichever lead of that team started it.
+ */
 function workerOf(
   lead: ConnectedAgent,
   key: string,
 ): Extract<SessionTeam, { role: "worker" }> | null {
   const team = teamOfSession(key);
-  return team?.role === "worker" && team.leadAgentId === lead.id ? team : null;
+  return team?.role === "worker" &&
+    team.teamId === lead.leadOf &&
+    lead.projectId !== null &&
+    projectOfSession(key) === lead.projectId
+    ? team
+    : null;
 }
 
-/** The keys of every session in memory or in the recent list that is a worker of `lead`. */
+/** The keys of every session in memory or in the recent list that is a worker of `lead`'s team. */
 function workerKeys(lead: ConnectedAgent): string[] {
   const keys = new Set([
     ...Object.keys(useRunningAgentSessionsStore.getState().teams),
@@ -243,28 +256,42 @@ function infoOf(key: string, team: Extract<SessionTeam, { role: "worker" }>): Wo
   };
 }
 
-/** The workers of `lead` whose sessions are live. */
+/** The workers of `lead`'s team whose sessions are live. */
 function runningWorkers(lead: ConnectedAgent): number {
   return workerKeys(lead).filter((key) => RUNNING_STATUSES.has(statusOf(agentSessionOf(key))))
     .length;
 }
 
-/** Whether a session of the project leads its team and is live. */
-function leadRunning(projectId: string): boolean {
+/** Whether a session of the project leads the team `teamId` and is live. */
+function leadRunning(projectId: string, teamId: string): boolean {
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
-  return Object.entries(sessions).some(
-    ([key, session]) =>
-      teams[key]?.role === "lead" && projectIds[key] === projectId && isLiveStatus(session.status),
-  );
+  return Object.entries(sessions).some(([key, session]) => {
+    const team = teams[key];
+    return (
+      team?.role === "lead" &&
+      team.teamId === teamId &&
+      projectIds[key] === projectId &&
+      isLiveStatus(session.status)
+    );
+  });
 }
 
-/** The project `lead` leads, with team settings on, or why it can't act as a lead. */
-function leadProject(lead: ConnectedAgent): TeamResult<Project> {
-  if (lead.lead !== true || lead.projectId === null) return refuse(ONLY_LEAD);
+/** The team `teamId` of `project`, if it is still there. */
+function teamOf(project: Project, teamId: string): AgentTeam | undefined {
+  return project.local.teams.teams.find((team) => team.id === teamId);
+}
+
+/** The project and team `lead` leads, with teams on, or why it can't act as a lead. */
+function leadTeam(lead: ConnectedAgent): TeamResult<{ project: Project; team: AgentTeam }> {
+  if (typeof lead.leadOf !== "string" || lead.leadOf === "" || lead.projectId === null) {
+    return refuse(ONLY_LEAD);
+  }
   const project = projectOf(lead.projectId);
   if (!project) return refuse(PROJECT_GONE);
-  if (!project.local.team.on) return refuse(TEAMS_OFF);
-  return { ok: true, value: project };
+  if (!project.local.teams.on) return refuse(TEAMS_OFF);
+  const team = teamOf(project, lead.leadOf);
+  if (!team) return refuse(TEAM_GONE);
+  return { ok: true, value: { project, team } };
 }
 
 /** `text` trimmed, when it is 1 to `length` characters long. */
@@ -274,37 +301,41 @@ function trimmedWithin(text: string, length: number): string | null {
 }
 
 /**
- * Starts the lead of a project's agent team in the project's folder.
+ * Starts the lead of one of a project's agent teams in the project's folder. Each team has at
+ * most one lead running.
  *
+ * @param teamId - The id of the team it leads.
  * @param name - A name the person gave the session.
  * @returns The session's key, or why it was not started.
  */
 export function startLeadSession(
   profile: AgentProgramProfile,
   projectId: string,
+  teamId: string,
   name = "",
   deps: Partial<TeamDeps> = {},
 ): TeamResult<string> {
   const project = projectOf(projectId);
   if (!project) return refuse(PROJECT_GONE);
-  if (!project.local.team.on) return refuse(TEAMS_OFF);
+  if (!project.local.teams.on) return refuse(TEAMS_OFF);
+  if (!teamOf(project, teamId)) return refuse(TEAM_GONE);
   const { folder } = project.local;
   if (folder === null) return refuse(NO_FOLDER);
-  if (leadRunning(projectId)) return refuse(LEAD_RUNNING);
+  if (leadRunning(projectId, teamId)) return refuse(LEAD_RUNNING);
   const key = withDefaults(deps).startAgentSession(profile, folder, projectId, name, {
-    team: { role: "lead" },
+    team: { role: "lead", teamId },
   });
   return { ok: true, value: key };
 }
 
 /**
- * The programs and models the project's allowance lets `lead` start, of the programs that are
- * still added, and how many of its workers run against the limit.
+ * The programs and models the allowance of `lead`'s team lets it start, of the programs that are
+ * still added, and how many of the team's workers run against the team's limit.
  */
 export function workerPrograms(lead: ConnectedAgent): TeamResult<WorkerPrograms> {
-  const found = leadProject(lead);
+  const found = leadTeam(lead);
   if (!found.ok) return found;
-  const { team } = found.value.local;
+  const { team } = found.value;
   const programs: WorkerProgram[] = [];
   for (const [id, allowed] of Object.entries(team.programs)) {
     const profile = profileOf(id);
@@ -334,7 +365,7 @@ export interface WorkerStartInput {
 
 /** Whether a start of `profileId` with `model` is within `team`'s allowance for `lead` now. */
 function withinAllowance(
-  team: ProjectTeam,
+  team: AgentTeam,
   profileId: string,
   model: string | null,
   lead: ConnectedAgent,
@@ -392,10 +423,11 @@ function sendTaskWhenReady(session: AgentSession, task: string, leadName: string
 }
 
 /**
- * Starts a worker for `lead` in a new git worktree of the project's folder, and sends it its task
- * once its program is ready, without waiting for the turn. A start outside the project's
- * allowance waits for the person. It answers within {@link WORKER_START_BUDGET_MS}: a worker
- * whose program is still starting by then is answered as starting, and gets its task once ready.
+ * Starts a worker of `lead`'s team in a new git worktree of the project's folder, on a branch
+ * named after the team and the worker, and sends it its task once its program is ready, without
+ * waiting for the turn. A start outside the team's allowance waits for the person. It answers
+ * within {@link WORKER_START_BUDGET_MS}: a worker whose program is still starting by then is
+ * answered as starting, and gets its task once ready.
  *
  * @returns The worker, or why it was not started.
  */
@@ -406,9 +438,9 @@ export async function startWorker(
 ): Promise<TeamResult<WorkerInfo>> {
   const use = withDefaults(deps);
   const began = use.now();
-  const found = leadProject(lead);
+  const found = leadTeam(lead);
   if (!found.ok) return found;
-  const project = found.value;
+  const { project, team } = found.value;
   const folder = project.local.folder;
   if (folder === null) return refuse(NO_FOLDER);
   const profile = profileOf(input.program);
@@ -416,7 +448,6 @@ export async function startWorker(
   const name = trimmedWithin(input.name, WORKER_NAME_LENGTH);
   const task = trimmedWithin(input.task, WORKER_TEXT_LENGTH);
   if (name === null || task === null) return refuse(NAME_AND_TASK);
-  const { team } = project.local;
   const known = profile.knownModels ?? null;
   let model: string | null;
   if (input.model !== undefined) {
@@ -428,10 +459,11 @@ export async function startWorker(
     const allowed = team.programs[profile.id]?.models;
     model = Array.isArray(allowed) && allowed.length > 0 ? allowed[0] : null;
   }
-  const slug = workerSlug(name);
+  const slug = workerSlug(`${team.name} ${name}`);
   if (!withinAllowance(team, profile.id, model, lead)) {
     const decision = await use.confirm({
       projectId: project.id,
+      teamName: team.name,
       leadName: lead.name,
       programName: profile.name,
       model,
@@ -454,7 +486,7 @@ export async function startWorker(
   const key = use.startAgentSession(profile, made.folder, project.id, name, {
     team: {
       role: "worker",
-      leadAgentId: lead.id,
+      teamId: team.id,
       branch: made.branch,
       worktree: made.worktree,
       leadName: lead.name,
@@ -474,8 +506,13 @@ export async function startWorker(
   return worker ? { ok: true, value: infoOf(key, worker) } : refuse(DID_NOT_START);
 }
 
-/** The workers `lead` started, running or not, the newest activity first. */
+/**
+ * The workers of `lead`'s team, whichever of the team's leads started them, running or not, the
+ * newest activity first.
+ */
 export function listWorkers(lead: ConnectedAgent): TeamResult<WorkerInfo[]> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   const workers = workerKeys(lead).map((key) => infoOf(key, workerOf(lead, key)!));
   // A worker not yet in the recent list has just started, so it counts as the newest.
   workers.sort((a, b) => (b.lastActivityAt ?? "￿").localeCompare(a.lastActivityAt ?? "￿"));
@@ -525,6 +562,8 @@ export function readWorker(
   workerId: string,
   after = 0,
 ): TeamResult<WorkerReading> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   const session = agentSessionOf(workerId);
   if (!session) {
@@ -558,6 +597,8 @@ export function messageWorker(
   workerId: string,
   text: string,
 ): TeamResult<"sent"> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   const session = agentSessionOf(workerId);
   if (!session || !isLiveStatus(session.status)) return refuse(NOT_RUNNING);
@@ -585,6 +626,8 @@ export async function waitForWorkers(
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<WorkerInfo[]>> {
   const use = withDefaults(deps);
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   const ids =
     workerIds ?? workerKeys(lead).filter((key) => BUSY_STATUSES.has(statusOf(agentSessionOf(key))));
   if (ids.some((id) => workerOf(lead, id) === null)) return refuse(NOT_YOURS);
@@ -627,36 +670,60 @@ export async function stopWorker(
   workerId: string,
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<"stopped">> {
+  const found = leadTeam(lead);
+  if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   await withDefaults(deps).stopAgentSession(workerId);
   return { ok: true, value: "stopped" };
 }
 
-/** Stops every live session of the project that leads its team or works in it. */
-export async function stopTeam(projectId: string, deps: Partial<TeamDeps> = {}): Promise<void> {
+/**
+ * Stops every live session of the project that leads one of its teams or works in it.
+ *
+ * @param teamId - The team whose sessions to stop; every team's when it is left out.
+ */
+export async function stopTeam(
+  projectId: string,
+  teamId?: string,
+  deps: Partial<TeamDeps> = {},
+): Promise<void> {
   const use = withDefaults(deps);
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
   const keys = Object.entries(sessions)
-    .filter(
-      ([key, session]) =>
-        teams[key] !== undefined && projectIds[key] === projectId && isLiveStatus(session.status),
-    )
+    .filter(([key, session]) => {
+      const team = teams[key];
+      return (
+        team !== undefined &&
+        (teamId === undefined || team.teamId === teamId) &&
+        projectIds[key] === projectId &&
+        isLiveStatus(session.status)
+      );
+    })
     .map(([key]) => key);
   await Promise.all(keys.map((key) => use.stopAgentSession(key)));
 }
 
 /**
- * Keeps a project's team settings, and stops its lead and workers when they turn the team off.
+ * Keeps a project's team settings. Turning teams off stops every team's leads and workers; a team
+ * taken away is stopped and its lead identities are disconnected. A team whose settings change
+ * keeps running.
  *
- * @param team - The settings to keep; they are cleaned first.
+ * @param teams - The settings to keep; they are cleaned first.
  */
 export async function applyTeamSettings(
   projectId: string,
-  team: ProjectTeam,
+  teams: ProjectTeams,
   deps: Partial<TeamDeps> = {},
 ): Promise<void> {
-  const wasOn = projectOf(projectId)?.local.team.on === true;
-  useProjectsStore.getState().setTeam(projectId, team);
-  const isOn = projectOf(projectId)?.local.team.on === true;
-  if (wasOn && !isOn) await stopTeam(projectId, deps);
+  const before = projectOf(projectId)?.local.teams;
+  useProjectsStore.getState().setTeams(projectId, teams);
+  const after = projectOf(projectId)?.local.teams;
+  const kept = new Set(after?.teams.map((team) => team.id) ?? []);
+  const gone = (before?.teams ?? []).filter((team) => !kept.has(team.id)).map((team) => team.id);
+  const turnedOff = before?.on === true && after?.on !== true;
+  const stops = turnedOff
+    ? [stopTeam(projectId, undefined, deps)]
+    : gone.map((teamId) => stopTeam(projectId, teamId, deps));
+  for (const teamId of gone) revokeTeamIdentities(projectId, teamId);
+  await Promise.all(stops);
 }

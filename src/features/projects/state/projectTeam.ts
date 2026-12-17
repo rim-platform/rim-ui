@@ -1,6 +1,6 @@
 /**
- * A project's agent team settings: whether a lead may run, which programs and models it may
- * start without asking, how many workers may run at once, and where its reports may go.
+ * A project's agent teams: whether leads may run, and each named team's programs and models a
+ * lead may start without asking, how many workers may run at once, and where its reports may go.
  */
 
 /** What a lead may start of one program: any model it offers, or only these model values. */
@@ -14,30 +14,49 @@ export interface ReportChannel {
   channelId: string;
 }
 
-/** A project's agent team settings, kept on the device. */
-export interface ProjectTeam {
-  /** Whether the project may run a lead and workers. Off by default. */
-  on: boolean;
-  /** The programs a lead may start without asking, by profile id. */
+/** One named agent team of a project, kept on the device. */
+export interface AgentTeam {
+  /** The team's id, made once when the team is. */
+  id: string;
+  /** The team's name, 1 to {@link TEAM_NAME_LENGTH} characters, unique in the project in any case. */
+  name: string;
+  /** The programs the team's lead may start without asking, by profile id. */
   programs: Record<string, TeamProgram>;
   /** How many workers may run at once without asking, 1 to {@link MAX_WORKERS_LIMIT}. */
   maxWorkers: number;
-  /** Where the lead may ask to post reports, or `null` to keep them in the app. */
+  /** Where the team's lead may ask to post reports, or `null` to keep them in the app. */
   reportChannel: ReportChannel | null;
+}
+
+/** A project's agent team settings, kept on the device. */
+export interface ProjectTeams {
+  /** Whether the project may run leads and workers. Off by default. */
+  on: boolean;
+  /** The project's teams, at most {@link MAX_TEAMS}, in the person's order. */
+  teams: AgentTeam[];
 }
 
 /** How many workers may run at once when the person has not chosen. */
 export const DEFAULT_MAX_WORKERS = 3;
 
-/** The most workers the person can let run at once. */
+/** The most workers the person can let run at once in one team. */
 export const MAX_WORKERS_LIMIT = 5;
+
+/** The most teams one project keeps. */
+export const MAX_TEAMS = 10;
+
+/** The longest a team's name may be, in characters. */
+export const TEAM_NAME_LENGTH = 40;
+
+/** The id and name a project's single team stored before teams had names is read with. */
+const SINGLE_TEAM = { id: "team", name: "Team" };
 
 /** The most model values kept for one program. */
 const TEAM_MODELS_LIMIT = 50;
 
-/** The settings of a project whose team was never set up: off, with nothing allowed. */
-export function defaultTeam(): ProjectTeam {
-  return { on: false, programs: {}, maxWorkers: DEFAULT_MAX_WORKERS, reportChannel: null };
+/** The settings of a project whose teams were never set up: off, with no team. */
+export function defaultTeams(): ProjectTeams {
+  return { on: false, teams: [] };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -57,14 +76,8 @@ function readProgram(value: unknown): TeamProgram | null {
   return { models: [...new Set(models.filter(isFilled))].slice(0, TEAM_MODELS_LIMIT) };
 }
 
-/**
- * Reads stored team settings of any shape.
- *
- * @param value - What was stored, or passed in to keep.
- * @returns The settings, with every part that is not well formed at its default.
- */
-export function readTeam(value: unknown): ProjectTeam {
-  const stored = isObject(value) ? value : {};
+/** A team's settings apart from its id and name, with every part not well formed at its default. */
+function readTeamFields(stored: Record<string, unknown>): Omit<AgentTeam, "id" | "name"> {
   const programs: [string, TeamProgram][] = [];
   for (const [profileId, item] of Object.entries(
     isObject(stored.programs) ? stored.programs : {},
@@ -75,7 +88,6 @@ export function readTeam(value: unknown): ProjectTeam {
   const { maxWorkers } = stored;
   const channel = isObject(stored.reportChannel) ? stored.reportChannel : {};
   return {
-    on: stored.on === true,
     programs: Object.fromEntries(programs),
     maxWorkers:
       typeof maxWorkers === "number" && Number.isInteger(maxWorkers)
@@ -85,5 +97,66 @@ export function readTeam(value: unknown): ProjectTeam {
       isFilled(channel.workspaceId) && isFilled(channel.channelId)
         ? { workspaceId: channel.workspaceId, channelId: channel.channelId }
         : null,
+  };
+}
+
+/** `name` trimmed, when it is 1 to {@link TEAM_NAME_LENGTH} characters long, else `null`. */
+function cleanTeamName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const trimmed = name.trim();
+  return trimmed.length >= 1 && trimmed.length <= TEAM_NAME_LENGTH ? trimmed : null;
+}
+
+/** Whether `name` is the name of one of `teams`, in any case. */
+function nameTaken(name: string, teams: AgentTeam[]): boolean {
+  const lower = name.toLowerCase();
+  return teams.some((team) => team.name.toLowerCase() === lower);
+}
+
+/**
+ * Reads stored team settings of any shape. A team without an id or a well-formed name is dropped,
+ * as is one whose id or name an earlier team has, and teams past {@link MAX_TEAMS}. Settings of a
+ * project's single unnamed team read as one team named "Team".
+ *
+ * @param value - What was stored, or passed in to keep.
+ * @returns The settings, with every part that is not well formed at its default.
+ */
+export function readTeams(value: unknown): ProjectTeams {
+  const stored = isObject(value) ? value : {};
+  const on = stored.on === true;
+  if (!("teams" in stored)) {
+    if (!isObject(stored.programs)) return { on, teams: [] };
+    return { on, teams: [{ ...SINGLE_TEAM, ...readTeamFields(stored) }] };
+  }
+  const teams: AgentTeam[] = [];
+  for (const item of Array.isArray(stored.teams) ? stored.teams : []) {
+    if (teams.length >= MAX_TEAMS) break;
+    if (!isObject(item) || !isFilled(item.id)) continue;
+    const name = cleanTeamName(item.name);
+    if (name === null || nameTaken(name, teams)) continue;
+    const { id } = item;
+    if (teams.some((team) => team.id === id)) continue;
+    teams.push({ id, name, ...readTeamFields(item) });
+  }
+  return { on, teams };
+}
+
+/**
+ * A new team named `name`, with nothing allowed and the default worker limit.
+ *
+ * @param name - The name the person gave it; it is trimmed.
+ * @param existing - The project's teams now.
+ * @returns The team, or `null` when the name is empty, too long or taken in any case, or the
+ *   project already has {@link MAX_TEAMS} teams.
+ */
+export function newTeam(name: string, existing: AgentTeam[]): AgentTeam | null {
+  const cleaned = cleanTeamName(name);
+  if (cleaned === null || existing.length >= MAX_TEAMS || nameTaken(cleaned, existing)) return null;
+  return {
+    id: crypto.randomUUID(),
+    name: cleaned,
+    programs: {},
+    maxWorkers: DEFAULT_MAX_WORKERS,
+    reportChannel: null,
   };
 }

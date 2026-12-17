@@ -162,10 +162,11 @@ const TOOLS: Tool[] = [
 ];
 
 /**
- * Asks to post a report to the lead's project's report channel, as a message the person confirms.
+ * Asks to post a report to the report channel of the lead's team, as a message the person
+ * confirms.
  *
  * @param args - The lead's arguments; only `text` is used.
- * @returns What sending answers, or a refusal when the project has no report channel.
+ * @returns What sending answers, or a refusal when the team has no report channel or is gone.
  */
 function postReport(
   changes: AgentChanges,
@@ -175,7 +176,8 @@ function postReport(
   const project = useProjectsStore
     .getState()
     .projects.find((candidate) => candidate.id === agent.projectId);
-  const channel = project?.local.team.reportChannel ?? null;
+  const team = project?.local.teams.teams.find((candidate) => candidate.id === agent.leadOf);
+  const channel = team?.reportChannel ?? null;
   if (channel === null) return Promise.resolve(failed(NO_REPORT_CHANNEL));
   return changes.sendMessage(agent, {
     workspaceId: channel.workspaceId,
@@ -283,9 +285,14 @@ const LEAD_TOOLS: Tool[] = [
   },
 ];
 
-/** The tools `agent` gets: every agent's, and a lead's own when it is a project's lead. */
+/** Whether `agent` is the lead identity of one of a project's teams. */
+function isLead(agent: ConnectedAgent): boolean {
+  return typeof agent.leadOf === "string" && agent.leadOf !== "";
+}
+
+/** The tools `agent` gets: every agent's, and a lead's own when it leads a project's team. */
 function toolsOf(agent: ConnectedAgent): Tool[] {
-  return agent.lead === true ? [...TOOLS, ...LEAD_TOOLS] : TOOLS;
+  return isLead(agent) ? [...TOOLS, ...LEAD_TOOLS] : TOOLS;
 }
 
 function answer(status: number, body: object): BridgeAnswer {
@@ -329,7 +336,7 @@ function initializeResult(
       typeof asked === "string" && SUPPORTED.includes(asked) ? asked : DEFAULT_PROTOCOL,
     capabilities: { tools: {} },
     serverInfo: { name: "rim", version },
-    instructions: agent.lead === true ? `${INSTRUCTIONS} ${LEAD_INSTRUCTIONS}` : INSTRUCTIONS,
+    instructions: isLead(agent) ? `${INSTRUCTIONS} ${LEAD_INSTRUCTIONS}` : INSTRUCTIONS,
   };
 }
 
