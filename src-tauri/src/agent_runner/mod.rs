@@ -11,6 +11,7 @@ mod lookup;
 mod process;
 mod stderr_log;
 mod terminal;
+pub(crate) mod worker_folder;
 // The runner's tests start shell scripts, so they run on Unix only.
 #[cfg(all(test, unix))]
 mod tests;
@@ -39,6 +40,7 @@ pub use claude_settings::ClaudeRimServers;
 use process::{StdoutEnd, StopGraces, WriteRequest};
 use stderr_log::StderrLog;
 pub use terminal::TerminalOutcome;
+pub use worker_folder::WorkerFolder;
 
 /// The event that hands the page one line of a run's stdout, with a [`LineEvent`].
 pub(crate) const LINE_EVENT: &str = "agent-runner://line";
@@ -1036,6 +1038,25 @@ pub async fn agent_runner_pick_folder<R: Runtime>(
     })
     .await
     .map_err(|_| "The folder dialog did not open.".to_owned())?
+}
+
+/// Makes a git worktree for a worker of the project whose folder is `project_folder`, next to the
+/// project's repository and on a new branch `rim/<slug>`.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window, the slug is not 1 to
+/// 48 lowercase letters, digits and hyphens, the project folder does not exist or is not in a git
+/// repository with a commit, git is missing or too slow, the worker's folder or branch already
+/// exists, or git cannot make the worktree.
+#[tauri::command]
+pub async fn agent_runner_make_worker_folder<R: Runtime>(
+    webview: Webview<R>,
+    project_folder: String,
+    slug: String,
+) -> Result<WorkerFolder, String> {
+    from_main_window(&webview)?;
+    worker_folder::make_worker_folder(Path::new(&project_folder), &slug).await
 }
 
 /// Asks the person, in a native dialog, whether to open the computer's terminal running
