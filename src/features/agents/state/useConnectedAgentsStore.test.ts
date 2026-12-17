@@ -194,13 +194,24 @@ describe("useConnectedAgentsStore", () => {
     }
   });
 
-  it("keeps lead only when it is true", () => {
-    const read = (lead: unknown) =>
-      migrateConnectedAgents({ agents: [{ ...STORED, lead }] }).agents[0];
-    expect(read(true).lead).toBe(true);
-    for (const other of [false, "yes", 1, null, undefined]) {
-      expect("lead" in read(other)).toBe(false);
+  it("keeps leadOf only when it is a non-empty string", () => {
+    const read = (leadOf: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, leadOf }] }).agents[0];
+    expect(read("t1").leadOf).toBe("t1");
+    for (const other of ["", true, 1, null, undefined, { id: "t1" }]) {
+      expect("leadOf" in read(other)).toBe(false);
     }
+  });
+
+  it("drops a lead mark without a team, leaving an ordinary agent", () => {
+    const [agent] = migrateConnectedAgents({ agents: [{ ...STORED, lead: true }] }).agents;
+    expect("lead" in agent).toBe(false);
+    expect("leadOf" in agent).toBe(false);
+    const [withTeam] = migrateConnectedAgents({
+      agents: [{ ...STORED, lead: true, leadOf: "t1" }],
+    }).agents;
+    expect("lead" in withTeam).toBe(false);
+    expect(withTeam.leadOf).toBe("t1");
   });
 
   it("pauses and resumes one agent, keeping its token and grants", () => {

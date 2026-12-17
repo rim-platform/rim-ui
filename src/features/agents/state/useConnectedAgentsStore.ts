@@ -42,8 +42,11 @@ export interface ConnectedAgent {
    * keeps its token and grants. Left out when not.
    */
   paused?: boolean;
-  /** Whether it is a project's lead identity, which alone gets the lead's tools. Left out when not. */
-  lead?: true;
+  /**
+   * The id of the project team whose lead identity it is, which alone gets a lead's tools. Left
+   * out when it is none.
+   */
+  leadOf?: string;
 }
 
 interface ConnectedAgentsState {
@@ -79,14 +82,15 @@ interface ConnectedAgentsState {
 /** The least time between two stored `lastSeenAt` stamps of one agent, in milliseconds. */
 const TOUCH_INTERVAL_MS = 60_000;
 
-/** The stored shape's version: 1 added `commandApprovals`. */
-const STORE_VERSION = 1;
+/** The stored shape's version: 1 added `commandApprovals`, 2 marks a lead with its team's id. */
+const STORE_VERSION = 2;
 
 /**
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
  * existed gets none, a missing `pluginApprovals` becomes none, a `projectId` that is not a
- * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped, and
- * `setupPending`, `paused` and `lead` are kept only when they are `true`.
+ * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped,
+ * `setupPending` and `paused` are kept only when they are `true`, `leadOf` only when it is a
+ * non-empty string, and a `lead` mark without a team is dropped.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -95,20 +99,20 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const stored = (persisted as { agents?: unknown } | null | undefined)?.agents;
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
-    agents: agents.map(
-      ({ lastSeenAt, setupPending, paused, lead, ...agent }) =>
-        ({
-          ...agent,
-          ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
-          ...(setupPending === true ? { setupPending } : {}),
-          ...(paused === true ? { paused } : {}),
-          ...(lead === true ? { lead } : {}),
-          pluginApprovals: agent.pluginApprovals ?? {},
-          commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
-          projectId:
-            typeof agent.projectId === "string" && agent.projectId !== "" ? agent.projectId : null,
-        }) as ConnectedAgent,
-    ),
+    agents: agents.map(({ lastSeenAt, setupPending, paused, leadOf, ...fields }) => {
+      const { lead: _lead, ...agent } = fields as Partial<ConnectedAgent> & { lead?: unknown };
+      return {
+        ...agent,
+        ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
+        ...(setupPending === true ? { setupPending } : {}),
+        ...(paused === true ? { paused } : {}),
+        ...(typeof leadOf === "string" && leadOf !== "" ? { leadOf } : {}),
+        pluginApprovals: agent.pluginApprovals ?? {},
+        commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
+        projectId:
+          typeof agent.projectId === "string" && agent.projectId !== "" ? agent.projectId : null,
+      } as ConnectedAgent;
+    }),
   };
 }
 

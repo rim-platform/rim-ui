@@ -357,19 +357,26 @@ describe("agent sessions store", () => {
 
   describe("teams", () => {
     const at = (i: number) => new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString();
+    const LEAD: SessionTeam = { role: "lead", teamId: "t1" };
     const WORKER: SessionTeam = {
       role: "worker",
-      leadAgentId: "lead-agent",
+      teamId: "t1",
       branch: "rim/fix-build-abc123",
       worktree: "/home/a/project-fix-build-abc123",
       leadName: "Fake Agent lead in A",
     };
 
-    it("reads a stored team place, a worker only with all its fields", () => {
+    it("reads a stored team place with a team id, a worker only with all its fields", () => {
       const read = (team: unknown) =>
         migrateRecentSessions({ recent: [entry("k", at(0), { team } as never)] }).recent[0].team;
-      expect(read({ role: "lead" })).toEqual({ role: "lead" });
+      expect(read(LEAD)).toEqual(LEAD);
+      expect(read({ ...LEAD, extra: 1 })).toEqual(LEAD);
+      expect(read({ role: "lead" })).toBeNull();
+      expect(read({ role: "lead", teamId: "" })).toBeNull();
       expect(read(WORKER)).toEqual(WORKER);
+      expect(read({ ...WORKER, teamId: 7 })).toBeNull();
+      const { teamId: _noTeam, ...noTeam } = WORKER;
+      expect(read({ ...noTeam, leadAgentId: "lead-agent" })).toBeNull();
       expect(read({ ...WORKER, extra: 1 })).toEqual(WORKER);
       expect(read({ ...WORKER, branch: "" })).toBeNull();
       expect(read({ ...WORKER, worktree: 7 })).toBeNull();
@@ -381,13 +388,13 @@ describe("agent sessions store", () => {
     });
 
     it("keeps a session's team place in memory and in its entry, and forgets it with the session", async () => {
-      const key = startAgentSession(PROFILE, "/p", "a", "", { team: { role: "lead" } });
-      expect(teamOfSession(key)).toEqual({ role: "lead" });
+      const key = startAgentSession(PROFILE, "/p", "a", "", { team: LEAD });
+      expect(teamOfSession(key)).toEqual(LEAD);
       await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
-      expect(useAgentSessionsStore.getState().recent[0].team).toEqual({ role: "lead" });
+      expect(useAgentSessionsStore.getState().recent[0].team).toEqual(LEAD);
       await stopAllAgentSessions();
       expect(useRunningAgentSessionsStore.getState().teams).toEqual({});
-      expect(teamOfSession(key)).toEqual({ role: "lead" });
+      expect(teamOfSession(key)).toEqual(LEAD);
       expect(teamOfSession("missing")).toBeNull();
     });
 
@@ -395,7 +402,7 @@ describe("agent sessions store", () => {
       useRunningAgentSessionsStore.setState({ focusComposerKey: null });
       const worker = startAgentSession(PROFILE, "/p", "a", "", { team: WORKER });
       expect(useRunningAgentSessionsStore.getState().focusComposerKey).toBeNull();
-      const lead = startAgentSession(PROFILE, "/p", "a", "", { team: { role: "lead" } });
+      const lead = startAgentSession(PROFILE, "/p", "a", "", { team: LEAD });
       expect(useRunningAgentSessionsStore.getState().focusComposerKey).toBe(lead);
       await vi.waitFor(() => expect(agentSessionOf(worker)?.status).toBe("ready"));
       await stopAllAgentSessions();
@@ -418,19 +425,19 @@ describe("agent sessions store", () => {
     });
 
     it("reopens and retries a lead as the lead", async () => {
-      const key = startAgentSession(PROFILE, "/p", "a", "", { team: { role: "lead" } });
+      const key = startAgentSession(PROFILE, "/p", "a", "", { team: LEAD });
       await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
       agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
       await agentSessionOf(key)!.prompt("Hello");
       await stopAllAgentSessions();
       agent.on("session/load", () => ({}));
       expect(reopenAgentSession(key)).toBeNull();
-      expect(useRunningAgentSessionsStore.getState().teams[key]).toEqual({ role: "lead" });
+      expect(useRunningAgentSessionsStore.getState().teams[key]).toEqual(LEAD);
       await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
       expect(await retryAgentSession(key)).toBeNull();
-      expect(useRunningAgentSessionsStore.getState().teams[key]).toEqual({ role: "lead" });
+      expect(useRunningAgentSessionsStore.getState().teams[key]).toEqual(LEAD);
       await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
-      expect(useAgentSessionsStore.getState().recent[0].team).toEqual({ role: "lead" });
+      expect(useAgentSessionsStore.getState().recent[0].team).toEqual(LEAD);
     });
 
     it("says nothing when a worker's turn ends, and still says when it waits for the person", async () => {

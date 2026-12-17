@@ -26,13 +26,17 @@ import {
   type PreferredModel,
 } from "./useAgentProgramsStore";
 
-/** A session's place in a project's agent team. */
+/** A session's place in one of a project's agent teams. */
 export type SessionTeam =
-  | { role: "lead" }
+  | {
+      role: "lead";
+      /** The id of the team it leads. */
+      teamId: string;
+    }
   | {
       role: "worker";
-      /** The connected agent of the lead that started it. */
-      leadAgentId: string;
+      /** The id of the team it works in; any lead of that team reaches it. */
+      teamId: string;
       /** The git branch it works on. */
       branch: string;
       /** The git worktree it works in, a full path. */
@@ -131,17 +135,19 @@ function groupOf(entry: RecentAgentSession): string {
   return entry.projectId ?? "";
 }
 
-/** A stored team place, or `null` when it is not well formed; a worker needs all its fields. */
+/**
+ * A stored team place, or `null` when it is not well formed: both roles need a team id, and a
+ * worker all its fields.
+ */
 function storedTeam(value: unknown): SessionTeam | null {
   if (typeof value !== "object" || value === null) return null;
-  const { role, leadAgentId, branch, worktree, leadName } = value as Record<string, unknown>;
-  if (role === "lead") return { role };
-  if (role !== "worker") return null;
+  const { role, teamId, branch, worktree, leadName } = value as Record<string, unknown>;
   const filled = (item: unknown): item is string => isString(item) && item !== "";
-  if (!filled(leadAgentId) || !filled(branch) || !filled(worktree) || !filled(leadName)) {
-    return null;
-  }
-  return { role, leadAgentId, branch, worktree, leadName };
+  if (!filled(teamId)) return null;
+  if (role === "lead") return { role, teamId };
+  if (role !== "worker") return null;
+  if (!filled(branch) || !filled(worktree) || !filled(leadName)) return null;
+  return { role, teamId, branch, worktree, leadName };
 }
 
 /** A stored custom name when it is a trimmed, non-empty string within the limit, else `null`. */
@@ -459,7 +465,7 @@ function hold(
  * started before Settings > Agents looked it up still starts the program that was allowed. A
  * session in a project reads RIM with the program's identity in that project, and with none at
  * all when the project is gone; never with the program's own. A team's lead reads with the
- * program's lead identity in the project instead. A new session of the project's own program uses
+ * program's lead identity for that team instead. A new session of the project's own program uses
  * the project's model, if it has one, instead of the program's remembered model; a model given in
  * `options` comes before both.
  *
@@ -492,8 +498,12 @@ async function begin(
   const model =
     options.model ??
     (project?.local.profileId === current.id ? (project.local.model ?? null) : null);
-  const ensureIdentity = options.team?.role === "lead" ? ensureLeadIdentity : ensureProjectIdentity;
-  const identity = await ensureIdentity(projectId, current).catch(() => {
+  const { team } = options;
+  const identity = await (
+    team?.role === "lead"
+      ? ensureLeadIdentity(projectId, team.teamId, current)
+      : ensureProjectIdentity(projectId, current)
+  ).catch(() => {
     logger.warn("[RIM:agents] could not make the program's identity in the project");
     return null;
   });

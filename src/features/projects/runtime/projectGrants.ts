@@ -54,9 +54,11 @@ export function dropOrphanIdentities(): void {
         useProjectsStore.getState().setIdentity(project.id, profileId, null);
       }
     }
-    for (const [profileId, identity] of Object.entries(project.local.leadIdentities)) {
-      if (!connected.has(identity.agentId)) {
-        useProjectsStore.getState().setLeadIdentity(project.id, profileId, null);
+    for (const [teamId, byProfile] of Object.entries(project.local.leadIdentities)) {
+      for (const [profileId, identity] of Object.entries(byProfile)) {
+        if (!connected.has(identity.agentId)) {
+          useProjectsStore.getState().setLeadIdentity(project.id, teamId, profileId, null);
+        }
       }
     }
   }

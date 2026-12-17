@@ -11,7 +11,7 @@ import {
 } from "../../conversations/__fixtures__/conversations";
 import type { ConversationSummary } from "../../conversations/types";
 import type { NotificationItem } from "../../notifications/api/useNotifications";
-import { defaultTeam } from "../state/projectTeam";
+import { defaultTeams } from "../state/projectTeam";
 import type { HandoffNote, Project, ProjectPlaces } from "../state/useProjectsStore";
 
 /** A project that covers `places`, with nothing else set, made and last edited at `at`. */
@@ -37,7 +37,7 @@ export function makeProject(
       brief: null,
       briefPrompt: null,
       lastSeenBriefAt: null,
-      team: defaultTeam(),
+      teams: defaultTeams(),
       leadIdentities: {},
       ...local,
     },

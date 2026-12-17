@@ -110,28 +110,36 @@ describe("sessions in a project read with the project's identity", () => {
   });
 
   it("starts a team's lead with the program's lead identity, apart from its ordinary one", async () => {
+    useProjectsStore.getState().setTeams("relay", {
+      on: true,
+      teams: [{ id: "t1", name: "Frontend", programs: {}, maxWorkers: 3, reportChannel: null }],
+    });
     const member = startAgentSession(PROFILE, "/home/a/project", "relay");
     await ready(member);
     const lead = startAgentSession(PROFILE, "/home/a/project", "relay", "", {
-      team: { role: "lead" },
+      team: { role: "lead", teamId: "t1" },
     });
     await ready(lead);
     const project = useProjectsStore.getState().projects[0];
-    const leadIdentity = project.local.leadIdentities[PROFILE.id];
+    const leadIdentity = project.local.leadIdentities.t1[PROFILE.id];
     expect(leadIdentity).toBeDefined();
     expect(leadIdentity.token).not.toBe(identityToken("relay"));
     expect(tokenSent("session/new", 1)).toBe(leadIdentity.token);
     expect(agentSessionOf(lead)?.getSnapshot().rimAgentId).toBe(leadIdentity.agentId);
     expect(
       useConnectedAgentsStore.getState().agents.find((item) => item.id === leadIdentity.agentId),
-    ).toMatchObject({ name: "Fake Agent lead in Relay", projectId: "relay", lead: true });
+    ).toMatchObject({
+      name: "Fake Agent, Frontend lead in Relay",
+      projectId: "relay",
+      leadOf: "t1",
+    });
   });
 
   it("starts a worker with the project's ordinary identity", async () => {
     const key = startAgentSession(PROFILE, "/home/a/project-w", "relay", "", {
       team: {
         role: "worker",
-        leadAgentId: "lead-agent",
+        teamId: "t1",
         branch: "rim/w-abc123",
         worktree: "/home/a/project-w",
         leadName: "Fake Agent lead in Relay",

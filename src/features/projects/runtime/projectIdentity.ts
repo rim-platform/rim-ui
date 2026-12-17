@@ -1,8 +1,9 @@
 /**
  * The identity each agent program reads RIM with in one project: a connected agent of its own,
  * with its own token and the grants the project allows, made when the program's first session in
- * the project starts and disconnected with the project or the program. A program that leads the
- * project's agent team has a second one for that, which alone gets the lead's tools.
+ * the project starts and disconnected with the project or the program. A program that leads one
+ * of the project's agent teams has another one for each team it leads, which alone gets the
+ * lead's tools.
  */
 
 import { logger } from "../../../core/logger";
@@ -22,8 +23,8 @@ import { projectGrants } from "./projectGrants";
 /** The identities being made, by project, profile and kind, so two sessions share one. */
 const making = new Map<string, Promise<ProjectIdentity | null>>();
 
-/** Which of a program's two identities in a project: the ordinary one or the lead's. */
-type IdentityKind = "member" | "lead";
+/** Which of a program's identities in a project: the ordinary one, or the lead's of one team. */
+type IdentityKind = { kind: "member" } | { kind: "lead"; teamId: string };
 
 function projectOf(projectId: string) {
   return useProjectsStore.getState().projects.find((project) => project.id === projectId);
@@ -36,49 +37,59 @@ function connectedFor(agentId: string, projectId: string): boolean {
     .agents.some((agent) => agent.id === agentId && agent.projectId === projectId);
 }
 
+/** The name of the team `teamId` in the project `projectId`, or `null` when it is gone. */
+function teamNameOf(projectId: string, teamId: string): string | null {
+  return projectOf(projectId)?.local.teams.teams.find((team) => team.id === teamId)?.name ?? null;
+}
+
 async function make(
   projectId: string,
   profile: Pick<AgentProgramProfile, "id" | "name">,
-  kind: IdentityKind,
+  identityKind: IdentityKind,
 ): Promise<ProjectIdentity | null> {
   const project = projectOf(projectId);
   if (!project) return null;
-  const lead = kind === "lead";
-  const kept = lead ? project.local.leadIdentities : project.local.identities;
+  const teamId = identityKind.kind === "lead" ? identityKind.teamId : null;
+  const teamName = teamId === null ? null : teamNameOf(projectId, teamId);
+  if (teamId !== null && teamName === null) return null;
+  const kept =
+    teamId === null ? project.local.identities : (project.local.leadIdentities[teamId] ?? {});
   const stored = kept[profile.id];
   if (stored && connectedFor(stored.agentId, projectId)) return stored;
   const minted = await mintAgent(
-    lead
-      ? `${profile.name} lead in ${project.about.name}`
-      : `${profile.name} in ${project.about.name}`,
+    teamName === null
+      ? `${profile.name} in ${project.about.name}`
+      : `${profile.name}, ${teamName} lead in ${project.about.name}`,
   );
   const current = projectOf(projectId);
   const programThere = useAgentProgramsStore
     .getState()
     .profiles.some((candidate) => candidate.id === profile.id);
   if (minted === null || !current || !programThere) return null;
+  if (teamId !== null && teamNameOf(projectId, teamId) === null) return null;
   const identity: ProjectIdentity = { agentId: minted.agent.id, token: minted.token };
   useConnectedAgentsStore.getState().add({
     ...minted.agent,
     projectId,
     grants: projectGrants(current),
-    ...(lead ? { lead: true as const } : {}),
+    ...(teamId === null ? {} : { leadOf: teamId }),
   });
-  if (lead) useProjectsStore.getState().setLeadIdentity(projectId, profile.id, identity);
-  else useProjectsStore.getState().setIdentity(projectId, profile.id, identity);
+  if (teamId === null) useProjectsStore.getState().setIdentity(projectId, profile.id, identity);
+  else useProjectsStore.getState().setLeadIdentity(projectId, teamId, profile.id, identity);
   return identity;
 }
 
-/** Makes the identity of `kind`, or joins the one being made for the same program and project. */
+/** Makes the identity of `identityKind`, or joins the one being made for the same one. */
 function ensure(
   projectId: string,
   profile: Pick<AgentProgramProfile, "id" | "name">,
-  kind: IdentityKind,
+  identityKind: IdentityKind,
 ): Promise<ProjectIdentity | null> {
+  const kind = identityKind.kind === "lead" ? `lead\u0000${identityKind.teamId}` : "member";
   const key = `${projectId}\u0000${profile.id}\u0000${kind}`;
   const current = making.get(key);
   if (current) return current;
-  const next = make(projectId, profile, kind).finally(() => making.delete(key));
+  const next = make(projectId, profile, identityKind).finally(() => making.delete(key));
   making.set(key, next);
   return next;
 }
@@ -93,45 +104,55 @@ export function ensureProjectIdentity(
   projectId: string,
   profile: Pick<AgentProgramProfile, "id" | "name">,
 ): Promise<ProjectIdentity | null> {
-  return ensure(projectId, profile, "member");
+  return ensure(projectId, profile, { kind: "member" });
 }
 
 /**
- * The identity `profile`'s program leads the project's agent team with: the one kept, while its
- * connected agent is there, else a new one with the grants the project allows. It is apart from
- * the program's ordinary identity in the project, and its connected agent is marked as a lead's.
+ * The identity `profile`'s program leads one of the project's agent teams with: the one kept,
+ * while its connected agent is there, else a new one with the grants the project allows. It is
+ * apart from the program's ordinary identity in the project and from its lead identities of
+ * other teams, and its connected agent is marked with the team's id.
  *
- * @returns The identity, or `null` when the project or the program is gone.
+ * @param teamId - The id of the team it leads.
+ * @returns The identity, or `null` when the project, the team or the program is gone.
  */
 export function ensureLeadIdentity(
   projectId: string,
+  teamId: string,
   profile: Pick<AgentProgramProfile, "id" | "name">,
 ): Promise<ProjectIdentity | null> {
-  return ensure(projectId, profile, "lead");
+  return ensure(projectId, profile, { kind: "lead", teamId });
+}
+
+/** Every lead identity a project keeps, with the team and profile it is kept under. */
+function leadIdentitiesOf(
+  leadIdentities: Record<string, Record<string, ProjectIdentity>>,
+): { teamId: string; profileId: string; identity: ProjectIdentity }[] {
+  return Object.entries(leadIdentities).flatMap(([teamId, byProfile]) =>
+    Object.entries(byProfile).map(([profileId, identity]) => ({ teamId, profileId, identity })),
+  );
 }
 
 /**
  * Disconnects the identities of a project and forgets them: those of every program, or with
- * `profileId` that program's alone, its lead identity included. Connected agents made for the
- * project that no program's identity names are disconnected as well.
+ * `profileId` that program's alone, its lead identities of every team included. Connected agents
+ * made for the project that no program's identity names are disconnected as well.
  */
 export function revokeProjectIdentities(projectId: string, profileId?: string): void {
   const project = projectOf(projectId);
   const identities = project?.local.identities ?? {};
-  const leadIdentities = project?.local.leadIdentities ?? {};
+  const leads = leadIdentitiesOf(project?.local.leadIdentities ?? {});
   const named = new Set(
-    [...Object.values(identities), ...Object.values(leadIdentities)].map(
+    [...Object.values(identities), ...leads.map((lead) => lead.identity)].map(
       (identity) => identity.agentId,
     ),
   );
+  const matches = (id: string) => profileId === undefined || id === profileId;
   const revoked = new Set<string>();
-  for (const kept of [identities, leadIdentities]) {
-    if (profileId === undefined) {
-      for (const identity of Object.values(kept)) revoked.add(identity.agentId);
-    } else if (kept[profileId]) {
-      revoked.add(kept[profileId].agentId);
-    }
+  for (const [id, identity] of Object.entries(identities)) {
+    if (matches(id)) revoked.add(identity.agentId);
   }
+  for (const lead of leads) if (matches(lead.profileId)) revoked.add(lead.identity.agentId);
   const agents = useConnectedAgentsStore.getState();
   for (const agent of agents.agents) {
     if (agent.projectId !== projectId) continue;
@@ -140,10 +161,35 @@ export function revokeProjectIdentities(projectId: string, profileId?: string): 
   for (const agentId of revoked) agents.revoke(agentId);
   if (!project) return;
   const store = useProjectsStore.getState();
-  const forgotten = (ids: Record<string, ProjectIdentity>) =>
-    Object.keys(ids).filter((id) => profileId === undefined || id === profileId);
-  for (const id of forgotten(identities)) store.setIdentity(projectId, id, null);
-  for (const id of forgotten(leadIdentities)) store.setLeadIdentity(projectId, id, null);
+  for (const id of Object.keys(identities)) {
+    if (matches(id)) store.setIdentity(projectId, id, null);
+  }
+  for (const lead of leads) {
+    if (matches(lead.profileId))
+      store.setLeadIdentity(projectId, lead.teamId, lead.profileId, null);
+  }
+}
+
+/**
+ * Disconnects every lead identity of one of a project's teams and forgets them, so that team's
+ * next lead makes new ones.
+ *
+ * @param teamId - The id of the team.
+ */
+export function revokeTeamIdentities(projectId: string, teamId: string): void {
+  const project = projectOf(projectId);
+  const kept = project?.local.leadIdentities[teamId] ?? {};
+  const agents = useConnectedAgentsStore.getState();
+  const named = new Set(Object.values(kept).map((identity) => identity.agentId));
+  for (const agent of agents.agents) {
+    if (agent.projectId === projectId && (named.has(agent.id) || agent.leadOf === teamId)) {
+      agents.revoke(agent.id);
+    }
+  }
+  const store = useProjectsStore.getState();
+  for (const profileId of Object.keys(kept)) {
+    store.setLeadIdentity(projectId, teamId, profileId, null);
+  }
 }
 
 /** Disconnects the identities of `profileId`'s program in every project. */
@@ -169,9 +215,11 @@ export function disconnectProjectIdentity(agentId: string): boolean {
       useProjectsStore.getState().setIdentity(agent.projectId, profileId, null);
     }
   }
-  for (const [profileId, identity] of Object.entries(project?.local.leadIdentities ?? {})) {
-    if (identity.agentId === agentId) {
-      useProjectsStore.getState().setLeadIdentity(agent.projectId, profileId, null);
+  for (const lead of leadIdentitiesOf(project?.local.leadIdentities ?? {})) {
+    if (lead.identity.agentId === agentId) {
+      useProjectsStore
+        .getState()
+        .setLeadIdentity(agent.projectId, lead.teamId, lead.profileId, null);
     }
   }
   return true;
