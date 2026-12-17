@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../../shared/toast", () => ({
@@ -52,8 +53,13 @@ import {
   keybindAnswersWaitingAgent,
   NO_PROJECT_SESSION_OPEN,
   NO_SESSION_OPEN,
+  NO_TEAM_RUNNING,
+  OPEN_A_PROJECT_FIRST,
   PROJECT_READS,
+  SEVERAL_TEAMS_RUNNING,
 } from "./agents";
+import { useConversationActionConfirmStore } from "../../../conversations/state/useConversationActionConfirmStore";
+import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 import { OPEN_A_PROJECT } from "../../../projects/runtime/briefMe";
 
@@ -74,6 +80,8 @@ const IDS = [
   "agents.stop_session",
   "agents.rename_session",
   "agents.wrap_up_project",
+  "agents.start_lead_session",
+  "agents.stop_team",
   "agents.brief_project",
   "agents.ask_about_message",
   "agents.ask_about_conversation",
@@ -192,6 +200,8 @@ describe("agent commands", () => {
       "agents.stop_session",
       "agents.rename_session",
       "agents.wrap_up_project",
+      "agents.start_lead_session",
+      "agents.stop_team",
       "agents.brief_project",
       "agents.ask_about_message",
       "agents.ask_about_conversation",
@@ -213,6 +223,7 @@ describe("agent commands", () => {
         focusComposerKey: null,
         fillComposer: {},
         projectIds: {},
+        teams: {},
         renameKey: null,
       });
       useAgentSessionsStore.setState({ recent: [] });
@@ -408,6 +419,178 @@ describe("agent commands", () => {
         await run("agents.wrap_up_project");
         expect(toast.info).toHaveBeenLastCalledWith(NO_PROJECT_SESSION_OPEN);
         expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      });
+    });
+
+    describe("agent team commands", () => {
+      /** A team of the project `a` with nothing allowed. */
+      function team(id: string, name: string): AgentTeam {
+        return {
+          id,
+          name,
+          programs: {},
+          maxWorkers: 3,
+          reportChannel: null,
+          leadInstructions: "",
+          workerInstructions: "",
+        };
+      }
+
+      /** Makes the project `a` with agent teams `on` and `teams`. */
+      function teamProject(on: boolean, teams: AgentTeam[]) {
+        useProjectsStore.setState({
+          projects: [
+            makeProject("a", "Relay", {}, { folder: "/home/a/relay", teams: { on, teams } }),
+          ],
+        });
+      }
+
+      /** A session `key` of the project `a` in the team `teamId`, reporting `status`. */
+      function teamSession(
+        key: string,
+        teamId: string,
+        role: "lead" | "worker",
+        status: "ready" | "ended" = "ready",
+      ) {
+        const session = new AgentSession();
+        const stop = vi.spyOn(session, "stop").mockResolvedValue();
+        vi.spyOn(session, "status", "get").mockReturnValue(status);
+        useRunningAgentSessionsStore.setState((state) => ({
+          sessions: { ...state.sessions, [key]: session },
+          projectIds: { ...state.projectIds, [key]: "a" },
+          teams: {
+            ...state.teams,
+            [key]:
+              role === "lead"
+                ? { role, teamId }
+                : { role, teamId, branch: "b", worktree: "/w", leadName: "Lead" },
+          },
+        }));
+        return stop;
+      }
+
+      /** Runs Stop an agent team and answers its confirmation with `answer`. */
+      async function stopWith(answer: "confirm" | "cancel") {
+        const done = run("agents.stop_team");
+        await waitFor(() =>
+          expect(useConversationActionConfirmStore.getState().request).not.toBeNull(),
+        );
+        const { request } = useConversationActionConfirmStore.getState();
+        useConversationActionConfirmStore.getState()[answer]();
+        await done;
+        return request;
+      }
+
+      afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+      describe("start_lead_session", () => {
+        it("opens the start dialog for the first team whose lead isn't running", async () => {
+          teamProject(true, [team("t1", "Backend"), team("t2", "Docs")]);
+          teamSession("k1", "t1", "lead");
+          useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+          await run("agents.start_lead_session");
+          expect(useStartAgentSessionStore.getState()).toMatchObject({
+            open: true,
+            start: { projectId: "a", profileId: null, folder: null, teamId: "t2" },
+          });
+        });
+
+        it("opens it with no team when every lead runs", async () => {
+          teamProject(true, [team("t1", "Backend")]);
+          teamSession("k1", "t1", "lead");
+          useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+          await run("agents.start_lead_session");
+          expect(useStartAgentSessionStore.getState().start?.teamId).toBeNull();
+        });
+
+        it("opens the project's settings when teams are off or there are none", async () => {
+          for (const [on, teams] of [
+            [false, [team("t1", "Backend")]],
+            [true, []],
+          ] as const) {
+            teamProject(on, [...teams]);
+            useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+            await run("agents.start_lead_session");
+            expect(useShellStore.getState().mainSurface).toEqual({
+              kind: "project",
+              id: "a",
+              page: "settings",
+            });
+          }
+          expect(useStartAgentSessionStore.getState().open).toBe(false);
+        });
+
+        it("asks for a project anywhere else", async () => {
+          teamProject(true, [team("t1", "Backend")]);
+          useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+          await run("agents.start_lead_session");
+          expect(toast.info).toHaveBeenCalledWith(OPEN_A_PROJECT_FIRST);
+          expect(OPEN_A_PROJECT_FIRST).toBe("Open a project first.");
+          expect(useStartAgentSessionStore.getState().open).toBe(false);
+        });
+      });
+
+      describe("stop_team", () => {
+        it("stops the team of the open session after a confirmation", async () => {
+          teamProject(true, [team("t1", "Backend"), team("t2", "Docs")]);
+          const leadStop = teamSession("k1", "t1", "lead");
+          const workerStop = teamSession("k2", "t1", "worker");
+          const otherStop = teamSession("k3", "t2", "lead");
+          useShellStore.getState().setMainSurface({ kind: "agent-session", key: "k2" });
+          expect(await stopWith("confirm")).toEqual({
+            title: "Stop the Backend team?",
+            description: "Its lead and workers stop. Their folders and branches stay.",
+            confirmLabel: "Stop team",
+          });
+          expect(leadStop).toHaveBeenCalled();
+          expect(workerStop).toHaveBeenCalled();
+          expect(otherStop).not.toHaveBeenCalled();
+        });
+
+        it("stops nothing when the confirmation is cancelled", async () => {
+          teamProject(true, [team("t1", "Backend")]);
+          const leadStop = teamSession("k1", "t1", "lead");
+          useShellStore.getState().setMainSurface({ kind: "agent-session", key: "k1" });
+          await stopWith("cancel");
+          expect(leadStop).not.toHaveBeenCalled();
+        });
+
+        it("stops the one team running on a project's page", async () => {
+          teamProject(true, [team("t1", "Backend"), team("t2", "Docs")]);
+          const leadStop = teamSession("k1", "t2", "lead");
+          teamSession("k2", "t1", "lead", "ended");
+          useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+          expect((await stopWith("confirm"))?.title).toBe("Stop the Docs team?");
+          expect(leadStop).toHaveBeenCalled();
+        });
+
+        it("refuses on a project's page where several teams or none run", async () => {
+          teamProject(true, [team("t1", "Backend"), team("t2", "Docs")]);
+          useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+          await run("agents.stop_team");
+          expect(toast.info).toHaveBeenLastCalledWith(NO_TEAM_RUNNING);
+          expect(NO_TEAM_RUNNING).toBe("No agent team is running here.");
+          teamSession("k1", "t1", "lead");
+          teamSession("k2", "t2", "worker");
+          await run("agents.stop_team");
+          expect(toast.info).toHaveBeenLastCalledWith(SEVERAL_TEAMS_RUNNING);
+          expect(SEVERAL_TEAMS_RUNNING).toBe(
+            "Several teams are running. Stop one from the project page.",
+          );
+          expect(useConversationActionConfirmStore.getState().request).toBeNull();
+        });
+
+        it("refuses on a team session that has ended, and asks for a project elsewhere", async () => {
+          teamProject(true, [team("t1", "Backend")]);
+          teamSession("k1", "t1", "lead", "ended");
+          useShellStore.getState().setMainSurface({ kind: "agent-session", key: "k1" });
+          await run("agents.stop_team");
+          expect(toast.info).toHaveBeenLastCalledWith(NO_TEAM_RUNNING);
+          useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+          await run("agents.stop_team");
+          expect(toast.info).toHaveBeenLastCalledWith(OPEN_A_PROJECT_FIRST);
+          expect(useConversationActionConfirmStore.getState().request).toBeNull();
+        });
       });
     });
 

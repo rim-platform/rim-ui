@@ -328,18 +328,32 @@ function runningWorkers(lead: ConnectedAgent): number {
     .length;
 }
 
-/** Whether a session of the project leads the team `teamId` and is live. */
-function leadRunning(projectId: string, teamId: string): boolean {
+/**
+ * The ids of the project's teams that have a live session in memory.
+ *
+ * @param role - Only sessions in this place of their team count; every lead and worker when it
+ *   is left out.
+ */
+export function liveTeamIds(projectId: string, role?: SessionTeam["role"]): Set<string> {
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
-  return Object.entries(sessions).some(([key, session]) => {
+  const ids = new Set<string>();
+  for (const [key, session] of Object.entries(sessions)) {
     const team = teams[key];
-    return (
-      team?.role === "lead" &&
-      team.teamId === teamId &&
+    if (
+      team !== undefined &&
+      (role === undefined || team.role === role) &&
       projectIds[key] === projectId &&
       isLiveStatus(session.status)
-    );
-  });
+    ) {
+      ids.add(team.teamId);
+    }
+  }
+  return ids;
+}
+
+/** Whether a session of the project leads the team `teamId` and is live. */
+function leadRunning(projectId: string, teamId: string): boolean {
+  return liveTeamIds(projectId, "lead").has(teamId);
 }
 
 /** The team `teamId` of `project`, if it is still there. */

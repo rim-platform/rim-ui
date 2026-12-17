@@ -203,6 +203,62 @@ an ordinary prompt: no note and no messages are attached, and its answer is not 
 Only the Brief me button attaches them. Off a project's page the command says "Open a project to
 brief you on it". Like every command that manages agents, no agent or plugin can run it.
 
+## Agent teams
+
+An agent team is a named group in a project, such as "Backend" or "Security", with a **lead** you
+start and **workers** the lead starts. The lead is an agent session that can start sessions of the
+agent programs you added as its workers, give them tasks, read what they did and stop them: for
+example, one program changes the code and another reviews the change. Agent teams are in the
+desktop app only.
+
+**Turn them on** in the project's settings under **Agent teams**, with **Let leads start and
+direct workers in this project**. They are off in every project at first, and need the project's
+folder: each worker works in a git worktree of it, on a branch of its own, in a folder RIM makes
+next to the project's folder. Workers run as you, with their own tools and permission settings;
+RIM doesn't sandbox them and never deletes their folders or branches.
+
+A project has up to 10 teams, each with a name of 1 to 40 characters that no other team of the
+project has, in any case. Add one with **New team's name** and **Add team**. Each team's card
+folds to a line with what it allows, how many workers run at once and where its reports go; open
+it to change:
+
+- **Name**, kept when you leave the field or press **Enter**.
+- **What its lead may start without asking**: for each agent program you added, whether the lead
+  may start it, with **Any model it offers** or **Only the models I choose** among the models the
+  program listed in its latest session, and **When the lead names none**, the model a worker
+  starts with when the lead names none, or the program's own default.
+- **Workers at once**, from 1 to 5. A start outside this allowance (another program or model, or
+  one worker too many) waits for you to confirm it, for that start only.
+- **Reports**: keep them in RIM, on the project's page, or let the lead ask to post them to one of
+  the project's channels. A report is posted only after you confirm it, as every agent post, and
+  only while the project's agents may read its channels.
+- **Instructions for its lead**, put in the lead's first prompt when you start it, for you to read
+  and change before sending; and **Instructions for its workers**, which RIM adds to every task and
+  message the lead sends a worker, with a request to end with a short report, so the lead reads a
+  short result and spends fewer tokens. Each is up to 4,000 characters, kept when you leave the
+  field.
+- **Remove team…**, after a confirmation.
+
+**Start a lead** from the start dialog of a session in the project: tick **Lead a team**, choose
+the team and **Start lead**. The lead works in the project's folder, and the dialog says which
+programs it can start as the team's workers and how many at once. Each team runs one lead at a
+time; a team whose lead is running is shown as such and can't be chosen. **Start a team lead…**
+(`agents.start_lead_session`) on a project's page opens the same dialog with the first team whose
+lead isn't running; on a project without teams it opens the project's settings. No command, macro,
+plugin or agent starts a lead itself.
+
+**Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
+sessions and can't be reopened. When the lead's session ends, its workers stop; their folders and
+branches stay, so their work is not lost. Only you answer what a worker asks for permission; the
+lead only sees that the worker is waiting for you. You can send a worker a prompt of your own, or
+stop it, at any time.
+
+**Stop a team** to stop its lead and workers at once. **Stop an agent team…**
+(`agents.stop_team`) on a team's lead or worker session stops that team, and on a project's page
+stops the one team that is running there, after a confirmation. Turning agent teams off stops every
+team; removing a team stops its lead and workers. Like every command that manages agents, no agent
+or plugin can run these two.
+
 ## Switch projects
 
 A project's name, on its page and at the top of its settings, has a small arrow: choose it to open a
@@ -232,7 +288,8 @@ connection to the server comes back, when you open Projects or a project's page,
 window comes to the front, at most once a minute.
 
 What stays on each device: the project's folder, its agent and model, whether its agents may read,
-its handoff notes, its last brief, what Brief me asks, and the identities its agents read with. A
+its handoff notes, its last brief, what Brief me asks, its agent teams, and the identities its
+agents read with. A
 project made on another device starts on this one with none of them; set them in its settings.
 Deleting a project on any device deletes it on all of them, and each device disconnects the
 identities it made for it and takes its boxes off Home.
@@ -254,7 +311,8 @@ server's reason. The project stays on this device and is sent again after its ne
 ## On the web
 
 The web app shows your projects, their pages and settings, and makes, changes and deletes them. It
-has no sessions, handoff notes, Brief me or Wrap up, and no folder, agent, model or read setting:
+has no sessions, handoff notes, Brief me, Wrap up or agent teams, and no folder, agent, model or
+read setting:
 a project's page says "Sessions, notes, Brief me and Wrap up are in the desktop app." Saving a
 project on the web keeps those desktop settings as they are.
 

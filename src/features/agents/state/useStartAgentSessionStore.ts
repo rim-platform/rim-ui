@@ -8,6 +8,8 @@ export interface AgentSessionStart {
   profileId: string | null;
   /** The folder chosen first, or `null` for the program's default folder. */
   folder: string | null;
+  /** The project's team the session is to lead, chosen first, or `null` or absent for none. */
+  teamId?: string | null;
 }
 
 interface StartAgentSessionState {

@@ -21,6 +21,7 @@ import {
   projectOfSession,
   requestRenameAgentSession,
   requestStopAgentSession,
+  teamOfSession,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
@@ -53,13 +54,17 @@ import {
   SEND_CONVERSATION_TO_CLOUD,
   SEND_MESSAGE_TO_CLOUD,
   START_AGENT_SESSION,
+  START_LEAD_SESSION,
   RENAME_AGENT_SESSION,
   STOP_AGENT_SESSION,
+  STOP_TEAM,
   WRAP_UP_PROJECT,
 } from "./agentCommandIds";
+import { useConversationActionConfirmStore } from "../../../conversations/state/useConversationActionConfirmStore";
+import { liveTeamIds, stopTeam } from "../../../projects/runtime/agentTeam";
 import { fillBriefPrompt } from "../../../projects/runtime/briefMe";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
-import { useProjectsStore } from "../../../projects/state/useProjectsStore";
+import { useProjectsStore, type Project } from "../../../projects/state/useProjectsStore";
 import { localCommand } from "./localCommand";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE, selectedMessageOf } from "./messageContext";
 
@@ -73,6 +78,42 @@ export const NO_SESSION_OPEN = "No agent session is open";
 
 /** What Wrap up says off a running session in a project. */
 export const NO_PROJECT_SESSION_OPEN = "Open a session in a project to wrap it up";
+
+/** What the agent team commands say off a project's page or one of its team sessions. */
+export const OPEN_A_PROJECT_FIRST = "Open a project first.";
+
+/** What stopping a team says on a project's page where several teams run. */
+export const SEVERAL_TEAMS_RUNNING = "Several teams are running. Stop one from the project page.";
+
+/** What stopping a team says where none runs. */
+export const NO_TEAM_RUNNING = "No agent team is running here.";
+
+/** The project with `id`, when it is still there. */
+function projectWithId(id: string | null): Project | undefined {
+  return id === null
+    ? undefined
+    : useProjectsStore.getState().projects.find((project) => project.id === id);
+}
+
+/** The project whose page is open, if one is. */
+function openProject(): Project | undefined {
+  const surface = useShellStore.getState().mainSurface;
+  return surface.kind === "project" ? projectWithId(surface.id) : undefined;
+}
+
+/**
+ * Asks the person to stop the team `teamId` of `project`, and stops its lead and workers when
+ * they confirm.
+ */
+async function confirmStopTeam(project: Project, teamId: string): Promise<void> {
+  const name = project.local.teams.teams.find((team) => team.id === teamId)?.name;
+  const confirmed = await useConversationActionConfirmStore.getState().ask({
+    title: name !== undefined ? `Stop the ${name} team?` : "Stop this agent team?",
+    description: "Its lead and workers stop. Their folders and branches stay.",
+    confirmLabel: "Stop team",
+  });
+  if (confirmed) await stopTeam(project.id, teamId);
+}
 
 /** Whether this app can start agents; when it can't, says so. */
 function canStartAgents(): boolean {
@@ -317,6 +358,18 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "Fill in the request for a handoff note in this project session",
   ),
   localCommand(
+    START_LEAD_SESSION,
+    "Agents",
+    "Start a team lead…",
+    "Open the start dialog to start the lead of one of this project's agent teams",
+  ),
+  localCommand(
+    STOP_TEAM,
+    "Agents",
+    "Stop an agent team…",
+    "Stop the lead and workers of the agent team running here, after a confirmation",
+  ),
+  localCommand(
     BRIEF_PROJECT,
     "Agents",
     "Brief me on this project…",
@@ -479,6 +532,60 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       fillComposer: { ...state.fillComposer, [key]: WRAP_UP_PROMPT },
       focusComposerKey: key,
     }));
+  },
+  // Only opens the dialog: starting the lead stays the person's own act.
+  [START_LEAD_SESSION]: () => {
+    if (!canStartAgents()) return;
+    const project = openProject();
+    if (!project) {
+      toast.info(OPEN_A_PROJECT_FIRST);
+      return;
+    }
+    const { teams } = project.local.teams;
+    if (!project.local.teams.on || teams.length === 0) {
+      useShellStore
+        .getState()
+        .setMainSurface({ kind: "project", id: project.id, page: "settings" });
+      return;
+    }
+    const running = liveTeamIds(project.id, "lead");
+    useStartAgentSessionStore.getState().showFor({
+      projectId: project.id,
+      profileId: null,
+      folder: null,
+      teamId: teams.find((team) => !running.has(team.id))?.id ?? null,
+    });
+  },
+  [STOP_TEAM]: async () => {
+    if (!canStartAgents()) return;
+    const surface = useShellStore.getState().mainSurface;
+    if (surface.kind === "agent-session") {
+      const team = teamOfSession(surface.key);
+      const project = projectWithId(projectOfSession(surface.key));
+      if (team && project) {
+        if (!liveTeamIds(project.id).has(team.teamId)) {
+          toast.info(NO_TEAM_RUNNING);
+          return;
+        }
+        await confirmStopTeam(project, team.teamId);
+        return;
+      }
+    }
+    const project = openProject();
+    if (!project) {
+      toast.info(OPEN_A_PROJECT_FIRST);
+      return;
+    }
+    const running = [...liveTeamIds(project.id)];
+    if (running.length === 0) {
+      toast.info(NO_TEAM_RUNNING);
+      return;
+    }
+    if (running.length > 1) {
+      toast.info(SEVERAL_TEAMS_RUNNING);
+      return;
+    }
+    await confirmStopTeam(project, running[0]);
   },
   // Only fills the composer: the project's Brief me button is what attaches its messages.
   [BRIEF_PROJECT]: () => {

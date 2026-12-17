@@ -22,6 +22,10 @@ export const RENAME_AGENT_SESSION = "agents.rename_session";
 export const WRAP_UP_PROJECT = "agents.wrap_up_project";
 /** Asks an agent session for a briefing on a project. */
 export const BRIEF_PROJECT = "agents.brief_project";
+/** Opens the start dialog to start the lead of one of the open project's agent teams. */
+export const START_LEAD_SESSION = "agents.start_lead_session";
+/** Stops the lead and workers of one agent team, after a confirmation. */
+export const STOP_TEAM = "agents.stop_team";
 
 /** Asks an agent session about the selected message. */
 export const ASK_AGENT_ABOUT_MESSAGE = "agents.ask_about_message";
@@ -67,4 +71,6 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   NEW_CLOUD_TASK,
   BRIEF_PROJECT,
   WRAP_UP_PROJECT,
+  START_LEAD_SESSION,
+  STOP_TEAM,
 ]);
