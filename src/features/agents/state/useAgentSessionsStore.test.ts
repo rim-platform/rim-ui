@@ -29,7 +29,7 @@ import { queryKeys } from "../../../core/query/keys";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import { useNotificationSettingsStore } from "../../notifications/state/useNotificationSettingsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { ADD_AGAIN, sessionGoneSentence } from "../acp/agentSession";
+import { ADD_AGAIN, sessionGoneSentence, type AgentSession } from "../acp/agentSession";
 import { inQuietHours } from "../runtime/agentSessionNotifications";
 import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
 import {
@@ -37,8 +37,10 @@ import {
   chooseAgentSessionModel,
   AGENT_TITLE_LENGTH,
   chooseAgentSessionOption,
+  endTeamWorkers,
   markAgentSessionSeen,
   migrateRecentSessions,
+  onWorkersForgotten,
   projectOfSession,
   reopenAgentSession,
   retryAgentSession,
@@ -366,25 +368,116 @@ describe("agent sessions store", () => {
       leadName: "Fake Agent lead in A",
     };
 
-    it("reads a stored team place with a team id, a worker only with all its fields", () => {
+    it("reads a stored lead's team place with a team id", () => {
       const read = (team: unknown) =>
         migrateRecentSessions({ recent: [entry("k", at(0), { team } as never)] }).recent[0].team;
       expect(read(LEAD)).toEqual(LEAD);
       expect(read({ ...LEAD, extra: 1 })).toEqual(LEAD);
       expect(read({ role: "lead" })).toBeNull();
       expect(read({ role: "lead", teamId: "" })).toBeNull();
-      expect(read(WORKER)).toEqual(WORKER);
-      expect(read({ ...WORKER, teamId: 7 })).toBeNull();
-      const { teamId: _noTeam, ...noTeam } = WORKER;
-      expect(read({ ...noTeam, leadAgentId: "lead-agent" })).toBeNull();
-      expect(read({ ...WORKER, extra: 1 })).toEqual(WORKER);
-      expect(read({ ...WORKER, branch: "" })).toBeNull();
-      expect(read({ ...WORKER, worktree: 7 })).toBeNull();
-      const { leadName: _gone, ...noName } = WORKER;
-      expect(read(noName)).toBeNull();
-      expect(read({ role: "boss" })).toBeNull();
+      expect(read({ role: "lead", teamId: 7 })).toBeNull();
+      expect(read({ role: "boss", teamId: "t1" })).toBeNull();
       expect(read(undefined)).toBeNull();
       expect(read("lead")).toBeNull();
+    });
+
+    it("drops every stored entry of a worker, well formed or not", () => {
+      const { teamId: _noTeam, ...noTeam } = WORKER;
+      const { recent } = migrateRecentSessions({
+        recent: [
+          entry("worker", at(0), { team: WORKER }),
+          entry("broken-worker", at(1), { team: { ...noTeam, branch: "" } } as never),
+          entry("lead", at(2), { team: LEAD }),
+          entry("alone", at(3)),
+        ],
+      });
+      expect(recent.map((item) => item.key)).toEqual(["lead", "alone"]);
+    });
+
+    it("keeps no recent entry for a worker, and one for a lead", async () => {
+      answersWith("done");
+      const worker = startAgentSession(PROFILE, "/p", "a", "Fix the build", { team: WORKER });
+      await vi.waitFor(() => expect(agentSessionOf(worker)?.status).toBe("ready"));
+      await agentSessionOf(worker)!.prompt("Go", undefined, WORKER.leadName);
+      const lead = startAgentSession(PROFILE, "/p", "a", "", { team: LEAD });
+      await vi.waitFor(() => expect(agentSessionOf(lead)?.status).toBe("ready"));
+      expect(useAgentSessionsStore.getState().recent.map((item) => item.key)).toEqual([lead]);
+      expect(teamOfSession(worker)).toEqual(WORKER);
+    });
+
+    it("neither reopens nor retries a worker", async () => {
+      const key = startAgentSession(PROFILE, "/p", "a", "", { team: WORKER });
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      const session = agentSessionOf(key);
+      expect(await retryAgentSession(key)).toBe("unknown");
+      expect(reopenAgentSession(key)).toBe("unknown");
+      expect(agentSessionOf(key)).toBe(session);
+      expect(session?.status).toBe("ready");
+      expect(agent.startAgentRun).toHaveBeenCalledTimes(1);
+    });
+
+    describe("when a lead ends", () => {
+      /** Puts a stand-in worker session in memory with its team place and project, unseen. */
+      function worker(key: string, team: SessionTeam, projectId: string, live: boolean) {
+        const session = {
+          status: live ? "working" : "ended",
+          stop: vi.fn(() => {
+            session.status = "ended";
+            return Promise.resolve();
+          }),
+        };
+        useRunningAgentSessionsStore.setState((state) => ({
+          sessions: { ...state.sessions, [key]: session as unknown as AgentSession },
+          projectIds: { ...state.projectIds, [key]: projectId },
+          teams: { ...state.teams, [key]: team },
+          unseen: { ...state.unseen, [key]: true },
+        }));
+        return session;
+      }
+
+      it("stops its team's live workers in its project and forgets them all, and no others", async () => {
+        const forgotten = vi.fn();
+        const off = onWorkersForgotten(forgotten);
+        const lead = startAgentSession(PROFILE, "/p", "a", "", { team: LEAD });
+        await vi.waitFor(() => expect(agentSessionOf(lead)?.status).toBe("ready"));
+        const live = worker("w-live", WORKER, "a", true);
+        const ended = worker("w-ended", WORKER, "a", false);
+        worker("w-other-team", { ...WORKER, teamId: "t2" }, "a", true);
+        worker("w-other-project", WORKER, "b", true);
+        useRunningAgentSessionsStore.setState({
+          focusComposerKey: "w-live",
+          stopConfirmKey: "w-ended",
+          renameKey: "w-other-team",
+        });
+
+        // An ended worker stays while its lead runs, so the lead can still read it.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(agentSessionOf("w-ended")).toBeDefined();
+        expect(forgotten).not.toHaveBeenCalled();
+
+        await agentSessionOf(lead)!.stop();
+        await vi.waitFor(() => expect(forgotten).toHaveBeenCalledTimes(1));
+        expect(forgotten).toHaveBeenCalledWith(["w-live", "w-ended"]);
+        expect(live.stop).toHaveBeenCalledTimes(1);
+        expect(ended.stop).not.toHaveBeenCalled();
+        const state = useRunningAgentSessionsStore.getState();
+        const kept = [lead, "w-other-team", "w-other-project"].sort();
+        expect(Object.keys(state.sessions).sort()).toEqual(kept);
+        expect(Object.keys(state.projectIds).sort()).toEqual(kept);
+        expect(Object.keys(state.teams).sort()).toEqual(kept);
+        expect(Object.keys(state.unseen).sort()).toEqual(["w-other-project", "w-other-team"]);
+        expect(state.focusComposerKey).toBeNull();
+        expect(state.stopConfirmKey).toBeNull();
+        expect(state.renameKey).toBe("w-other-team");
+        off();
+      });
+
+      it("forgets the workers even when one of them can't be stopped", async () => {
+        const failing = worker("w1", WORKER, "a", true);
+        failing.stop.mockImplementationOnce(() => Promise.reject(new Error("gone")));
+        await endTeamWorkers("a", WORKER.teamId);
+        expect(useRunningAgentSessionsStore.getState().teams).toEqual({});
+      });
     });
 
     it("keeps a session's team place in memory and in its entry, and forgets it with the session", async () => {
@@ -415,13 +508,13 @@ describe("agent sessions store", () => {
       expect(useRunningAgentSessionsStore.getState().teams).toEqual({});
     });
 
-    it("forgets the team place in memory when an ended session is dismissed", async () => {
+    it("forgets a worker's team place with its session when it is dismissed", async () => {
       const key = startAgentSession(PROFILE, "/p", "a", "", { team: WORKER });
       await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
       agent.exit({ code: 0, signal: null, reason: "exited" });
       dismissAgentSession(key);
       expect(useRunningAgentSessionsStore.getState().teams).toEqual({});
-      expect(teamOfSession(key)).toEqual(WORKER);
+      expect(teamOfSession(key)).toBeNull();
     });
 
     it("reopens and retries a lead as the lead", async () => {

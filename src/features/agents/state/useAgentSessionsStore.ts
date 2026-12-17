@@ -71,7 +71,7 @@ export interface RecentAgentSession {
   canReopen: boolean;
   /** The project the session belongs to, or `null` outside projects. */
   projectId: string | null;
-  /** Its place in the project's agent team, or `null` outside a team. */
+  /** Its place in the project's agent team as a lead, or `null`; a team's worker has no entry. */
   team: SessionTeam | null;
 }
 
@@ -135,19 +135,21 @@ function groupOf(entry: RecentAgentSession): string {
   return entry.projectId ?? "";
 }
 
+/** The role a stored team place names, whether or not the place is well formed. */
+function storedRole(value: unknown): unknown {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>).role
+    : undefined;
+}
+
 /**
- * A stored team place, or `null` when it is not well formed: both roles need a team id, and a
- * worker all its fields.
+ * A stored lead's team place, or `null` when it is not a lead's or has no team id. A worker is
+ * never stored.
  */
 function storedTeam(value: unknown): SessionTeam | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { role, teamId, branch, worktree, leadName } = value as Record<string, unknown>;
-  const filled = (item: unknown): item is string => isString(item) && item !== "";
-  if (!filled(teamId)) return null;
-  if (role === "lead") return { role, teamId };
-  if (role !== "worker") return null;
-  if (!filled(branch) || !filled(worktree) || !filled(leadName)) return null;
-  return { role, teamId, branch, worktree, leadName };
+  if (storedRole(value) !== "lead") return null;
+  const { teamId } = value as Record<string, unknown>;
+  return isString(teamId) && teamId !== "" ? { role: "lead", teamId } : null;
 }
 
 /** A stored custom name when it is a trimmed, non-empty string within the limit, else `null`. */
@@ -159,8 +161,8 @@ function storedCustomTitle(value: unknown): string | null {
 
 /**
  * Brings a stored recent list up to the current shape, leaving out entries that lack what one
- * needs, and keeping at most {@link RECENT_SESSIONS_LIMIT} for each project and for the ones
- * outside projects.
+ * needs and every entry of a team's worker, which is never kept, and keeping at most
+ * {@link RECENT_SESSIONS_LIMIT} for each project and for the ones outside projects.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every entry in the current shape.
@@ -173,6 +175,7 @@ export function migrateRecentSessions(persisted: unknown): { recent: RecentAgent
     if (typeof item !== "object" || item === null) continue;
     const { key, profileId, agentName, cwd, acpSessionId, title, startedAt, lastActivityAt } = item;
     if (![key, profileId, agentName, cwd, acpSessionId, startedAt].every(isString)) continue;
+    if (storedRole(item.team) === "worker") continue;
     recent.push({
       key: key as string,
       profileId: profileId as string,
@@ -372,8 +375,9 @@ export function teamOfSession(key: string): SessionTeam | null {
 
 /**
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
- * notification when it starts waiting for the person or a turn ends. A team's worker raises none
- * when a turn ends, since its lead takes that.
+ * notification when it starts waiting for the person or a turn ends. A team's worker has no recent
+ * entry, and raises no notification when a turn ends, since its lead takes that. When a team's
+ * lead ends, the team's workers in its project are stopped and forgotten.
  */
 function follow(key: string, session: AgentSession, startedAt: string): void {
   let before = session.getSnapshot();
@@ -381,7 +385,22 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
     const after = session.getSnapshot();
     const previous = before;
     before = after;
-    if (after.sessionId !== null && after.profileId !== null && after.cwd !== null) {
+    const running = useRunningAgentSessionsStore.getState();
+    const teamPlace = running.teams[key];
+    if (
+      teamPlace?.role === "lead" &&
+      isLiveStatus(previous.status) &&
+      (after.status === "ended" || after.status === "failed")
+    ) {
+      const projectId = running.projectIds[key];
+      if (projectId !== undefined) void endTeamWorkers(projectId, teamPlace.teamId);
+    }
+    if (
+      teamPlace?.role !== "worker" &&
+      after.sessionId !== null &&
+      after.profileId !== null &&
+      after.cwd !== null
+    ) {
       const store = useAgentSessionsStore.getState();
       const entry = store.recent.find((item) => item.key === key);
       const title = titleOf(after, entry?.title ?? null);
@@ -601,13 +620,14 @@ export type RetryRefusal = "profile_gone" | "unknown";
  * Starts a session again in a new run of its agent program, in the same folder, after the
  * person signed in: the old run is stopped first, and the prompt the agent refused for want of
  * signing in is sent again once the new session is ready. It keeps its key, so its page stays
- * open.
+ * open. A team's worker is never retried: its lead starts another.
  *
  * @returns `null` once the new run is starting, or why it was not started.
  */
 export async function retryAgentSession(key: string): Promise<RetryRefusal | null> {
   const current = agentSessionOf(key);
   if (!current) return "unknown";
+  if (useRunningAgentSessionsStore.getState().teams[key]?.role === "worker") return "unknown";
   const { profileId, cwd, retryPrompt } = current.getSnapshot();
   if (cwd === null) return "unknown";
   const profile = useAgentProgramsStore
@@ -742,6 +762,57 @@ export function dismissAgentSession(key: string): void {
     const { [key]: _team, ...teams } = state.teams;
     return { sessions, unseen, projectIds, teams };
   });
+}
+
+/** Listeners told the keys of the worker sessions {@link endTeamWorkers} forgot. */
+const workersForgottenListeners = new Set<(keys: string[]) => void>();
+
+/**
+ * Tells `listener` the keys of the worker sessions forgotten when their lead ends.
+ *
+ * @returns A function that stops telling it.
+ */
+export function onWorkersForgotten(listener: (keys: string[]) => void): () => void {
+  workersForgottenListeners.add(listener);
+  return () => {
+    workersForgottenListeners.delete(listener);
+  };
+}
+
+/** Stops a team's live workers in a project and forgets every worker session of that team. */
+export async function endTeamWorkers(projectId: string, teamId: string): Promise<void> {
+  const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
+  const keys = Object.keys(teams).filter((key) => {
+    const team = teams[key];
+    return team.role === "worker" && team.teamId === teamId && projectIds[key] === projectId;
+  });
+  if (keys.length === 0) return;
+  await Promise.all(
+    keys.flatMap((key) => {
+      const session = sessions[key];
+      if (!session || !isLiveStatus(session.status)) return [];
+      return [
+        session.stop().catch((error: unknown) => {
+          logger.warn("[RIM:agents] could not stop a worker", error);
+        }),
+      ];
+    }),
+  );
+  const gone = new Set(keys);
+  const without = <T>(record: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(Object.entries(record).filter(([key]) => !gone.has(key)));
+  const clear = (key: string | null): string | null => (key !== null && gone.has(key) ? null : key);
+  useRunningAgentSessionsStore.setState((state) => ({
+    sessions: without(state.sessions),
+    projectIds: without(state.projectIds),
+    teams: without(state.teams),
+    unseen: without(state.unseen),
+    focusComposerKey: clear(state.focusComposerKey),
+    stopConfirmKey: clear(state.stopConfirmKey),
+    renameKey: clear(state.renameKey),
+  }));
+  for (const key of keys) startNames.delete(key);
+  for (const listener of [...workersForgottenListeners]) listener(keys);
 }
 
 /** Drops a recent session from the list, and its transcript when it is not running. */
