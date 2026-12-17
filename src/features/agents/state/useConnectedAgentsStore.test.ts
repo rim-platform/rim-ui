@@ -194,6 +194,15 @@ describe("useConnectedAgentsStore", () => {
     }
   });
 
+  it("keeps lead only when it is true", () => {
+    const read = (lead: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, lead }] }).agents[0];
+    expect(read(true).lead).toBe(true);
+    for (const other of [false, "yes", 1, null, undefined]) {
+      expect("lead" in read(other)).toBe(false);
+    }
+  });
+
   it("pauses and resumes one agent, keeping its token and grants", () => {
     const agent = migrateConnectedAgents({ agents: [STORED] }).agents[0];
     const other = { ...agent, id: "agent-2" };

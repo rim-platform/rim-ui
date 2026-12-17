@@ -516,6 +516,26 @@ describe("AgentSession", () => {
     expect(agent.requests("session/prompt")).toHaveLength(0);
   });
 
+  it("marks a prompt the team's lead sent with the lead's name, and the person's with none", async () => {
+    scriptAgent();
+    agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+    const subject = session();
+    await subject.start({ profile: PROFILE, cwd: "/p" });
+    await subject.prompt("Fix the build", undefined, "Claude Code lead in Relay");
+    await subject.prompt("Thanks");
+    expect(subject.transcript[0]).toMatchObject({
+      kind: "user",
+      text: "Fix the build",
+      fromLead: "Claude Code lead in Relay",
+    });
+    expect(subject.transcript[1]).toMatchObject({ kind: "user", text: "Thanks" });
+    expect("fromLead" in subject.transcript[1]).toBe(false);
+    expect(agent.requests("session/prompt").map((r) => (r.params as never)["prompt"])).toEqual([
+      [{ type: "text", text: "Fix the build" }],
+      [{ type: "text", text: "Thanks" }],
+    ]);
+  });
+
   it("sends what the person attached after their words, and keeps its label", async () => {
     scriptAgent();
     agent.on("session/prompt", () => ({ stopReason: "end_turn" }));

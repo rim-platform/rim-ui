@@ -18,12 +18,28 @@ import {
   notifyAgentSession,
 } from "../runtime/agentSessionNotifications";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
-import { ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
+import { ensureLeadIdentity, ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
 import {
   cleanKnownModels,
   useAgentProgramsStore,
   type AgentProgramProfile,
+  type PreferredModel,
 } from "./useAgentProgramsStore";
+
+/** A session's place in a project's agent team. */
+export type SessionTeam =
+  | { role: "lead" }
+  | {
+      role: "worker";
+      /** The connected agent of the lead that started it. */
+      leadAgentId: string;
+      /** The git branch it works on. */
+      branch: string;
+      /** The git worktree it works in, a full path. */
+      worktree: string;
+      /** The lead's name, as its prompts are marked. */
+      leadName: string;
+    };
 
 /**
  * A session the person had with an agent program: what RIM keeps of it once it stops, so it can
@@ -51,6 +67,8 @@ export interface RecentAgentSession {
   canReopen: boolean;
   /** The project the session belongs to, or `null` outside projects. */
   projectId: string | null;
+  /** Its place in the project's agent team, or `null` outside a team. */
+  team: SessionTeam | null;
 }
 
 /** The most sessions the recent list keeps for each project, and for the ones outside projects. */
@@ -113,6 +131,19 @@ function groupOf(entry: RecentAgentSession): string {
   return entry.projectId ?? "";
 }
 
+/** A stored team place, or `null` when it is not well formed; a worker needs all its fields. */
+function storedTeam(value: unknown): SessionTeam | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { role, leadAgentId, branch, worktree, leadName } = value as Record<string, unknown>;
+  if (role === "lead") return { role };
+  if (role !== "worker") return null;
+  const filled = (item: unknown): item is string => isString(item) && item !== "";
+  if (!filled(leadAgentId) || !filled(branch) || !filled(worktree) || !filled(leadName)) {
+    return null;
+  }
+  return { role, leadAgentId, branch, worktree, leadName };
+}
+
 /** A stored custom name when it is a trimmed, non-empty string within the limit, else `null`. */
 function storedCustomTitle(value: unknown): string | null {
   if (!isString(value)) return null;
@@ -148,6 +179,7 @@ export function migrateRecentSessions(persisted: unknown): { recent: RecentAgent
       lastActivityAt: isString(lastActivityAt) ? lastActivityAt : (startedAt as string),
       canReopen: item.canReopen === true,
       projectId: isString(item.projectId) && item.projectId !== "" ? item.projectId : null,
+      team: storedTeam(item.team),
     });
   }
   const counts = new Map<string, number>();
@@ -236,6 +268,8 @@ interface RunningSessionsState {
   unseen: Record<string, true>;
   /** The project of each session in memory that has one, by key; never stored. */
   projectIds: Record<string, string>;
+  /** The team place of each session in memory that has one, by key; never stored. */
+  teams: Record<string, SessionTeam>;
   /** The session whose page shows its rename field, or `null`; never stored. */
   renameKey: string | null;
 }
@@ -248,6 +282,7 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   fillComposer: {},
   unseen: {},
   projectIds: {},
+  teams: {},
   renameKey: null,
 }));
 
@@ -320,9 +355,19 @@ function canReopenNow(after: AgentSessionSnapshot, entry: RecentAgentSession | u
   return loads && kept;
 }
 
+/** The team place of the session with `key`: the one in memory first, then its recent entry. */
+export function teamOfSession(key: string): SessionTeam | null {
+  return (
+    useRunningAgentSessionsStore.getState().teams[key] ??
+    useAgentSessionsStore.getState().recent.find((item) => item.key === key)?.team ??
+    null
+  );
+}
+
 /**
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
- * notification when it starts waiting for the person or a turn ends.
+ * notification when it starts waiting for the person or a turn ends. A team's worker raises none
+ * when a turn ends, since its lead takes that.
  */
 function follow(key: string, session: AgentSession, startedAt: string): void {
   let before = session.getSnapshot();
@@ -355,6 +400,7 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
           canReopen: canReopenNow(after, entry),
           projectId:
             entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null,
+          team: entry?.team ?? useRunningAgentSessionsStore.getState().teams[key] ?? null,
         });
         // The entry now holds the start name; a later rename or clearing must not bring it back.
         startNames.delete(key);
@@ -367,7 +413,8 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
       notifyAgentSession({ kind: "waiting", key, agentName: after.name, title: title ?? null });
     } else if (
       (previous.status === "working" || previous.status === "waiting") &&
-      after.status === "ready"
+      after.status === "ready" &&
+      teamOfSession(key)?.role !== "worker"
     ) {
       // Queued messages start the next turn at once; only a session left ready has finished.
       queueMicrotask(() => {
@@ -386,18 +433,22 @@ const startNames = new Map<string, string>();
  * Puts `session` in memory under `key`, replacing an ended one there, and follows it.
  *
  * @param projectId - The project the session belongs to, or `null`.
+ * @param team - Its place in the project's agent team, or `null`.
  */
 function hold(
   key: string,
   session: AgentSession,
   startedAt: string,
   projectId: string | null,
+  team: SessionTeam | null,
 ): void {
   useRunningAgentSessionsStore.setState((state) => {
     const { [key]: _before, ...others } = state.projectIds;
+    const { [key]: _team, ...otherTeams } = state.teams;
     return {
       sessions: { ...state.sessions, [key]: session },
       projectIds: projectId === null ? others : { ...others, [key]: projectId },
+      teams: team === null ? otherTeams : { ...otherTeams, [key]: team },
     };
   });
   follow(key, session, startedAt);
@@ -407,17 +458,22 @@ function hold(
  * Starts `session`, first finding the full path of a stored profile that has none, so a session
  * started before Settings > Agents looked it up still starts the program that was allowed. A
  * session in a project reads RIM with the program's identity in that project, and with none at
- * all when the project is gone; never with the program's own. A new session of the project's own
- * program uses the project's model, if it has one, instead of the program's remembered model.
+ * all when the project is gone; never with the program's own. A team's lead reads with the
+ * program's lead identity in the project instead. A new session of the project's own program uses
+ * the project's model, if it has one, instead of the program's remembered model; a model given in
+ * `options` comes before both.
  *
  * @param projectId - The project the session belongs to, or `null`.
+ * @param reopen - The agent's id of the session to open again, or `undefined` for a new one.
+ * @param options - Its place in the project's agent team, and the model a worker starts with.
  */
 async function begin(
   session: AgentSession,
   profile: AgentProgramProfile,
   cwd: string,
   projectId: string | null,
-  reopen?: string,
+  reopen: string | undefined,
+  options: SessionStartOptions,
 ): Promise<void> {
   let current = profile;
   if (current.resolvedProgram === null) {
@@ -433,8 +489,11 @@ async function begin(
     return;
   }
   const project = useProjectsStore.getState().projects.find((item) => item.id === projectId);
-  const model = project?.local.profileId === current.id ? (project.local.model ?? null) : null;
-  const identity = await ensureProjectIdentity(projectId, current).catch(() => {
+  const model =
+    options.model ??
+    (project?.local.profileId === current.id ? (project.local.model ?? null) : null);
+  const ensureIdentity = options.team?.role === "lead" ? ensureLeadIdentity : ensureProjectIdentity;
+  const identity = await ensureIdentity(projectId, current).catch(() => {
     logger.warn("[RIM:agents] could not make the program's identity in the project");
     return null;
   });
@@ -456,10 +515,19 @@ async function begin(
   }
 }
 
+/** What a session starts with beyond its program, folder and project. */
+export interface SessionStartOptions {
+  /** Its place in the project's agent team, or `null`. */
+  team: SessionTeam | null;
+  /** The model a worker starts with, before the project's and the program's remembered one. */
+  model?: PreferredModel | null;
+}
+
 /**
  * Starts a session with `profile` in `cwd`, in the project `projectId` when there is one.
  *
  * @param name - A name the person gave it, which its entry takes once the agent opens it.
+ * @param options - Its place in the project's agent team, and the model a worker starts with.
  * @returns The session's key, at once; the session reports its start in its own snapshot.
  */
 export function startAgentSession(
@@ -467,14 +535,15 @@ export function startAgentSession(
   cwd: string,
   projectId: string | null = null,
   name = "",
+  options: SessionStartOptions = { team: null },
 ): string {
   const key = crypto.randomUUID();
   const cleaned = cleanCustomTitle(name);
   if (cleaned !== null) startNames.set(key, cleaned);
   const session = newSession();
-  hold(key, session, new Date().toISOString(), projectId);
+  hold(key, session, new Date().toISOString(), projectId, options.team);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, cwd, projectId);
+  void begin(session, profile, cwd, projectId, undefined, options);
   return key;
 }
 
@@ -496,16 +565,19 @@ export function reopenAgentSession(key: string): ReopenRefusal | null {
     .getState()
     .profiles.find((candidate) => candidate.id === entry.profileId);
   if (!profile) return "profile_gone";
+  const team = entry.team ?? useRunningAgentSessionsStore.getState().teams[key] ?? null;
   const session = newSession();
-  hold(key, session, entry.startedAt, entry.projectId);
+  hold(key, session, entry.startedAt, entry.projectId, team);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId).then(() => {
-    if (!session.wasGone()) return;
-    // The agent has no record of it, so it is no longer offered to reopen.
-    const store = useAgentSessionsStore.getState();
-    const now = store.recent.find((item) => item.key === key);
-    if (now) store.upsert({ ...now, canReopen: false });
-  });
+  void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId, { team }).then(
+    () => {
+      if (!session.wasGone()) return;
+      // The agent has no record of it, so it is no longer offered to reopen.
+      const store = useAgentSessionsStore.getState();
+      const now = store.recent.find((item) => item.key === key);
+      if (now) store.upsert({ ...now, canReopen: false });
+    },
+  );
   return null;
 }
 
@@ -533,12 +605,13 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
     logger.warn("[RIM:agents] could not stop an agent session", error);
   });
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
-  const projectId =
-    entry?.projectId ?? useRunningAgentSessionsStore.getState().projectIds[key] ?? null;
+  const running = useRunningAgentSessionsStore.getState();
+  const projectId = entry?.projectId ?? running.projectIds[key] ?? null;
+  const team = entry?.team ?? running.teams[key] ?? null;
   const session = newSession();
-  hold(key, session, entry?.startedAt ?? new Date().toISOString(), projectId);
+  hold(key, session, entry?.startedAt ?? new Date().toISOString(), projectId, team);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, cwd, projectId).then(() => {
+  void begin(session, profile, cwd, projectId, undefined, { team }).then(() => {
     if (retryPrompt === null || session.status !== "ready") return;
     session.prompt(retryPrompt.text, retryPrompt.context).catch((error: unknown) => {
       logger.warn("[RIM:agents] could not send the prompt again", error);
@@ -653,7 +726,8 @@ export function dismissAgentSession(key: string): void {
     const { [key]: _gone, ...sessions } = state.sessions;
     const { [key]: _seen, ...unseen } = state.unseen;
     const { [key]: _project, ...projectIds } = state.projectIds;
-    return { sessions, unseen, projectIds };
+    const { [key]: _team, ...teams } = state.teams;
+    return { sessions, unseen, projectIds, teams };
   });
 }
 
@@ -673,6 +747,7 @@ export async function stopAllAgentSessions(): Promise<void> {
     fillComposer: {},
     unseen: {},
     projectIds: {},
+    teams: {},
     renameKey: null,
   });
   await Promise.all(

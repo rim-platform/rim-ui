@@ -109,6 +109,39 @@ describe("sessions in a project read with the project's identity", () => {
     expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.id);
   });
 
+  it("starts a team's lead with the program's lead identity, apart from its ordinary one", async () => {
+    const member = startAgentSession(PROFILE, "/home/a/project", "relay");
+    await ready(member);
+    const lead = startAgentSession(PROFILE, "/home/a/project", "relay", "", {
+      team: { role: "lead" },
+    });
+    await ready(lead);
+    const project = useProjectsStore.getState().projects[0];
+    const leadIdentity = project.local.leadIdentities[PROFILE.id];
+    expect(leadIdentity).toBeDefined();
+    expect(leadIdentity.token).not.toBe(identityToken("relay"));
+    expect(tokenSent("session/new", 1)).toBe(leadIdentity.token);
+    expect(agentSessionOf(lead)?.getSnapshot().rimAgentId).toBe(leadIdentity.agentId);
+    expect(
+      useConnectedAgentsStore.getState().agents.find((item) => item.id === leadIdentity.agentId),
+    ).toMatchObject({ name: "Fake Agent lead in Relay", projectId: "relay", lead: true });
+  });
+
+  it("starts a worker with the project's ordinary identity", async () => {
+    const key = startAgentSession(PROFILE, "/home/a/project-w", "relay", "", {
+      team: {
+        role: "worker",
+        leadAgentId: "lead-agent",
+        branch: "rim/w-abc123",
+        worktree: "/home/a/project-w",
+        leadName: "Fake Agent lead in Relay",
+      },
+    });
+    await ready(key);
+    expect(tokenSent("session/new")).toBe(identityToken("relay"));
+    expect(useProjectsStore.getState().projects[0].local.leadIdentities).toEqual({});
+  });
+
   describe("models", () => {
     const wire = (current: string) => ({
       id: "model",
@@ -165,6 +198,18 @@ describe("sessions in a project read with the project's identity", () => {
         value: "opus",
       });
       expect(profile().preferredModel).toEqual({ configId: "model", value: "sonnet" });
+    });
+
+    it("uses a model given for a worker over the project's", async () => {
+      withModel("sonnet");
+      const key = startAgentSession(profile(), "/home/a/project", "relay", "", {
+        team: null,
+        model: { configId: "model", value: "opus" },
+      });
+      await ready(key);
+      expect(agent.requests("session/set_config_option")[0].params).toMatchObject({
+        value: "opus",
+      });
     });
 
     it("does not apply it for another program than the project's", async () => {

@@ -1,0 +1,634 @@
+/**
+ * A project's agent team: the lead the person starts, and the workers the lead starts, reads,
+ * prompts, waits for and stops. Every function that a lead calls takes the lead's connected agent
+ * and returns plain data or the sentence that says why it refused.
+ */
+
+import { logger } from "../../../core/logger";
+import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";
+import { makeWorkerFolder, workerSlug } from "../../agents/acp/workerFolder";
+import {
+  useAgentProgramsStore,
+  type AgentProgramProfile,
+  type PreferredModel,
+} from "../../agents/state/useAgentProgramsStore";
+import {
+  agentSessionOf,
+  isLiveStatus,
+  shownTitle,
+  startAgentSession,
+  stopAgentSession,
+  teamOfSession,
+  useAgentSessionsStore,
+  useRunningAgentSessionsStore,
+  type SessionTeam,
+} from "../../agents/state/useAgentSessionsStore";
+import type { ConnectedAgent } from "../../agents/state/useConnectedAgentsStore";
+import type { ProjectTeam } from "../state/projectTeam";
+import { useProjectsStore, type Project } from "../state/useProjectsStore";
+
+/** What a team function gives back: its value, or the sentence that says why it refused. */
+export type TeamResult<T> = { ok: true; value: T } | { ok: false; message: string };
+
+/** A worker's status as a lead is told it. */
+export type WorkerStatus =
+  "starting" | "working" | "ready" | "waiting_for_person" | "ended" | "failed" | "not_running";
+
+/** What a lead is told about a worker. */
+export interface WorkerInfo {
+  /** The worker's session key. */
+  id: string;
+  /** The shown title of its session, else the name it was started with. */
+  name: string;
+  /** The agent program's name. */
+  program: string;
+  /** The agent program's profile id. */
+  programId: string;
+  /** The model value it was started with, or `null` for the program's default or when unknown. */
+  model: string | null;
+  status: WorkerStatus;
+  /** The worker's folder, a full path. */
+  folder: string;
+  branch: string;
+  /** When its session last started or ended a turn, waited or ended, ISO 8601, or `null`. */
+  lastActivityAt: string | null;
+}
+
+/** A program a lead may start workers of, as the allowance permits. */
+export interface WorkerProgram {
+  id: string;
+  name: string;
+  /** The model values the allowance permits, or `"any"`. */
+  models: string[] | "any";
+  /** The models the program offered in its latest session. */
+  knownModels: { value: string; name: string }[];
+}
+
+/** What a lead may start: the programs, and how many of its workers run against the limit. */
+export interface WorkerPrograms {
+  programs: WorkerProgram[];
+  running: number;
+  maxWorkers: number;
+}
+
+/** One entry of a worker's transcript, as a lead reads it. */
+export interface WorkerItem {
+  /** Its index in the transcript. */
+  at: number;
+  kind: string;
+  text: string;
+}
+
+/** A part of a worker's transcript, as a lead reads it. */
+export interface WorkerReading {
+  items: WorkerItem[];
+  /** The index to read from next. */
+  next: number;
+  /** Whether entries remain after `next`. */
+  more: boolean;
+  status: WorkerStatus;
+}
+
+/** A worker start outside the project's allowance, for the person to confirm. */
+export interface WorkerStartConfirmation {
+  projectId: string;
+  leadName: string;
+  programName: string;
+  /** The model value, or `null` for the program's default. */
+  model: string | null;
+  task: string;
+  name: string;
+}
+
+/** The person's answer to a worker start outside the allowance. */
+export type WorkerStartDecision = "approved" | "refused" | "expired" | "discarded";
+
+/** What the team functions reach outside themselves; tests replace these. */
+export interface TeamDeps {
+  makeWorkerFolder: typeof makeWorkerFolder;
+  startAgentSession: typeof startAgentSession;
+  stopAgentSession: typeof stopAgentSession;
+  /** Runs `run` after `ms` milliseconds; returns what {@link TeamDeps.clearTimer} takes. */
+  setTimer: (run: () => void, ms: number) => unknown;
+  clearTimer: (timer: unknown) => void;
+  confirm: (request: WorkerStartConfirmation) => Promise<WorkerStartDecision>;
+}
+
+/** The dependencies, with `deps` in place of the defaults it names. */
+function withDefaults(deps: Partial<TeamDeps>): TeamDeps {
+  return {
+    makeWorkerFolder,
+    startAgentSession,
+    stopAgentSession,
+    setTimer: (run, ms) => setTimeout(run, ms),
+    clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    confirm: () => Promise.resolve("refused"),
+    ...deps,
+  };
+}
+
+/** The longest a worker's program may take to start, in milliseconds. */
+export const WORKER_START_TIMEOUT_MS = 120_000;
+
+/** The longest a worker's name may be, in characters. */
+export const WORKER_NAME_LENGTH = 80;
+
+/** The longest task or message a lead may send a worker, in characters. */
+export const WORKER_TEXT_LENGTH = 20_000;
+
+/** The most text one reading of a worker gives, in characters, past its first entry. */
+export const WORKER_READ_BUDGET = 32_000;
+
+/** The default, least and most seconds {@link waitForWorkers} waits. */
+const WAIT_SECONDS = { default: 45, least: 1, most: 50 };
+
+const PROJECT_GONE = "The project is gone.";
+const TEAMS_OFF = "Agent teams are off in this project.";
+const NO_FOLDER = "The project has no folder.";
+const LEAD_RUNNING = "A lead is already running in this project.";
+const ONLY_LEAD = "Only a team's lead can start workers.";
+const UNKNOWN_PROGRAM =
+  "There is no agent program with that id. List them with rim_list_worker_programs.";
+const NAME_AND_TASK = "Give the worker a name and a task.";
+const UNKNOWN_MODEL = "That program doesn't offer that model.";
+const OUTSIDE_ALLOWANCE =
+  "That start is outside this project's allowance. Ask the person to allow it in the project's settings.";
+const NO_ANSWER = "The person didn't answer in time.";
+const SAID_NO = "The person said no.";
+const DID_NOT_START = "The worker's program didn't start.";
+const START_TIMEOUT = "The worker's program took too long to start.";
+const NOT_YOURS = "That worker isn't one of yours.";
+const NOT_RUNNING = "That worker isn't running.";
+const BUSY = "The worker is busy. Wait for it with rim_wait_for_workers, then send.";
+const EMPTY_MESSAGE = "Give the worker a message.";
+
+/** Statuses in which a worker counts against the number that may run at once. */
+const RUNNING_STATUSES: ReadonlySet<WorkerStatus> = new Set([
+  "starting",
+  "working",
+  "ready",
+  "waiting_for_person",
+]);
+
+/** Statuses in which a worker is busy with its start or a turn. */
+const BUSY_STATUSES: ReadonlySet<WorkerStatus> = new Set(["starting", "working"]);
+
+/** The model each worker started in this run of the app was started with, by session key. */
+const startedModels = new Map<string, string | null>();
+
+/** The name each worker started in this run of the app was given, by session key. */
+const startedNames = new Map<string, string>();
+
+function refuse<T>(message: string): TeamResult<T> {
+  return { ok: false, message };
+}
+
+function projectOf(projectId: string): Project | undefined {
+  return useProjectsStore.getState().projects.find((project) => project.id === projectId);
+}
+
+function profileOf(profileId: string): AgentProgramProfile | undefined {
+  return useAgentProgramsStore.getState().profiles.find((profile) => profile.id === profileId);
+}
+
+/** A session's status as a lead is told it. */
+function statusOf(session: AgentSession | undefined): WorkerStatus {
+  if (!session) return "not_running";
+  const status: AgentSessionStatus = session.status;
+  return status === "waiting" ? "waiting_for_person" : status;
+}
+
+/** The worker place of the session with `key`, when the session is a worker of `lead`. */
+function workerOf(
+  lead: ConnectedAgent,
+  key: string,
+): Extract<SessionTeam, { role: "worker" }> | null {
+  const team = teamOfSession(key);
+  return team?.role === "worker" && team.leadAgentId === lead.id ? team : null;
+}
+
+/** The keys of every session in memory or in the recent list that is a worker of `lead`. */
+function workerKeys(lead: ConnectedAgent): string[] {
+  const keys = new Set([
+    ...Object.keys(useRunningAgentSessionsStore.getState().teams),
+    ...useAgentSessionsStore.getState().recent.map((entry) => entry.key),
+  ]);
+  return [...keys].filter((key) => workerOf(lead, key) !== null);
+}
+
+/** What a lead is told of its worker with `key`. */
+function infoOf(key: string, team: Extract<SessionTeam, { role: "worker" }>): WorkerInfo {
+  const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+  const session = agentSessionOf(key);
+  const snapshot = session?.getSnapshot();
+  const programId = entry?.profileId ?? snapshot?.profileId ?? "";
+  return {
+    id: key,
+    name: (entry ? shownTitle(entry) : null) ?? startedNames.get(key) ?? "",
+    program: profileOf(programId)?.name ?? entry?.agentName ?? snapshot?.name ?? "",
+    programId,
+    model: startedModels.get(key) ?? null,
+    status: statusOf(session),
+    folder: entry?.cwd ?? snapshot?.cwd ?? team.worktree,
+    branch: team.branch,
+    lastActivityAt: entry?.lastActivityAt ?? null,
+  };
+}
+
+/** The workers of `lead` whose sessions are live. */
+function runningWorkers(lead: ConnectedAgent): number {
+  return workerKeys(lead).filter((key) => RUNNING_STATUSES.has(statusOf(agentSessionOf(key))))
+    .length;
+}
+
+/** Whether a session of the project leads its team and is live. */
+function leadRunning(projectId: string): boolean {
+  const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
+  return Object.entries(sessions).some(
+    ([key, session]) =>
+      teams[key]?.role === "lead" && projectIds[key] === projectId && isLiveStatus(session.status),
+  );
+}
+
+/** The project `lead` leads, with team settings on, or why it can't act as a lead. */
+function leadProject(lead: ConnectedAgent): TeamResult<Project> {
+  if (lead.lead !== true || lead.projectId === null) return refuse(ONLY_LEAD);
+  const project = projectOf(lead.projectId);
+  if (!project) return refuse(PROJECT_GONE);
+  if (!project.local.team.on) return refuse(TEAMS_OFF);
+  return { ok: true, value: project };
+}
+
+/** `text` trimmed, when it is 1 to `length` characters long. */
+function trimmedWithin(text: string, length: number): string | null {
+  const trimmed = text.trim();
+  return trimmed.length >= 1 && trimmed.length <= length ? trimmed : null;
+}
+
+/**
+ * Starts the lead of a project's agent team in the project's folder.
+ *
+ * @param name - A name the person gave the session.
+ * @returns The session's key, or why it was not started.
+ */
+export function startLeadSession(
+  profile: AgentProgramProfile,
+  projectId: string,
+  name = "",
+  deps: Partial<TeamDeps> = {},
+): TeamResult<string> {
+  const project = projectOf(projectId);
+  if (!project) return refuse(PROJECT_GONE);
+  if (!project.local.team.on) return refuse(TEAMS_OFF);
+  const { folder } = project.local;
+  if (folder === null) return refuse(NO_FOLDER);
+  if (leadRunning(projectId)) return refuse(LEAD_RUNNING);
+  const key = withDefaults(deps).startAgentSession(profile, folder, projectId, name, {
+    team: { role: "lead" },
+  });
+  return { ok: true, value: key };
+}
+
+/**
+ * The programs and models the project's allowance lets `lead` start, of the programs that are
+ * still added, and how many of its workers run against the limit.
+ */
+export function workerPrograms(lead: ConnectedAgent): TeamResult<WorkerPrograms> {
+  const found = leadProject(lead);
+  if (!found.ok) return found;
+  const { team } = found.value.local;
+  const programs: WorkerProgram[] = [];
+  for (const [id, allowed] of Object.entries(team.programs)) {
+    const profile = profileOf(id);
+    if (!profile) continue;
+    programs.push({
+      id,
+      name: profile.name,
+      models: allowed.models === "any" ? "any" : [...allowed.models],
+      knownModels: (profile.knownModels?.options ?? []).map(({ value, name }) => ({ value, name })),
+    });
+  }
+  return {
+    ok: true,
+    value: { programs, running: runningWorkers(lead), maxWorkers: team.maxWorkers },
+  };
+}
+
+/** What a lead asks to start a worker with. */
+export interface WorkerStartInput {
+  /** The program's profile id. */
+  program: string;
+  /** The model value, or none for the allowance's first model or else the program's default. */
+  model?: string;
+  name: string;
+  task: string;
+}
+
+/** Whether a start of `profileId` with `model` is within `team`'s allowance for `lead` now. */
+function withinAllowance(
+  team: ProjectTeam,
+  profileId: string,
+  model: string | null,
+  lead: ConnectedAgent,
+): boolean {
+  const allowed = team.programs[profileId];
+  if (!allowed) return false;
+  if (allowed.models !== "any" && (model === null || !allowed.models.includes(model))) {
+    return false;
+  }
+  return runningWorkers(lead) < team.maxWorkers;
+}
+
+/**
+ * Resolves once the session is ready, or with why it did not get there: it failed or ended, or
+ * did not start within {@link WORKER_START_TIMEOUT_MS}.
+ *
+ * @returns `null` once ready, else the sentence.
+ */
+function untilReady(session: AgentSession, deps: TeamDeps): Promise<string | null> {
+  return new Promise((resolve) => {
+    let timer: unknown = null;
+    let unsubscribe = () => {};
+    const settle = (outcome: string | null) => {
+      unsubscribe();
+      if (timer !== null) deps.clearTimer(timer);
+      resolve(outcome);
+    };
+    const check = (): boolean => {
+      const { status, error } = session.getSnapshot();
+      if (status === "ready") settle(null);
+      else if (status === "failed" || status === "ended") settle(error ?? DID_NOT_START);
+      else return false;
+      return true;
+    };
+    if (check()) return;
+    unsubscribe = session.subscribe(() => void check());
+    timer = deps.setTimer(() => settle(START_TIMEOUT), WORKER_START_TIMEOUT_MS);
+  });
+}
+
+/**
+ * Starts a worker for `lead` in a new git worktree of the project's folder, and sends it its task
+ * once its program is ready, without waiting for the turn. A start outside the project's
+ * allowance waits for the person.
+ *
+ * @returns The worker, or why it was not started.
+ */
+export async function startWorker(
+  lead: ConnectedAgent,
+  input: WorkerStartInput,
+  deps: Partial<TeamDeps> = {},
+): Promise<TeamResult<WorkerInfo>> {
+  const use = withDefaults(deps);
+  const found = leadProject(lead);
+  if (!found.ok) return found;
+  const project = found.value;
+  const folder = project.local.folder;
+  if (folder === null) return refuse(NO_FOLDER);
+  const profile = profileOf(input.program);
+  if (!profile) return refuse(UNKNOWN_PROGRAM);
+  const name = trimmedWithin(input.name, WORKER_NAME_LENGTH);
+  const task = trimmedWithin(input.task, WORKER_TEXT_LENGTH);
+  if (name === null || task === null) return refuse(NAME_AND_TASK);
+  const { team } = project.local;
+  const known = profile.knownModels ?? null;
+  let model: string | null;
+  if (input.model !== undefined) {
+    if (!known?.options.some((option) => option.value === input.model)) {
+      return refuse(UNKNOWN_MODEL);
+    }
+    model = input.model;
+  } else {
+    const allowed = team.programs[profile.id]?.models;
+    model = Array.isArray(allowed) && allowed.length > 0 ? allowed[0] : null;
+  }
+  if (!withinAllowance(team, profile.id, model, lead)) {
+    const decision = await use.confirm({
+      projectId: project.id,
+      leadName: lead.name,
+      programName: profile.name,
+      model,
+      task,
+      name,
+    });
+    if (decision === "expired") return refuse(NO_ANSWER);
+    if (decision === "discarded") return refuse(SAID_NO);
+    if (decision !== "approved") return refuse(OUTSIDE_ALLOWANCE);
+  }
+  let made;
+  try {
+    made = await use.makeWorkerFolder(folder, workerSlug(name));
+  } catch (error) {
+    return refuse(error instanceof Error ? error.message : String(error));
+  }
+  const preferred: PreferredModel | null =
+    model === null ? null : { configId: known?.configId ?? null, value: model };
+  const key = use.startAgentSession(profile, made.folder, project.id, name, {
+    team: {
+      role: "worker",
+      leadAgentId: lead.id,
+      branch: made.branch,
+      worktree: made.worktree,
+      leadName: lead.name,
+    },
+    model: preferred,
+  });
+  startedModels.set(key, model);
+  startedNames.set(key, name);
+  const session = agentSessionOf(key);
+  if (!session) return refuse(DID_NOT_START);
+  const failure = await untilReady(session, use);
+  if (failure !== null) return refuse(failure);
+  session.prompt(task, undefined, lead.name).catch((error: unknown) => {
+    logger.warn("[RIM:agents] a worker's task was not sent", error);
+  });
+  const worker = workerOf(lead, key);
+  return worker ? { ok: true, value: infoOf(key, worker) } : refuse(DID_NOT_START);
+}
+
+/** The workers `lead` started, running or not, the newest activity first. */
+export function listWorkers(lead: ConnectedAgent): TeamResult<WorkerInfo[]> {
+  const workers = workerKeys(lead).map((key) => infoOf(key, workerOf(lead, key)!));
+  // A worker not yet in the recent list has just started, so it counts as the newest.
+  workers.sort((a, b) => (b.lastActivityAt ?? "￿").localeCompare(a.lastActivityAt ?? "￿"));
+  return { ok: true, value: workers };
+}
+
+/** The text of one transcript entry as a lead reads it, or `null` for an entry it skips. */
+function readItem(
+  item: AgentSession["transcript"][number],
+): Pick<WorkerItem, "kind" | "text"> | null {
+  switch (item.kind) {
+    case "user":
+      return {
+        kind: "prompt",
+        text: `${item.fromLead !== undefined ? "From the lead: " : "From the person: "}${item.text}`,
+      };
+    case "agent_message":
+      return {
+        kind: "message",
+        text: item.content
+          .flatMap((block) => (block.type === "text" ? [block.text] : []))
+          .join("\n"),
+      };
+    case "thought":
+      return null;
+    case "tool_call":
+      return { kind: "tool", text: `${item.call.title} (${item.call.status})` };
+    case "plan":
+      return {
+        kind: "plan",
+        text: item.entries.map((entry) => `- [${entry.status}] ${entry.content}`).join("\n"),
+      };
+    case "notice":
+      return { kind: "notice", text: item.text };
+  }
+}
+
+/**
+ * Reads what one of `lead`'s workers did, from transcript index `after`: its prompts, messages,
+ * tool calls, plans and the app's notices, without its thoughts. One reading stops before its
+ * text passes {@link WORKER_READ_BUDGET} characters, and gives at least one entry.
+ *
+ * @returns The entries, where to read from next, and whether more remain.
+ */
+export function readWorker(
+  lead: ConnectedAgent,
+  workerId: string,
+  after = 0,
+): TeamResult<WorkerReading> {
+  if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
+  const session = agentSessionOf(workerId);
+  if (!session) {
+    return { ok: true, value: { items: [], next: 0, more: false, status: "not_running" } };
+  }
+  const transcript = session.transcript;
+  const start = Math.min(Math.max(0, Math.floor(after) || 0), transcript.length);
+  const items: WorkerItem[] = [];
+  let used = 0;
+  let next = start;
+  for (; next < transcript.length; next += 1) {
+    const read = readItem(transcript[next]);
+    if (read === null) continue;
+    if (items.length > 0 && used + read.text.length > WORKER_READ_BUDGET) break;
+    used += read.text.length;
+    items.push({ at: next, ...read });
+  }
+  return {
+    ok: true,
+    value: { items, next, more: next < transcript.length, status: statusOf(session) },
+  };
+}
+
+/**
+ * Sends one of `lead`'s workers a prompt, marked as the lead's, without waiting for the turn.
+ *
+ * @returns `"sent"`, or why it was not sent.
+ */
+export function messageWorker(
+  lead: ConnectedAgent,
+  workerId: string,
+  text: string,
+): TeamResult<"sent"> {
+  if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
+  const session = agentSessionOf(workerId);
+  if (!session || !isLiveStatus(session.status)) return refuse(NOT_RUNNING);
+  if (session.status !== "ready") return refuse(BUSY);
+  const message = trimmedWithin(text, WORKER_TEXT_LENGTH);
+  if (message === null) return refuse(EMPTY_MESSAGE);
+  session.prompt(message, undefined, lead.name).catch((error: unknown) => {
+    logger.warn("[RIM:agents] a lead's message to a worker was not sent", error);
+  });
+  return { ok: true, value: "sent" };
+}
+
+/**
+ * Waits until one of `lead`'s workers is no longer starting or working, or `seconds` pass.
+ *
+ * @param workerIds - The workers to wait for; by default every one of `lead`'s that is starting
+ *   or working.
+ * @param seconds - How long to wait at most, 1 to 50.
+ * @returns Every waited-on worker as it is then, or why it did not wait.
+ */
+export async function waitForWorkers(
+  lead: ConnectedAgent,
+  workerIds: string[] | undefined,
+  seconds = WAIT_SECONDS.default,
+  deps: Partial<TeamDeps> = {},
+): Promise<TeamResult<WorkerInfo[]>> {
+  const use = withDefaults(deps);
+  const ids =
+    workerIds ?? workerKeys(lead).filter((key) => BUSY_STATUSES.has(statusOf(agentSessionOf(key))));
+  if (ids.some((id) => workerOf(lead, id) === null)) return refuse(NOT_YOURS);
+  const busy = () => ids.some((id) => BUSY_STATUSES.has(statusOf(agentSessionOf(id))));
+  if (busy()) {
+    const clamped = Math.min(
+      WAIT_SECONDS.most,
+      Math.max(WAIT_SECONDS.least, Number.isFinite(seconds) ? seconds : WAIT_SECONDS.default),
+    );
+    const sessions = ids.flatMap((id) => agentSessionOf(id) ?? []);
+    await new Promise<void>((resolve) => {
+      const unsubscribes: (() => void)[] = [];
+      let timer: unknown = null;
+      const settle = () => {
+        for (const unsubscribe of unsubscribes) unsubscribe();
+        if (timer !== null) use.clearTimer(timer);
+        resolve();
+      };
+      const check = () => {
+        const done = ids.some((id) => {
+          const status = statusOf(agentSessionOf(id));
+          return status !== "not_running" && !BUSY_STATUSES.has(status);
+        });
+        if (done) settle();
+      };
+      for (const session of sessions) unsubscribes.push(session.subscribe(check));
+      timer = use.setTimer(settle, clamped * 1000);
+    });
+  }
+  return { ok: true, value: ids.map((id) => infoOf(id, workerOf(lead, id)!)) };
+}
+
+/**
+ * Stops one of `lead`'s workers.
+ *
+ * @returns `"stopped"`, or why it was not stopped.
+ */
+export async function stopWorker(
+  lead: ConnectedAgent,
+  workerId: string,
+  deps: Partial<TeamDeps> = {},
+): Promise<TeamResult<"stopped">> {
+  if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
+  await withDefaults(deps).stopAgentSession(workerId);
+  return { ok: true, value: "stopped" };
+}
+
+/** Stops every live session of the project that leads its team or works in it. */
+export async function stopTeam(projectId: string, deps: Partial<TeamDeps> = {}): Promise<void> {
+  const use = withDefaults(deps);
+  const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
+  const keys = Object.entries(sessions)
+    .filter(
+      ([key, session]) =>
+        teams[key] !== undefined && projectIds[key] === projectId && isLiveStatus(session.status),
+    )
+    .map(([key]) => key);
+  await Promise.all(keys.map((key) => use.stopAgentSession(key)));
+}
+
+/**
+ * Keeps a project's team settings, and stops its lead and workers when they turn the team off.
+ *
+ * @param team - The settings to keep; they are cleaned first.
+ */
+export async function applyTeamSettings(
+  projectId: string,
+  team: ProjectTeam,
+  deps: Partial<TeamDeps> = {},
+): Promise<void> {
+  const wasOn = projectOf(projectId)?.local.team.on === true;
+  useProjectsStore.getState().setTeam(projectId, team);
+  const isOn = projectOf(projectId)?.local.team.on === true;
+  if (wasOn && !isOn) await stopTeam(projectId, deps);
+}
