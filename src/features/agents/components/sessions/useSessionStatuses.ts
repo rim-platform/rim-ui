@@ -1,7 +1,11 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
-import { isLiveStatus, useRunningAgentSessionsStore } from "../../state/useAgentSessionsStore";
+import {
+  isLiveStatus,
+  liveSessionTitle,
+  useRunningAgentSessionsStore,
+} from "../../state/useAgentSessionsStore";
 import { contextShare } from "./contextUse";
 
 /**
@@ -76,6 +80,41 @@ export function useContextShares(
     }
     return shares;
   }, [joined]);
+}
+
+/**
+ * The titles of the given sessions in memory that have no recent entry, kept current: re-renders
+ * whenever one changes.
+ *
+ * @param sessions - The sessions in memory.
+ * @param keys - The keys to read titles for.
+ * @returns Each key's title; a key with none is absent.
+ */
+export function useLiveTitles(
+  sessions: Record<string, AgentSession>,
+  keys: readonly string[],
+): Record<string, string> {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = keys.flatMap((key) =>
+        sessions[key] ? [sessions[key].subscribe(listener)] : [],
+      );
+      return () => stops.forEach((stop) => stop());
+    },
+    [sessions, keys],
+  );
+  const read = useCallback(
+    () =>
+      JSON.stringify(
+        keys.flatMap((key) => {
+          const title = liveSessionTitle(key);
+          return title === null ? [] : [[key, title]];
+        }),
+      ),
+    [keys],
+  );
+  const joined = useSyncExternalStore(subscribe, read);
+  return useMemo(() => Object.fromEntries(JSON.parse(joined) as [string, string][]), [joined]);
 }
 
 /**
