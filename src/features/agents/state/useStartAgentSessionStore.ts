@@ -10,6 +10,8 @@ export interface AgentSessionStart {
   folder: string | null;
   /** The project's team the session is to lead, chosen first, or `null` or absent for none. */
   teamId?: string | null;
+  /** Whether the dialog opened to start a team's lead: Lead a team stays ticked for the project picked. */
+  lead?: boolean;
 }
 
 interface StartAgentSessionState {

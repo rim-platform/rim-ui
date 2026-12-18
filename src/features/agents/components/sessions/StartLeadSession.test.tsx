@@ -145,6 +145,28 @@ describe("starting a lead from the start dialog", () => {
     expect(screen.getByText(/can start no programs yet as Docs's workers, up to 3/)).toBeVisible();
   });
 
+  it("keeps Lead a team ticked for the project picked when opened to lead", async () => {
+    useProjectsStore.setState({
+      projects: [
+        makeProject("a", "Relay", {}, { teams: { on: true, teams: [BACKEND] } }),
+        makeProject("b", "Site", {}, { teams: { on: true, teams: [DOCS] } }),
+        makeProject("c", "Notes", {}),
+      ],
+    });
+    useStartAgentSessionStore
+      .getState()
+      .showFor({ projectId: null, profileId: null, folder: null, teamId: null, lead: true });
+    renderWithProviders(<StartAgentSessionDialogHost />);
+    const user = userEvent.setup();
+    expect(screen.getByText("Pick a project to lead one of its agent teams.")).toBeVisible();
+    const project = screen.getByRole("combobox", { name: "Project" });
+    await user.selectOptions(project, "Site");
+    expect(leadBox()).toBeChecked();
+    expect(teamSelect()).toHaveDisplayValue("Docs");
+    await user.selectOptions(project, "Notes");
+    expect(screen.getByText("Notes has no agent teams. Add one in its settings.")).toBeVisible();
+  });
+
   it("disables a team whose lead runs, and chooses the first whose lead doesn't", () => {
     setProject(true, [BACKEND, DOCS]);
     runningLead("k1", "t1");
