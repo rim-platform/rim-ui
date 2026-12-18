@@ -17,6 +17,70 @@ export interface WorkerFolder {
    * repository.
    */
   repos: string[];
+  /** Where each repository started, in the order of `repos`; one entry for one repository. */
+  bases: WorkerBase[];
+}
+
+/** Where one repository of a worker started: the repository, the commit and its branch then. */
+export interface WorkerBase {
+  /** The repository's folder name in the project's folder; empty for one repository. */
+  repo: string;
+  /** The repository's top folder, a full path: the original checkout, not the worktree. */
+  repository: string;
+  /** The full commit id the worktree started from. */
+  sha: string;
+  /** The branch the repository was on then, or `HEAD` when detached. */
+  branch: string;
+}
+
+/** One commit on a worker's branch. */
+export interface CommitLine {
+  /** The commit id's first 7 characters. */
+  sha: string;
+  /** The commit's subject, at most 200 characters. */
+  subject: string;
+}
+
+/** One file a worker's branch changed; `null` counts mean a binary file. */
+export interface FileChange {
+  path: string;
+  added: number | null;
+  removed: number | null;
+}
+
+/** What changed in one repository of a worker since it started, read from git. */
+export interface RepoChanges {
+  repo: string;
+  /** The worker's branch, `rim/<slug>`. */
+  branch: string;
+  baseSha: string;
+  baseBranch: string;
+  branchExists: boolean;
+  folderExists: boolean;
+  /** Newest first, at most 100. */
+  commits: CommitLine[];
+  moreCommits: boolean;
+  /** Sorted by path, at most 500. */
+  files: FileChange[];
+  moreFiles: boolean;
+  /** Lines added over all files; binary files count 0. */
+  added: number;
+  /** Lines removed over all files; binary files count 0. */
+  removed: number;
+  /** Whether the branch's tip is in the repository's current branch. */
+  merged: boolean;
+  /** Entries `git status` lists in the worker's folder; 0 when the folder is gone. */
+  uncommitted: number;
+}
+
+/** What a clean-up may lose, each `false` unless the person agreed. */
+export interface CleanWorkerOptions {
+  /** Delete only the folder and keep the branch. */
+  keepBranch: boolean;
+  /** Lose the folder's uncommitted changes. */
+  discardUncommitted: boolean;
+  /** Lose the branch's commits that aren't merged. */
+  discardUnmerged: boolean;
 }
 
 /**
@@ -38,6 +102,54 @@ export function makeWorkerFolder(
     slug,
     repos: repos ?? null,
   });
+}
+
+/**
+ * Asks the desktop app what an ended worker changed in each repository since it started.
+ *
+ * @param worktree - The worker's top folder, as `WorkerFolder.worktree` gave it.
+ * @param bases - Where each repository started, as `WorkerFolder.bases` gave them.
+ * @returns One entry per repository. Rejects with the app's sentence when it can't.
+ */
+export function workerChanges(
+  worktree: string,
+  bases: readonly WorkerBase[],
+): Promise<RepoChanges[]> {
+  return callDesktop<RepoChanges[]>("agent_runner_worker_changes", { worktree, bases });
+}
+
+/**
+ * Asks the desktop app to delete an ended worker's folder and, unless kept, its branch. The app
+ * checks first and changes nothing when uncommitted changes or commits not merged would be lost
+ * without the person's agreement.
+ *
+ * @param worktree - The worker's top folder, as `WorkerFolder.worktree` gave it.
+ * @param bases - Where each repository started, as `WorkerFolder.bases` gave them.
+ * @param options - What the person agreed to lose, and whether to keep the branch.
+ * @returns Resolves once cleaned. Rejects with the app's sentence when it refused or failed.
+ */
+export function cleanWorker(
+  worktree: string,
+  bases: readonly WorkerBase[],
+  options: CleanWorkerOptions,
+): Promise<void> {
+  return callDesktop<void>("agent_runner_clean_worker", {
+    worktree,
+    bases,
+    keepBranch: options.keepBranch,
+    discardUncommitted: options.discardUncommitted,
+    discardUnmerged: options.discardUnmerged,
+  });
+}
+
+/**
+ * Asks the desktop app to open an ended worker's folder in the computer's file manager.
+ *
+ * @param worktree - The worker's top folder, as `WorkerFolder.worktree` gave it.
+ * @returns Resolves once opened. Rejects with the app's sentence when it can't.
+ */
+export function openWorkerFolder(worktree: string): Promise<void> {
+  return callDesktop<void>("agent_runner_open_worker_folder", { worktree });
 }
 
 const SUFFIX_LENGTH = 6;

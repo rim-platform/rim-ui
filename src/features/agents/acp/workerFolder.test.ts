@@ -6,7 +6,14 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: tauri.invoke,
 }));
 
-import { makeWorkerFolder, workerSlug } from "./workerFolder";
+import {
+  cleanWorker,
+  makeWorkerFolder,
+  openWorkerFolder,
+  workerChanges,
+  workerSlug,
+  type WorkerBase,
+} from "./workerFolder";
 
 describe("workerSlug", () => {
   const random = () => "abc123";
@@ -47,6 +54,7 @@ describe("makeWorkerFolder", () => {
       worktree: "/w/repo.rim-workers/a",
       branch: "rim/a",
       repos: [],
+      bases: [{ repo: "", repository: "/w/repo", sha: "a".repeat(40), branch: "main" }],
     };
     tauri.invoke.mockResolvedValue(made);
     await expect(makeWorkerFolder("/w/repo", "a")).resolves.toEqual(made);
@@ -72,5 +80,60 @@ describe("makeWorkerFolder", () => {
     await expect(makeWorkerFolder("/nope", "a")).rejects.toThrow(
       "The project's folder doesn't exist.",
     );
+  });
+});
+
+describe("past worker calls", () => {
+  const worktree = "/w/repo.rim-workers/a";
+  const bases: WorkerBase[] = [
+    { repo: "", repository: "/w/repo", sha: "a".repeat(40), branch: "main" },
+  ];
+
+  beforeEach(() => {
+    tauri.invoke.mockReset();
+  });
+
+  it("asks for a worker's changes with its folder and starts", async () => {
+    tauri.invoke.mockResolvedValue([]);
+    await expect(workerChanges(worktree, bases)).resolves.toEqual([]);
+    expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_worker_changes", {
+      worktree,
+      bases,
+    });
+  });
+
+  it("cleans a worker up with what the person agreed to lose", async () => {
+    tauri.invoke.mockResolvedValue(null);
+    await cleanWorker(worktree, bases, {
+      keepBranch: true,
+      discardUncommitted: false,
+      discardUnmerged: false,
+    });
+    expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_clean_worker", {
+      worktree,
+      bases,
+      keepBranch: true,
+      discardUncommitted: false,
+      discardUnmerged: false,
+    });
+  });
+
+  it("rejects a refused clean-up with the app's sentence", async () => {
+    tauri.invoke.mockRejectedValue(
+      "rim/a has commits that aren't merged. Agree to lose them, or keep the branch.",
+    );
+    await expect(
+      cleanWorker(worktree, bases, {
+        keepBranch: false,
+        discardUncommitted: false,
+        discardUnmerged: false,
+      }),
+    ).rejects.toThrow("rim/a has commits that aren't merged.");
+  });
+
+  it("opens a worker's folder", async () => {
+    tauri.invoke.mockResolvedValue(null);
+    await openWorkerFolder(worktree);
+    expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_open_worker_folder", { worktree });
   });
 });
