@@ -19,6 +19,11 @@ function counted(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/** "{n} files and folders", or "1 file or folder", for files git ignores. */
+function ignoredFiles(count: number): string {
+  return count === 1 ? "1 file or folder" : `${count} files and folders`;
+}
+
 /** Most ignored paths the clean-up dialog names. */
 const IGNORED_SHOWN = 5;
 
@@ -118,7 +123,7 @@ function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean })
       : repo.uncommitted === 0
         ? "No uncommitted changes."
         : `${counted(repo.uncommitted, "uncommitted change")}.`,
-    repo.folderExists && repo.ignored > 0 ? `${repo.ignored} files and folders git ignores.` : null,
+    repo.folderExists && repo.ignored > 0 ? `${ignoredFiles(repo.ignored)} git ignores.` : null,
   ]
     .filter((part) => part !== null)
     .join(" ");
@@ -291,7 +296,7 @@ export function CleanUpWorkerDialog({
         )}
         {ignored > 0 && (
           <p className="text-rim-warm">
-            {`The folder has ${ignored} files and folders git ignores, which are removed with it: ${ignoredPaths.map((path) => showInvisibleCharacters(path)).join(", ")}${ignored > ignoredPaths.length ? ", and more" : ""}.`}
+            {`The folder has ${ignoredFiles(ignored)} git ignores, which are removed with it: ${ignoredPaths.map((path) => showInvisibleCharacters(path)).join(", ")}${ignored > ignoredPaths.length ? ", and more" : ""}.`}
           </p>
         )}
         {unmerged > 0 && (
