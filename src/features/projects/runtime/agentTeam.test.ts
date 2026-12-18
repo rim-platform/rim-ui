@@ -244,6 +244,12 @@ function put(key: string, session: FakeSession, team: SessionTeam | null, projec
   return session;
 }
 
+/** Puts a live lead session of each team in memory, as while both leads run. */
+function leadsLive() {
+  put("lead-front", new FakeSession("working"), FRONT_LEAD);
+  put("lead-ops", new FakeSession("working"), OPS_LEAD);
+}
+
 /** Keeps the project with both teams, `patch` applied to the Frontend team and `on` to teams. */
 function setTeam(patch: Partial<AgentTeam> & { on?: boolean } = {}, local = {}) {
   const { on = true, ...team } = patch;
@@ -286,7 +292,9 @@ function fakes(decision: WorkerStartDecision = "refused", key = "w-new") {
       return key;
     },
   );
-  const confirm = vi.fn((_request: WorkerStartConfirmation) => Promise.resolve(decision));
+  const confirm = vi.fn((_request: WorkerStartConfirmation, _signal: AbortSignal) =>
+    Promise.resolve(decision),
+  );
   const stop = vi.fn((_key: string) => Promise.resolve());
   const deps: Partial<TeamDeps> = {
     makeWorkerFolder: made,
@@ -472,6 +480,8 @@ describe("agent teams", () => {
   });
 
   describe("starting a worker", () => {
+    beforeEach(leadsLive);
+
     it("refuses an agent that is not a team's lead", async () => {
       const use = fakes();
       const { leadOf: _leadOf, ...notLead } = LEAD;
@@ -586,6 +596,7 @@ describe("agent teams", () => {
         model: { configId: null, value: "gpt-5" },
       });
       await stopAllAgentSessions();
+      leadsLive();
       const claude = fakes();
       const result = await startedWorker(TASK, claude);
       expect(claude.start.mock.calls[0][4]).toMatchObject({ model: null });
@@ -607,12 +618,14 @@ describe("agent teams", () => {
       });
       expect(result.ok && result.value.model).toBe("o3");
       await stopAllAgentSessions();
+      leadsLive();
       const claude = fakes();
       await startedWorker(TASK, claude);
       expect(claude.start.mock.calls[0][4]).toMatchObject({
         model: { configId: "model", value: "sonnet" },
       });
       await stopAllAgentSessions();
+      leadsLive();
       const named = fakes();
       await startedWorker({ ...TASK, model: "opus" }, named);
       expect(named.start.mock.calls[0][4]).toMatchObject({
@@ -638,17 +651,20 @@ describe("agent teams", () => {
       it("asks the person for another program, and refuses when nobody can answer", async () => {
         const use = fakes();
         const result = await startWorker(LEAD, { ...TASK, program: GEMINI.id }, use.deps);
-        expect(use.confirm).toHaveBeenCalledWith({
-          projectId: "relay",
-          teamName: "Frontend",
-          leadName: "Claude Code lead in Relay",
-          programName: "Gemini",
-          model: null,
-          task: "Make the build pass.",
-          name: "Fix build",
-          branch: expect.stringMatching(/^rim\/frontend-fix-build-[a-z0-9]+$/),
-          repos: null,
-        });
+        expect(use.confirm).toHaveBeenCalledWith(
+          {
+            projectId: "relay",
+            teamName: "Frontend",
+            leadName: "Claude Code lead in Relay",
+            programName: "Gemini",
+            model: null,
+            task: "Make the build pass.",
+            name: "Fix build",
+            branch: expect.stringMatching(/^rim\/frontend-fix-build-[a-z0-9]+$/),
+            repos: null,
+          },
+          expect.any(AbortSignal),
+        );
         expect(result).toEqual(
           refused(
             "That start is outside your team's allowance. Ask the person to allow it in the team's settings.",
@@ -660,13 +676,19 @@ describe("agent teams", () => {
       it("tells the person the repositories the lead named", async () => {
         const use = fakes();
         await startWorker(LEAD, { ...TASK, program: GEMINI.id, repos: ["rim-ui"] }, use.deps);
-        expect(use.confirm).toHaveBeenCalledWith(expect.objectContaining({ repos: ["rim-ui"] }));
+        expect(use.confirm).toHaveBeenCalledWith(
+          expect.objectContaining({ repos: ["rim-ui"] }),
+          expect.any(AbortSignal),
+        );
       });
 
       it("asks for a model the allowance does not list", async () => {
         const use = fakes();
         await startWorker(LEAD, { ...TASK, program: CODEX.id, model: "o4" }, use.deps);
-        expect(use.confirm).toHaveBeenCalledWith(expect.objectContaining({ model: "o4" }));
+        expect(use.confirm).toHaveBeenCalledWith(
+          expect.objectContaining({ model: "o4" }),
+          expect.any(AbortSignal),
+        );
       });
 
       it("asks once the lead's live workers reach the limit, and counts only those", async () => {
@@ -735,6 +757,7 @@ describe("agent teams", () => {
       expect(failing.session.listeners.size).toBe(0);
 
       await stopAllAgentSessions();
+      leadsLive();
       const ending = fakes();
       const ended = startWorker(LEAD, TASK, ending.deps);
       await vi.waitFor(() => expect(ending.start).toHaveBeenCalled());
@@ -834,7 +857,175 @@ describe("agent teams", () => {
     });
   });
 
+  describe("pending starts", () => {
+    beforeEach(leadsLive);
+
+    const CANCELLED =
+      "The start was cancelled: the team stopped, its lead ended or its settings changed. No worker started.";
+    const LEFT = `${CANCELLED} Its folder was left at ${FOLDER.folder}, on branch ${FOLDER.branch}.`;
+    const OUTSIDE =
+      "That start is outside your team's allowance. Ask the person to allow it in the team's settings.";
+
+    /** A promise and the function that resolves it. */
+    function deferred<T>() {
+      let resolve: (value: T) => void = () => {};
+      const promise = new Promise<T>((settle) => {
+        resolve = settle;
+      });
+      return { promise, resolve };
+    }
+
+    /** Starts a worker whose folder is made only when the returned `folder` resolves. */
+    function startWaitingForGit(use: ReturnType<typeof fakes>, input = TASK) {
+      const folder = deferred<WorkerFolder>();
+      use.made.mockReturnValueOnce(folder.promise);
+      return { folder, pending: startWorker(LEAD, input, use.deps) };
+    }
+
+    it("counts a start waiting for git against the limit, so a second one at once asks", async () => {
+      setTeam({ maxWorkers: 1 });
+      const first = fakes("refused", "w-first");
+      const second = fakes("refused", "w-second");
+      const { folder, pending } = startWaitingForGit(first);
+      const other = startWorker(LEAD, TASK, second.deps);
+      expect(await other).toEqual(refused(OUTSIDE));
+      expect(second.confirm).toHaveBeenCalledTimes(1);
+      expect(second.made).not.toHaveBeenCalled();
+      expect(first.made).toHaveBeenCalledTimes(1);
+      expect(first.confirm).not.toHaveBeenCalled();
+      folder.resolve(FOLDER);
+      await vi.waitFor(() => expect(first.start).toHaveBeenCalled());
+      first.session.set({ status: "ready" });
+      expect(await pending).toMatchObject({ ok: true, value: { id: "w-first" } });
+    });
+
+    it("releases the place of a start that failed", async () => {
+      setTeam({ maxWorkers: 1 });
+      const failing = fakes();
+      failing.made.mockRejectedValueOnce(new Error("The project's folder isn't a git repository."));
+      expect(await startWorker(LEAD, TASK, failing.deps)).toEqual(
+        refused("The project's folder isn't a git repository."),
+      );
+      const next = fakes();
+      expect(await startedWorker(TASK, next)).toMatchObject({ ok: true });
+      expect(next.confirm).not.toHaveBeenCalled();
+    });
+
+    it("cancels a start waiting for the person when the team stops, even once approved", async () => {
+      const use = fakes();
+      const answer = deferred<WorkerStartDecision>();
+      use.confirm.mockReturnValueOnce(answer.promise);
+      const pending = startWorker(LEAD, { ...TASK, program: GEMINI.id }, use.deps);
+      await vi.waitFor(() => expect(use.confirm).toHaveBeenCalled());
+      const signal = use.confirm.mock.calls[0][1];
+      expect(signal.aborted).toBe(false);
+      await stopTeam("relay", "t-ops", use.deps);
+      expect(signal.aborted).toBe(false);
+      await stopTeam("relay", "t-front", use.deps);
+      expect(signal.aborted).toBe(true);
+      answer.resolve("approved");
+      expect(await pending).toEqual(refused(CANCELLED));
+      expect(use.made).not.toHaveBeenCalled();
+      expect(use.start).not.toHaveBeenCalled();
+    });
+
+    it("answers a confirmation closed by the cancel as cancelled, not as the person's no", async () => {
+      const use = fakes();
+      const answer = deferred<WorkerStartDecision>();
+      use.confirm.mockReturnValueOnce(answer.promise);
+      const pending = startWorker(LEAD, { ...TASK, program: GEMINI.id }, use.deps);
+      await vi.waitFor(() => expect(use.confirm).toHaveBeenCalled());
+      await stopTeam("relay", undefined, use.deps);
+      answer.resolve("discarded");
+      expect(await pending).toEqual(refused(CANCELLED));
+    });
+
+    it("cancels a start waiting for git when the team stops, and names the folder left", async () => {
+      const use = fakes();
+      const { folder, pending } = startWaitingForGit(use);
+      await vi.waitFor(() => expect(use.made).toHaveBeenCalled());
+      await stopTeam("relay", "t-front", use.deps);
+      folder.resolve(FOLDER);
+      expect(await pending).toEqual(refused(LEFT));
+      expect(use.start).not.toHaveBeenCalled();
+    });
+
+    it("cancels a start waiting for git when the lead's session ends", async () => {
+      const lead = put("lead-front", new FakeSession("working"), FRONT_LEAD);
+      const use = fakes();
+      const { folder, pending } = startWaitingForGit(use);
+      await vi.waitFor(() => expect(use.made).toHaveBeenCalled());
+      lead.set({ status: "ended" });
+      folder.resolve(FOLDER);
+      expect(await pending).toEqual(refused(LEFT));
+      expect(use.start).not.toHaveBeenCalled();
+    });
+
+    it("refuses at once when no lead of the team is live", async () => {
+      agentSessionOf("lead-front")?.stop();
+      const use = fakes();
+      expect(await startWorker(LEAD, TASK, use.deps)).toEqual(refused(CANCELLED));
+      expect(use.made).not.toHaveBeenCalled();
+    });
+
+    it("cancels a start when its team's settings change, and not when only another's do", async () => {
+      await applyTeamSettings("relay", TEAMS);
+      const kept = fakes("refused", "w-kept");
+      const first = startWaitingForGit(kept);
+      await vi.waitFor(() => expect(kept.made).toHaveBeenCalled());
+      await applyTeamSettings("relay", {
+        on: true,
+        teams: [FRONTEND, { ...DEVOPS, maxWorkers: 2 }],
+      });
+      await applyTeamSettings("relay", {
+        on: true,
+        teams: [FRONTEND, { ...DEVOPS, maxWorkers: 2 }],
+      });
+      first.folder.resolve(FOLDER);
+      await vi.waitFor(() => expect(kept.start).toHaveBeenCalled());
+      kept.session.set({ status: "ready" });
+      expect(await first.pending).toMatchObject({ ok: true });
+
+      const changed = fakes("refused", "w-changed");
+      const second = startWaitingForGit(changed);
+      await vi.waitFor(() => expect(changed.made).toHaveBeenCalled());
+      await applyTeamSettings("relay", {
+        on: true,
+        teams: [
+          { ...FRONTEND, maxWorkers: 3 },
+          { ...DEVOPS, maxWorkers: 2 },
+        ],
+      });
+      second.folder.resolve(FOLDER);
+      expect(await second.pending).toEqual(refused(LEFT));
+      expect(changed.start).not.toHaveBeenCalled();
+    });
+
+    it("answers that the workers ended with their lead when they are forgotten during a wait", async () => {
+      const worker = put("w1", new FakeSession("working"), workerTeam());
+      worker.stop.mockImplementation(() => Promise.resolve());
+      let timeUp = () => {};
+      const waiting = waitForWorkers(LEAD, ["w1"], 10, {
+        setTimer: (run) => {
+          timeUp = run;
+          return 1;
+        },
+        clearTimer: () => {},
+      });
+      await endTeamWorkers("relay", "t-front");
+      expect(agentSessionOf("w1")).toBeUndefined();
+      timeUp();
+      expect(await waiting).toEqual(
+        refused(
+          "Those workers ended with their lead and are gone. Their folders and branches stay.",
+        ),
+      );
+    });
+  });
+
   describe("listing workers", () => {
+    beforeEach(leadsLive);
+
     it("lists the lead's workers from memory, running or not, the newest activity first", async () => {
       let clock = Date.UTC(2026, 11, 10, 8);
       const now = () => clock;
@@ -1286,6 +1477,8 @@ describe("agent teams", () => {
   });
 
   describe("two teams in one project", () => {
+    beforeEach(leadsLive);
+
     it("keeps a lead of one team from the other team's workers", async () => {
       const { deps, stop } = fakes();
       const theirs = put("theirs", new FakeSession("ready"), workerTeam(OTHER_LEAD));
@@ -1366,6 +1559,7 @@ describe("agent teams", () => {
       await startWorker(OTHER_LEAD, TASK, over.deps);
       expect(over.confirm).toHaveBeenCalledWith(
         expect.objectContaining({ teamName: "DevOps", leadName: OTHER_LEAD.name }),
+        expect.any(AbortSignal),
       );
       const codex = fakes();
       await startWorker(OTHER_LEAD, { ...TASK, program: CODEX.id }, codex.deps);
@@ -1526,6 +1720,7 @@ describe("agent teams", () => {
     });
 
     it("lists the team's workers in memory only, the newest activity first", async () => {
+      leadsLive();
       const use = fakes("refused", "started");
       await startedWorker(TASK, use);
       put("no-time", new FakeSession("working"), workerTeam(LEAD, "rim/no-time"));

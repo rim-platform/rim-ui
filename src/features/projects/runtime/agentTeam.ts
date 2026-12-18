@@ -142,7 +142,8 @@ export interface TeamDeps {
   clearTimer: (timer: unknown) => void;
   /** The time now, in milliseconds since the epoch. */
   now: () => number;
-  confirm: (request: WorkerStartConfirmation) => Promise<WorkerStartDecision>;
+  /** Asks the person about a start outside the allowance; `signal` aborts when it is cancelled. */
+  confirm: (request: WorkerStartConfirmation, signal: AbortSignal) => Promise<WorkerStartDecision>;
 }
 
 /** The dependencies, with `deps` in place of the defaults it names. */
@@ -208,6 +209,10 @@ const NOT_YOURS = "That worker isn't one of yours.";
 const NOT_RUNNING = "That worker isn't running.";
 const BUSY = "The worker is busy. Wait for it with rim_wait_for_workers, then send.";
 const EMPTY_MESSAGE = "Give the worker a message.";
+const START_CANCELLED =
+  "The start was cancelled: the team stopped, its lead ended or its settings changed. No worker started.";
+const WORKERS_ENDED =
+  "Those workers ended with their lead and are gone. Their folders and branches stay.";
 
 /** Statuses in which a worker counts against the number that may run at once. */
 const RUNNING_STATUSES: ReadonlySet<WorkerStatus> = new Set([
@@ -235,6 +240,40 @@ interface WorkerMemo {
 
 /** The workers started in this run of the app, by session key. */
 const workerMemos = new Map<string, WorkerMemo>();
+
+/** A worker start that has passed its first checks and has not started a session yet. */
+interface PendingStart {
+  projectId: string;
+  teamId: string;
+  /** Aborted when the start is cancelled. */
+  controller: AbortController;
+}
+
+/** The worker starts pending in this run of the app. */
+const pendingStarts = new Set<PendingStart>();
+
+/** How many worker starts of the team `teamId` in the project are pending. */
+function pendingCount(projectId: string, teamId: string): number {
+  let count = 0;
+  for (const pending of pendingStarts) {
+    if (pending.projectId === projectId && pending.teamId === teamId) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Cancels the pending worker starts of a project's team: each refuses at its next step, and a
+ * confirmation it has open closes.
+ *
+ * @param teamId - The team whose starts to cancel; every team's when it is left out.
+ */
+export function cancelPendingStarts(projectId: string, teamId?: string): void {
+  for (const pending of pendingStarts) {
+    if (pending.projectId === projectId && (teamId === undefined || pending.teamId === teamId)) {
+      pending.controller.abort();
+    }
+  }
+}
 
 /** Whether {@link workerMemos} drops the memos of forgotten workers yet. */
 let forgettingMemos = false;
@@ -371,6 +410,35 @@ function leadRunning(projectId: string, teamId: string): boolean {
   return liveTeamIds(projectId, "lead").has(teamId);
 }
 
+/**
+ * Aborts `controller` once no live session of the project leads the team `teamId`: at once when
+ * none does now, else when the sessions in memory or a lead session of the team change.
+ *
+ * @returns A function that stops watching.
+ */
+function abortWhenLeadEnds(
+  projectId: string,
+  teamId: string,
+  controller: AbortController,
+): () => void {
+  const check = () => {
+    if (!leadRunning(projectId, teamId)) controller.abort();
+  };
+  check();
+  const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
+  const leads = Object.keys(sessions).filter((key) => {
+    const team = teams[key];
+    return team?.role === "lead" && team.teamId === teamId && projectIds[key] === projectId;
+  });
+  const unsubscribes = [
+    useRunningAgentSessionsStore.subscribe(check),
+    ...leads.map((key) => sessions[key].subscribe(check)),
+  ];
+  return () => {
+    for (const unsubscribe of unsubscribes) unsubscribe();
+  };
+}
+
 /** The team `teamId` of `project`, if it is still there. */
 function teamOf(project: Project, teamId: string): AgentTeam | undefined {
   return project.local.teams.teams.find((team) => team.id === teamId);
@@ -474,8 +542,12 @@ export interface WorkerStartInput {
   repos?: string[];
 }
 
-/** Whether a start of `profileId` with `model` is within `team`'s allowance for `lead` now. */
+/**
+ * Whether a start of `profileId` with `model` is within `team`'s allowance for `lead` now, its
+ * pending starts counting as running workers.
+ */
 function withinAllowance(
+  project: Project,
   team: AgentTeam,
   profileId: string,
   model: string | null,
@@ -486,7 +558,7 @@ function withinAllowance(
   if (allowed.models !== "any" && (model === null || !allowed.models.includes(model))) {
     return false;
   }
-  return runningWorkers(lead) < team.maxWorkers;
+  return runningWorkers(lead) + pendingCount(project.id, team.id) < team.maxWorkers;
 }
 
 /**
@@ -553,9 +625,11 @@ function sendTaskWhenReady(session: AgentSession, task: string, leadName: string
  * Starts a worker of `lead`'s team in a new git worktree of the project's folder, on a branch
  * named after the team and the worker, and sends it its task, with the team's worker instructions
  * and the report line, once its program is ready, without waiting for the turn. A start outside
- * the team's allowance waits for the person. It answers within {@link WORKER_START_BUDGET_MS}: a
- * worker whose program is still starting by then is answered as starting, and gets its task once
- * ready.
+ * the team's allowance waits for the person. Until its session starts, the start counts against
+ * the allowance, and it is refused once it is cancelled, the lead's team is no longer there or no
+ * lead of the team is live; a folder already made is left and named. It answers within
+ * {@link WORKER_START_BUDGET_MS}: a worker whose program is still starting by then is answered as
+ * starting, and gets its task once ready.
  *
  * @returns The worker, or why it was not started.
  */
@@ -590,42 +664,78 @@ export async function startWorker(
     model = allowed?.defaultModel ?? firstAllowed;
   }
   const slug = workerSlug(`${team.name} ${name}`);
-  if (!withinAllowance(team, profile.id, model, lead)) {
-    const decision = await use.confirm({
-      projectId: project.id,
-      teamName: team.name,
-      leadName: lead.name,
-      programName: profile.name,
-      model,
-      task,
-      name,
-      branch: `rim/${slug}`,
-      repos: input.repos ?? null,
-    });
-    if (decision === "expired") return refuse(NO_ANSWER);
-    if (decision === "discarded") return refuse(SAID_NO);
-    if (decision === "busy") return refuse(PERSON_BUSY);
-    if (decision !== "approved") return refuse(OUTSIDE_ALLOWANCE);
-  }
-  let made;
+  const within = withinAllowance(project, team, profile.id, model, lead);
+  const pending: PendingStart = {
+    projectId: project.id,
+    teamId: team.id,
+    controller: new AbortController(),
+  };
+  pendingStarts.add(pending);
+  const stopWatching = abortWhenLeadEnds(project.id, team.id, pending.controller);
+  /** Why the start is no longer wanted, or `null` while it still is. */
+  const stillWanted = (): string | null => {
+    if (pending.controller.signal.aborted) return START_CANCELLED;
+    const now = leadTeam(lead);
+    if (!now.ok) return now.message;
+    if (now.value.team.id !== team.id || !leadRunning(project.id, team.id)) {
+      return START_CANCELLED;
+    }
+    return null;
+  };
+  let key: string;
   try {
-    made = await use.makeWorkerFolder(folder, slug, input.repos);
-  } catch (error) {
-    return refuse(error instanceof Error ? error.message : String(error));
+    const unwanted = stillWanted();
+    if (unwanted !== null) return refuse(unwanted);
+    if (!within) {
+      const decision = await use.confirm(
+        {
+          projectId: project.id,
+          teamName: team.name,
+          leadName: lead.name,
+          programName: profile.name,
+          model,
+          task,
+          name,
+          branch: `rim/${slug}`,
+          repos: input.repos ?? null,
+        },
+        pending.controller.signal,
+      );
+      const asked = stillWanted();
+      if (asked !== null) return refuse(asked);
+      if (decision === "expired") return refuse(NO_ANSWER);
+      if (decision === "discarded") return refuse(SAID_NO);
+      if (decision === "busy") return refuse(PERSON_BUSY);
+      if (decision !== "approved") return refuse(OUTSIDE_ALLOWANCE);
+    }
+    let made;
+    try {
+      made = await use.makeWorkerFolder(folder, slug, input.repos);
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error));
+    }
+    if (stillWanted() !== null) {
+      return refuse(
+        `${START_CANCELLED} Its folder was left at ${made.folder}, on branch ${made.branch}.`,
+      );
+    }
+    const preferred: PreferredModel | null =
+      model === null ? null : { configId: known?.configId ?? null, value: model };
+    key = use.startAgentSession(profile, made.folder, project.id, name, {
+      team: {
+        role: "worker",
+        teamId: team.id,
+        branch: made.branch,
+        worktree: made.worktree,
+        ...(made.repos.length > 0 ? { repos: made.repos } : {}),
+        leadName: lead.name,
+      },
+      model: preferred,
+    });
+  } finally {
+    stopWatching();
+    pendingStarts.delete(pending);
   }
-  const preferred: PreferredModel | null =
-    model === null ? null : { configId: known?.configId ?? null, value: model };
-  const key = use.startAgentSession(profile, made.folder, project.id, name, {
-    team: {
-      role: "worker",
-      teamId: team.id,
-      branch: made.branch,
-      worktree: made.worktree,
-      ...(made.repos.length > 0 ? { repos: made.repos } : {}),
-      leadName: lead.name,
-    },
-    model: preferred,
-  });
   rememberWorker(key, { name, model, lastActivityAt: new Date(use.now()).toISOString() });
   const session = agentSessionOf(key);
   if (!session) return refuse(DID_NOT_START);
@@ -795,7 +905,8 @@ export function messageWorker(
  * @param workerIds - The workers to wait for; by default every one of `lead`'s that is starting
  *   or working.
  * @param seconds - How long to wait at most, 1 to 50.
- * @returns Every waited-on worker as it is then, or why it did not wait.
+ * @returns Every waited-on worker as it is then, or why it did not wait or can no longer answer,
+ *   as when the workers ended with their lead while it waited.
  */
 export async function waitForWorkers(
   lead: ConnectedAgent,
@@ -835,16 +946,22 @@ export async function waitForWorkers(
       timer = use.setTimer(settle, clamped * 1000);
     });
   }
-  return {
-    ok: true,
-    value: ids.map((id) => {
-      const info = infoOf(id, workerOf(lead, id)!);
-      if (!DONE_STATUSES.has(info.status)) return info;
-      const session = agentSessionOf(id);
-      const result = session ? latestResult(session.transcript) : null;
-      return { ...info, result: result?.text ?? null };
-    }),
-  };
+  const still = leadTeam(lead);
+  if (!still.ok) return still;
+  const infos: WorkerInfo[] = [];
+  for (const id of ids) {
+    const place = workerOf(lead, id);
+    if (place === null) return refuse(WORKERS_ENDED);
+    const info = infoOf(id, place);
+    if (!DONE_STATUSES.has(info.status)) {
+      infos.push(info);
+      continue;
+    }
+    const session = agentSessionOf(id);
+    const result = session ? latestResult(session.transcript) : null;
+    infos.push({ ...info, result: result?.text ?? null });
+  }
+  return { ok: true, value: infos };
 }
 
 /**
@@ -865,7 +982,8 @@ export async function stopWorker(
 }
 
 /**
- * Stops every live session of the project that leads one of its teams or works in it.
+ * Cancels the project's pending worker starts and stops every live session of the project that
+ * leads one of its teams or works in it.
  *
  * @param teamId - The team whose sessions to stop; every team's when it is left out.
  */
@@ -874,6 +992,7 @@ export async function stopTeam(
   teamId?: string,
   deps: Partial<TeamDeps> = {},
 ): Promise<void> {
+  cancelPendingStarts(projectId, teamId);
   const use = withDefaults(deps);
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
   const keys = Object.entries(sessions)
@@ -1021,7 +1140,7 @@ export function projectTeamViews(projectId: string): TeamView[] {
 /**
  * Keeps a project's team settings. Turning teams off stops every team's leads and workers; a team
  * taken away is stopped and its lead identities are disconnected. A team whose settings change
- * keeps running.
+ * keeps running, and its pending worker starts are cancelled.
  *
  * @param teams - The settings to keep; they are cleaned first.
  */
@@ -1036,6 +1155,13 @@ export async function applyTeamSettings(
   const kept = new Set(after?.teams.map((team) => team.id) ?? []);
   const gone = (before?.teams ?? []).filter((team) => !kept.has(team.id)).map((team) => team.id);
   const turnedOff = before?.on === true && after?.on !== true;
+  const was = new Map((before?.teams ?? []).map((team) => [team.id, JSON.stringify(team)]));
+  for (const team of after?.teams ?? []) {
+    const earlier = was.get(team.id);
+    if (earlier !== undefined && earlier !== JSON.stringify(team)) {
+      cancelPendingStarts(projectId, team.id);
+    }
+  }
   const stops = turnedOff
     ? [stopTeam(projectId, undefined, deps)]
     : gone.map((teamId) => stopTeam(projectId, teamId, deps));
