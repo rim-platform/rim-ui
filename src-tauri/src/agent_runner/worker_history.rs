@@ -436,9 +436,10 @@ async fn clean_step(repository: &Path, args: &[&str]) -> Result<(), String> {
 }
 
 /// Removes the worker's top folder `top` of a worker of several repositories when, its worktrees
-/// gone, it holds only plain files: the copies of the project's top-level files. Anything else
-/// in it leaves it and its files as they are.
-fn remove_top_folder(top: &Path) {
+/// gone, it holds only plain files that are the same, byte for byte, as the files of the same name
+/// at the top of `project`: the copies made when the worker started. Anything else in it, such as a
+/// file the worker wrote or changed, leaves it and its files as they are.
+fn remove_top_folder(top: &Path, project: &Path) {
     if !is_real_dir(top) {
         return;
     }
@@ -451,10 +452,19 @@ fn remove_top_folder(top: &Path) {
     else {
         return;
     };
-    let only_files = paths
-        .iter()
-        .all(|path| std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()));
-    if !only_files {
+    let all_copies = paths.iter().all(|path| {
+        let Some(name) = path.file_name() else {
+            return false;
+        };
+        let original = project.join(name);
+        std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+            && std::fs::symlink_metadata(&original).is_ok_and(|meta| meta.is_file())
+            && matches!(
+                (std::fs::read(path), std::fs::read(&original)),
+                (Ok(copy), Ok(source)) if copy == source
+            )
+    });
+    if !all_copies {
         return;
     }
     for path in &paths {
@@ -474,7 +484,7 @@ struct Found {
 /// existing folder must be a worktree of its repository; a folder with uncommitted changes needs
 /// `discard_uncommitted`, and a branch with commits not merged into the repository's current
 /// branch needs `keep_branch` or `discard_unmerged`. For a worker of several repositories, the
-/// top folder goes too when only the copied top-level files are left in it.
+/// top folder goes too when only unchanged copies of the project's top-level files are left in it.
 ///
 /// # Errors
 ///
@@ -565,7 +575,9 @@ pub async fn clean_worker(
     }
 
     if checked.iter().any(|one| !one.base.repo.is_empty()) {
-        remove_top_folder(&worktree);
+        if let Some(project) = checked[0].repository.parent() {
+            remove_top_folder(&worktree, project);
+        }
     }
     Ok(())
 }
@@ -794,6 +806,24 @@ mod tests {
         assert!(worktree.join("notes").is_dir());
         assert!(worktree.join("CLAUDE.md").is_file());
         assert!(!worktree.join("a").exists());
+    }
+
+    #[tokio::test]
+    async fn leaves_a_top_folder_whose_copied_file_the_worker_changed() {
+        let (_temp, root) = parent();
+        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        std::fs::write(worktree.join("CLAUDE.md"), "changed by the worker").expect("file");
+        std::fs::write(worktree.join("notes.md"), "written by the worker").expect("file");
+        clean_worker(&worktree, &made.bases, false, false, false)
+            .await
+            .expect("cleaned");
+        assert!(!worktree.join("a").exists());
+        assert_eq!(
+            std::fs::read_to_string(worktree.join("CLAUDE.md")).expect("kept"),
+            "changed by the worker"
+        );
+        assert!(worktree.join("notes.md").is_file());
     }
 
     #[tokio::test]
