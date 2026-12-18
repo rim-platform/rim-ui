@@ -457,6 +457,21 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
 const startNames = new Map<string, string>();
 
 /**
+ * The title of a session in memory that has no recent entry, such as a team's worker: the agent's
+ * own title once it has a non-blank one, else the name it was started with.
+ *
+ * @param key - The session's key.
+ * @returns The title, or `null` when the session has neither.
+ */
+export function liveSessionTitle(key: string): string | null {
+  const title = useRunningAgentSessionsStore.getState().sessions[key]?.getSnapshot().title;
+  if (title !== undefined && title !== null && title.trim() !== "") {
+    return shortenTitle(title, AGENT_TITLE_LENGTH);
+  }
+  return startNames.get(key) ?? null;
+}
+
+/**
  * Puts `session` in memory under `key`, replacing an ended one there, and follows it.
  *
  * @param projectId - The project the session belongs to, or `null`.

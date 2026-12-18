@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
 
 import { detectPlatform } from "../../../../core/runtime/runtime";
@@ -64,10 +64,14 @@ import {
   UNTITLED_SESSION,
 } from "./sessionText";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
+import { useLiveTitles } from "./useSessionStatuses";
 import { useSessionSnapshot } from "./useSessionSnapshot";
 
 /** How close to the bottom, in pixels, still counts as following the transcript. */
 const FOLLOW_SLACK = 40;
+
+/** No keys: the same array each render, so a subscription is not remade. */
+const NO_KEYS: readonly string[] = [];
 
 /** Goes up to the agent sessions list, back through the history when the list came just before. */
 function backToList(): void {
@@ -146,6 +150,9 @@ function SessionBar({
 }) {
   const renaming = useRunningAgentSessionsStore((s) => s.renameKey === sessionKey) && !!entry;
   const title = entry ? shownTitle(entry) : null;
+  const sessions = useRunningAgentSessionsStore((s) => s.sessions);
+  const liveKeys = useMemo(() => (entry ? NO_KEYS : [sessionKey]), [entry, sessionKey]);
+  const liveTitle = useLiveTitles(sessions, liveKeys)[sessionKey];
   const renameRef = useRef<HTMLButtonElement>(null);
   useRestoreRenameFocus(renaming, renameRef);
   const project = useSessionProject(sessionKey);
@@ -200,6 +207,16 @@ function SessionBar({
                 {title ? showInvisibleCharacters(title) : UNTITLED_SESSION}
               </span>
             )}
+          </>
+        )}
+        {!entry && liveTitle !== undefined && (
+          <>
+            <span aria-hidden className="text-rim-text-faint">
+              /
+            </span>
+            <span className="min-w-0 truncate font-normal text-rim-text-muted">
+              {showInvisibleCharacters(liveTitle)}
+            </span>
           </>
         )}
       </h1>

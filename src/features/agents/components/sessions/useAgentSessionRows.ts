@@ -8,7 +8,7 @@ import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../state/useAgentSessionsStore";
-import { useContextShares, useStatuses } from "./useSessionStatuses";
+import { useContextShares, useLiveTitles, useStatuses } from "./useSessionStatuses";
 
 /** The most sessions a short list shows. */
 export const AGENT_SESSION_ROWS = 6;
@@ -57,6 +57,11 @@ export function useAgentSessionRows(
   const recent = useAgentSessionsStore((s) => s.recent);
   const statuses = useStatuses(sessions);
   const shares = useContextShares(sessions);
+  const unnamed = useMemo(
+    () => Object.keys(sessions).filter((key) => !recent.some((item) => item.key === key)),
+    [sessions, recent],
+  );
+  const liveTitles = useLiveTitles(sessions, unnamed);
   const available = agentAvailable();
 
   return useMemo(() => {
@@ -77,7 +82,7 @@ export function useAgentSessionRows(
       return {
         key,
         agentName: sessions[key].getSnapshot().name,
-        title: entry ? shownTitle(entry) : null,
+        title: entry ? shownTitle(entry) : (liveTitles[key] ?? null),
         status: statuses[key],
         contextShare: shares[key] ?? null,
         lastActivityAt: entry?.lastActivityAt ?? null,
@@ -101,5 +106,16 @@ export function useAgentSessionRows(
     const waiting = running.filter((key) => statuses[key] === "waiting").length;
     const working = running.filter((key) => statuses[key] === "working").length;
     return { rows: rows.slice(0, limit), waiting, working };
-  }, [available, sessions, statuses, shares, recent, unseen, projectIds, limit, projectId]);
+  }, [
+    available,
+    sessions,
+    statuses,
+    shares,
+    liveTitles,
+    recent,
+    unseen,
+    projectIds,
+    limit,
+    projectId,
+  ]);
 }

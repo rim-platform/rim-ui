@@ -37,6 +37,7 @@ import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import { AgentSessionList } from "./AgentSessionList";
 import { AgentSessionPage } from "./AgentSessionPage";
 import { AgentTranscript } from "./AgentTranscript";
+import { useAgentSessionRows } from "./useAgentSessionRows";
 
 const PROFILE: AgentProgramProfile = {
   id: "p1",
@@ -153,6 +154,40 @@ describe("team sessions' pages", () => {
     expect(screen.queryByRole("button", { name: "Rename session" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Plan the release" }));
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "lead" });
+  });
+
+  it("names a worker's page after its start name, then the agent's title, with no rename", async () => {
+    const key = await startedWorker();
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+    render(<Shell />);
+    expect(screen.getByText("Fix build")).toBeInTheDocument();
+    act(() => {
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Fix the build step" });
+    });
+    await vi.waitFor(() => expect(screen.getByText("Fix the build step")).toBeInTheDocument());
+    expect(screen.queryByText("Fix build")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rename session" })).toBeNull();
+  });
+
+  it("names a worker's row in the session list after its start name, then the agent's title", async () => {
+    const key = await startedWorker();
+    function Rows() {
+      const { rows } = useAgentSessionRows({ projectId: "relay" });
+      return (
+        <AgentSessionList rows={rows} project={{ id: "relay", profileId: null, folder: null }} />
+      );
+    }
+    render(<Rows />);
+    expect(screen.getByRole("button", { name: "Open Fake Agent: Fix build" })).toBeInTheDocument();
+    act(() => {
+      agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Fix the build step" });
+    });
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Open Fake Agent: Fix the build step" }),
+      ).toBeInTheDocument(),
+    );
+    expect(agentSessionOf(key)?.getSnapshot().title).toBe("Fix the build step");
   });
 
   it("shows the repositories a worker has worktrees of after its branch", async () => {
