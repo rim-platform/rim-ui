@@ -36,6 +36,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- On Linux, Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the desktop app's text fields;
+  its webview had no keys for them.
 - A paused agent's refused calls no longer change its Last used in Settings › Agents.
 - Brief me gives the agent your last handoff note's time in your computer's time zone, so it no
   longer thinks files changed after the note when they did not.
