@@ -31,7 +31,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   the repositories the lead names when the folder holds several, gives them tasks and reads their
   results. Each team has instructions for its lead and its workers, and keeps reports in RIM or lets
   the lead ask to post them to one of the project's channels. **Start a team lead…** and **Stop an
-  agent team…** are new commands.
+  agent team…** are new commands. Past workers on the project page keep each ended worker's task,
+  result and branch, show what it changed, and clean up its folder and branch when you ask.
 
 ### Fixed
 

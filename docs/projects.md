@@ -220,7 +220,7 @@ folder laid out like it, with a worktree of each repository its lead names (all 
 names none) and a copy of the plain files at the folder's top, such as instructions for agents.
 A worker starts from each repository's last commit, so what isn't committed isn't in its folder.
 Workers run as you, with their own tools and permission settings; RIM doesn't sandbox them and
-never deletes their folders or branches.
+deletes their folders and branches only when you clean a worker up.
 
 A project has up to 10 teams, each with a name of 1 to 40 characters that no other team of the
 project has, in any case. Add one with **New team's name** and **Add team**. Each team's card
@@ -258,6 +258,19 @@ sessions and can't be reopened. When the lead's session ends, its workers stop; 
 branches stay, so their work is not lost. Only you answer what a worker asks for permission; the
 lead only sees that the worker is waiting for you. You can send a worker a prompt of your own, or
 stop it, at any time.
+
+**Past workers** under each team on the project's page lists the team's workers that ended, newest
+first, folded until you open it. This device keeps them sealed with your recent sessions, the last
+50 per project: each worker's name, program and model, when it ran and how it ended, the lead's
+task, its last result as the worker wrote it, its branch and its folder; never its transcript.
+**Show changes** reads git when you open it: the commits on the worker's branch since it started,
+the files changed with lines added and removed, whether the branch is merged into the repository's
+current branch, and whether the folder has uncommitted changes; not the diff's lines, which stay
+in your editor or git tool. **Open folder** opens the worker's folder in your file manager.
+**Clean up…** removes the worker's folder and its branch after you confirm. When the folder has
+uncommitted changes, or the branch has commits that aren't merged, it says so and waits until you
+tick that you agree to lose them; **Keep the branch, remove only the folder** keeps the branch and
+its commits. **Forget** removes the entry from the list, not its folder or branch.
 
 **On the project's page**, **Agent teams** lists each team with its lead and workers: what each
 is doing, its program, model and branch, and **Answer** when one waits for you. Each team folds to

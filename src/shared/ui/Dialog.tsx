@@ -18,8 +18,13 @@ interface DialogProps {
   titleLevel?: 2 | 3 | 4;
   /** Kept below the scrolling body, so a button row stays visible in a long dialog. */
   footer?: React.ReactNode;
+  /** `alertdialog` for a confirmation of something that can't be undone; `dialog` by default. */
+  role?: "dialog" | "alertdialog";
   children: React.ReactNode;
 }
+
+/** Every open dialog's panel, of either role. */
+const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -32,6 +37,7 @@ export function Dialog({
   persistent = false,
   titleLevel = 3,
   footer,
+  role = "dialog",
   children,
 }: DialogProps) {
   const Heading = `h${titleLevel}` as const;
@@ -76,7 +82,7 @@ export function Dialog({
         previous.focus();
         return;
       }
-      const dialogs = document.querySelectorAll('[role="dialog"]');
+      const dialogs = document.querySelectorAll(DIALOG_SELECTOR);
       dialogs[dialogs.length - 1]?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
     };
   }, [open]);
@@ -108,7 +114,7 @@ export function Dialog({
     if (!open) return;
     function handleLostFocus(e: KeyboardEvent) {
       if (e.key !== "Tab" || document.activeElement !== document.body) return;
-      const dialogs = document.querySelectorAll('[role="dialog"]');
+      const dialogs = document.querySelectorAll(DIALOG_SELECTOR);
       if (dialogs[dialogs.length - 1] !== panelRef.current) return;
       const first = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       if (!first) return;
@@ -164,7 +170,7 @@ export function Dialog({
       >
         <div
           ref={panelRef}
-          role="dialog"
+          role={role}
           aria-modal="true"
           aria-labelledby={titleId}
           onKeyDown={handleKeyDown}

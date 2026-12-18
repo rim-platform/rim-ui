@@ -796,6 +796,22 @@ export function onWorkersForgotten(listener: (keys: string[]) => void): () => vo
   };
 }
 
+/** Listeners told the keys of the worker sessions {@link endTeamWorkers} is about to stop. */
+const workersEndingListeners = new Set<(keys: string[]) => void>();
+
+/**
+ * Tells `listener` the keys of a team's worker sessions when their lead ends, before they are
+ * stopped and forgotten.
+ *
+ * @returns A function that stops telling it.
+ */
+export function onWorkersEnding(listener: (keys: string[]) => void): () => void {
+  workersEndingListeners.add(listener);
+  return () => {
+    workersEndingListeners.delete(listener);
+  };
+}
+
 /** The keys of the worker sessions forgotten when their lead ended, in this run of the app. */
 const workersEndedWithLead = new Set<string>();
 
@@ -812,6 +828,7 @@ export async function endTeamWorkers(projectId: string, teamId: string): Promise
     return team.role === "worker" && team.teamId === teamId && projectIds[key] === projectId;
   });
   if (keys.length === 0) return;
+  for (const listener of [...workersEndingListeners]) listener(keys);
   await Promise.all(
     keys.flatMap((key) => {
       const session = sessions[key];

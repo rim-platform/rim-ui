@@ -1,0 +1,314 @@
+import { useEffect, useState } from "react";
+
+import { toast } from "../../../shared/toast";
+import { Button } from "../../../shared/ui/Button";
+import { Dialog } from "../../../shared/ui/Dialog";
+import { cleanWorker, workerChanges, type RepoChanges } from "../../agents/acp/workerFolder";
+import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
+import { copyBranchName, errorMessage, openFolderOf } from "../runtime/pastWorkerActions";
+import { useWorkerHistoryStore, type PastWorker } from "../state/useWorkerHistoryStore";
+
+/** What a past worker's changes are while the dialog reads them from git. */
+type ChangesLoad =
+  | { kind: "loading" }
+  | { kind: "failed"; message: string }
+  | { kind: "loaded"; repos: RepoChanges[] };
+
+/** `count` with `word`, adding an `s` unless it is one. */
+function counted(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** Reads a past worker's changes from git once, while the component using it is shown. */
+function useWorkerChanges(worker: PastWorker): ChangesLoad {
+  const [load, setLoad] = useState<ChangesLoad>({ kind: "loading" });
+  const { worktree, bases } = worker;
+  useEffect(() => {
+    let current = true;
+    workerChanges(worktree, bases).then(
+      (repos) => {
+        if (current) setLoad({ kind: "loaded", repos });
+      },
+      (error: unknown) => {
+        if (current) setLoad({ kind: "failed", message: errorMessage(error) });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [worktree, bases]);
+  return load;
+}
+
+/**
+ * What a past worker changed, read from git when it opens: for each repository its commits,
+ * changed files, whether it is merged and what is left uncommitted.
+ */
+export function WorkerChangesDialog({
+  worker,
+  onClose,
+}: {
+  worker: PastWorker;
+  onClose: () => void;
+}) {
+  const load = useWorkerChanges(worker);
+  const folderThere =
+    worker.cleaned === null &&
+    (load.kind !== "loaded" || load.repos.some((repo) => repo.folderExists));
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Changes on ${showInvisibleCharacters(worker.branch)}`}
+      maxWidth="max-w-2xl"
+      footer={
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => copyBranchName(worker.branch)}>
+            Copy branch name
+          </Button>
+          {folderThere && (
+            <Button type="button" variant="secondary" onClick={() => openFolderOf(worker.worktree)}>
+              Open folder
+            </Button>
+          )}
+          <Button type="button" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      }
+    >
+      {load.kind === "loading" && <p className="text-sm text-rim-text-muted">Reading git…</p>}
+      {load.kind === "failed" && (
+        <p role="alert" className="text-sm text-rim-danger">
+          {load.message}
+        </p>
+      )}
+      {load.kind === "loaded" && (
+        <div className="space-y-5">
+          {load.repos.map((repo) => (
+            <RepoChangesView key={repo.repo} repo={repo} named={load.repos.length > 1} />
+          ))}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+/** One repository's changes: since when, commits, files, and whether it is merged and clean. */
+function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean }) {
+  const baseBranch = showInvisibleCharacters(repo.baseBranch);
+  const state = [
+    repo.branchExists
+      ? `${repo.merged ? "Merged" : "Not merged"} into ${baseBranch}.`
+      : "The branch was deleted.",
+    !repo.folderExists
+      ? "The folder was removed."
+      : repo.uncommitted === 0
+        ? "No uncommitted changes."
+        : `${counted(repo.uncommitted, "uncommitted change")}.`,
+  ].join(" ");
+  return (
+    <section className="space-y-3">
+      {named && (
+        <h4 className="font-mono text-sm font-semibold text-rim-text">
+          {showInvisibleCharacters(repo.repo)}
+        </h4>
+      )}
+      <p className="text-xs text-rim-text-muted">
+        Since it started from <span className="font-mono">{baseBranch}</span> at{" "}
+        <span className="font-mono">{repo.baseSha.slice(0, 7)}</span>. Read from git now.
+      </p>
+      <div>
+        <h5 className="text-sm font-semibold text-rim-text">
+          {repo.commits.length === 0 ? "No commits" : counted(repo.commits.length, "commit")}
+        </h5>
+        {repo.commits.length > 0 && (
+          <ul className="mt-1.5 space-y-1 font-mono text-xs text-rim-text">
+            {repo.commits.map((commit) => (
+              <li key={commit.sha} className="whitespace-pre-wrap break-words">
+                <span className="text-rim-text-muted">{commit.sha}</span>
+                {"  "}
+                {showInvisibleCharacters(commit.subject)}
+              </li>
+            ))}
+            {repo.moreCommits && <li className="text-rim-text-muted">and more</li>}
+          </ul>
+        )}
+      </div>
+      <div>
+        <h5 className="text-sm font-semibold text-rim-text">
+          {repo.files.length === 0
+            ? "No files changed"
+            : `${counted(repo.files.length, "file")}, +${repo.added} −${repo.removed}`}
+        </h5>
+        {repo.files.length > 0 && (
+          <ul className="mt-1.5 space-y-1 font-mono text-xs text-rim-text">
+            {repo.files.map((file) => (
+              <li key={file.path} className="flex gap-3">
+                <span className="min-w-0 flex-1 break-all">
+                  {showInvisibleCharacters(file.path)}
+                </span>
+                {file.added === null || file.removed === null ? (
+                  <span className="text-rim-text-muted">binary</span>
+                ) : (
+                  <>
+                    <span className="text-rim-success">+{file.added}</span>
+                    <span className="text-rim-danger">−{file.removed}</span>
+                  </>
+                )}
+              </li>
+            ))}
+            {repo.moreFiles && <li className="text-rim-text-muted">and more</li>}
+          </ul>
+        )}
+      </div>
+      <p className="text-xs text-rim-text-muted">{state}</p>
+    </section>
+  );
+}
+
+/**
+ * Confirms removing a past worker's folder and, unless kept, its branch. It reads git first, and
+ * asks the person to agree to lose uncommitted changes or commits that aren't merged before it
+ * lets them go on.
+ */
+export function CleanUpWorkerDialog({
+  worker,
+  onClose,
+}: {
+  worker: PastWorker;
+  onClose: () => void;
+}) {
+  const update = useWorkerHistoryStore((s) => s.update);
+  const load = useWorkerChanges(worker);
+  const [keepBranch, setKeepBranch] = useState(false);
+  const [discardUncommitted, setDiscardUncommitted] = useState(false);
+  const [discardUnmerged, setDiscardUnmerged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = showInvisibleCharacters(worker.name);
+  const branch = showInvisibleCharacters(worker.branch);
+  const repos = load.kind === "loaded" ? load.repos : [];
+  const uncommitted = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
+  const unmerged = repos
+    .filter((repo) => repo.branchExists && !repo.merged && repo.commits.length > 0)
+    .reduce((sum, repo) => sum + repo.commits.length, 0);
+  const ready =
+    load.kind === "loaded" &&
+    !busy &&
+    (uncommitted === 0 || discardUncommitted) &&
+    (unmerged === 0 || keepBranch || discardUnmerged);
+
+  const clean = () => {
+    setBusy(true);
+    setError(null);
+    cleanWorker(worker.worktree, worker.bases, { keepBranch, discardUncommitted, discardUnmerged })
+      .then(() => {
+        update(worker.id, { cleaned: keepBranch ? "folder" : "all" });
+        onClose();
+        toast.success(`Cleaned up ${name}.`);
+      })
+      .catch((failure: unknown) => {
+        setError(errorMessage(failure));
+        setBusy(false);
+      });
+  };
+
+  return (
+    <Dialog
+      open
+      role="alertdialog"
+      onClose={onClose}
+      title={`Clean up ${name}?`}
+      maxWidth="max-w-lg"
+      footer={
+        <div className="mt-4 flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" variant="danger" disabled={!ready} isLoading={busy} onClick={clean}>
+            Clean up
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3.5 text-sm">
+        <p className="text-rim-text">
+          RIM removes the worker&apos;s folder and its branch. This can&apos;t be undone.
+        </p>
+        <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
+          <dt className="text-rim-text-muted">Folder</dt>
+          <dd className="break-all font-mono text-rim-text">
+            {showInvisibleCharacters(worker.worktree)}
+          </dd>
+          <dt className="text-rim-text-muted">Branch</dt>
+          <dd className="break-all font-mono text-rim-text">{branch}</dd>
+        </dl>
+        {load.kind === "loading" && (
+          <p className="text-rim-text-muted">Checking the folder and branch…</p>
+        )}
+        {load.kind === "failed" && (
+          <p role="alert" className="text-rim-danger">
+            {load.message}
+          </p>
+        )}
+        {uncommitted > 0 && (
+          <p className="text-rim-warm">
+            {`The folder has uncommitted changes in ${counted(uncommitted, "file")}. They are lost if you remove it.`}
+          </p>
+        )}
+        {unmerged > 0 && (
+          <p className="text-rim-warm">
+            {`${branch} has ${counted(unmerged, "commit")} that aren't merged.`}
+          </p>
+        )}
+        {load.kind === "loaded" && (
+          <div className="flex flex-col gap-2">
+            {uncommitted > 0 && (
+              <Check checked={discardUncommitted} onChange={setDiscardUncommitted}>
+                Remove the uncommitted changes too
+              </Check>
+            )}
+            {unmerged > 0 && !keepBranch && (
+              <Check checked={discardUnmerged} onChange={setDiscardUnmerged}>
+                Lose those commits too
+              </Check>
+            )}
+            <Check checked={keepBranch} onChange={setKeepBranch}>
+              Keep the branch, remove only the folder
+            </Check>
+          </div>
+        )}
+        {error !== null && (
+          <p role="alert" className="text-rim-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** A checkbox with its label. */
+function Check({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="flex items-start gap-2 text-rim-text">
+      <input
+        type="checkbox"
+        className="mt-1 accent-rim-accent"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span>{children}</span>
+    </label>
+  );
+}

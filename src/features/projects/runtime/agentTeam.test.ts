@@ -39,6 +39,7 @@ import {
 import { makeProject } from "../__fixtures__/projects";
 import type { AgentTeam, ProjectTeams } from "../state/projectTeam";
 import { useProjectsStore } from "../state/useProjectsStore";
+import { useWorkerHistoryStore } from "../state/useWorkerHistoryStore";
 import {
   WORKER_READ_BUDGET,
   WORKER_REPORT_LINE,
@@ -339,6 +340,7 @@ describe("agent teams", () => {
     useAgentProgramsStore.setState({ profiles: [] });
     useConnectedAgentsStore.setState({ agents: [] });
     useProjectsStore.setState({ projects: [], lastOpenedId: null });
+    useWorkerHistoryStore.setState({ workers: [] });
   });
 
   describe("starting the lead", () => {
@@ -1770,6 +1772,100 @@ describe("agent teams", () => {
       const [front] = projectTeamViews("relay");
       expect(front.lead).toMatchObject({ contextUsed: 41_200, model: "Sonnet" });
       expect(front.workers[0]).toMatchObject({ contextUsed: null, model: null });
+    });
+  });
+
+  describe("past workers", () => {
+    beforeEach(leadsLive);
+
+    const reply = (text: string): TranscriptItem => ({
+      kind: "agent_message",
+      id: "i1",
+      messageId: null,
+      content: [{ type: "text", text }],
+    });
+
+    /** The one past worker kept. */
+    function past() {
+      const { workers } = useWorkerHistoryStore.getState();
+      expect(workers).toHaveLength(1);
+      return workers[0];
+    }
+
+    /** Starts a worker with the clock at 09:00, the time its start and end are kept at. */
+    async function started() {
+      const use = fakes("refused", "w1");
+      const now = () => Date.UTC(2026, 11, 10, 9);
+      await startedWorker(TASK, { ...use, deps: { ...use.deps, now } });
+      return use.session;
+    }
+
+    it("adds a started worker as running, with the lead's task and where each repository started", async () => {
+      await started();
+      expect(past()).toEqual({
+        id: "w1",
+        projectId: "relay",
+        teamId: "t-front",
+        teamName: "Frontend",
+        name: "Fix build",
+        program: "Claude Code",
+        model: null,
+        task: "Make the build pass.",
+        result: null,
+        startedAt: "2026-12-10T09:00:00.000Z",
+        endedAt: null,
+        end: "running",
+        branch: FOLDER.branch,
+        worktree: FOLDER.worktree,
+        repos: [],
+        bases: FOLDER.bases,
+        cleaned: null,
+      });
+    });
+
+    it("keeps the result of a finished turn, and the agent's title as the name", async () => {
+      const session = await started();
+      session.set({ title: "Fixing the build" });
+      expect(past().name).toBe("Fixing the build");
+      session.set({ status: "ready", transcript: [reply("Fixed it.")] });
+      expect(past()).toMatchObject({ result: "Fixed it.", end: "running" });
+    });
+
+    it("records done for a worker ended after its turn, and stopped for one ended while working", async () => {
+      const session = await started();
+      session.set({ status: "ready", transcript: [reply("All green.")] });
+      session.set({ status: "ended" });
+      expect(past()).toMatchObject({
+        end: "done",
+        endedAt: "2026-12-10T09:00:00.000Z",
+        result: "All green.",
+      });
+      useWorkerHistoryStore.setState({ workers: [] });
+      await stopAllAgentSessions();
+      leadsLive();
+      const busy = await started();
+      busy.set({ transcript: [reply("Half way.")] });
+      busy.set({ status: "ended" });
+      expect(past()).toMatchObject({ end: "stopped", result: "Half way." });
+    });
+
+    it("records a worker stopped with its lead while working as ended with its lead", async () => {
+      await started();
+      await endTeamWorkers("relay", "t-front");
+      expect(past().end).toBe("ended_with_lead");
+    });
+
+    it("records a worker stopped with its lead after its turn as done", async () => {
+      const session = await started();
+      session.set({ status: "ready" });
+      await endTeamWorkers("relay", "t-front");
+      expect(past().end).toBe("done");
+    });
+
+    it("records a failed worker as failed", async () => {
+      const session = await started();
+      session.set({ status: "failed", error: "It crashed." });
+      expect(past()).toMatchObject({ end: "failed", endedAt: "2026-12-10T09:00:00.000Z" });
     });
   });
 });

@@ -21,6 +21,8 @@ import {
   AGENT_TITLE_LENGTH,
   agentSessionOf,
   isLiveStatus,
+  liveSessionTitle,
+  onWorkersEnding,
   onWorkersForgotten,
   projectOfSession,
   shortenTitle,
@@ -35,6 +37,12 @@ import {
 import type { ConnectedAgent } from "../../agents/state/useConnectedAgentsStore";
 import type { AgentTeam, ProjectTeams } from "../state/projectTeam";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
+import {
+  cutText,
+  PAST_WORKER_TASK_LENGTH,
+  useWorkerHistoryStore,
+  type PastWorker,
+} from "../state/useWorkerHistoryStore";
 import { revokeTeamIdentities } from "./projectIdentity";
 
 /** What a team function gives back: its value, or the sentence that says why it refused. */
@@ -275,21 +283,42 @@ export function cancelPendingStarts(projectId: string, teamId?: string): void {
   }
 }
 
+/** The workers being stopped because their lead ended, until the sessions store forgets them. */
+const endingWithLead = new Set<string>();
+
 /** Whether {@link workerMemos} drops the memos of forgotten workers yet. */
 let forgettingMemos = false;
 
 /**
- * Remembers a worker RIM started. The first time, it also starts dropping the memos of the
- * workers the sessions store forgets; not at module load, since the two modules import each other.
+ * Remembers a worker RIM started. The first time, it also starts noting the workers that end with
+ * their lead and dropping the memos of the workers the sessions store forgets; not at module load,
+ * since the two modules import each other.
  */
 function rememberWorker(key: string, memo: WorkerMemo): void {
   if (!forgettingMemos) {
     forgettingMemos = true;
+    onWorkersEnding((keys) => {
+      for (const ending of keys) endingWithLead.add(ending);
+    });
     onWorkersForgotten((keys) => {
-      for (const forgotten of keys) workerMemos.delete(forgotten);
+      for (const forgotten of keys) {
+        workerMemos.delete(forgotten);
+        endingWithLead.delete(forgotten);
+      }
     });
   }
   workerMemos.set(key, memo);
+}
+
+/** The worker's name as its team's card shows it: its title, else the name it started with. */
+function workerName(key: string): string | null {
+  return liveSessionTitle(key) ?? workerMemos.get(key)?.name ?? null;
+}
+
+/** Changes the past worker with `key`, adding its current name when it has one. */
+function recordWorker(key: string, patch: Partial<Omit<PastWorker, "id">>): void {
+  const name = workerName(key);
+  useWorkerHistoryStore.getState().update(key, name === null ? patch : { ...patch, name });
 }
 
 function refuse<T>(message: string): TeamResult<T> {
@@ -359,20 +388,68 @@ function infoOf(key: string, team: Extract<SessionTeam, { role: "worker" }>): Wo
   };
 }
 
+/** The worker's latest result as a lead reads it, or `null` when it has none. */
+function resultOf(session: AgentSession): string | null {
+  return latestResult(session.transcript)?.text ?? null;
+}
+
 /**
- * Keeps the time of the worker session's latest status change in its memo, until the session
- * ends or fails.
+ * Records in the past workers how the worker with `key` ended: failed, done when it ended after
+ * a finished turn, else ended with its lead or stopped.
+ *
+ * @param lastLive - Its last status while its program ran, or `null` when it never ran.
+ */
+function recordEnd(
+  key: string,
+  session: AgentSession,
+  status: "ended" | "failed",
+  lastLive: AgentSessionStatus | null,
+  now: () => number,
+): void {
+  const endedAt = new Date(now()).toISOString();
+  if (status === "failed") {
+    recordWorker(key, { end: "failed", endedAt });
+    return;
+  }
+  const end =
+    lastLive === "ready" ? "done" : endingWithLead.has(key) ? "ended_with_lead" : "stopped";
+  recordWorker(key, { end, endedAt, result: resultOf(session) });
+}
+
+/**
+ * Follows a worker session until it ends or fails: keeps the time of its latest status change in
+ * its memo, and keeps its past worker's name, latest result and how it ended.
  */
 function followWorker(key: string, session: AgentSession, now: () => number): void {
-  let status = session.getSnapshot().status;
-  if (status === "ended" || status === "failed") return;
+  const first = session.getSnapshot();
+  let status = first.status;
+  let title = first.title;
+  let lastLive: AgentSessionStatus | null = isLiveStatus(status) ? status : null;
+  if (status === "ended" || status === "failed") {
+    recordEnd(key, session, status, lastLive, now);
+    return;
+  }
   const unsubscribe = session.subscribe(() => {
-    const after = session.getSnapshot().status;
+    const snapshot = session.getSnapshot();
+    if (snapshot.title !== title) {
+      title = snapshot.title;
+      recordWorker(key, {});
+    }
+    const after = snapshot.status;
     if (after === status) return;
+    const before = status;
     status = after;
     const memo = workerMemos.get(key);
     if (memo) workerMemos.set(key, { ...memo, lastActivityAt: new Date(now()).toISOString() });
-    if (after === "ended" || after === "failed") unsubscribe();
+    if (after === "ready" && (before === "working" || before === "waiting")) {
+      recordWorker(key, { result: resultOf(session) });
+    }
+    if (after === "ended" || after === "failed") {
+      recordEnd(key, session, after, lastLive, now);
+      unsubscribe();
+      return;
+    }
+    lastLive = after;
   });
 }
 
@@ -732,13 +809,35 @@ export async function startWorker(
       },
       model: preferred,
     });
+    useWorkerHistoryStore.getState().add({
+      id: key,
+      projectId: project.id,
+      teamId: team.id,
+      teamName: team.name,
+      name,
+      program: profile.name,
+      model,
+      task: cutText(task, PAST_WORKER_TASK_LENGTH),
+      result: null,
+      startedAt: new Date(use.now()).toISOString(),
+      endedAt: null,
+      end: "running",
+      branch: made.branch,
+      worktree: made.worktree,
+      repos: [...made.repos],
+      bases: [...made.bases],
+      cleaned: null,
+    });
   } finally {
     stopWatching();
     pendingStarts.delete(pending);
   }
   rememberWorker(key, { name, model, lastActivityAt: new Date(use.now()).toISOString() });
   const session = agentSessionOf(key);
-  if (!session) return refuse(DID_NOT_START);
+  if (!session) {
+    recordWorker(key, { end: "failed", endedAt: new Date(use.now()).toISOString() });
+    return refuse(DID_NOT_START);
+  }
   followWorker(key, session, use.now);
   const left = Math.max(0, WORKER_START_BUDGET_MS - (use.now() - began));
   const outcome = await untilReady(session, use, left);
