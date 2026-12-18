@@ -6,6 +6,7 @@ import { cn } from "../../../shared/ui/cn";
 import { formatRelativeDate } from "../../../shared/utils/formatDate";
 import { formatTimeOfDay } from "../../../shared/utils/formatTime";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
+import { useEndedWorkers } from "../hooks/useEndedWorkers";
 import { copyBranchName, openFolderOf } from "../runtime/pastWorkerActions";
 import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
 import {
@@ -72,6 +73,91 @@ function whenText(worker: PastWorker): string {
 }
 
 /**
+ * Past workers listed with the line under them that says what this device keeps.
+ *
+ * @param workers - The entries, in the order shown.
+ * @param showTeam - Whether each entry names its team, for a list of more than one team.
+ */
+export function PastWorkerList({
+  workers,
+  showTeam,
+}: {
+  workers: readonly PastWorker[];
+  showTeam: boolean;
+}) {
+  return (
+    <>
+      <ul className="mt-1 space-y-2">
+        {workers.map((worker) => (
+          <PastWorkerItem key={worker.id} worker={worker} showTeam={showTeam} />
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-rim-text-muted">{PAST_FOOTNOTE}</p>
+    </>
+  );
+}
+
+/**
+ * Past workers under a fold that is closed by default and keeps the person's choice on this
+ * device; nothing when there are none.
+ *
+ * @param workers - The entries, in the order shown.
+ * @param foldKey - The key the fold's state is kept under, from {@link teamFoldKey}.
+ * @param label - The fold's words, before the count.
+ * @param heading - The heading level of the fold's button.
+ * @param showTeam - Whether each entry names its team.
+ * @param className - Classes of the fold's outer box.
+ */
+export function PastWorkersFold({
+  workers,
+  foldKey,
+  label,
+  heading,
+  showTeam,
+  className,
+}: {
+  workers: readonly PastWorker[];
+  foldKey: string;
+  label: string;
+  heading: "h3" | "h4";
+  showTeam: boolean;
+  className: string;
+}) {
+  const open = useTeamFoldStore((s) => s.pastOpen[foldKey] === true);
+  const togglePast = useTeamFoldStore((s) => s.togglePast);
+  const listId = useId();
+  if (workers.length === 0) return null;
+  const Heading = heading;
+
+  return (
+    <div className={className}>
+      <Heading className="text-sm font-semibold text-rim-text">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => togglePast(foldKey)}
+          className="flex items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+        >
+          {open ? (
+            <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
+          ) : (
+            <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
+          )}
+          {label}
+          <span className="text-xs font-normal text-rim-text-muted">· {workers.length}</span>
+        </button>
+      </Heading>
+      {open && (
+        <div id={listId}>
+          <PastWorkerList workers={workers} showTeam={showTeam} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A team's ended workers on this device, newest first, under a fold that is closed by default;
  * nothing until the team has one.
  *
@@ -86,63 +172,32 @@ export function PastWorkers({
   teamId: string;
   liveKeys: readonly string[];
 }) {
-  const all = useWorkerHistoryStore((s) => s.workers);
-  const foldKey = teamFoldKey(projectId, teamId);
-  const open = useTeamFoldStore((s) => s.pastOpen[foldKey] === true);
-  const togglePast = useTeamFoldStore((s) => s.togglePast);
-  const listId = useId();
+  const ended = useEndedWorkers(projectId);
   const workers = useMemo(() => {
     const live = new Set(liveKeys);
-    return all
-      .filter(
-        (worker) =>
-          worker.projectId === projectId &&
-          worker.teamId === teamId &&
-          worker.end !== "running" &&
-          !live.has(worker.id),
-      )
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  }, [all, projectId, teamId, liveKeys]);
-  if (workers.length === 0) return null;
-
+    return ended.filter((worker) => worker.teamId === teamId && !live.has(worker.id));
+  }, [ended, teamId, liveKeys]);
   return (
-    <div className="border-t border-rim-line px-3 py-2">
-      <h4 className="text-sm font-semibold text-rim-text">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => togglePast(foldKey)}
-          className="flex items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-        >
-          {open ? (
-            <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
-          ) : (
-            <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
-          )}
-          Past workers
-          <span className="text-xs font-normal text-rim-text-muted">· {workers.length}</span>
-        </button>
-      </h4>
-      {open && (
-        <div id={listId}>
-          <ul className="mt-1 space-y-2">
-            {workers.map((worker) => (
-              <PastWorkerItem key={worker.id} worker={worker} />
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-rim-text-muted">{PAST_FOOTNOTE}</p>
-        </div>
-      )}
-    </div>
+    <PastWorkersFold
+      workers={workers}
+      foldKey={teamFoldKey(projectId, teamId)}
+      label="Past workers"
+      heading="h4"
+      showTeam={false}
+      className="border-t border-rim-line px-3 py-2"
+    />
   );
 }
 
 /** The dialog a past worker has open, if any. */
 type OpenDialog = "changes" | "clean" | null;
 
-/** One past worker: a line that opens to its task, result, folder and what can be done with it. */
-function PastWorkerItem({ worker }: { worker: PastWorker }) {
+/**
+ * One past worker: a line that opens to its task, result, folder and what can be done with it.
+ *
+ * @param showTeam - Whether its line starts with its team's name.
+ */
+function PastWorkerItem({ worker, showTeam }: { worker: PastWorker; showTeam: boolean }) {
   const forget = useWorkerHistoryStore((s) => s.forget);
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<OpenDialog>(null);
@@ -150,6 +205,7 @@ function PastWorkerItem({ worker }: { worker: PastWorker }) {
   const name = showInvisibleCharacters(worker.name);
   const tag = tagOf(worker);
   const meta = [
+    showTeam ? showInvisibleCharacters(worker.teamName) : null,
     showInvisibleCharacters(worker.program),
     worker.model === null ? null : showInvisibleCharacters(worker.model),
     whenText(worker),

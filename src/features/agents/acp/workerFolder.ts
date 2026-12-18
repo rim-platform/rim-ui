@@ -67,10 +67,19 @@ export interface RepoChanges {
   added: number;
   /** Lines removed over all files; binary files count 0. */
   removed: number;
-  /** Whether the branch's tip is in the repository's current branch. */
+  /** Whether the branch's tip is in {@link RepoChanges.mergedInto}. */
   merged: boolean;
+  /**
+   * The branch the merge was checked against: the one the worker started from, or the current
+   * branch when that one is gone; `null` when the repository's current commit is on no branch.
+   */
+  mergedInto: string | null;
   /** Entries `git status` lists in the worker's folder; 0 when the folder is gone. */
   uncommitted: number;
+  /** Files and folders git ignores in the worker's folder; 0 when the folder is gone. */
+  ignored: number;
+  /** The first 20 of those, sorted, relative to the folder; a folder ends with `/`. */
+  ignoredPaths: string[];
 }
 
 /** What a clean-up may lose, each `false` unless the person agreed. */
@@ -79,6 +88,8 @@ export interface CleanWorkerOptions {
   keepBranch: boolean;
   /** Lose the folder's uncommitted changes. */
   discardUncommitted: boolean;
+  /** Lose the files git ignores in the folder, such as build output. */
+  discardIgnored: boolean;
   /** Lose the branch's commits that aren't merged. */
   discardUnmerged: boolean;
 }
@@ -120,8 +131,8 @@ export function workerChanges(
 
 /**
  * Asks the desktop app to delete an ended worker's folder and, unless kept, its branch. The app
- * checks first and changes nothing when uncommitted changes or commits not merged would be lost
- * without the person's agreement.
+ * checks first and changes nothing when uncommitted changes, files git ignores or commits not
+ * merged would be lost without the person's agreement.
  *
  * @param worktree - The worker's top folder, as `WorkerFolder.worktree` gave it.
  * @param bases - Where each repository started, as `WorkerFolder.bases` gave them.
@@ -138,6 +149,7 @@ export function cleanWorker(
     bases,
     keepBranch: options.keepBranch,
     discardUncommitted: options.discardUncommitted,
+    discardIgnored: options.discardIgnored,
     discardUnmerged: options.discardUnmerged,
   });
 }

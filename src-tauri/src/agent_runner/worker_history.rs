@@ -28,6 +28,8 @@ const MAX_FILES: usize = 500;
 const MAX_SUBJECT: usize = 200;
 /// Characters of a commit id shown.
 const SHORT_SHA: usize = 7;
+/// Most ignored paths listed for one repository.
+const MAX_IGNORED_PATHS: usize = 20;
 /// How long removing one worktree may take: it deletes every file in it, build output included.
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(600);
 const REMOVE_TOO_SLOW: &str = "Git took too long to remove the worker's folder. Try again.";
@@ -60,10 +62,18 @@ pub struct RepoChanges {
     pub added: u64,
     /// Lines removed over all changed files; binary files count 0.
     pub removed: u64,
-    /// Whether the branch's tip is in the repository's current branch.
+    /// Whether the branch's tip is in `merged_into`: the branch the worker started from when it
+    /// still exists, else the repository's current commit.
     pub merged: bool,
+    /// The branch the merge was checked against: the one the worker started from, or the current
+    /// branch when that one is gone; `None` when the repository's `HEAD` is detached.
+    pub merged_into: Option<String>,
     /// How many entries `git status` lists in the worktree folder; 0 when the folder is gone.
     pub uncommitted: u32,
+    /// How many files and folders git ignores in the worktree folder; 0 when the folder is gone.
+    pub ignored: u32,
+    /// The first 20 of those, sorted, as git gives them: relative paths, folders ending with `/`.
+    pub ignored_paths: Vec<String>,
 }
 
 /// One commit on a worker's branch.
@@ -243,14 +253,95 @@ async fn uncommitted(path: &Path) -> Result<Option<u32>, String> {
     Ok(Some(u32::try_from(count).unwrap_or(u32::MAX)))
 }
 
-/// Whether `branch_ref` is in `repository`'s `HEAD`.
-async fn is_merged(repository: &Path, branch_ref: &str) -> Result<bool, String> {
-    Ok(git_in(
+/// The files and folders git ignores in the worktree folder `path`, as `git status --porcelain
+/// --ignored=matching` gives them, a folder ending with `/`; `None` when the folder has no `.git`
+/// of its own or git cannot read it.
+async fn ignored(path: &Path) -> Result<Option<Vec<String>>, String> {
+    if std::fs::symlink_metadata(path.join(".git")).is_err() {
+        return Ok(None);
+    }
+    let status = git_in(
+        path,
+        &[
+            "status",
+            "--porcelain",
+            "--ignored=matching",
+            "--untracked-files=normal",
+        ],
+    )
+    .await?;
+    if !status.success {
+        return Ok(None);
+    }
+    Ok(Some(
+        status
+            .stdout
+            .lines()
+            .filter_map(|line| line.strip_prefix("!! "))
+            .map(str::to_owned)
+            .collect(),
+    ))
+}
+
+/// Whether `name` can be read as a branch name only, without revision syntax such as `~`, `^`,
+/// `:`, `@{` or `..` that would make git read another commit.
+fn plain_branch_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "HEAD"
+        && !name.starts_with('-')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && !name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+}
+
+/// Whether `branch_ref` is merged, and into which branch: the branch `base` records the worker
+/// starting from when `repository` still has it, else `repository`'s `HEAD`, named by its current
+/// branch, or `None` when it is detached.
+async fn is_merged(
+    repository: &Path,
+    branch_ref: &str,
+    base: &WorkerBase,
+) -> Result<(bool, Option<String>), String> {
+    if plain_branch_name(&base.branch) {
+        let target = format!("refs/heads/{}", base.branch);
+        let exists = git_in(
+            repository,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{target}^{{commit}}"),
+            ],
+        )
+        .await?
+        .success;
+        if exists {
+            let merged = git_in(
+                repository,
+                &["merge-base", "--is-ancestor", branch_ref, &target],
+            )
+            .await?
+            .success;
+            return Ok((merged, Some(base.branch.clone())));
+        }
+    }
+    let merged = git_in(
         repository,
         &["merge-base", "--is-ancestor", branch_ref, "HEAD"],
     )
     .await?
-    .success)
+    .success;
+    let current = git_in(repository, &["symbolic-ref", "--quiet", "--short", "HEAD"]).await?;
+    let name = current
+        .stdout
+        .lines()
+        .next()
+        .map(str::trim)
+        .filter(|name| current.success && !name.is_empty())
+        .map(str::to_owned);
+    Ok((merged, name))
 }
 
 /// Parses `git log --format=%H%x1f%s` output into commit lines.
@@ -300,11 +391,17 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
     let branch = format!("rim/{slug}");
     let branch_ref = format!("refs/heads/{branch}");
     let folder_exists = is_real_dir(&checked.path);
-    let uncommitted = if folder_exists {
-        uncommitted(&checked.path).await?.unwrap_or(0)
+    let (uncommitted, mut ignored_paths) = if folder_exists {
+        (
+            uncommitted(&checked.path).await?.unwrap_or(0),
+            ignored(&checked.path).await?.unwrap_or_default(),
+        )
     } else {
-        0
+        (0, Vec::new())
     };
+    let ignored = u32::try_from(ignored_paths.len()).unwrap_or(u32::MAX);
+    ignored_paths.sort();
+    ignored_paths.truncate(MAX_IGNORED_PATHS);
     let mut changes = RepoChanges {
         repo: base.repo.clone(),
         branch: branch.clone(),
@@ -319,7 +416,10 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
         added: 0,
         removed: 0,
         merged: false,
+        merged_into: None,
         uncommitted,
+        ignored,
+        ignored_paths,
     };
     if !changes.branch_exists {
         return Ok(changes);
@@ -377,15 +477,15 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
     files.truncate(MAX_FILES);
     changes.files = files;
 
-    changes.merged = is_merged(repository, &branch_ref).await?;
+    (changes.merged, changes.merged_into) = is_merged(repository, &branch_ref, base).await?;
     Ok(changes)
 }
 
 /// What changed in each repository of the worker whose top folder is `worktree`, since the
 /// starts recorded in `bases`: the commits on its `rim/<slug>` branch, the files changed with
-/// lines added and removed, whether the branch is merged into the repository's current branch,
-/// and how many uncommitted changes its folder has. Read from the repositories, so it works after
-/// the folder is gone.
+/// lines added and removed, whether the branch is merged into the branch it started from (or the
+/// repository's current branch when that one is gone), and how many uncommitted changes and files
+/// git ignores its folder has. Read from the repositories, so it works after the folder is gone.
 ///
 /// # Errors
 ///
@@ -482,22 +582,25 @@ struct Found {
 /// Deletes an ended worker's folder (its worktrees) and, unless `keep_branch`, its `rim/<slug>`
 /// branch in each repository of `bases`. Checks everything before changing anything: each
 /// existing folder must be a worktree of its repository; a folder with uncommitted changes needs
-/// `discard_uncommitted`, and a branch with commits not merged into the repository's current
-/// branch needs `keep_branch` or `discard_unmerged`. For a worker of several repositories, the
-/// top folder goes too when only unchanged copies of the project's top-level files are left in it.
+/// `discard_uncommitted`, a folder holding files git ignores (or whose ignored files git cannot
+/// list) needs `discard_ignored`, and a branch with commits not merged into the branch the worker
+/// started from (or the repository's current branch when that one is gone) needs `keep_branch` or
+/// `discard_unmerged`. For a worker of several repositories, the top folder goes too when only
+/// unchanged copies of the project's top-level files are left in it.
 ///
 /// # Errors
 ///
 /// "That isn't a worker folder RIM made." when `worktree`, a start or a folder fails the checks;
-/// a sentence naming the folder with uncommitted changes or the branch with commits not merged
-/// when the person has not agreed to lose them; "Git couldn't clean up:" with git's error line
-/// when a step fails, after which nothing further is done; or a sentence for the page when git is
-/// missing or too slow.
+/// a sentence naming the folder with uncommitted changes or files git ignores, or the branch with
+/// commits not merged, when the person has not agreed to lose them; "Git couldn't clean up:" with
+/// git's error line when a step fails, after which nothing further is done; or a sentence for the
+/// page when git is missing or too slow.
 pub async fn clean_worker(
     worktree: &Path,
     bases: &[WorkerBase],
     keep_branch: bool,
     discard_uncommitted: bool,
+    discard_ignored: bool,
     discard_unmerged: bool,
 ) -> Result<(), String> {
     let (worktree, slug) = checked_worker(worktree)?;
@@ -515,15 +618,27 @@ pub async fn clean_worker(
             if !is_registered_worktree(&one.repository, &one.path).await? {
                 return Err(NOT_A_WORKER.to_owned());
             }
-            let dirty = uncommitted(&one.path).await?.is_none_or(|count| count > 0);
-            if dirty && !discard_uncommitted {
-                let place = if one.base.repo.is_empty() {
+            let place = || {
+                if one.base.repo.is_empty() {
                     "The worker's folder".to_owned()
                 } else {
                     format!("Its {} folder", one.base.repo)
-                };
+                }
+            };
+            let dirty = uncommitted(&one.path).await?.is_none_or(|count| count > 0);
+            if dirty && !discard_uncommitted {
                 return Err(format!(
-                    "{place} has uncommitted changes. Agree to lose them to clean up."
+                    "{} has uncommitted changes. Agree to lose them to clean up.",
+                    place()
+                ));
+            }
+            let holds_ignored = ignored(&one.path)
+                .await?
+                .is_none_or(|paths| !paths.is_empty());
+            if holds_ignored && !discard_ignored {
+                return Err(format!(
+                    "{} has files git ignores, such as build output. Agree to lose them to clean up.",
+                    place()
                 ));
             }
         }
@@ -531,7 +646,7 @@ pub async fn clean_worker(
         if branch_exists
             && !keep_branch
             && !discard_unmerged
-            && !is_merged(&one.repository, &branch_ref).await?
+            && !is_merged(&one.repository, &branch_ref, one.base).await?.0
         {
             let range = format!("{}..{branch_ref}", one.base.sha);
             let count = git_in(&one.repository, &["rev-list", "--count", &range, "--"]).await?;
@@ -647,13 +762,114 @@ mod tests {
         );
         assert_eq!((one.added, one.removed), (2, 0));
         assert!(!one.merged);
+        assert_eq!(one.merged_into.as_deref(), Some("main"));
         assert_eq!(one.uncommitted, 1);
+        assert_eq!(one.ignored, 0);
+        assert!(one.ignored_paths.is_empty());
 
         run(&root, &["merge", "--no-edit", "rim/w"]);
         let changes = worker_changes(&worktree, &made.bases)
             .await
             .expect("changes");
         assert!(changes[0].merged);
+    }
+
+    /// Makes git ignore `patterns` in `root` and all its worktrees, without a commit.
+    fn ignore(root: &Path, patterns: &str) {
+        std::fs::write(root.join(".git/info/exclude"), patterns).expect("exclude");
+    }
+
+    #[tokio::test]
+    async fn lists_the_files_and_folders_git_ignores() {
+        let (_temp, root) = repo();
+        ignore(&root, "*.secret\nbuild/\n");
+        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        std::fs::write(worktree.join("work.secret"), "x").expect("file");
+        std::fs::create_dir_all(worktree.join("build")).expect("folder");
+        std::fs::write(worktree.join("build/out.o"), "x").expect("file");
+
+        let changes = worker_changes(&worktree, &made.bases)
+            .await
+            .expect("changes");
+        assert_eq!(changes[0].uncommitted, 0);
+        assert_eq!(changes[0].ignored, 2);
+        assert_eq!(changes[0].ignored_paths, ["build/", "work.secret"]);
+    }
+
+    #[tokio::test]
+    async fn refuses_ignored_files_unless_agreed_and_changes_nothing() {
+        let (_temp, root) = repo();
+        ignore(&root, "*.secret\n");
+        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        std::fs::write(worktree.join("work.secret"), "x").expect("file");
+
+        let error = clean_worker(&worktree, &made.bases, false, true, false, true)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "The worker's folder has files git ignores, such as build output. Agree to lose them to clean up."
+        );
+        assert!(worktree.join("work.secret").is_file());
+        assert!(has_rim_branch(&root, "w"));
+
+        clean_worker(&worktree, &made.bases, false, false, true, false)
+            .await
+            .expect("cleaned");
+        assert!(!worktree.exists());
+        assert!(!has_rim_branch(&root, "w"));
+    }
+
+    #[tokio::test]
+    async fn checks_the_merge_into_the_branch_the_worker_started_from() {
+        let (_temp, root) = repo();
+        run(&root, &["branch", "other"]);
+        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        commit(&worktree, "new.txt", "x", "Add new");
+        run(&root, &["merge", "--no-edit", "rim/w"]);
+        run(&root, &["checkout", "other"]);
+
+        let changes = worker_changes(&worktree, &made.bases)
+            .await
+            .expect("changes");
+        assert!(changes[0].merged);
+        assert_eq!(changes[0].merged_into.as_deref(), Some("main"));
+
+        run(&root, &["branch", "-D", "main"]);
+        let changes = worker_changes(&worktree, &made.bases)
+            .await
+            .expect("changes");
+        assert!(!changes[0].merged);
+        assert_eq!(changes[0].merged_into.as_deref(), Some("other"));
+        assert_eq!(
+            clean_worker(&worktree, &made.bases, false, false, false, false)
+                .await
+                .unwrap_err(),
+            "rim/w has commits that aren't merged. Agree to lose them, or keep the branch."
+        );
+        assert!(worktree.is_dir());
+
+        run(&root, &["checkout", "--detach", "HEAD"]);
+        let changes = worker_changes(&worktree, &made.bases)
+            .await
+            .expect("changes");
+        assert!(!changes[0].merged);
+        assert_eq!(changes[0].merged_into, None);
+    }
+
+    #[test]
+    fn reads_only_plain_branch_names() {
+        for name in ["main", "feature/x", "release-1.0"] {
+            assert!(plain_branch_name(name), "{name:?}");
+        }
+        for name in [
+            "", "HEAD", "main~1", "main^", "a..b", "x@{1}", "-x", "a:b", "a b",
+        ] {
+            assert!(!plain_branch_name(name), "{name:?}");
+        }
     }
 
     #[tokio::test]
@@ -704,7 +920,7 @@ mod tests {
         let made = make_worker_folder(&root, "w", None).await.expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("dirty.txt"), "x").expect("file");
-        let error = clean_worker(&worktree, &made.bases, false, false, true)
+        let error = clean_worker(&worktree, &made.bases, false, false, false, true)
             .await
             .unwrap_err();
         assert_eq!(
@@ -714,7 +930,7 @@ mod tests {
         assert!(worktree.join("dirty.txt").is_file());
         assert!(has_rim_branch(&root, "w"));
 
-        clean_worker(&worktree, &made.bases, false, true, true)
+        clean_worker(&worktree, &made.bases, false, true, true, true)
             .await
             .expect("cleaned");
         assert!(!worktree.exists());
@@ -727,7 +943,7 @@ mod tests {
         let made = make_worker_folder(&root, "w", None).await.expect("made");
         let worktree = PathBuf::from(&made.worktree);
         commit(&worktree, "new.txt", "x", "Add new");
-        let error = clean_worker(&worktree, &made.bases, false, false, false)
+        let error = clean_worker(&worktree, &made.bases, false, false, false, false)
             .await
             .unwrap_err();
         assert_eq!(
@@ -737,7 +953,7 @@ mod tests {
         assert!(worktree.is_dir());
         assert!(has_rim_branch(&root, "w"));
 
-        clean_worker(&worktree, &made.bases, true, false, false)
+        clean_worker(&worktree, &made.bases, true, false, false, false)
             .await
             .expect("cleaned");
         assert!(!worktree.exists());
@@ -758,7 +974,7 @@ mod tests {
         let worktree = PathBuf::from(&made.worktree);
         commit(&worktree, "new.txt", "x", "Add new");
         run(&root, &["merge", "--no-edit", "rim/w"]);
-        clean_worker(&worktree, &made.bases, false, false, false)
+        clean_worker(&worktree, &made.bases, false, false, false, false)
             .await
             .expect("cleaned");
         assert!(!worktree.exists());
@@ -774,7 +990,7 @@ mod tests {
         commit(&worktree.join("a"), "new.txt", "x", "Add new");
         std::fs::write(worktree.join("b/dirty.txt"), "x").expect("file");
 
-        let error = clean_worker(&worktree, &made.bases, false, false, true)
+        let error = clean_worker(&worktree, &made.bases, false, false, false, true)
             .await
             .unwrap_err();
         assert_eq!(
@@ -784,7 +1000,7 @@ mod tests {
         assert!(worktree.join("a").is_dir());
         assert!(has_rim_branch(&root.join("a"), "w"));
 
-        clean_worker(&worktree, &made.bases, false, true, true)
+        clean_worker(&worktree, &made.bases, false, true, true, true)
             .await
             .expect("cleaned");
         assert!(!worktree.exists());
@@ -800,7 +1016,7 @@ mod tests {
         let made = make_worker_folder(&root, "w", None).await.expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::create_dir_all(worktree.join("notes")).expect("folder");
-        clean_worker(&worktree, &made.bases, false, false, false)
+        clean_worker(&worktree, &made.bases, false, false, false, false)
             .await
             .expect("cleaned");
         assert!(worktree.join("notes").is_dir());
@@ -815,7 +1031,7 @@ mod tests {
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("CLAUDE.md"), "changed by the worker").expect("file");
         std::fs::write(worktree.join("notes.md"), "written by the worker").expect("file");
-        clean_worker(&worktree, &made.bases, false, false, false)
+        clean_worker(&worktree, &made.bases, false, false, false, false)
             .await
             .expect("cleaned");
         assert!(!worktree.join("a").exists());
@@ -838,7 +1054,7 @@ mod tests {
             &PathBuf::from(&made.worktree).join("../w"),
         ] {
             assert_eq!(
-                clean_worker(path, &made.bases, false, true, true)
+                clean_worker(path, &made.bases, false, true, true, true)
                     .await
                     .unwrap_err(),
                 NOT_A_WORKER,
@@ -858,7 +1074,7 @@ mod tests {
         let mut bases = made.bases.clone();
         bases[0].repository = root.join("sub").to_string_lossy().into_owned();
         assert_eq!(
-            clean_worker(&worktree, &bases, false, true, true)
+            clean_worker(&worktree, &bases, false, true, true, true)
                 .await
                 .unwrap_err(),
             NOT_A_WORKER
@@ -880,7 +1096,7 @@ mod tests {
         bases[0].sha = run(&other, &["rev-parse", "HEAD"]);
         let worktree = PathBuf::from(&made.worktree);
         assert_eq!(
-            clean_worker(&worktree, &bases, false, true, true)
+            clean_worker(&worktree, &bases, false, true, true, true)
                 .await
                 .unwrap_err(),
             NOT_A_WORKER
@@ -905,7 +1121,7 @@ mod tests {
             let mut bases = made.bases.clone();
             edit(&mut bases);
             assert_eq!(
-                clean_worker(&worktree, &bases, false, true, true)
+                clean_worker(&worktree, &bases, false, true, true, true)
                     .await
                     .unwrap_err(),
                 NOT_A_WORKER,
