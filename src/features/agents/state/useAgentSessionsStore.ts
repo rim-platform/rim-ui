@@ -41,6 +41,8 @@ export type SessionTeam =
       branch: string;
       /** The git worktree it works in, a full path. */
       worktree: string;
+      /** The repositories, by folder name, it has worktrees of; none when it has one worktree. */
+      repos?: string[];
       /** The lead's name, as its prompts are marked. */
       leadName: string;
     };

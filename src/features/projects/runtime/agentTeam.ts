@@ -60,6 +60,8 @@ export interface WorkerInfo {
   /** The worker's folder, a full path. */
   folder: string;
   branch: string;
+  /** The repositories, by folder name, it has worktrees of; empty when the project is one. */
+  repos: string[];
   /**
    * When it started, or its session last started or ended a turn, waited or ended, ISO 8601, or
    * `null` when unknown.
@@ -120,6 +122,8 @@ export interface WorkerStartConfirmation {
   name: string;
   /** The git branch the worker would work on. */
   branch: string;
+  /** The repositories the lead named, or `null` when it named none. */
+  repos: string[] | null;
 }
 
 /**
@@ -311,6 +315,7 @@ function infoOf(key: string, team: Extract<SessionTeam, { role: "worker" }>): Wo
     status: statusOf(session),
     folder: snapshot?.cwd ?? team.worktree,
     branch: team.branch,
+    repos: team.repos ?? [],
     lastActivityAt: memo?.lastActivityAt ?? null,
   };
 }
@@ -462,6 +467,11 @@ export interface WorkerStartInput {
   model?: string;
   name: string;
   task: string;
+  /**
+   * The repositories, by folder name, a worker gets a worktree of when the project's folder holds
+   * several; all of them when left out.
+   */
+  repos?: string[];
 }
 
 /** Whether a start of `profileId` with `model` is within `team`'s allowance for `lead` now. */
@@ -590,6 +600,7 @@ export async function startWorker(
       task,
       name,
       branch: `rim/${slug}`,
+      repos: input.repos ?? null,
     });
     if (decision === "expired") return refuse(NO_ANSWER);
     if (decision === "discarded") return refuse(SAID_NO);
@@ -598,7 +609,7 @@ export async function startWorker(
   }
   let made;
   try {
-    made = await use.makeWorkerFolder(folder, slug);
+    made = await use.makeWorkerFolder(folder, slug, input.repos);
   } catch (error) {
     return refuse(error instanceof Error ? error.message : String(error));
   }
@@ -610,6 +621,7 @@ export async function startWorker(
       teamId: team.id,
       branch: made.branch,
       worktree: made.worktree,
+      ...(made.repos.length > 0 ? { repos: made.repos } : {}),
       leadName: lead.name,
     },
     model: preferred,

@@ -155,6 +155,17 @@ describe("team sessions' pages", () => {
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "lead" });
   });
 
+  it("shows the repositories a worker has worktrees of after its branch", async () => {
+    const key = startAgentSession(PROFILE, WORKER.worktree, "relay", "Fix build", {
+      team: { ...WORKER, repos: ["rim-ui", "rim-server"] },
+    });
+    await ready(key);
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+    render(<Shell />);
+    const repos = screen.getByText("rim-ui, rim-server");
+    expect(repos.parentElement).toHaveTextContent("in rim-ui, rim-server");
+  });
+
   it("says a lead leads its team in its header", () => {
     useShellStore.getState().setMainSurface({ kind: "agent-session", key: "lead" });
     render(<Shell />);

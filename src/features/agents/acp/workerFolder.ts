@@ -4,11 +4,19 @@
 
 import { callDesktop } from "./desktopIpc";
 
-/** A worker's folder the desktop app made: its session's folder, the worktree and the branch. */
+/**
+ * A worker's folder the desktop app made: its session's folder, the worktree (or the folder
+ * holding the worktrees) and the branch.
+ */
 export interface WorkerFolder {
   folder: string;
   worktree: string;
   branch: string;
+  /**
+   * The repository folder names given worktrees; empty when the project's folder is one
+   * repository.
+   */
+  repos: string[];
 }
 
 /**
@@ -16,10 +24,20 @@ export interface WorkerFolder {
  *
  * @param projectFolder - The project's folder, a full path.
  * @param slug - The worker's folder and branch name: lowercase letters, digits and hyphens.
+ * @param repos - When the folder holds several repositories: the ones, by folder name, to make
+ *   worktrees of; all of them when left out. Refused for a folder that is one repository.
  * @returns The folder made. Rejects with the app's sentence when it can't.
  */
-export function makeWorkerFolder(projectFolder: string, slug: string): Promise<WorkerFolder> {
-  return callDesktop<WorkerFolder>("agent_runner_make_worker_folder", { projectFolder, slug });
+export function makeWorkerFolder(
+  projectFolder: string,
+  slug: string,
+  repos?: readonly string[],
+): Promise<WorkerFolder> {
+  return callDesktop<WorkerFolder>("agent_runner_make_worker_folder", {
+    projectFolder,
+    slug,
+    repos: repos ?? null,
+  });
 }
 
 const SUFFIX_LENGTH = 6;

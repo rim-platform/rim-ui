@@ -157,6 +157,7 @@ const FOLDER: WorkerFolder = {
   folder: "/home/a/relay-workers/fix-build-abc123",
   worktree: "/home/a/relay-workers/fix-build-abc123",
   branch: "rim/fix-build-abc123",
+  repos: [],
 };
 
 function workerTeam(lead: ConnectedAgent = LEAD, branch = FOLDER.branch): SessionTeam {
@@ -269,7 +270,9 @@ function setTeam(patch: Partial<AgentTeam> & { on?: boolean } = {}, local = {}) 
  */
 function fakes(decision: WorkerStartDecision = "refused", key = "w-new") {
   const session = new FakeSession("starting");
-  const made = vi.fn((_folder: string, _slug: string) => Promise.resolve(FOLDER));
+  const made = vi.fn((_folder: string, _slug: string, _repos?: readonly string[]) =>
+    Promise.resolve(FOLDER),
+  );
   const start = vi.fn(
     (
       started: AgentProgramProfile,
@@ -528,6 +531,7 @@ describe("agent teams", () => {
       expect(use.made).toHaveBeenCalledWith(
         "/home/a/relay",
         expect.stringMatching(/^frontend-fix-build-[a-z0-9]{6}$/u),
+        undefined,
       );
       expect(use.start).toHaveBeenCalledWith(CLAUDE, FOLDER.folder, "relay", "Fix build", {
         team: workerTeam(),
@@ -549,9 +553,30 @@ describe("agent teams", () => {
           status: "working",
           folder: FOLDER.folder,
           branch: FOLDER.branch,
+          repos: [],
           lastActivityAt: expect.any(String),
         },
       });
+    });
+
+    it("passes the lead's repos on, and keeps the folder's repos in the worker's info", async () => {
+      const use = fakes();
+      use.made.mockResolvedValue({ ...FOLDER, repos: ["rim-ui", "rim-server"] });
+      const result = await startedWorker({ ...TASK, repos: ["rim-ui", "rim-server"] }, use);
+      expect(use.made).toHaveBeenCalledWith(expect.any(String), expect.any(String), [
+        "rim-ui",
+        "rim-server",
+      ]);
+      expect(result).toMatchObject({ ok: true, value: { repos: ["rim-ui", "rim-server"] } });
+      expect(use.start.mock.calls[0][4]).toMatchObject({
+        team: { role: "worker", repos: ["rim-ui", "rim-server"] },
+      });
+    });
+
+    it("passes no repos when the lead named none", async () => {
+      const use = fakes();
+      await startedWorker(TASK, use);
+      expect(use.made.mock.calls[0][2]).toBeUndefined();
     });
 
     it("takes the allowance's first model when none is given, else the program's default", async () => {
@@ -622,6 +647,7 @@ describe("agent teams", () => {
           task: "Make the build pass.",
           name: "Fix build",
           branch: expect.stringMatching(/^rim\/frontend-fix-build-[a-z0-9]+$/),
+          repos: null,
         });
         expect(result).toEqual(
           refused(
@@ -629,6 +655,12 @@ describe("agent teams", () => {
           ),
         );
         expect(use.made).not.toHaveBeenCalled();
+      });
+
+      it("tells the person the repositories the lead named", async () => {
+        const use = fakes();
+        await startWorker(LEAD, { ...TASK, program: GEMINI.id, repos: ["rim-ui"] }, use.deps);
+        expect(use.confirm).toHaveBeenCalledWith(expect.objectContaining({ repos: ["rim-ui"] }));
       });
 
       it("asks for a model the allowance does not list", async () => {
@@ -831,6 +863,7 @@ describe("agent teams", () => {
         status: "working",
         folder: FOLDER.folder,
         branch: FOLDER.branch,
+        repos: [],
         lastActivityAt: "2026-12-10T08:00:00.000Z",
       });
       expect(result.ok && result.value[0]).toMatchObject({
@@ -1345,6 +1378,7 @@ describe("agent teams", () => {
       expect(use.made).toHaveBeenCalledWith(
         "/home/a/relay",
         expect.stringMatching(/^devops-rotate-keys-[a-z0-9]{6}$/u),
+        undefined,
       );
     });
   });

@@ -214,8 +214,13 @@ desktop app only.
 **Turn them on** in the project's settings under **Agent teams**, with **Let leads start and
 direct workers in this project**. They are off in every project at first, and need the project's
 folder: each worker works in a git worktree of it, on a branch of its own, in a folder RIM makes
-next to the project's folder. Workers run as you, with their own tools and permission settings;
-RIM doesn't sandbox them and never deletes their folders or branches.
+next to the project's folder. A project's folder that isn't a repository but holds repositories
+one level down, such as a folder with a server and a client repository, works too: a worker gets a
+folder laid out like it, with a worktree of each repository its lead names (all of them when it
+names none) and a copy of the plain files at the folder's top, such as instructions for agents.
+A worker starts from each repository's last commit, so what isn't committed isn't in its folder.
+Workers run as you, with their own tools and permission settings; RIM doesn't sandbox them and
+never deletes their folders or branches.
 
 A project has up to 10 teams, each with a name of 1 to 40 characters that no other team of the
 project has, in any case. Add one with **New team's name** and **Add team**. Each team's card

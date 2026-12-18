@@ -81,6 +81,20 @@ describe("defaultLeadTeam", () => {
     });
 
     it.each([
+      ["a text", "rim-ui"],
+      ["an empty list", []],
+      ["more than 20 names", Array.from({ length: 21 }, (_, n) => `r${n}`)],
+      ["a name that is not text", ["rim-ui", 2]],
+      ["a blank name", ["  "]],
+      ["a name over 100 characters", ["r".repeat(101)]],
+    ])("refuses repos that are %s", async (_what, repos) => {
+      expect(
+        await team.startWorker(LEAD, { program: "codex", name: "fix", task: "Fix it.", repos }),
+      ).toEqual(invalid("repos must be a list of 1 to 20 repository folder names."));
+      expect(fakes.startWorker).not.toHaveBeenCalled();
+    });
+
+    it.each([
       ["no workerId", {}],
       ["a workerId that is not text", { workerId: 7 }],
       ["a negative after", { workerId: "w-1", after: -1 }],
@@ -139,6 +153,26 @@ describe("defaultLeadTeam", () => {
         [LEAD, { program: "codex", name: "fix", task: "Fix it." }],
         [LEAD, { program: "codex", name: "fix", task: "Fix it." }],
         [LEAD, { program: "codex", name: "fix", task: "Fix it.", model: "gpt-5" }],
+      ]);
+    });
+
+    it("hands on the repos trimmed, and none when they are left out or null", async () => {
+      fakes.startWorker.mockResolvedValue({ ok: true, value: WORKER });
+      await team.startWorker(LEAD, {
+        program: "codex",
+        name: "fix",
+        task: "Fix it.",
+        repos: [" rim-ui ", "rim-server"],
+      });
+      await team.startWorker(LEAD, {
+        program: "codex",
+        name: "fix",
+        task: "Fix it.",
+        repos: null,
+      });
+      expect(fakes.startWorker.mock.calls).toEqual([
+        [LEAD, { program: "codex", name: "fix", task: "Fix it.", repos: ["rim-ui", "rim-server"] }],
+        [LEAD, { program: "codex", name: "fix", task: "Fix it." }],
       ]);
     });
 

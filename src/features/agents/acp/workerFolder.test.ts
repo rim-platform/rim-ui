@@ -46,12 +46,24 @@ describe("makeWorkerFolder", () => {
       folder: "/w/repo.rim-workers/a",
       worktree: "/w/repo.rim-workers/a",
       branch: "rim/a",
+      repos: [],
     };
     tauri.invoke.mockResolvedValue(made);
     await expect(makeWorkerFolder("/w/repo", "a")).resolves.toEqual(made);
     expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_make_worker_folder", {
       projectFolder: "/w/repo",
       slug: "a",
+      repos: null,
+    });
+  });
+
+  it("sends the repositories when some are named", async () => {
+    tauri.invoke.mockResolvedValue({});
+    await makeWorkerFolder("/w", "a", ["rim-ui"]);
+    expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_make_worker_folder", {
+      projectFolder: "/w",
+      slug: "a",
+      repos: ["rim-ui"],
     });
   });
 
