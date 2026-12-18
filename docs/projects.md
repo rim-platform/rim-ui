@@ -218,6 +218,7 @@ next to the project's folder. A project's folder that isn't a repository but hol
 one level down, such as a folder with a server and a client repository, works too: a worker gets a
 folder laid out like it, with a worktree of each repository its lead names (all of them when it
 names none) and a copy of the plain files at the folder's top, such as instructions for agents.
+A worker gets at most 20 repositories, so in a folder holding more the lead must name them.
 A worker starts from each repository's last commit, so what isn't committed isn't in its folder.
 Workers run as you, with their own tools and permission settings; RIM doesn't sandbox them and
 deletes their folders and branches only when you clean a worker up.
@@ -262,17 +263,22 @@ lead only sees that the worker is waiting for you. You can send a worker a promp
 stop it, at any time.
 
 **Past workers** under each team on the project's page lists the team's workers that ended, newest
-first, folded until you open it. This device keeps them sealed with your recent sessions, the last
-50 per project: each worker's name, program and model, when it ran and how it ended, the lead's
-task, its last result as the worker wrote it, its branch and its folder; never its transcript.
-**Show changes** reads git when you open it: the commits on the worker's branch since it started,
-the files changed with lines added and removed, whether the branch is merged into the repository's
-current branch, and whether the folder has uncommitted changes; not the diff's lines, which stay
-in your editor or git tool. **Open folder** opens the worker's folder in your file manager.
-**Clean up…** removes the worker's folder and its branch after you confirm. When the folder has
-uncommitted changes, or the branch has commits that aren't merged, it says so and waits until you
-tick that you agree to lose them; **Keep the branch, remove only the folder** keeps the branch and
-its commits. **Forget** removes the entry from the list, not its folder or branch.
+first, folded until you open it. The past workers of a team you removed stay listed under **Past
+workers of removed teams**, and while teams are off the project's page lists all of them under
+**Past workers**, each with its team's name, as their folders and branches stay. This device keeps
+them sealed with your recent sessions, the last 50 per project: each worker's name, program and
+model, when it ran and how it ended, the lead's task, its last result as the worker wrote it, its
+branch and its folder; never its transcript. **Show changes** reads git when you open it: the
+commits on the worker's branch since it started, the files changed with lines added and removed,
+whether the branch is merged into the branch the worker started from (or into the repository's
+current branch when that one is gone), whether the folder has uncommitted changes, and how many
+files and folders in it git ignores; not the diff's lines, which stay in your editor or git tool.
+**Open folder** opens the worker's folder in your file manager. **Clean up…** removes the worker's
+folder and its branch after you confirm. When the folder has uncommitted changes or files git
+ignores, such as build output or local data, or the branch has commits that aren't merged, it says
+so, naming the first ignored files, and waits until you tick that you agree to lose them; **Keep
+the branch, remove only the folder** keeps the branch and its commits. **Forget** removes the entry
+from the list, not its folder or branch.
 
 **On the project's page**, **Agent teams** lists each team with its lead and workers: what each
 is doing, its program, model and branch, and **Answer** when one waits for you. Each team folds to

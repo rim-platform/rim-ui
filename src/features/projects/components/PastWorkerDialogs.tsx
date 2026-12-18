@@ -19,6 +19,19 @@ function counted(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/** "{n} files and folders", or "1 file or folder", for files git ignores. */
+function ignoredFiles(count: number): string {
+  return count === 1 ? "1 file or folder" : `${count} files and folders`;
+}
+
+/** Most ignored paths the clean-up dialog names. */
+const IGNORED_SHOWN = 5;
+
+/** The branch a merge was checked against, in words: its name, or the commit checked out. */
+function mergeTarget(mergedInto: string | null): string {
+  return mergedInto === null ? "the commit checked out" : showInvisibleCharacters(mergedInto);
+}
+
 /** Reads a past worker's changes from git once, while the component using it is shown. */
 function useWorkerChanges(worker: PastWorker): ChangesLoad {
   const [load, setLoad] = useState<ChangesLoad>({ kind: "loading" });
@@ -42,7 +55,7 @@ function useWorkerChanges(worker: PastWorker): ChangesLoad {
 
 /**
  * What a past worker changed, read from git when it opens: for each repository its commits,
- * changed files, whether it is merged and what is left uncommitted.
+ * changed files, whether it is merged, what is left uncommitted and what git ignores.
  */
 export function WorkerChangesDialog({
   worker,
@@ -95,19 +108,25 @@ export function WorkerChangesDialog({
   );
 }
 
-/** One repository's changes: since when, commits, files, and whether it is merged and clean. */
+/**
+ * One repository's changes: since when, commits, files, whether it is merged and clean, and what
+ * git ignores.
+ */
 function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean }) {
   const baseBranch = showInvisibleCharacters(repo.baseBranch);
   const state = [
     repo.branchExists
-      ? `${repo.merged ? "Merged" : "Not merged"} into ${baseBranch}.`
+      ? `${repo.merged ? "Merged" : "Not merged"} into ${mergeTarget(repo.mergedInto)}.`
       : "The branch was deleted.",
     !repo.folderExists
       ? "The folder was removed."
       : repo.uncommitted === 0
         ? "No uncommitted changes."
         : `${counted(repo.uncommitted, "uncommitted change")}.`,
-  ].join(" ");
+    repo.folderExists && repo.ignored > 0 ? `${ignoredFiles(repo.ignored)} git ignores.` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
   return (
     <section className="space-y-3">
       {named && (
@@ -170,8 +189,8 @@ function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean })
 
 /**
  * Confirms removing a past worker's folder and, unless kept, its branch. It reads git first, and
- * asks the person to agree to lose uncommitted changes or commits that aren't merged before it
- * lets them go on.
+ * asks the person to agree to lose uncommitted changes, files git ignores or commits that aren't
+ * merged before it lets them go on.
  */
 export function CleanUpWorkerDialog({
   worker,
@@ -184,6 +203,7 @@ export function CleanUpWorkerDialog({
   const load = useWorkerChanges(worker);
   const [keepBranch, setKeepBranch] = useState(false);
   const [discardUncommitted, setDiscardUncommitted] = useState(false);
+  const [discardIgnored, setDiscardIgnored] = useState(false);
   const [discardUnmerged, setDiscardUnmerged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,19 +211,35 @@ export function CleanUpWorkerDialog({
   const branch = showInvisibleCharacters(worker.branch);
   const repos = load.kind === "loaded" ? load.repos : [];
   const uncommitted = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
-  const unmerged = repos
-    .filter((repo) => repo.branchExists && !repo.merged && repo.commits.length > 0)
-    .reduce((sum, repo) => sum + repo.commits.length, 0);
+  const ignored = repos.reduce((sum, repo) => sum + repo.ignored, 0);
+  const ignoredPaths = repos
+    .flatMap((repo) =>
+      repo.ignoredPaths.map((path) => (repo.repo === "" ? path : `${repo.repo}/${path}`)),
+    )
+    .slice(0, IGNORED_SHOWN);
+  const unmergedRepos = repos.filter(
+    (repo) => repo.branchExists && !repo.merged && repo.commits.length > 0,
+  );
+  const unmerged = unmergedRepos.reduce((sum, repo) => sum + repo.commits.length, 0);
+  const unmergedInto = [...new Set(unmergedRepos.map((repo) => mergeTarget(repo.mergedInto)))].join(
+    " or ",
+  );
   const ready =
     load.kind === "loaded" &&
     !busy &&
     (uncommitted === 0 || discardUncommitted) &&
+    (ignored === 0 || discardIgnored) &&
     (unmerged === 0 || keepBranch || discardUnmerged);
 
   const clean = () => {
     setBusy(true);
     setError(null);
-    cleanWorker(worker.worktree, worker.bases, { keepBranch, discardUncommitted, discardUnmerged })
+    cleanWorker(worker.worktree, worker.bases, {
+      keepBranch,
+      discardUncommitted,
+      discardIgnored,
+      discardUnmerged,
+    })
       .then(() => {
         update(worker.id, { cleaned: keepBranch ? "folder" : "all" });
         onClose();
@@ -258,9 +294,14 @@ export function CleanUpWorkerDialog({
             {`The folder has uncommitted changes in ${counted(uncommitted, "file")}. They are lost if you remove it.`}
           </p>
         )}
+        {ignored > 0 && (
+          <p className="text-rim-warm">
+            {`The folder has ${ignoredFiles(ignored)} git ignores, which are removed with it: ${ignoredPaths.map((path) => showInvisibleCharacters(path)).join(", ")}${ignored > ignoredPaths.length ? ", and more" : ""}.`}
+          </p>
+        )}
         {unmerged > 0 && (
           <p className="text-rim-warm">
-            {`${branch} has ${counted(unmerged, "commit")} that aren't merged.`}
+            {`${branch} has ${counted(unmerged, "commit")} that aren't merged into ${unmergedInto}.`}
           </p>
         )}
         {load.kind === "loaded" && (
@@ -268,6 +309,11 @@ export function CleanUpWorkerDialog({
             {uncommitted > 0 && (
               <Check checked={discardUncommitted} onChange={setDiscardUncommitted}>
                 Remove the uncommitted changes too
+              </Check>
+            )}
+            {ignored > 0 && (
+              <Check checked={discardIgnored} onChange={setDiscardIgnored}>
+                Remove the ignored files too
               </Check>
             )}
             {unmerged > 0 && !keepBranch && (

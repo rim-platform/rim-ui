@@ -1065,7 +1065,8 @@ pub async fn agent_runner_make_worker_folder<R: Runtime>(
 
 /// What changed in each repository of an ended worker whose top folder is `worktree`, since the
 /// starts recorded in `bases`: commits on its `rim/` branch, files changed with lines added and
-/// removed, whether the branch is merged and how many uncommitted changes its folder has.
+/// removed, whether the branch is merged and into which branch, and how many uncommitted changes
+/// and files git ignores its folder has.
 ///
 /// # Errors
 ///
@@ -1083,14 +1084,15 @@ pub async fn agent_runner_worker_changes<R: Runtime>(
 
 /// Deletes an ended worker's folder and, unless `keep_branch`, its `rim/` branch in each
 /// repository of `bases`, after checking that nothing is lost the person has not agreed to lose:
-/// uncommitted changes need `discard_uncommitted`, commits not merged need `keep_branch` or
-/// `discard_unmerged`.
+/// uncommitted changes need `discard_uncommitted`, files git ignores need `discard_ignored`,
+/// commits not merged need `keep_branch` or `discard_unmerged`.
 ///
 /// # Errors
 ///
 /// A sentence for the page when the call does not come from the main window, `worktree` or a
-/// start is not a worker's RIM made, the folder has uncommitted changes or the branch commits not
-/// merged that the person has not agreed to lose, git is missing or too slow, or a git step fails.
+/// start is not a worker's RIM made, the folder has uncommitted changes or files git ignores, or
+/// the branch commits not merged, that the person has not agreed to lose, git is missing or too
+/// slow, or a git step fails.
 #[tauri::command]
 pub async fn agent_runner_clean_worker<R: Runtime>(
     webview: Webview<R>,
@@ -1098,6 +1100,7 @@ pub async fn agent_runner_clean_worker<R: Runtime>(
     bases: Vec<WorkerBase>,
     keep_branch: bool,
     discard_uncommitted: bool,
+    discard_ignored: bool,
     discard_unmerged: bool,
 ) -> Result<(), String> {
     from_main_window(&webview)?;
@@ -1106,6 +1109,7 @@ pub async fn agent_runner_clean_worker<R: Runtime>(
         &bases,
         keep_branch,
         discard_uncommitted,
+        discard_ignored,
         discard_unmerged,
     )
     .await

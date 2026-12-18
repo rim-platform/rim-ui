@@ -119,9 +119,7 @@ function ProjectOverview({ project }: { project: Project }) {
           </header>
           <div className="grid grid-cols-1 gap-x-12 gap-y-8 @min-[960px]:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0 space-y-8">
-              {agentParts && project.local.teams.on && (
-                <ProjectTeams project={project} channelTitle={places.titleOf} />
-              )}
+              {agentParts && <ProjectTeams project={project} channelTitle={places.titleOf} />}
               {agentParts && <BriefCard project={project} />}
               <NewInChannels project={project} news={news} places={places} />
               {agentParts && <HandoffNoteView project={project} />}

@@ -208,7 +208,10 @@ function changes(extra: Partial<RepoChanges> = {}): RepoChanges {
     added: 0,
     removed: 0,
     merged: true,
+    mergedInto: "main",
     uncommitted: 0,
+    ignored: 0,
+    ignoredPaths: [],
     ...extra,
   };
 }
@@ -248,13 +251,14 @@ describe("the project's agent teams", () => {
     vi.clearAllMocks();
   });
 
-  it("shows nothing with teams off, or on the web", () => {
-    const { unmount } = show(project(false));
-    expect(screen.queryByRole("heading", { name: "Agent teams" })).toBeNull();
+  it("shows nothing with teams off and no past workers, or on the web", () => {
+    const { container, unmount } = show(project(false));
+    expect(container).toBeEmptyDOMElement();
     unmount();
     platform.current = "web";
-    show();
-    expect(screen.queryByRole("heading", { name: "Agent teams" })).toBeNull();
+    useWorkerHistoryStore.setState({ workers: [pastWorker("w1")] });
+    const web = show();
+    expect(web.container).toBeEmptyDOMElement();
   });
 
   it("asks for a team when there is none, and opens the settings", async () => {
@@ -586,17 +590,23 @@ describe("the project's agent teams", () => {
     it("names each repository and says when the folder and branch are gone", async () => {
       const user = userEvent.setup();
       git.workerChanges.mockResolvedValue([
-        changes({ repo: "rim-ui", merged: true }),
-        changes({ repo: "rim-server", folderExists: false, branchExists: false }),
+        changes({ repo: "rim-ui", merged: true, ignored: 3 }),
+        changes({ repo: "rim-server", merged: false, mergedInto: null }),
+        changes({ repo: "rim-cli", folderExists: false, branchExists: false }),
       ]);
-      await showPast(user, pastWorker("w1", { repos: ["rim-ui", "rim-server"] }));
+      await showPast(user, pastWorker("w1", { repos: ["rim-ui", "rim-server", "rim-cli"] }));
       await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
       await user.click(screen.getByRole("button", { name: "Show changes" }));
       const dialog = screen.getByRole("dialog");
       expect(await within(dialog).findByRole("heading", { name: "rim-ui" })).toBeInTheDocument();
       expect(within(dialog).getByRole("heading", { name: "rim-server" })).toBeInTheDocument();
       expect(
-        within(dialog).getByText("Merged into main. No uncommitted changes."),
+        within(dialog).getByText(
+          "Merged into main. No uncommitted changes. 3 files and folders git ignores.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByText("Not merged into the commit checked out. No uncommitted changes."),
       ).toBeInTheDocument();
       expect(
         within(dialog).getByText("The branch was deleted. The folder was removed."),
@@ -643,7 +653,7 @@ describe("the project's agent teams", () => {
         ),
       ).toBeInTheDocument();
       expect(
-        within(dialog).getByText("rim/frontend-w1 has 3 commits that aren't merged."),
+        within(dialog).getByText("rim/frontend-w1 has 3 commits that aren't merged into main."),
       ).toBeInTheDocument();
       expect(go).toBeDisabled();
       await user.click(
@@ -656,6 +666,7 @@ describe("the project's agent teams", () => {
       expect(git.cleanWorker).toHaveBeenCalledWith(entry.worktree, entry.bases, {
         keepBranch: false,
         discardUncommitted: true,
+        discardIgnored: false,
         discardUnmerged: true,
       });
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -666,7 +677,7 @@ describe("the project's agent teams", () => {
     it("keeps the branch when asked, without the unmerged box", async () => {
       const user = userEvent.setup();
       git.workerChanges.mockResolvedValue([
-        changes({ merged: false, commits: [{ sha: "a81e0d2", subject: "One" }] }),
+        changes({ merged: false, mergedInto: null, commits: [{ sha: "a81e0d2", subject: "One" }] }),
       ]);
       git.cleanWorker.mockResolvedValue(undefined);
       const entry = pastWorker("w1");
@@ -675,7 +686,9 @@ describe("the project's agent teams", () => {
       await user.click(screen.getByRole("button", { name: "Clean up…" }));
       const dialog = screen.getByRole("alertdialog");
       const go = within(dialog).getByRole("button", { name: "Clean up" });
-      await within(dialog).findByText("rim/frontend-w1 has 1 commit that aren't merged.");
+      await within(dialog).findByText(
+        "rim/frontend-w1 has 1 commit that aren't merged into the commit checked out.",
+      );
       expect(go).toBeDisabled();
       await user.click(
         within(dialog).getByRole("checkbox", { name: "Keep the branch, remove only the folder" }),
@@ -686,11 +699,111 @@ describe("the project's agent teams", () => {
       expect(git.cleanWorker).toHaveBeenCalledWith(entry.worktree, entry.bases, {
         keepBranch: true,
         discardUncommitted: false,
+        discardIgnored: false,
         discardUnmerged: false,
       });
       await waitFor(() =>
         expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBe("folder"),
       );
+    });
+
+    it("asks before removing the files git ignores, naming the first ones as plain text", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([
+        changes({
+          repo: "rim-ui",
+          ignored: 7,
+          ignoredPaths: ["dist/", "node_modules/", "work.secret\u202e"],
+        }),
+        changes({ repo: "rim-server", ignored: 4, ignoredPaths: ["a", "b", "c", "target/"] }),
+      ]);
+      git.cleanWorker.mockResolvedValue(undefined);
+      const entry = pastWorker("w1", { repos: ["rim-ui", "rim-server"] });
+      await showPast(user, entry);
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog");
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      const warning = await within(dialog).findByText(/files and folders git ignores/);
+      expect(warning.textContent).toMatch(
+        /^The folder has 11 files and folders git ignores, which are removed with it: rim-ui\/dist\/, rim-ui\/node_modules\/, rim-ui\/work\.secret.*, rim-server\/a, rim-server\/b, and more\.$/,
+      );
+      expect(warning.textContent).not.toContain("\u202e");
+      expect(go).toBeDisabled();
+      await user.click(
+        within(dialog).getByRole("checkbox", { name: "Remove the ignored files too" }),
+      );
+      expect(go).toBeEnabled();
+      await user.click(go);
+      expect(git.cleanWorker).toHaveBeenCalledWith(entry.worktree, entry.bases, {
+        keepBranch: false,
+        discardUncommitted: false,
+        discardIgnored: true,
+        discardUnmerged: false,
+      });
+    });
+
+    it("lists a removed team's past workers under a fold of their own, with the team's name", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({
+        workers: [
+          pastWorker("w1"),
+          pastWorker("gone", { teamId: "t-security", teamName: "Security" }),
+        ],
+      });
+      show();
+      expect(
+        within(team("Frontend")).getByRole("button", { name: /^Past workers/ }),
+      ).toHaveTextContent("Past workers· 1");
+      const fold = screen.getByRole("button", { name: /^Past workers of removed teams/ });
+      expect(fold).toHaveTextContent("Past workers of removed teams· 1");
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      await user.click(fold);
+      expect(useTeamFoldStore.getState().pastOpen).toEqual({
+        [teamFoldKey("relay", "removed")]: true,
+      });
+      const item = screen.getByRole("listitem", { name: "Worker gone" });
+      expect(within(item).getByText(/^Security · Codex · gpt-5\.5 · /)).toBeInTheDocument();
+    });
+
+    it("shows no removed teams' fold while every entry's team is there", () => {
+      useWorkerHistoryStore.setState({ workers: [pastWorker("w1")] });
+      show();
+      expect(screen.queryByRole("button", { name: /^Past workers of removed teams/ })).toBeNull();
+    });
+
+    it("lists every past worker with its team's name while teams are off", () => {
+      useWorkerHistoryStore.setState({
+        workers: [
+          pastWorker("w1", { startedAt: "2026-12-10T09:00:00.000Z" }),
+          pastWorker("ops", { teamId: "t-ops", teamName: "DevOps" }),
+          pastWorker("gone", { teamId: "t-security", teamName: "Security" }),
+        ],
+      });
+      show(project(false));
+      expect(screen.queryByRole("heading", { name: "Agent teams" })).toBeNull();
+      expect(screen.getByRole("heading", { level: 2, name: "Past workers" })).toBeInTheDocument();
+      const items = screen.getAllByTestId("past-worker");
+      expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
+        "Worker ops",
+        "Worker gone",
+        "Worker w1",
+      ]);
+      expect(within(items[0]).getByText(/^DevOps · Codex/)).toBeInTheDocument();
+      expect(within(items[1]).getByText(/^Security · Codex/)).toBeInTheDocument();
+      expect(within(items[2]).getByText(/^Frontend · Codex/)).toBeInTheDocument();
+      expect(
+        screen.getAllByText(
+          "Kept on this device, the last 50 per project. Forget removes an entry, not its folder or branch.",
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("shows a team's entries without its name in the team's own list", async () => {
+      const user = userEvent.setup();
+      await showPast(user, pastWorker("w1"));
+      const item = screen.getByRole("listitem", { name: "Worker w1" });
+      expect(within(item).getByText(/^Codex · gpt-5\.5 · /)).toBeInTheDocument();
     });
 
     it("shows why a clean-up failed, and changes nothing", async () => {

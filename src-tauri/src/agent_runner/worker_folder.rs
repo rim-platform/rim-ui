@@ -271,13 +271,15 @@ fn copy_top_level_files(project_folder: &Path, dest: &Path) {
 /// When the project's folder is inside one git repository, the worker gets a worktree of it, and
 /// `repos` must be left out. When the folder is not a repository but holds repositories one
 /// level down, the worker gets a folder holding a worktree of each repository named in `repos`
-/// (all of them when `repos` is left out) and a copy of the plain files at the folder's top.
+/// (all of them, at most 20, when `repos` is left out) and a copy of the plain files at the
+/// folder's top.
 ///
 /// # Errors
 ///
 /// A sentence for the page when `slug` is not 1 to 48 lowercase letters, digits and hyphens,
 /// the project folder is not an existing absolute folder, git is missing or too slow, the folder
-/// is not or holds no git repository, `repos` is not fit for the folder, a repository has no
+/// is not or holds no git repository, `repos` is not fit for the folder or is left out for a folder
+/// holding more than 20 repositories, a repository has no
 /// commits, the worker's folder or branch already exists, or git cannot make a worktree.
 pub async fn make_worker_folder(
     project_folder: &Path,
@@ -372,7 +374,19 @@ async fn make_multi_repo_folder(
         return Err(NOT_A_REPOSITORY.to_owned());
     }
     let chosen: Vec<String> = match repos {
-        None => available,
+        None => {
+            if available.len() > MAX_REPOS {
+                let name = project_folder
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                return Err(format!(
+                    "{name} holds {} repositories. Name at most {MAX_REPOS} with repos.",
+                    available.len()
+                ));
+            }
+            available
+        }
         Some(names) => {
             if names.len() > MAX_REPOS {
                 return Err(format!("Name at most {MAX_REPOS} repositories."));
@@ -715,6 +729,35 @@ pub(super) mod tests {
             .await
             .unwrap_err();
         assert_eq!(error, "Name at most 20 repositories.");
+    }
+
+    #[tokio::test]
+    async fn refuses_more_than_twenty_repositories_found_when_none_are_named() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path().canonicalize().expect("canonical").join("many");
+        for n in 0..21 {
+            let repository = root.join(format!("r{n:02}"));
+            std::fs::create_dir_all(&repository).expect("folder");
+            std::fs::write(repository.join("file.txt"), "x").expect("file");
+            run(&repository, &["init", "-b", "main"]);
+            run(&repository, &["add", "."]);
+            run(&repository, &["commit", "-m", "first"]);
+        }
+        let error = make_worker_folder(&root, "w", None).await.unwrap_err();
+        assert_eq!(
+            error,
+            "many holds 21 repositories. Name at most 20 with repos."
+        );
+        assert!(!temp.path().join("many.rim-workers").exists());
+        for n in 0..21 {
+            let repository = root.join(format!("r{n:02}"));
+            assert_eq!(run(&repository, &["branch", "--list", "rim/w"]), "");
+        }
+
+        let made = make_worker_folder(&root, "w", Some(&names(&["r03", "r17"])))
+            .await
+            .expect("made");
+        assert_eq!(made.repos, names(&["r03", "r17"]));
     }
 
     #[tokio::test]

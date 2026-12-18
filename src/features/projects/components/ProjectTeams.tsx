@@ -19,6 +19,7 @@ import {
 } from "../../agents/state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../agents/state/useStartAgentSessionStore";
 import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
+import { useEndedWorkers } from "../hooks/useEndedWorkers";
 import { useProjectTeamViews } from "../hooks/useProjectTeamViews";
 import {
   stopTeam,
@@ -28,7 +29,7 @@ import {
 } from "../runtime/agentTeam";
 import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
 import type { Project } from "../state/useProjectsStore";
-import { PastWorkers } from "./PastWorkers";
+import { PastWorkerList, PastWorkers, PastWorkersFold } from "./PastWorkers";
 
 /** What the section says under its teams. */
 const TEAMS_FOOTNOTE =
@@ -133,8 +134,9 @@ function startLead(projectId: string, teamId: string | null): void {
 
 /**
  * The project's agent teams on its page, in the desktop app with teams on: each team with its
- * lead and workers, what they do and what waits for the person, and the buttons that start, open,
- * answer and stop them.
+ * lead and workers, what they do and what waits for the person, the buttons that start, open,
+ * answer and stop them, and the past workers of teams since removed. With teams off, only the
+ * project's past workers, if it has any.
  *
  * @param channelTitle - Gives a report channel's title.
  */
@@ -149,7 +151,8 @@ export function ProjectTeams({
   const views = useProjectTeamViews(id);
   const stopConfirmKey = useRunningAgentSessionsStore((s) => s.stopConfirmKey);
   const [stopping, setStopping] = useState<TeamView | null>(null);
-  if (!agentAvailable() || !project.local.teams.on) return null;
+  if (!agentAvailable()) return null;
+  if (!project.local.teams.on) return <ProjectPastWorkers projectId={id} />;
   const confirming =
     stopConfirmKey === null
       ? undefined
@@ -177,6 +180,7 @@ export function ProjectTeams({
           <Button type="button" size="sm" onClick={() => openSettings(id)}>
             Make a team…
           </Button>
+          <RemovedTeamsPastWorkers project={project} />
         </div>
       ) : (
         <>
@@ -191,6 +195,7 @@ export function ProjectTeams({
               />
             ))}
           </ul>
+          <RemovedTeamsPastWorkers project={project} />
           <p className="text-xs text-rim-text-muted">{TEAMS_FOOTNOTE}</p>
         </>
       )}
@@ -218,6 +223,50 @@ export function ProjectTeams({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * Every past worker of the project, each with its team's name, under a heading of its own; for a
+ * project with teams off. Nothing when there are none.
+ */
+function ProjectPastWorkers({ projectId }: { projectId: string }) {
+  const workers = useEndedWorkers(projectId);
+  if (workers.length === 0) return null;
+  return (
+    <section aria-labelledby="project-past-workers" className="min-w-0 space-y-3">
+      <div className="border-b border-rim-line pb-2">
+        <h2 id="project-past-workers" className="text-base font-semibold text-rim-text">
+          Past workers
+        </h2>
+      </div>
+      <div>
+        <PastWorkerList workers={workers} showTeam />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The past workers of the project's teams that were removed, each with its team's name, under a
+ * fold of their own; nothing when there are none.
+ */
+function RemovedTeamsPastWorkers({ project }: { project: Project }) {
+  const ended = useEndedWorkers(project.id);
+  const teams = project.local.teams.teams;
+  const workers = useMemo(() => {
+    const kept = new Set(teams.map((team) => team.id));
+    return ended.filter((worker) => !kept.has(worker.teamId));
+  }, [ended, teams]);
+  return (
+    <PastWorkersFold
+      workers={workers}
+      foldKey={teamFoldKey(project.id, "removed")}
+      label="Past workers of removed teams"
+      heading="h3"
+      showTeam
+      className="rounded-lg border border-rim-line bg-rim-panel px-3 py-2"
+    />
   );
 }
 

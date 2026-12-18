@@ -107,6 +107,7 @@ describe("past worker calls", () => {
     await cleanWorker(worktree, bases, {
       keepBranch: true,
       discardUncommitted: false,
+      discardIgnored: true,
       discardUnmerged: false,
     });
     expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_clean_worker", {
@@ -114,6 +115,7 @@ describe("past worker calls", () => {
       bases,
       keepBranch: true,
       discardUncommitted: false,
+      discardIgnored: true,
       discardUnmerged: false,
     });
   });
@@ -126,6 +128,7 @@ describe("past worker calls", () => {
       cleanWorker(worktree, bases, {
         keepBranch: false,
         discardUncommitted: false,
+        discardIgnored: false,
         discardUnmerged: false,
       }),
     ).rejects.toThrow("rim/a has commits that aren't merged.");
