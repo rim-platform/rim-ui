@@ -12,6 +12,7 @@ mod process;
 mod stderr_log;
 mod terminal;
 pub(crate) mod worker_folder;
+pub(crate) mod worker_history;
 // The runner's tests start shell scripts, so they run on Unix only.
 #[cfg(all(test, unix))]
 mod tests;
@@ -40,7 +41,8 @@ pub use claude_settings::ClaudeRimServers;
 use process::{StdoutEnd, StopGraces, WriteRequest};
 use stderr_log::StderrLog;
 pub use terminal::TerminalOutcome;
-pub use worker_folder::WorkerFolder;
+pub use worker_folder::{WorkerBase, WorkerFolder};
+pub use worker_history::RepoChanges;
 
 /// The event that hands the page one line of a run's stdout, with a [`LineEvent`].
 pub(crate) const LINE_EVENT: &str = "agent-runner://line";
@@ -1059,6 +1061,75 @@ pub async fn agent_runner_make_worker_folder<R: Runtime>(
 ) -> Result<WorkerFolder, String> {
     from_main_window(&webview)?;
     worker_folder::make_worker_folder(Path::new(&project_folder), &slug, repos.as_deref()).await
+}
+
+/// What changed in each repository of an ended worker whose top folder is `worktree`, since the
+/// starts recorded in `bases`: commits on its `rim/` branch, files changed with lines added and
+/// removed, whether the branch is merged and how many uncommitted changes its folder has.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window, `worktree` or a
+/// start is not a worker's RIM made, git is missing or too slow, or git cannot read a repository.
+#[tauri::command]
+pub async fn agent_runner_worker_changes<R: Runtime>(
+    webview: Webview<R>,
+    worktree: String,
+    bases: Vec<WorkerBase>,
+) -> Result<Vec<RepoChanges>, String> {
+    from_main_window(&webview)?;
+    worker_history::worker_changes(Path::new(&worktree), &bases).await
+}
+
+/// Deletes an ended worker's folder and, unless `keep_branch`, its `rim/` branch in each
+/// repository of `bases`, after checking that nothing is lost the person has not agreed to lose:
+/// uncommitted changes need `discard_uncommitted`, commits not merged need `keep_branch` or
+/// `discard_unmerged`.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window, `worktree` or a
+/// start is not a worker's RIM made, the folder has uncommitted changes or the branch commits not
+/// merged that the person has not agreed to lose, git is missing or too slow, or a git step fails.
+#[tauri::command]
+pub async fn agent_runner_clean_worker<R: Runtime>(
+    webview: Webview<R>,
+    worktree: String,
+    bases: Vec<WorkerBase>,
+    keep_branch: bool,
+    discard_uncommitted: bool,
+    discard_unmerged: bool,
+) -> Result<(), String> {
+    from_main_window(&webview)?;
+    worker_history::clean_worker(
+        Path::new(&worktree),
+        &bases,
+        keep_branch,
+        discard_uncommitted,
+        discard_unmerged,
+    )
+    .await
+}
+
+/// Opens an ended worker's top folder `worktree` in the computer's file manager.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window, `worktree` is not
+/// a worker's folder RIM made or no longer exists, or the file manager cannot open it.
+#[tauri::command]
+pub async fn agent_runner_open_worker_folder<R: Runtime>(
+    app: AppHandle<R>,
+    webview: Webview<R>,
+    worktree: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    from_main_window(&webview)?;
+    let path = worker_history::worker_folder_to_open(Path::new(&worktree))?;
+    app.opener()
+        .open_path(path.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|_| "The folder couldn't be opened.".to_owned())
 }
 
 /// Asks the person, in a native dialog, whether to open the computer's terminal running

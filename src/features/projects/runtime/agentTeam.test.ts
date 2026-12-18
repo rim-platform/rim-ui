@@ -158,6 +158,7 @@ const FOLDER: WorkerFolder = {
   worktree: "/home/a/relay-workers/fix-build-abc123",
   branch: "rim/fix-build-abc123",
   repos: [],
+  bases: [{ repo: "", repository: "/home/a/relay", sha: "a".repeat(40), branch: "main" }],
 };
 
 function workerTeam(lead: ConnectedAgent = LEAD, branch = FOLDER.branch): SessionTeam {
