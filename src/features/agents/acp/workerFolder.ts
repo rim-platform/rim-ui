@@ -12,7 +12,10 @@ export interface WorkerFolder {
   folder: string;
   worktree: string;
   branch: string;
-  /** The repository folder names given worktrees; empty when the project's folder is one repository. */
+  /**
+   * The repository folder names given worktrees; empty when the project's folder is one
+   * repository.
+   */
   repos: string[];
 }
 

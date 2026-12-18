@@ -20,8 +20,8 @@ const WORKER_REPO_FOLDER =
 
 /**
  * Asks the person whether a lead may start a worker outside its team's allowance, showing the
- * team, the program, the model, the branch, the repositories it named, the folder and the whole task. The question expires
- * after {@link WORKER_CONFIRM_MS}.
+ * team, the program, the model, the branch, the repositories it named, the folder and the whole
+ * task. The question expires after {@link WORKER_CONFIRM_MS}.
  *
  * @returns `"approved"`; `"expired"` when the time passed before the dialog ended; `"discarded"`
  *   when the person said no; `"busy"` when another confirmation was open, without asking.

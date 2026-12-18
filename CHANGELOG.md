@@ -27,10 +27,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Agent teams in projects, in the desktop app: turn them on in a project's settings and make up to
   10 named teams, each with the programs and models its lead may start without asking and how many
   workers run at once. A lead you start from the session dialog with **Lead a team** starts
-  throwaway workers, each in a git worktree next to the project's folder (or of the
-  repositories in it, for a folder holding several), gives them tasks and reads their results. Each team has instructions for its lead and its workers, and keeps reports
-  in RIM or lets the lead ask to post them to one of the project's channels. **Start a team
-  lead…** and **Stop an agent team…** are new commands.
+  throwaway workers, each in its own git worktree next to the project's folder, or in worktrees of
+  the repositories the lead names when the folder holds several, gives them tasks and reads their
+  results. Each team has instructions for its lead and its workers, and keeps reports in RIM or lets
+  the lead ask to post them to one of the project's channels. **Start a team lead…** and **Stop an
+  agent team…** are new commands.
 
 ### Fixed
 
