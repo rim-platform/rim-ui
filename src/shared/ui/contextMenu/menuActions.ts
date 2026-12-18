@@ -2,15 +2,19 @@ import { toast } from "../../toast";
 import type { DropdownMenuItem } from "../DropdownMenu";
 import { isSafeLinkUrl } from "../markdown/safeUrl";
 
-/** Copies `text` to the clipboard and says whether it worked. */
-export function copyToClipboard(text: string): void {
+/**
+ * Copies `text` to the clipboard and says whether it worked.
+ *
+ * @param copied - What the toast says once it is copied.
+ */
+export function copyToClipboard(text: string, copied = "Copied to clipboard"): void {
   const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
   if (!clipboard) {
     toast.error("The clipboard is not available");
     return;
   }
   clipboard.writeText(text).then(
-    () => toast.success("Copied to clipboard"),
+    () => toast.success(copied),
     () => toast.error("Could not copy to the clipboard"),
   );
 }

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,7 +10,17 @@ vi.mock("../../../core/runtime/runtime", async (importOriginal) => ({
 vi.mock("../../notifications/runtime/desktopNotification", () => ({
   showDesktopNotification: vi.fn(() => Promise.resolve()),
 }));
+const git = vi.hoisted(() => ({
+  workerChanges: vi.fn(),
+  cleanWorker: vi.fn(),
+  openWorkerFolder: vi.fn(),
+}));
+vi.mock("../../agents/acp/workerFolder", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/acp/workerFolder")>()),
+  ...git,
+}));
 
+import { useToastStore } from "../../../shared/toast/useToastStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import type {
   AgentSession,
@@ -18,6 +28,7 @@ import type {
   AgentSessionStatus,
   TranscriptItem,
 } from "../../agents/acp/agentSession";
+import type { RepoChanges } from "../../agents/acp/workerFolder";
 import {
   useAgentProgramsStore,
   type AgentProgramProfile,
@@ -32,6 +43,7 @@ import { makeProject } from "../__fixtures__/projects";
 import type { AgentTeam } from "../state/projectTeam";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
+import { useWorkerHistoryStore, type PastWorker } from "../state/useWorkerHistoryStore";
 import { ProjectTeams } from "./ProjectTeams";
 
 const CLAUDE: AgentProgramProfile = {
@@ -156,11 +168,67 @@ function team(name: string) {
   return screen.getByRole("listitem", { name: `${name} team` });
 }
 
+function pastWorker(id: string, extra: Partial<PastWorker> = {}): PastWorker {
+  return {
+    id,
+    projectId: "relay",
+    teamId: "t-front",
+    teamName: "Frontend",
+    name: `Worker ${id}`,
+    program: "Codex",
+    model: "gpt-5.5",
+    task: "Retry the relay with backoff.",
+    result: null,
+    startedAt: "2026-12-10T10:41:00.000Z",
+    endedAt: "2026-12-10T10:58:00.000Z",
+    end: "done",
+    branch: `rim/frontend-${id}`,
+    worktree: `/home/a/relay.rim-workers/frontend-${id}`,
+    repos: [],
+    bases: [
+      { repo: "", repository: "/home/a/relay", sha: "4f1c2a9".padEnd(40, "0"), branch: "main" },
+    ],
+    cleaned: null,
+    ...extra,
+  };
+}
+
+function changes(extra: Partial<RepoChanges> = {}): RepoChanges {
+  return {
+    repo: "",
+    branch: "rim/frontend-w1",
+    baseSha: "4f1c2a9".padEnd(40, "0"),
+    baseBranch: "main",
+    branchExists: true,
+    folderExists: true,
+    commits: [],
+    moreCommits: false,
+    files: [],
+    moreFiles: false,
+    added: 0,
+    removed: 0,
+    merged: true,
+    uncommitted: 0,
+    ...extra,
+  };
+}
+
+/** Keeps `workers` as the past workers and shows the page with the Frontend team's list open. */
+async function showPast(user: ReturnType<typeof userEvent.setup>, ...workers: PastWorker[]) {
+  useWorkerHistoryStore.setState({ workers });
+  show();
+  await user.click(within(team("Frontend")).getByRole("button", { name: /^Past workers/ }));
+}
+
+function toastTitles() {
+  return useToastStore.getState().toasts.map((toast) => toast.title);
+}
+
 describe("the project's agent teams", () => {
   beforeEach(() => {
     platform.current = "desktop";
     useAgentProgramsStore.setState({ profiles: [CLAUDE] });
-    useTeamFoldStore.setState({ folded: {} });
+    useTeamFoldStore.setState({ folded: {}, pastOpen: {} });
     useShellStore.getState().reset();
   });
 
@@ -175,6 +243,8 @@ describe("the project's agent teams", () => {
     useAgentProgramsStore.setState({ profiles: [] });
     useProjectsStore.setState({ projects: [], lastOpenedId: null });
     useStartAgentSessionStore.getState().close();
+    useWorkerHistoryStore.setState({ workers: [] });
+    useToastStore.setState({ toasts: [] });
     vi.clearAllMocks();
   });
 
@@ -346,5 +416,299 @@ describe("the project's agent teams", () => {
     expect(within(team("Frontend")).getByText("Working")).toBeInTheDocument();
     act(() => lead.set({ status: "waiting" }));
     expect(within(team("Frontend")).getByText("Waits for you")).toBeInTheDocument();
+  });
+
+  describe("past workers", () => {
+    it("shows no fold before a team's first worker ends, nor for a worker still in memory", () => {
+      put("w1", new FakeSession("ready"), worker("rim/a"));
+      useWorkerHistoryStore.setState({
+        workers: [
+          pastWorker("w1"),
+          pastWorker("running", { end: "running", endedAt: null }),
+          pastWorker("ops", { teamId: "t-ops" }),
+        ],
+      });
+      show();
+      expect(within(team("Frontend")).queryByRole("button", { name: /^Past workers/ })).toBeNull();
+      expect(
+        within(team("DevOps")).getByRole("button", { name: /^Past workers/ }),
+      ).toHaveTextContent("Past workers· 1");
+    });
+
+    it("is folded by default, and keeps the person's choice on this device", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({ workers: [pastWorker("w1"), pastWorker("w2")] });
+      show();
+      const fold = within(team("Frontend")).getByRole("button", { name: /^Past workers/ });
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByText("Worker w1")).toBeNull();
+      await user.click(fold);
+      expect(fold).toHaveAttribute("aria-expanded", "true");
+      expect(useTeamFoldStore.getState().pastOpen).toEqual({
+        [teamFoldKey("relay", "t-front")]: true,
+      });
+      expect(
+        screen.getByText(
+          "Kept on this device, the last 50 per project. Forget removes an entry, not its folder or branch.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("lists the entries newest first, each with its tag", async () => {
+      const user = userEvent.setup();
+      await showPast(
+        user,
+        pastWorker("old", { end: "stopped", startedAt: "2026-12-09T10:00:00.000Z" }),
+        pastWorker("new", { end: "ended_with_lead", startedAt: "2026-12-10T12:00:00.000Z" }),
+        pastWorker("mid", { end: "failed", startedAt: "2026-12-10T11:00:00.000Z" }),
+      );
+      const items = screen.getAllByTestId("past-worker");
+      expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
+        "Worker new",
+        "Worker mid",
+        "Worker old",
+      ]);
+      expect(within(items[0]).getByText("Ended with its lead")).toHaveClass("text-rim-warm");
+      expect(within(items[1]).getByText("Failed")).toHaveClass("text-rim-danger");
+      expect(within(items[2]).getByText("Stopped")).toBeInTheDocument();
+      expect(within(items[2]).getByText("rim/frontend-old")).toHaveClass("font-mono");
+    });
+
+    it("opens an entry to its task and result as plain text", async () => {
+      const user = userEvent.setup();
+      await showPast(
+        user,
+        pastWorker("w1", { result: "**Bold** <b>not html</b>\nsecond line\u202e" }),
+        pastWorker("w2"),
+      );
+      const item = screen.getByRole("listitem", { name: "Worker w1" });
+      await user.click(within(item).getByRole("button", { name: "Open Worker w1" }));
+      expect(within(item).getByRole("button", { name: "Fold Worker w1" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(within(item).getByText("Task, from Frontend's lead")).toBeInTheDocument();
+      expect(within(item).getByText("Retry the relay with backoff.")).toBeInTheDocument();
+      const result = within(item).getByText(/\*\*Bold\*\* <b>not html<\/b>/);
+      expect(result).toHaveClass("whitespace-pre-wrap");
+      expect(result.querySelector("b, strong")).toBeNull();
+      expect(result.textContent).not.toContain("\u202e");
+      expect(within(item).getByText("/home/a/relay.rim-workers/frontend-w1")).toBeInTheDocument();
+      const other = screen.getByRole("listitem", { name: "Worker w2" });
+      await user.click(within(other).getByRole("button", { name: "Open Worker w2" }));
+      expect(within(other).getByText("No result yet.")).toBeInTheDocument();
+    });
+
+    it("copies the branch name, opens the folder and forgets an entry", async () => {
+      const user = userEvent.setup();
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      git.openWorkerFolder.mockRejectedValueOnce(new Error("The folder is gone."));
+      await showPast(user, pastWorker("w1"), pastWorker("w2"));
+      const item = screen.getByRole("listitem", { name: "Worker w1" });
+      await user.click(within(item).getByRole("button", { name: "Open Worker w1" }));
+      await user.click(within(item).getByRole("button", { name: "Copy branch name" }));
+      expect(writeText).toHaveBeenCalledWith("rim/frontend-w1");
+      await waitFor(() => expect(toastTitles()).toContain("Branch name copied"));
+      await user.click(within(item).getByRole("button", { name: "Open folder" }));
+      expect(git.openWorkerFolder).toHaveBeenCalledWith("/home/a/relay.rim-workers/frontend-w1");
+      await waitFor(() => expect(toastTitles()).toContain("The folder is gone."));
+      await user.click(within(item).getByRole("button", { name: "Forget Worker w1" }));
+      expect(useWorkerHistoryStore.getState().workers.map((entry) => entry.id)).toEqual(["w2"]);
+    });
+
+    it("shows a cleaned entry's line with Forget, without Open folder or Clean up once all is gone", async () => {
+      const user = userEvent.setup();
+      await showPast(
+        user,
+        pastWorker("all", { cleaned: "all" }),
+        pastWorker("folder", { cleaned: "folder", startedAt: "2026-12-10T09:00:00.000Z" }),
+      );
+      const all = screen.getByRole("listitem", { name: "Worker all" });
+      expect(within(all).getByText("Cleaned up")).toBeInTheDocument();
+      expect(within(all).getByText(/Folder and branch removed\./)).toBeInTheDocument();
+      expect(within(all).queryByText("rim/frontend-all")).toBeNull();
+      await user.click(within(all).getByRole("button", { name: "Open Worker all" }));
+      expect(within(all).queryByRole("button", { name: "Open folder" })).toBeNull();
+      expect(within(all).queryByRole("button", { name: "Clean up…" })).toBeNull();
+      const folder = screen.getByRole("listitem", { name: "Worker folder" });
+      expect(within(folder).getByText("Folder removed")).toBeInTheDocument();
+      expect(within(folder).getByText(/Folder removed; the branch stays\./)).toBeInTheDocument();
+      await user.click(within(folder).getByRole("button", { name: "Open Worker folder" }));
+      expect(within(folder).queryByRole("button", { name: "Open folder" })).toBeNull();
+      expect(within(folder).getByRole("button", { name: "Clean up…" })).toBeInTheDocument();
+      await user.click(within(all).getAllByRole("button", { name: "Forget Worker all" })[0]);
+      expect(useWorkerHistoryStore.getState().workers.map((entry) => entry.id)).toEqual(["folder"]);
+    });
+
+    it("shows what a worker changed, read from git", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([
+        changes({
+          commits: [
+            { sha: "a81e0d2", subject: "Retry the relay connection" },
+            { sha: "7c3b5f0", subject: "Keep the session id\u202e" },
+          ],
+          moreCommits: true,
+          files: [
+            { path: "src/relay.ts", added: 64, removed: 12 },
+            { path: "logo.png", added: null, removed: null },
+          ],
+          added: 64,
+          removed: 12,
+          merged: false,
+          uncommitted: 2,
+        }),
+      ]);
+      const entry = pastWorker("w1");
+      await showPast(user, entry);
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Show changes" }));
+      const dialog = screen.getByRole("dialog", { name: "Changes on rim/frontend-w1" });
+      expect(git.workerChanges).toHaveBeenCalledWith(entry.worktree, entry.bases);
+      expect(await within(dialog).findByText("2 commits")).toBeInTheDocument();
+      expect(within(dialog).getByText(/Since it started from/).textContent).toBe(
+        "Since it started from main at 4f1c2a9. Read from git now.",
+      );
+      expect(within(dialog).getByText(/Retry the relay connection/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Keep the session id/).textContent).not.toContain("\u202e");
+      expect(within(dialog).getAllByText("and more")).toHaveLength(1);
+      expect(within(dialog).getByText("2 files, +64 −12")).toBeInTheDocument();
+      expect(within(dialog).getByText("binary")).toBeInTheDocument();
+      expect(
+        within(dialog).getByText("Not merged into main. 2 uncommitted changes."),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByRole("heading", { level: 4 })).toBeNull();
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("names each repository and says when the folder and branch are gone", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([
+        changes({ repo: "rim-ui", merged: true }),
+        changes({ repo: "rim-server", folderExists: false, branchExists: false }),
+      ]);
+      await showPast(user, pastWorker("w1", { repos: ["rim-ui", "rim-server"] }));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Show changes" }));
+      const dialog = screen.getByRole("dialog");
+      expect(await within(dialog).findByRole("heading", { name: "rim-ui" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("heading", { name: "rim-server" })).toBeInTheDocument();
+      expect(
+        within(dialog).getByText("Merged into main. No uncommitted changes."),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByText("The branch was deleted. The folder was removed."),
+      ).toBeInTheDocument();
+    });
+
+    it("says why git could not be read", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockRejectedValue(new Error("That isn't a worker folder."));
+      await showPast(user, pastWorker("w1"));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Show changes" }));
+      expect(await screen.findByText("That isn't a worker folder.")).toBeInTheDocument();
+    });
+
+    it("cleans up only once each needed box is ticked, and marks the entry", async () => {
+      const user = userEvent.setup();
+      let read: (repos: RepoChanges[]) => void = () => {};
+      git.workerChanges.mockReturnValue(new Promise((resolve) => (read = resolve)));
+      git.cleanWorker.mockResolvedValue(undefined);
+      const entry = pastWorker("w1");
+      await showPast(user, entry);
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog", { name: "Clean up Worker w1?" });
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      expect(go).toBeDisabled();
+      await act(async () =>
+        read([
+          changes({
+            uncommitted: 2,
+            merged: false,
+            commits: [
+              { sha: "a81e0d2", subject: "One" },
+              { sha: "7c3b5f0", subject: "Two" },
+              { sha: "19de44b", subject: "Three" },
+            ],
+          }),
+        ]),
+      );
+      expect(
+        within(dialog).getByText(
+          "The folder has uncommitted changes in 2 files. They are lost if you remove it.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByText("rim/frontend-w1 has 3 commits that aren't merged."),
+      ).toBeInTheDocument();
+      expect(go).toBeDisabled();
+      await user.click(
+        within(dialog).getByRole("checkbox", { name: "Remove the uncommitted changes too" }),
+      );
+      expect(go).toBeDisabled();
+      await user.click(within(dialog).getByRole("checkbox", { name: "Lose those commits too" }));
+      expect(go).toBeEnabled();
+      await user.click(go);
+      expect(git.cleanWorker).toHaveBeenCalledWith(entry.worktree, entry.bases, {
+        keepBranch: false,
+        discardUncommitted: true,
+        discardUnmerged: true,
+      });
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBe("all");
+      expect(toastTitles()).toContain("Cleaned up Worker w1.");
+    });
+
+    it("keeps the branch when asked, without the unmerged box", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([
+        changes({ merged: false, commits: [{ sha: "a81e0d2", subject: "One" }] }),
+      ]);
+      git.cleanWorker.mockResolvedValue(undefined);
+      const entry = pastWorker("w1");
+      await showPast(user, entry);
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog");
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      await within(dialog).findByText("rim/frontend-w1 has 1 commit that aren't merged.");
+      expect(go).toBeDisabled();
+      await user.click(
+        within(dialog).getByRole("checkbox", { name: "Keep the branch, remove only the folder" }),
+      );
+      expect(within(dialog).queryByRole("checkbox", { name: "Lose those commits too" })).toBeNull();
+      expect(go).toBeEnabled();
+      await user.click(go);
+      expect(git.cleanWorker).toHaveBeenCalledWith(entry.worktree, entry.bases, {
+        keepBranch: true,
+        discardUncommitted: false,
+        discardUnmerged: false,
+      });
+      await waitFor(() =>
+        expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBe("folder"),
+      );
+    });
+
+    it("shows why a clean-up failed, and changes nothing", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([changes()]);
+      git.cleanWorker.mockRejectedValue(new Error("git refused to remove the worktree."));
+      await showPast(user, pastWorker("w1"));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog");
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      await waitFor(() => expect(go).toBeEnabled());
+      await user.click(go);
+      expect(
+        await within(dialog).findByText("git refused to remove the worktree."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+      expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBeNull();
+    });
   });
 });

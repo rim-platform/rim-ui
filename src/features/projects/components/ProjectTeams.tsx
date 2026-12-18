@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { toast } from "../../../shared/toast";
@@ -28,6 +28,7 @@ import {
 } from "../runtime/agentTeam";
 import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
 import type { Project } from "../state/useProjectsStore";
+import { PastWorkers } from "./PastWorkers";
 
 /** What the section says under its teams. */
 const TEAMS_FOOTNOTE =
@@ -251,6 +252,7 @@ function TeamGroup({
     .filter((part) => part !== null)
     .join(" · ");
   const waitingWorkers = workers.filter((member) => member.status === "waiting_for_person").length;
+  const workerKeys = useMemo(() => workers.map((member) => member.key), [workers]);
 
   return (
     <li
@@ -315,13 +317,16 @@ function TeamGroup({
           )}
         </div>
       ) : (
-        <ul id={bodyId} className="space-y-1 border-t border-rim-line px-3 py-2">
-          {lead && <LeadRow lead={lead} />}
-          {!lead && <li className="text-xs text-rim-text-muted">No lead running.</li>}
-          {workers.map((worker) => (
-            <WorkerRow key={worker.key} worker={worker} />
-          ))}
-        </ul>
+        <div id={bodyId}>
+          <ul className="space-y-1 border-t border-rim-line px-3 py-2">
+            {lead && <LeadRow lead={lead} />}
+            {!lead && <li className="text-xs text-rim-text-muted">No lead running.</li>}
+            {workers.map((worker) => (
+              <WorkerRow key={worker.key} worker={worker} />
+            ))}
+          </ul>
+          <PastWorkers projectId={projectId} teamId={team.id} liveKeys={workerKeys} />
+        </div>
       )}
     </li>
   );
