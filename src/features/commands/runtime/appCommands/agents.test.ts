@@ -54,6 +54,7 @@ import {
   NO_PROJECT_SESSION_OPEN,
   NO_SESSION_OPEN,
   NO_TEAM_RUNNING,
+  NO_PROJECT_WITH_TEAMS,
   OPEN_A_PROJECT_FIRST,
   PROJECT_READS,
   SEVERAL_TEAMS_RUNNING,
@@ -520,12 +521,49 @@ describe("agent commands", () => {
           expect(useStartAgentSessionStore.getState().open).toBe(false);
         });
 
-        it("asks for a project anywhere else", async () => {
-          teamProject(true, [team("t1", "Backend")]);
+        it("opens it anywhere else for the only project with agent teams", async () => {
+          teamProject(true, [team("t1", "Backend"), team("t2", "Docs")]);
+          teamSession("k1", "t1", "lead");
           useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
           await run("agents.start_lead_session");
-          expect(toast.info).toHaveBeenCalledWith(OPEN_A_PROJECT_FIRST);
-          expect(OPEN_A_PROJECT_FIRST).toBe("Open a project first.");
+          expect(useStartAgentSessionStore.getState()).toMatchObject({
+            open: true,
+            start: { projectId: "a", folder: "/home/a/relay", teamId: "t2", lead: true },
+          });
+        });
+
+        it("opens it with the project to pick when several have agent teams", async () => {
+          useProjectsStore.setState({
+            projects: [
+              makeProject("a", "Relay", {}, { teams: { on: true, teams: [team("t1", "A")] } }),
+              makeProject("b", "Site", {}, { teams: { on: true, teams: [team("t2", "B")] } }),
+              makeProject("c", "Off", {}, { teams: { on: false, teams: [team("t3", "C")] } }),
+            ],
+          });
+          useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+          await run("agents.start_lead_session");
+          expect(useStartAgentSessionStore.getState()).toMatchObject({
+            open: true,
+            start: { projectId: null, teamId: null, lead: true },
+          });
+        });
+
+        it("opens it for the project of the session that is open", async () => {
+          teamProject(true, [team("t1", "Backend")]);
+          useRunningAgentSessionsStore.setState({ projectIds: { s1: "a" } });
+          useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+          await run("agents.start_lead_session");
+          expect(useStartAgentSessionStore.getState().start).toMatchObject({
+            projectId: "a",
+            teamId: "t1",
+          });
+        });
+
+        it("says so when no project has agent teams", async () => {
+          teamProject(false, [team("t1", "Backend")]);
+          useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+          await run("agents.start_lead_session");
+          expect(toast.info).toHaveBeenCalledWith(NO_PROJECT_WITH_TEAMS);
           expect(useStartAgentSessionStore.getState().open).toBe(false);
         });
       });

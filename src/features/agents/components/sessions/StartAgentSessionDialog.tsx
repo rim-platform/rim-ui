@@ -96,7 +96,8 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   useRunningAgentSessionsStore((s) => s.sessions);
   const runningLeads = projectId !== null ? liveTeamIds(projectId, "lead") : new Set<string>();
   const teams = teamsToLead(project);
-  const [leading, setLeading] = useState(typeof from?.teamId === "string");
+  const toLead = from?.lead === true;
+  const [leading, setLeading] = useState(toLead || typeof from?.teamId === "string");
   const [teamId, setTeamId] = useState<string | null>(from?.teamId ?? null);
   const allLeadsRunning = teams.length > 0 && teams.every((team) => runningLeads.has(team.id));
   // The team chosen, else the first whose lead is not running.
@@ -193,7 +194,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
                 onChange={(event) => {
                   const picked = projects.find((item) => item.id === event.target.value) ?? null;
                   setProjectId(picked?.id ?? null);
-                  setLeading(false);
+                  setLeading(toLead);
                   setTeamId(null);
                   // A project brings its own agent and folder; no project keeps what is chosen.
                   if (picked) {
@@ -215,6 +216,17 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
                 <p className="mt-1 text-xs text-rim-text-muted">
                   The session reads in RIM only what {showInvisibleCharacters(project.about.name)}{" "}
                   allows.
+                </p>
+              )}
+              {toLead && !project && (
+                <p className="mt-1 text-xs text-rim-text-muted">
+                  Pick a project to lead one of its agent teams.
+                </p>
+              )}
+              {toLead && project && teams.length === 0 && (
+                <p className="mt-1 text-xs text-rim-text-muted">
+                  {showInvisibleCharacters(project.about.name)} has no agent teams. Add one in its
+                  settings.
                 </p>
               )}
             </div>

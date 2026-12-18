@@ -64,6 +64,7 @@ import { useConversationActionConfirmStore } from "../../../conversations/state/
 import { liveTeamIds, stopTeam } from "../../../projects/runtime/agentTeam";
 import { fillBriefPrompt } from "../../../projects/runtime/briefMe";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
+import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore, type Project } from "../../../projects/state/useProjectsStore";
 import { localCommand } from "./localCommand";
 import { OPEN_A_CONVERSATION, SELECT_A_MESSAGE, selectedMessageOf } from "./messageContext";
@@ -99,6 +100,21 @@ function projectWithId(id: string | null): Project | undefined {
 function openProject(): Project | undefined {
   const surface = useShellStore.getState().mainSurface;
   return surface.kind === "project" ? projectWithId(surface.id) : undefined;
+}
+
+/** What Start a team lead says when no project has agent teams. */
+export const NO_PROJECT_WITH_TEAMS =
+  "No project has agent teams yet. Add a team in a project's settings.";
+
+/** The agent teams of `project`, none when its teams are off. */
+function teamsOf(project: Project): readonly AgentTeam[] {
+  return project.local.teams.on ? project.local.teams.teams : [];
+}
+
+/** The id of the first team of `project` whose lead isn't running, or `null` when every lead runs. */
+function firstFreeTeam(project: Project): string | null {
+  const running = liveTeamIds(project.id, "lead");
+  return teamsOf(project).find((team) => !running.has(team.id))?.id ?? null;
 }
 
 /**
@@ -361,7 +377,7 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     START_LEAD_SESSION,
     "Agents",
     "Start a team lead…",
-    "Open the start dialog to start the lead of one of this project's agent teams",
+    "Open the start dialog to start the lead of one of a project's agent teams",
   ),
   localCommand(
     STOP_TEAM,
@@ -536,24 +552,42 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
   // Only opens the dialog: starting the lead stays the person's own act.
   [START_LEAD_SESSION]: () => {
     if (!canStartAgents()) return;
-    const project = openProject();
+    const surface = useShellStore.getState().mainSurface;
+    const project =
+      openProject() ??
+      (surface.kind === "agent-session" ? projectWithId(projectOfSession(surface.key)) : undefined);
     if (!project) {
-      toast.info(OPEN_A_PROJECT_FIRST);
+      // Anywhere else the dialog opens to lead a team, with the project picked in it; the only
+      // project with agent teams is picked already.
+      const withTeams = useProjectsStore
+        .getState()
+        .projects.filter((item) => teamsOf(item).length > 0);
+      if (withTeams.length === 0) {
+        toast.info(NO_PROJECT_WITH_TEAMS);
+        return;
+      }
+      const only = withTeams.length === 1 ? withTeams[0] : null;
+      useStartAgentSessionStore.getState().showFor({
+        projectId: only?.id ?? null,
+        profileId: null,
+        folder: only?.local.folder ?? null,
+        teamId: only ? firstFreeTeam(only) : null,
+        lead: true,
+      });
       return;
     }
-    const { teams } = project.local.teams;
-    if (!project.local.teams.on || teams.length === 0) {
+    if (teamsOf(project).length === 0) {
       useShellStore
         .getState()
         .setMainSurface({ kind: "project", id: project.id, page: "settings" });
       return;
     }
-    const running = liveTeamIds(project.id, "lead");
     useStartAgentSessionStore.getState().showFor({
       projectId: project.id,
       profileId: null,
       folder: null,
-      teamId: teams.find((team) => !running.has(team.id))?.id ?? null,
+      teamId: firstFreeTeam(project),
+      lead: true,
     });
   },
   [STOP_TEAM]: async () => {

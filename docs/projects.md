@@ -249,9 +249,11 @@ it to change:
 the team and **Start lead**. The lead works in the project's folder, and the dialog says which
 programs it can start as the team's workers and how many at once. Each team runs one lead at a
 time; a team whose lead is running is shown as such and can't be chosen. **Start a team lead…**
-(`agents.start_lead_session`) on a project's page opens the same dialog with the first team whose
-lead isn't running; on a project without teams it opens the project's settings. No command, macro,
-plugin or agent starts a lead itself.
+(`agents.start_lead_session`) works anywhere. On a project's page, or in one of its sessions, it
+opens the same dialog with the first team whose lead isn't running; on a project without teams it
+opens the project's settings. Anywhere else the dialog opens with **Lead a team** ticked and you
+pick the project, already picked when only one project has teams. No command, macro, plugin or
+agent starts a lead itself.
 
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
 sessions and can't be reopened. When the lead's session ends, its workers stop; their folders and
