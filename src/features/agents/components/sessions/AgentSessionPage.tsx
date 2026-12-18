@@ -335,7 +335,7 @@ function NotRunning({
 
 /**
  * A worker's team line: its team, its lead, opening the lead's session when it is known, the
- * lead's program, and the worker's branch and folder.
+ * lead's program, and the worker's branch, folder and repositories.
  */
 function WorkerTeamLine({
   project,
@@ -371,6 +371,17 @@ function WorkerTeamLine({
       <code className="break-all font-mono text-rim-text">{place.branch}</code>
       <span aria-hidden>·</span>
       <code className="break-all font-mono text-rim-text">{place.worktree}</code>
+      {place.repos && place.repos.length > 0 && (
+        <>
+          <span aria-hidden>·</span>
+          <span>
+            in{" "}
+            <code className="break-all font-mono text-rim-text">
+              {place.repos.map((repo) => showInvisibleCharacters(repo)).join(", ")}
+            </code>
+          </span>
+        </>
+      )}
     </p>
   );
 }

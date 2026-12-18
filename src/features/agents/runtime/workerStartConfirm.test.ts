@@ -26,6 +26,7 @@ const REQUEST: WorkerStartConfirmation = {
   task: "Make the build pass.\nThen run the tests.",
   name: "Fix build",
   branch: "rim/frontend-fix-build-abc123",
+  repos: null,
 };
 
 const NOW = Date.parse("2026-12-17T10:00:00.000Z");
@@ -66,6 +67,19 @@ describe("confirming a worker start", () => {
       },
     });
     expect(asked.token).not.toBe("");
+  });
+
+  it("names the repositories the lead chose, and the folder as worktrees of them", async () => {
+    askPerson.mockResolvedValue("approved");
+    await confirmWorkerStart({ ...REQUEST, repos: ["rim-ui", "rim-server"] });
+    expect(askPerson.mock.calls[0][0].outsideAgent.target.slice(3)).toEqual([
+      { label: "Branch", value: "rim/frontend-fix-build-abc123" },
+      { label: "Repositories", value: "rim-ui, rim-server" },
+      {
+        label: "Folder",
+        value: "New git worktrees of the named repositories, next to the project's folder",
+      },
+    ]);
   });
 
   it("names the model when the lead chose one", async () => {

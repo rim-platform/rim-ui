@@ -42,6 +42,7 @@ export interface TeamFunctions {
 /** The least and most seconds a lead may ask to wait. */
 const WAIT_SECONDS = { least: 1, most: 50 };
 
+const REPOS_INVALID = "repos must be a list of 1 to 20 repository folder names.";
 const START_INVALID = "Give program, name and task as text, and model as text if there is one.";
 const READ_INVALID =
   "Give workerId as text, after as a whole number from 0 and detail as result or all, if there are any.";
@@ -64,6 +65,19 @@ function absent(value: unknown): value is undefined | null {
 /** Whether `value` is a whole number from `least` to `most`. */
 function wholeWithin(value: unknown, least: number, most: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= least && value <= most;
+}
+
+/** `value` as 1 to 20 repository folder names, each trimmed to 1 to 100 characters, else `null`. */
+function repoNamesOf(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) return null;
+  const names: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    const name = item.trim();
+    if (name.length < 1 || name.length > 100) return null;
+    names.push(name);
+  }
+  return names;
 }
 
 /**
@@ -111,7 +125,7 @@ export function defaultLeadTeam(functions: Partial<TeamFunctions> = {}): LeadTea
       ),
 
     startWorker: (agent, args) => {
-      const { program, model, name, task } = args;
+      const { program, model, name, task, repos } = args;
       if (
         typeof program !== "string" ||
         typeof name !== "string" ||
@@ -120,8 +134,20 @@ export function defaultLeadTeam(functions: Partial<TeamFunctions> = {}): LeadTea
       ) {
         return Promise.resolve(invalid(START_INVALID));
       }
+      let repoNames: string[] | undefined;
+      if (!absent(repos)) {
+        repoNames = repoNamesOf(repos) ?? undefined;
+        if (repoNames === undefined) return Promise.resolve(invalid(REPOS_INVALID));
+      }
       return outcomeOf(
-        () => team.startWorker(agent, { program, name, task, ...(absent(model) ? {} : { model }) }),
+        () =>
+          team.startWorker(agent, {
+            program,
+            name,
+            task,
+            ...(absent(model) ? {} : { model }),
+            ...(repoNames ? { repos: repoNames } : {}),
+          }),
         (value) => value,
       );
     },

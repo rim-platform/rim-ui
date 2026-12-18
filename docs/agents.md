@@ -389,9 +389,9 @@ this list too.
 ### Agent teams
 
 In a project, a session can lead an agent team: it starts sessions of the programs you added as
-its workers, each in a git worktree of the project's folder, gives them tasks and reads what they
-did, within what the team's settings allow. Turning teams on, their settings, starting a lead and
-stopping a team are in Projects, under "Agent teams".
+its workers, each in a git worktree of the project's folder or of the repositories it holds,
+gives them tasks and reads what they did, within what the team's settings allow. Turning teams
+on, their settings, starting a lead and stopping a team are in Projects, under "Agent teams".
 
 ## Sessions
 

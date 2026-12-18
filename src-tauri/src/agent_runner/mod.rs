@@ -1040,8 +1040,9 @@ pub async fn agent_runner_pick_folder<R: Runtime>(
     .map_err(|_| "The folder dialog did not open.".to_owned())?
 }
 
-/// Makes a git worktree for a worker of the project whose folder is `project_folder`, next to the
-/// project's repository and on a new branch `rim/<slug>`.
+/// Makes git worktrees for a worker of the project whose folder is `project_folder`, next to the
+/// folder and on a new branch `rim/<slug>`: one of the repository the folder is in, or, for a
+/// folder holding repositories, one of each repository in `repos` (all when left out).
 ///
 /// # Errors
 ///
@@ -1054,9 +1055,10 @@ pub async fn agent_runner_make_worker_folder<R: Runtime>(
     webview: Webview<R>,
     project_folder: String,
     slug: String,
+    repos: Option<Vec<String>>,
 ) -> Result<WorkerFolder, String> {
     from_main_window(&webview)?;
-    worker_folder::make_worker_folder(Path::new(&project_folder), &slug).await
+    worker_folder::make_worker_folder(Path::new(&project_folder), &slug, repos.as_deref()).await
 }
 
 /// Asks the person, in a native dialog, whether to open the computer's terminal running

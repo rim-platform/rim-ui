@@ -14,9 +14,13 @@ export const WORKER_CONFIRM_MS = 60_000;
 /** The folder a worker works in, as the confirmation names it. */
 const WORKER_FOLDER = "A new git worktree next to the project's folder";
 
+/** The folder a worker works in when the lead named repositories, as the confirmation names it. */
+const WORKER_REPO_FOLDER =
+  "New git worktrees of the named repositories, next to the project's folder";
+
 /**
  * Asks the person whether a lead may start a worker outside its team's allowance, showing the
- * team, the program, the model, the branch, the folder and the whole task. The question expires
+ * team, the program, the model, the branch, the repositories it named, the folder and the whole task. The question expires
  * after {@link WORKER_CONFIRM_MS}.
  *
  * @returns `"approved"`; `"expired"` when the time passed before the dialog ended; `"discarded"`
@@ -25,6 +29,7 @@ const WORKER_FOLDER = "A new git worktree next to the project's folder";
 export async function confirmWorkerStart(
   request: WorkerStartConfirmation,
 ): Promise<WorkerStartDecision> {
+  const repos = request.repos ?? [];
   const expiresAt = new Date(Date.now() + WORKER_CONFIRM_MS).toISOString();
   const answer = await askPerson({
     initiator: "agent",
@@ -44,7 +49,8 @@ export async function confirmWorkerStart(
         { label: "Program", value: request.programName },
         { label: "Model", value: request.model ?? `${request.programName}'s own default` },
         { label: "Branch", value: request.branch },
-        { label: "Folder", value: WORKER_FOLDER },
+        ...(repos.length > 0 ? [{ label: "Repositories", value: repos.join(", ") }] : []),
+        { label: "Folder", value: repos.length > 0 ? WORKER_REPO_FOLDER : WORKER_FOLDER },
       ],
       text: request.task,
     },
