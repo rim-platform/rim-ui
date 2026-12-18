@@ -233,7 +233,8 @@ it to change:
   program listed in its latest session, and **When the lead names none**, the model a worker
   starts with when the lead names none, or the program's own default.
 - **Workers at once**, from 1 to 5. A start outside this allowance (another program or model, or
-  one worker too many) waits for you to confirm it, for that start only.
+  one worker too many) waits for you to confirm it, for that start only. A start still waiting for
+  you or for git counts as a running worker.
 - **Reports**: keep them in RIM, on the project's page, or let the lead ask to post them to one of
   the project's channels. A report is posted only after you confirm it, as every agent post, and
   only while the project's agents may read its channels.
@@ -267,7 +268,8 @@ RIM added to them in a block of its own. A start outside the team's allowance as
 dialog as an agent's message, showing the team, program, model, branch and the whole task; it
 expires after 60 seconds.
 
-**Stop a team** to stop its lead and workers at once. **Stop an agent team…**
+**Stop a team** to stop its lead and workers at once. Starts still waiting for you or for git are
+cancelled too; a folder already made stays, and the lead is told where. **Stop an agent team…**
 (`agents.stop_team`) on a team's lead or worker session stops that team, and on a project's page
 stops the one team that is running there, after a confirmation. Turning agent teams off stops every
 team; removing a team stops its lead and workers. Like every command that manages agents, no agent

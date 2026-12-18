@@ -560,6 +560,14 @@ describe("answerMcpMessage", () => {
       );
     });
 
+    it("tells the lead a worker starts from the last commit", async () => {
+      const all = await leadTools();
+      const start = all.find((tool) => tool.name === "rim_start_worker");
+      expect(start?.description).toContain(
+        "so wait for it with rim_wait_for_workers. The worker starts from the last commit of each repository: commit first what it needs from you.",
+      );
+    });
+
     it("is told it leads a team after every agent's instructions; others are not", async () => {
       const lead = await send(request("initialize", {}), LEAD);
       expect(lead.body).toMatchObject({

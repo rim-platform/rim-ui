@@ -12,6 +12,10 @@ vi.mock("../../projects/runtime/agentTeam", async (importOriginal) => ({
 }));
 
 import { CommandSensitivity } from "../../../core/graphql/generated/schema-types";
+import {
+  useConfirmationModalStore,
+  type ConfirmationRequest,
+} from "../../agent/state/confirmationModalStore";
 import type { WorkerStartConfirmation } from "../../projects/runtime/agentTeam";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { bridgeLeadTeam } from "./useAgentBridge";
@@ -31,6 +35,9 @@ const REQUEST: WorkerStartConfirmation = {
 
 const NOW = Date.parse("2026-12-17T10:00:00.000Z");
 
+/** A signal of a start that is not cancelled. */
+const OPEN = new AbortController().signal;
+
 describe("confirming a worker start", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -40,7 +47,7 @@ describe("confirming a worker start", () => {
   it("asks the person with the team, program, model, branch, folder and whole task", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     askPerson.mockResolvedValue("approved");
-    await confirmWorkerStart(REQUEST);
+    await confirmWorkerStart(REQUEST, OPEN);
     expect(askPerson).toHaveBeenCalledTimes(1);
     const asked = askPerson.mock.calls[0][0];
     expect(asked).toEqual({
@@ -61,7 +68,10 @@ describe("confirming a worker start", () => {
           { label: "Program", value: "Gemini" },
           { label: "Model", value: "Gemini's own default" },
           { label: "Branch", value: "rim/frontend-fix-build-abc123" },
-          { label: "Folder", value: "A new git worktree next to the project's folder" },
+          {
+            label: "Folder",
+            value: "A new git worktree next to the project's folder, from the last commit",
+          },
         ],
         text: "Make the build pass.\nThen run the tests.",
       },
@@ -71,20 +81,21 @@ describe("confirming a worker start", () => {
 
   it("names the repositories the lead chose, and the folder as worktrees of them", async () => {
     askPerson.mockResolvedValue("approved");
-    await confirmWorkerStart({ ...REQUEST, repos: ["rim-ui", "rim-server"] });
+    await confirmWorkerStart({ ...REQUEST, repos: ["rim-ui", "rim-server"] }, OPEN);
     expect(askPerson.mock.calls[0][0].outsideAgent.target.slice(3)).toEqual([
       { label: "Branch", value: "rim/frontend-fix-build-abc123" },
       { label: "Repositories", value: "rim-ui, rim-server" },
       {
         label: "Folder",
-        value: "New git worktrees of the named repositories, next to the project's folder",
+        value:
+          "New git worktrees of the named repositories, next to the project's folder, from the last commit",
       },
     ]);
   });
 
   it("names the model when the lead chose one", async () => {
     askPerson.mockResolvedValue("approved");
-    await confirmWorkerStart({ ...REQUEST, model: "gemini-2.5-pro" });
+    await confirmWorkerStart({ ...REQUEST, model: "gemini-2.5-pro" }, OPEN);
     expect(askPerson.mock.calls[0][0].outsideAgent.target[2]).toEqual({
       label: "Model",
       value: "gemini-2.5-pro",
@@ -93,11 +104,11 @@ describe("confirming a worker start", () => {
 
   it("answers approved, busy and discarded as the person did", async () => {
     askPerson.mockResolvedValueOnce("approved");
-    expect(await confirmWorkerStart(REQUEST)).toBe("approved");
+    expect(await confirmWorkerStart(REQUEST, OPEN)).toBe("approved");
     askPerson.mockResolvedValueOnce("busy");
-    expect(await confirmWorkerStart(REQUEST)).toBe("busy");
+    expect(await confirmWorkerStart(REQUEST, OPEN)).toBe("busy");
     askPerson.mockResolvedValueOnce("discarded");
-    expect(await confirmWorkerStart(REQUEST)).toBe("discarded");
+    expect(await confirmWorkerStart(REQUEST, OPEN)).toBe("discarded");
   });
 
   it("answers expired when the dialog ended after the time ran out", async () => {
@@ -106,7 +117,28 @@ describe("confirming a worker start", () => {
       vi.setSystemTime(NOW + WORKER_CONFIRM_MS);
       return Promise.resolve("discarded");
     });
-    expect(await confirmWorkerStart(REQUEST)).toBe("expired");
+    expect(await confirmWorkerStart(REQUEST, OPEN)).toBe("expired");
+  });
+
+  it("closes the open dialog as discarded when the start is cancelled", async () => {
+    askPerson.mockImplementation(async (request: ConfirmationRequest) => {
+      const decision = useConfirmationModalStore.getState().openIfFree(request);
+      if (decision === null) return "busy";
+      return (await decision).approved ? "approved" : "discarded";
+    });
+    const controller = new AbortController();
+    const answer = confirmWorkerStart(REQUEST, controller.signal);
+    expect(useConfirmationModalStore.getState().request?.commandId).toBe("rim_start_worker");
+    controller.abort();
+    expect(await answer).toBe("discarded");
+    expect(useConfirmationModalStore.getState().request).toBeNull();
+  });
+
+  it("answers discarded without asking when the start was already cancelled", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    expect(await confirmWorkerStart(REQUEST, controller.signal)).toBe("discarded");
+    expect(askPerson).not.toHaveBeenCalled();
   });
 
   it("is what the bridge's lead tools start workers with", async () => {
