@@ -55,7 +55,8 @@ function tagOf(worker: PastWorker): TagLook {
     return { text: "Cleaned up", className: MUTED_TAG, dot: "bg-rim-text-faint" };
   }
   if (worker.cleaned === "folder") {
-    return { text: "Folder removed", className: MUTED_TAG, dot: "bg-rim-text-faint" };
+    const text = worker.folderKept ? "Worktrees removed" : "Folder removed";
+    return { text, className: MUTED_TAG, dot: "bg-rim-text-faint" };
   }
   return END_TAGS[worker.end === "running" ? "app_closed" : worker.end];
 }
