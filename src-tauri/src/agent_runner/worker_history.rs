@@ -68,12 +68,26 @@ pub struct RepoChanges {
     /// The branch the merge was checked against: the one the worker started from, or the current
     /// branch when that one is gone; `None` when the repository's `HEAD` is detached.
     pub merged_into: Option<String>,
-    /// How many entries `git status` lists in the worktree folder; 0 when the folder is gone.
+    /// How many entries `git status` lists in the worktree folder; 0 when the folder is gone or
+    /// git cannot read it.
     pub uncommitted: u32,
-    /// How many files and folders git ignores in the worktree folder; 0 when the folder is gone.
+    /// How many files and folders git ignores in the worktree folder; 0 when the folder is gone or
+    /// git cannot read it.
     pub ignored: u32,
     /// The first 20 of those, sorted, as git gives them: relative paths, folders ending with `/`.
     pub ignored_paths: Vec<String>,
+    /// Whether git read the worktree folder's status: `false` when the folder exists and git
+    /// could not list its uncommitted changes or the files it ignores, `true` otherwise.
+    pub status_read: bool,
+}
+
+/// What a clean-up left.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Cleaned {
+    /// Whether the worker's top folder is still there, holding files the worker wrote or changed;
+    /// only for a worker of several repositories.
+    pub folder_kept: bool,
 }
 
 /// One commit on a worker's branch.
@@ -391,14 +405,17 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
     let branch = format!("rim/{slug}");
     let branch_ref = format!("refs/heads/{branch}");
     let folder_exists = is_real_dir(&checked.path);
-    let (uncommitted, mut ignored_paths) = if folder_exists {
+    let (uncommitted, ignored_paths) = if folder_exists {
         (
-            uncommitted(&checked.path).await?.unwrap_or(0),
-            ignored(&checked.path).await?.unwrap_or_default(),
+            uncommitted(&checked.path).await?,
+            ignored(&checked.path).await?,
         )
     } else {
-        (0, Vec::new())
+        (Some(0), Some(Vec::new()))
     };
+    let status_read = uncommitted.is_some() && ignored_paths.is_some();
+    let uncommitted = uncommitted.unwrap_or(0);
+    let mut ignored_paths = ignored_paths.unwrap_or_default();
     let ignored = u32::try_from(ignored_paths.len()).unwrap_or(u32::MAX);
     ignored_paths.sort();
     ignored_paths.truncate(MAX_IGNORED_PATHS);
@@ -420,6 +437,7 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
         uncommitted,
         ignored,
         ignored_paths,
+        status_read,
     };
     if !changes.branch_exists {
         return Ok(changes);
@@ -485,7 +503,8 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
 /// starts recorded in `bases`: the commits on its `rim/<slug>` branch, the files changed with
 /// lines added and removed, whether the branch is merged into the branch it started from (or the
 /// repository's current branch when that one is gone), and how many uncommitted changes and files
-/// git ignores its folder has. Read from the repositories, so it works after the folder is gone.
+/// git ignores its folder has, or that git could not read that. Read from the repositories, so it
+/// works after the folder is gone.
 ///
 /// # Errors
 ///
@@ -576,7 +595,23 @@ fn remove_top_folder(top: &Path, project: &Path) {
 /// What the check before a clean-up found for one repository.
 struct Found {
     folder_exists: bool,
+    /// Whether git read the folder's uncommitted changes and the files it ignores.
+    status_read: bool,
     branch_exists: bool,
+}
+
+/// Deletes the worktree folder `path`, whose status git cannot read, with everything in it, for
+/// `git worktree prune` to forget it after.
+///
+/// # Errors
+///
+/// "Git couldn't clean up:" with the system's reason when the folder cannot be deleted.
+async fn remove_unreadable_folder(path: &Path) -> Result<(), String> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || std::fs::remove_dir_all(path))
+        .await
+        .map_err(|error| format!("{NOT_CLEANED}: {error}"))?
+        .map_err(|error| format!("{NOT_CLEANED}: {error}"))
 }
 
 /// Deletes an ended worker's folder (its worktrees) and, unless `keep_branch`, its `rim/<slug>`
@@ -585,8 +620,10 @@ struct Found {
 /// `discard_uncommitted`, a folder holding files git ignores (or whose ignored files git cannot
 /// list) needs `discard_ignored`, and a branch with commits not merged into the branch the worker
 /// started from (or the repository's current branch when that one is gone) needs `keep_branch` or
-/// `discard_unmerged`. For a worker of several repositories, the top folder goes too when only
-/// unchanged copies of the project's top-level files are left in it.
+/// `discard_unmerged`. A folder whose status git cannot read needs both discards and is deleted
+/// with everything in it, since git refuses to remove it. For a worker of several repositories,
+/// the top folder goes too when only unchanged copies of the project's top-level files are left
+/// in it; the returned [`Cleaned`] says whether it stayed.
 ///
 /// # Errors
 ///
@@ -602,7 +639,7 @@ pub async fn clean_worker(
     discard_uncommitted: bool,
     discard_ignored: bool,
     discard_unmerged: bool,
-) -> Result<(), String> {
+) -> Result<Cleaned, String> {
     let (worktree, slug) = checked_worker(worktree)?;
     let checked = checked_bases(&worktree, bases).await?;
     if checked.is_empty() {
@@ -614,6 +651,7 @@ pub async fn clean_worker(
     let mut found = Vec::with_capacity(checked.len());
     for one in &checked {
         let folder_exists = is_real_dir(&one.path);
+        let mut status_read = true;
         if folder_exists {
             if !is_registered_worktree(&one.repository, &one.path).await? {
                 return Err(NOT_A_WORKER.to_owned());
@@ -625,16 +663,17 @@ pub async fn clean_worker(
                     format!("Its {} folder", one.base.repo)
                 }
             };
-            let dirty = uncommitted(&one.path).await?.is_none_or(|count| count > 0);
+            let uncommitted = uncommitted(&one.path).await?;
+            let ignored = ignored(&one.path).await?;
+            status_read = uncommitted.is_some() && ignored.is_some();
+            let dirty = !status_read || uncommitted.is_some_and(|count| count > 0);
             if dirty && !discard_uncommitted {
                 return Err(format!(
                     "{} has uncommitted changes. Agree to lose them to clean up.",
                     place()
                 ));
             }
-            let holds_ignored = ignored(&one.path)
-                .await?
-                .is_none_or(|paths| !paths.is_empty());
+            let holds_ignored = !status_read || ignored.is_some_and(|paths| !paths.is_empty());
             if holds_ignored && !discard_ignored {
                 return Err(format!(
                     "{} has files git ignores, such as build output. Agree to lose them to clean up.",
@@ -662,12 +701,15 @@ pub async fn clean_worker(
         }
         found.push(Found {
             folder_exists,
+            status_read,
             branch_exists,
         });
     }
 
     for (one, found) in checked.iter().zip(&found) {
-        if found.folder_exists {
+        if found.folder_exists && !found.status_read {
+            remove_unreadable_folder(&one.path).await?;
+        } else if found.folder_exists {
             let mut args: Vec<&OsStr> = vec![
                 OsStr::new("-C"),
                 one.repository.as_os_str(),
@@ -689,12 +731,15 @@ pub async fn clean_worker(
         }
     }
 
-    if checked.iter().any(|one| !one.base.repo.is_empty()) {
+    let several = checked.iter().any(|one| !one.base.repo.is_empty());
+    if several {
         if let Some(project) = checked[0].repository.parent() {
             remove_top_folder(&worktree, project);
         }
     }
-    Ok(())
+    Ok(Cleaned {
+        folder_kept: several && is_real_dir(&worktree),
+    })
 }
 
 /// The worker's top folder `path`, checked to be a worker folder RIM names and to exist, for
@@ -766,6 +811,7 @@ mod tests {
         assert_eq!(one.uncommitted, 1);
         assert_eq!(one.ignored, 0);
         assert!(one.ignored_paths.is_empty());
+        assert!(one.status_read);
 
         run(&root, &["merge", "--no-edit", "rim/w"]);
         let changes = worker_changes(&worktree, &made.bases)
@@ -889,6 +935,49 @@ mod tests {
         assert!(one.files.is_empty());
         assert!(!one.merged);
         assert_eq!(one.uncommitted, 0);
+        assert!(one.status_read);
+    }
+
+    #[tokio::test]
+    async fn reads_a_folder_git_cannot_read_as_unread_and_cleans_it_only_when_agreed() {
+        let (_temp, root) = repo();
+        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        std::fs::write(worktree.join("work.txt"), "x").expect("file");
+        std::fs::remove_file(worktree.join(".git")).expect("no .git");
+
+        let changes = worker_changes(&worktree, &made.bases)
+            .await
+            .expect("changes");
+        assert!(changes[0].folder_exists);
+        assert!(!changes[0].status_read);
+        assert_eq!((changes[0].uncommitted, changes[0].ignored), (0, 0));
+
+        for (discard_uncommitted, discard_ignored) in [(false, false), (true, false), (false, true)]
+        {
+            assert!(
+                clean_worker(
+                    &worktree,
+                    &made.bases,
+                    false,
+                    discard_uncommitted,
+                    discard_ignored,
+                    true
+                )
+                .await
+                .is_err(),
+                "{discard_uncommitted} {discard_ignored}"
+            );
+            assert!(worktree.join("work.txt").is_file());
+            assert!(has_rim_branch(&root, "w"));
+        }
+
+        let cleaned = clean_worker(&worktree, &made.bases, false, true, true, true)
+            .await
+            .expect("cleaned");
+        assert_eq!(cleaned, Cleaned { folder_kept: false });
+        assert!(!worktree.exists());
+        assert!(!has_rim_branch(&root, "w"));
     }
 
     #[tokio::test]
@@ -1000,9 +1089,10 @@ mod tests {
         assert!(worktree.join("a").is_dir());
         assert!(has_rim_branch(&root.join("a"), "w"));
 
-        clean_worker(&worktree, &made.bases, false, true, true, true)
+        let cleaned = clean_worker(&worktree, &made.bases, false, true, true, true)
             .await
             .expect("cleaned");
+        assert_eq!(cleaned, Cleaned { folder_kept: false });
         assert!(!worktree.exists());
         for name in ["a", "b"] {
             assert!(!has_rim_branch(&root.join(name), "w"), "{name}");
@@ -1016,9 +1106,10 @@ mod tests {
         let made = make_worker_folder(&root, "w", None).await.expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::create_dir_all(worktree.join("notes")).expect("folder");
-        clean_worker(&worktree, &made.bases, false, false, false, false)
+        let cleaned = clean_worker(&worktree, &made.bases, false, false, false, false)
             .await
             .expect("cleaned");
+        assert_eq!(cleaned, Cleaned { folder_kept: true });
         assert!(worktree.join("notes").is_dir());
         assert!(worktree.join("CLAUDE.md").is_file());
         assert!(!worktree.join("a").exists());
@@ -1031,9 +1122,10 @@ mod tests {
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("CLAUDE.md"), "changed by the worker").expect("file");
         std::fs::write(worktree.join("notes.md"), "written by the worker").expect("file");
-        clean_worker(&worktree, &made.bases, false, false, false, false)
+        let cleaned = clean_worker(&worktree, &made.bases, false, false, false, false)
             .await
             .expect("cleaned");
+        assert_eq!(cleaned, Cleaned { folder_kept: true });
         assert!(!worktree.join("a").exists());
         assert_eq!(
             std::fs::read_to_string(worktree.join("CLAUDE.md")).expect("kept"),

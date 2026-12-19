@@ -102,14 +102,16 @@ describe("past worker calls", () => {
     });
   });
 
-  it("cleans a worker up with what the person agreed to lose", async () => {
-    tauri.invoke.mockResolvedValue(null);
-    await cleanWorker(worktree, bases, {
-      keepBranch: true,
-      discardUncommitted: false,
-      discardIgnored: true,
-      discardUnmerged: false,
-    });
+  it("cleans a worker up with what the person agreed to lose, and says whether the folder stayed", async () => {
+    tauri.invoke.mockResolvedValue({ folderKept: true });
+    await expect(
+      cleanWorker(worktree, bases, {
+        keepBranch: true,
+        discardUncommitted: false,
+        discardIgnored: true,
+        discardUnmerged: false,
+      }),
+    ).resolves.toEqual({ folderKept: true });
     expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_clean_worker", {
       worktree,
       bases,

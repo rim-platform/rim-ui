@@ -47,6 +47,11 @@ export interface PastWorker {
   bases: WorkerBase[];
   /** What a clean-up removed, or `null` before one. */
   cleaned: PastWorkerCleaned | null;
+  /**
+   * Whether the last clean-up left the top folder of a worker of several repositories, holding
+   * files the worker wrote or changed; `false` before one.
+   */
+  folderKept: boolean;
 }
 
 /** The most past workers kept for each project. */
@@ -120,6 +125,8 @@ function storedWorker(value: unknown): PastWorker | null {
   if (bases.some((base) => base === null)) return null;
   const cleaned = item.cleaned ?? null;
   if (cleaned !== null && cleaned !== "folder" && cleaned !== "all") return null;
+  const folderKept = item.folderKept ?? false;
+  if (typeof folderKept !== "boolean") return null;
   return {
     id: id as string,
     projectId: projectId as string,
@@ -138,6 +145,7 @@ function storedWorker(value: unknown): PastWorker | null {
     repos: [...(item.repos as string[])],
     bases: bases as WorkerBase[],
     cleaned,
+    folderKept,
   };
 }
 

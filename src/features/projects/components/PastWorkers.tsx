@@ -60,6 +60,18 @@ function tagOf(worker: PastWorker): TagLook {
   return END_TAGS[worker.end === "running" ? "app_closed" : worker.end];
 }
 
+/** What a cleaned past worker's line says was removed, and whether its folder stayed. */
+function cleanedText(worker: PastWorker): string {
+  if (worker.folderKept) {
+    return worker.cleaned === "all"
+      ? "Worktrees and branch removed. The folder still holds files the worker wrote or changed."
+      : "Worktrees removed; the branch stays. The folder still holds files the worker wrote or changed.";
+  }
+  return worker.cleaned === "all"
+    ? "Folder and branch removed."
+    : "Folder removed; the branch stays.";
+}
+
 /** Whether `iso` is today on this device. */
 function isToday(iso: string): boolean {
   return new Date(iso).toDateString() === new Date().toDateString();
@@ -240,9 +252,7 @@ function PastWorkerItem({ worker, showTeam }: { worker: PastWorker; showTeam: bo
             </p>
           ) : (
             <p className="mt-0.5 text-xs text-rim-text-muted">
-              {worker.cleaned === "all"
-                ? "Folder and branch removed."
-                : "Folder removed; the branch stays."}{" "}
+              {cleanedText(worker)}{" "}
               <button
                 type="button"
                 className="rounded text-rim-accent hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
@@ -314,7 +324,7 @@ function PastWorkerItem({ worker, showTeam }: { worker: PastWorker; showTeam: bo
             >
               Copy branch name
             </Button>
-            {worker.cleaned === null && (
+            {(worker.cleaned === null || worker.folderKept) && (
               <Button
                 type="button"
                 size="sm"

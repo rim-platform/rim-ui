@@ -74,12 +74,26 @@ export interface RepoChanges {
    * branch when that one is gone; `null` when the repository's current commit is on no branch.
    */
   mergedInto: string | null;
-  /** Entries `git status` lists in the worker's folder; 0 when the folder is gone. */
+  /** Entries `git status` lists in the worker's folder; 0 when it's gone or git can't read it. */
   uncommitted: number;
-  /** Files and folders git ignores in the worker's folder; 0 when the folder is gone. */
+  /** Files and folders git ignores in the worker's folder; 0 when it's gone or unreadable. */
   ignored: number;
   /** The first 20 of those, sorted, relative to the folder; a folder ends with `/`. */
   ignoredPaths: string[];
+  /**
+   * Whether git read the folder's status: `false` when the folder exists and git couldn't list its
+   * uncommitted changes or the files it ignores.
+   */
+  statusRead: boolean;
+}
+
+/** What a clean-up left. */
+export interface CleanedWorker {
+  /**
+   * Whether the top folder of a worker of several repositories is still there, holding files the
+   * worker wrote or changed.
+   */
+  folderKept: boolean;
 }
 
 /** What a clean-up may lose, each `false` unless the person agreed. */
@@ -132,19 +146,21 @@ export function workerChanges(
 /**
  * Asks the desktop app to delete an ended worker's folder and, unless kept, its branch. The app
  * checks first and changes nothing when uncommitted changes, files git ignores or commits not
- * merged would be lost without the person's agreement.
+ * merged would be lost without the person's agreement; a folder whose status git can't read needs
+ * both the uncommitted changes and the ignored files agreed to.
  *
  * @param worktree - The worker's top folder, as `WorkerFolder.worktree` gave it.
  * @param bases - Where each repository started, as `WorkerFolder.bases` gave them.
  * @param options - What the person agreed to lose, and whether to keep the branch.
- * @returns Resolves once cleaned. Rejects with the app's sentence when it refused or failed.
+ * @returns Whether the top folder stayed. Rejects with the app's sentence when it refused or
+ *   failed.
  */
 export function cleanWorker(
   worktree: string,
   bases: readonly WorkerBase[],
   options: CleanWorkerOptions,
-): Promise<void> {
-  return callDesktop<void>("agent_runner_clean_worker", {
+): Promise<CleanedWorker> {
+  return callDesktop<CleanedWorker>("agent_runner_clean_worker", {
     worktree,
     bases,
     keepBranch: options.keepBranch,
