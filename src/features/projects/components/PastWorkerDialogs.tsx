@@ -290,18 +290,25 @@ export function CleanUpWorkerDialog({
         );
       })
       .catch((failure: unknown) => {
+        // What changed since the dialog read git is read again, so its choices fit the refusal.
+        recheck();
         setError(errorMessage(failure));
         setBusy(false);
       });
   };
 
-  const checkAgain = () => {
+  /** Reads git again and clears the choices made for what it read before. */
+  const recheck = () => {
     setKeepBranch(false);
     setDiscardUncommitted(false);
     setDiscardIgnored(false);
     setDiscardUnmerged(false);
-    setError(null);
     reload();
+  };
+
+  const checkAgain = () => {
+    setError(null);
+    recheck();
   };
 
   return (
@@ -313,6 +320,15 @@ export function CleanUpWorkerDialog({
       maxWidth="max-w-lg"
       footer={
         <div className="mt-4 flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            className="mr-auto"
+            disabled={busy || load.kind === "loading"}
+            onClick={checkAgain}
+          >
+            Check again
+          </Button>
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -343,18 +359,7 @@ export function CleanUpWorkerDialog({
           </p>
         )}
         {unread.length > 0 && (
-          <div className="flex items-start gap-3">
-            <p className="flex-1 text-rim-warm">{unreadWarning(unread, repos.length > 1)}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={checkAgain}
-            >
-              Check again
-            </Button>
-          </div>
+          <p className="text-rim-warm">{unreadWarning(unread, repos.length > 1)}</p>
         )}
         {uncommitted > 0 && (
           <p className="text-rim-warm">

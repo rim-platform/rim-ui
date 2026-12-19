@@ -973,5 +973,31 @@ describe("the project's agent teams", () => {
       expect(screen.getByRole("alertdialog")).toBeInTheDocument();
       expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBeNull();
     });
+
+    it("reads git again after a refusal, so the dialog asks for what changed meanwhile", async () => {
+      const user = userEvent.setup();
+      git.workerChanges
+        .mockResolvedValueOnce([changes()])
+        .mockResolvedValue([changes({ ignored: 1, ignoredPaths: ["out.log"] })]);
+      git.cleanWorker.mockRejectedValue(
+        new Error("The worker's folder has files git ignores, such as build output."),
+      );
+      await showPast(user, pastWorker("w1"));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog");
+      expect(within(dialog).getByRole("button", { name: "Check again" })).toBeInTheDocument();
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      await waitFor(() => expect(go).toBeEnabled());
+      await user.click(go);
+      expect(await within(dialog).findByText(/has files git ignores/)).toBeInTheDocument();
+      const box = await within(dialog).findByRole("checkbox", {
+        name: "Remove the ignored files too",
+      });
+      expect(git.workerChanges).toHaveBeenCalledTimes(2);
+      expect(go).toBeDisabled();
+      await user.click(box);
+      expect(go).toBeEnabled();
+    });
   });
 });
