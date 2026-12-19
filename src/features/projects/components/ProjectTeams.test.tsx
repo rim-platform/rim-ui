@@ -189,6 +189,7 @@ function pastWorker(id: string, extra: Partial<PastWorker> = {}): PastWorker {
       { repo: "", repository: "/home/a/relay", sha: "4f1c2a9".padEnd(40, "0"), branch: "main" },
     ],
     cleaned: null,
+    folderKept: false,
     ...extra,
   };
 }
@@ -212,6 +213,7 @@ function changes(extra: Partial<RepoChanges> = {}): RepoChanges {
     uncommitted: 0,
     ignored: 0,
     ignoredPaths: [],
+    statusRead: true,
     ...extra,
   };
 }
@@ -545,6 +547,39 @@ describe("the project's agent teams", () => {
       expect(useWorkerHistoryStore.getState().workers.map((entry) => entry.id)).toEqual(["folder"]);
     });
 
+    it("says when a clean-up left the folder, and still offers Open folder", async () => {
+      const user = userEvent.setup();
+      git.openWorkerFolder.mockResolvedValue(undefined);
+      await showPast(
+        user,
+        pastWorker("all", { cleaned: "all", folderKept: true, repos: ["rim-ui", "rim-server"] }),
+        pastWorker("folder", {
+          cleaned: "folder",
+          folderKept: true,
+          repos: ["rim-ui", "rim-server"],
+          startedAt: "2026-12-10T09:00:00.000Z",
+        }),
+      );
+      const all = screen.getByRole("listitem", { name: "Worker all" });
+      expect(
+        within(all).getByText(
+          /^Worktrees and branch removed\. The folder still holds files the worker wrote or changed\./,
+        ),
+      ).toBeInTheDocument();
+      await user.click(within(all).getByRole("button", { name: "Open Worker all" }));
+      await user.click(within(all).getByRole("button", { name: "Open folder" }));
+      expect(git.openWorkerFolder).toHaveBeenCalledWith("/home/a/relay.rim-workers/frontend-all");
+      expect(within(all).queryByRole("button", { name: "Clean up…" })).toBeNull();
+      const folder = screen.getByRole("listitem", { name: "Worker folder" });
+      expect(
+        within(folder).getByText(
+          /^Worktrees removed; the branch stays\. The folder still holds files the worker wrote or changed\./,
+        ),
+      ).toBeInTheDocument();
+      await user.click(within(folder).getByRole("button", { name: "Open Worker folder" }));
+      expect(within(folder).getByRole("button", { name: "Open folder" })).toBeInTheDocument();
+    });
+
     it("shows what a worker changed, read from git", async () => {
       const user = userEvent.setup();
       git.workerChanges.mockResolvedValue([
@@ -613,6 +648,20 @@ describe("the project's agent teams", () => {
       ).toBeInTheDocument();
     });
 
+    it("says when git couldn't read a folder's status", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([changes({ statusRead: false })]);
+      await showPast(user, pastWorker("w1"));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Show changes" }));
+      const dialog = screen.getByRole("dialog");
+      expect(
+        await within(dialog).findByText(
+          "Merged into main. Git couldn't read this folder's status.",
+        ),
+      ).toBeInTheDocument();
+    });
+
     it("says why git could not be read", async () => {
       const user = userEvent.setup();
       git.workerChanges.mockRejectedValue(new Error("That isn't a worker folder."));
@@ -626,7 +675,7 @@ describe("the project's agent teams", () => {
       const user = userEvent.setup();
       let read: (repos: RepoChanges[]) => void = () => {};
       git.workerChanges.mockReturnValue(new Promise((resolve) => (read = resolve)));
-      git.cleanWorker.mockResolvedValue(undefined);
+      git.cleanWorker.mockResolvedValue({ folderKept: false });
       const entry = pastWorker("w1");
       await showPast(user, entry);
       await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
@@ -671,7 +720,108 @@ describe("the project's agent teams", () => {
       });
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
       expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBe("all");
+      expect(useWorkerHistoryStore.getState().workers[0].folderKept).toBe(false);
       expect(toastTitles()).toContain("Cleaned up Worker w1.");
+    });
+
+    it("keeps the result's folderKept on the entry and says the folder stayed", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([
+        changes({ repo: "rim-ui" }),
+        changes({ repo: "rim-server" }),
+      ]);
+      git.cleanWorker.mockResolvedValue({ folderKept: true });
+      await showPast(user, pastWorker("w1", { repos: ["rim-ui", "rim-server"] }));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog");
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      await waitFor(() => expect(go).toBeEnabled());
+      await user.click(go);
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(useWorkerHistoryStore.getState().workers[0]).toMatchObject({
+        cleaned: "all",
+        folderKept: true,
+      });
+      expect(toastTitles()).toContain(
+        "Cleaned up Worker w1. Its folder still holds files the worker wrote or changed.",
+      );
+    });
+
+    it("asks for both boxes when git couldn't read a folder's status, and checks again", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([
+        changes({ repo: "rim-ui", statusRead: false }),
+        changes({ repo: "rim-server" }),
+      ]);
+      git.cleanWorker.mockResolvedValue({ folderKept: false });
+      const entry = pastWorker("w1", { repos: ["rim-ui", "rim-server"] });
+      await showPast(user, entry);
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      const dialog = screen.getByRole("alertdialog");
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      expect(
+        await within(dialog).findByText(
+          "Git couldn't read whether the rim-ui folder has uncommitted changes or files it ignores. Cleaning up removes whatever is in it.",
+        ),
+      ).toBeInTheDocument();
+      const uncommitted = within(dialog).getByRole("checkbox", {
+        name: "Remove the uncommitted changes too",
+      });
+      const ignored = within(dialog).getByRole("checkbox", {
+        name: "Remove the ignored files too",
+      });
+      expect(go).toBeDisabled();
+      await user.click(uncommitted);
+      expect(go).toBeDisabled();
+      await user.click(ignored);
+      expect(go).toBeEnabled();
+
+      git.workerChanges.mockResolvedValue([
+        changes({ repo: "rim-ui", statusRead: false }),
+        changes({ repo: "rim-server", statusRead: false }),
+      ]);
+      await user.click(within(dialog).getByRole("button", { name: "Check again" }));
+      expect(git.workerChanges).toHaveBeenCalledTimes(2);
+      expect(
+        await within(dialog).findByText(
+          "Git couldn't read whether the rim-ui and rim-server folders have uncommitted changes or files it ignores. Cleaning up removes whatever is in it.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("checkbox", { name: "Remove the uncommitted changes too" }),
+      ).not.toBeChecked();
+      expect(
+        within(dialog).getByRole("checkbox", { name: "Remove the ignored files too" }),
+      ).not.toBeChecked();
+      expect(go).toBeDisabled();
+      await user.click(
+        within(dialog).getByRole("checkbox", { name: "Remove the uncommitted changes too" }),
+      );
+      await user.click(
+        within(dialog).getByRole("checkbox", { name: "Remove the ignored files too" }),
+      );
+      await user.click(go);
+      expect(git.cleanWorker).toHaveBeenCalledWith(entry.worktree, entry.bases, {
+        keepBranch: false,
+        discardUncommitted: true,
+        discardIgnored: true,
+        discardUnmerged: false,
+      });
+    });
+
+    it("names the folder git couldn't read without a repository for one repository", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([changes({ statusRead: false })]);
+      await showPast(user, pastWorker("w1"));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      await user.click(screen.getByRole("button", { name: "Clean up…" }));
+      expect(
+        await within(screen.getByRole("alertdialog")).findByText(
+          "Git couldn't read whether the folder has uncommitted changes or files it ignores. Cleaning up removes whatever is in it.",
+        ),
+      ).toBeInTheDocument();
     });
 
     it("keeps the branch when asked, without the unmerged box", async () => {
@@ -679,7 +829,7 @@ describe("the project's agent teams", () => {
       git.workerChanges.mockResolvedValue([
         changes({ merged: false, mergedInto: null, commits: [{ sha: "a81e0d2", subject: "One" }] }),
       ]);
-      git.cleanWorker.mockResolvedValue(undefined);
+      git.cleanWorker.mockResolvedValue({ folderKept: false });
       const entry = pastWorker("w1");
       await showPast(user, entry);
       await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
@@ -717,7 +867,7 @@ describe("the project's agent teams", () => {
         }),
         changes({ repo: "rim-server", ignored: 4, ignoredPaths: ["a", "b", "c", "target/"] }),
       ]);
-      git.cleanWorker.mockResolvedValue(undefined);
+      git.cleanWorker.mockResolvedValue({ folderKept: false });
       const entry = pastWorker("w1", { repos: ["rim-ui", "rim-server"] });
       await showPast(user, entry);
       await user.click(screen.getByRole("button", { name: "Open Worker w1" }));

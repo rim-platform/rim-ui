@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
@@ -32,9 +32,20 @@ function mergeTarget(mergedInto: string | null): string {
   return mergedInto === null ? "the commit checked out" : showInvisibleCharacters(mergedInto);
 }
 
-/** Reads a past worker's changes from git once, while the component using it is shown. */
-function useWorkerChanges(worker: PastWorker): ChangesLoad {
+/** A past worker's changes as read from git, and a way to read them again. */
+interface WorkerChangesRead {
+  load: ChangesLoad;
+  /** Reads the changes from git again, showing them as loading meanwhile. */
+  reload: () => void;
+}
+
+/**
+ * Reads a past worker's changes from git while the component using it is shown, and again when
+ * asked.
+ */
+function useWorkerChanges(worker: PastWorker): WorkerChangesRead {
   const [load, setLoad] = useState<ChangesLoad>({ kind: "loading" });
+  const [round, setRound] = useState(0);
   const { worktree, bases } = worker;
   useEffect(() => {
     let current = true;
@@ -49,8 +60,32 @@ function useWorkerChanges(worker: PastWorker): ChangesLoad {
     return () => {
       current = false;
     };
-  }, [worktree, bases]);
-  return load;
+  }, [worktree, bases, round]);
+  const reload = useCallback(() => {
+    setLoad({ kind: "loading" });
+    setRound((value) => value + 1);
+  }, []);
+  return { load, reload };
+}
+
+/** `names` joined with commas and a final "and". */
+function joinNames(names: readonly string[]): string {
+  return names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The warning for folders whose status git couldn't read: the folder, or, for a worker of several
+ * repositories, the named repository folders.
+ */
+function unreadWarning(unread: readonly RepoChanges[], several: boolean): string {
+  const which = several
+    ? unread.length === 1
+      ? `the ${showInvisibleCharacters(unread[0].repo)} folder has`
+      : `the ${joinNames(unread.map((repo) => showInvisibleCharacters(repo.repo)))} folders have`
+    : "the folder has";
+  return `Git couldn't read whether ${which} uncommitted changes or files it ignores. Cleaning up removes whatever is in it.`;
 }
 
 /**
@@ -64,7 +99,7 @@ export function WorkerChangesDialog({
   worker: PastWorker;
   onClose: () => void;
 }) {
-  const load = useWorkerChanges(worker);
+  const { load } = useWorkerChanges(worker);
   const folderThere =
     worker.cleaned === null &&
     (load.kind !== "loaded" || load.repos.some((repo) => repo.folderExists));
@@ -120,10 +155,14 @@ function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean })
       : "The branch was deleted.",
     !repo.folderExists
       ? "The folder was removed."
-      : repo.uncommitted === 0
-        ? "No uncommitted changes."
-        : `${counted(repo.uncommitted, "uncommitted change")}.`,
-    repo.folderExists && repo.ignored > 0 ? `${ignoredFiles(repo.ignored)} git ignores.` : null,
+      : !repo.statusRead
+        ? "Git couldn't read this folder's status."
+        : repo.uncommitted === 0
+          ? "No uncommitted changes."
+          : `${counted(repo.uncommitted, "uncommitted change")}.`,
+    repo.folderExists && repo.statusRead && repo.ignored > 0
+      ? `${ignoredFiles(repo.ignored)} git ignores.`
+      : null,
   ]
     .filter((part) => part !== null)
     .join(" ");
@@ -200,7 +239,7 @@ export function CleanUpWorkerDialog({
   onClose: () => void;
 }) {
   const update = useWorkerHistoryStore((s) => s.update);
-  const load = useWorkerChanges(worker);
+  const { load, reload } = useWorkerChanges(worker);
   const [keepBranch, setKeepBranch] = useState(false);
   const [discardUncommitted, setDiscardUncommitted] = useState(false);
   const [discardIgnored, setDiscardIgnored] = useState(false);
@@ -212,6 +251,9 @@ export function CleanUpWorkerDialog({
   const repos = load.kind === "loaded" ? load.repos : [];
   const uncommitted = repos.reduce((sum, repo) => sum + repo.uncommitted, 0);
   const ignored = repos.reduce((sum, repo) => sum + repo.ignored, 0);
+  const unread = repos.filter((repo) => !repo.statusRead);
+  const askUncommitted = uncommitted > 0 || unread.length > 0;
+  const askIgnored = ignored > 0 || unread.length > 0;
   const ignoredPaths = repos
     .flatMap((repo) =>
       repo.ignoredPaths.map((path) => (repo.repo === "" ? path : `${repo.repo}/${path}`)),
@@ -227,8 +269,8 @@ export function CleanUpWorkerDialog({
   const ready =
     load.kind === "loaded" &&
     !busy &&
-    (uncommitted === 0 || discardUncommitted) &&
-    (ignored === 0 || discardIgnored) &&
+    (!askUncommitted || discardUncommitted) &&
+    (!askIgnored || discardIgnored) &&
     (unmerged === 0 || keepBranch || discardUnmerged);
 
   const clean = () => {
@@ -240,15 +282,26 @@ export function CleanUpWorkerDialog({
       discardIgnored,
       discardUnmerged,
     })
-      .then(() => {
-        update(worker.id, { cleaned: keepBranch ? "folder" : "all" });
+      .then(({ folderKept }) => {
+        update(worker.id, { cleaned: keepBranch ? "folder" : "all", folderKept });
         onClose();
-        toast.success(`Cleaned up ${name}.`);
+        toast.success(
+          `Cleaned up ${name}.${folderKept ? " Its folder still holds files the worker wrote or changed." : ""}`,
+        );
       })
       .catch((failure: unknown) => {
         setError(errorMessage(failure));
         setBusy(false);
       });
+  };
+
+  const checkAgain = () => {
+    setKeepBranch(false);
+    setDiscardUncommitted(false);
+    setDiscardIgnored(false);
+    setDiscardUnmerged(false);
+    setError(null);
+    reload();
   };
 
   return (
@@ -289,6 +342,20 @@ export function CleanUpWorkerDialog({
             {load.message}
           </p>
         )}
+        {unread.length > 0 && (
+          <div className="flex items-start gap-3">
+            <p className="flex-1 text-rim-warm">{unreadWarning(unread, repos.length > 1)}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={checkAgain}
+            >
+              Check again
+            </Button>
+          </div>
+        )}
         {uncommitted > 0 && (
           <p className="text-rim-warm">
             {`The folder has uncommitted changes in ${counted(uncommitted, "file")}. They are lost if you remove it.`}
@@ -306,12 +373,12 @@ export function CleanUpWorkerDialog({
         )}
         {load.kind === "loaded" && (
           <div className="flex flex-col gap-2">
-            {uncommitted > 0 && (
+            {askUncommitted && (
               <Check checked={discardUncommitted} onChange={setDiscardUncommitted}>
                 Remove the uncommitted changes too
               </Check>
             )}
-            {ignored > 0 && (
+            {askIgnored && (
               <Check checked={discardIgnored} onChange={setDiscardIgnored}>
                 Remove the ignored files too
               </Check>

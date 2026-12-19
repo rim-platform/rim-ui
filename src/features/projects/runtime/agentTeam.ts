@@ -827,6 +827,7 @@ export async function startWorker(
       repos: [...made.repos],
       bases: [...made.bases],
       cleaned: null,
+      folderKept: false,
     });
   } finally {
     stopWatching();

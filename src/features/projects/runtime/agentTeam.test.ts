@@ -1820,6 +1820,7 @@ describe("agent teams", () => {
         repos: [],
         bases: FOLDER.bases,
         cleaned: null,
+        folderKept: false,
       });
     });
 

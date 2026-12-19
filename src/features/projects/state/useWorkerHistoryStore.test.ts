@@ -30,6 +30,7 @@ function worker(id: string, extra: Partial<PastWorker> = {}): PastWorker {
     repos: [],
     bases: [{ repo: "", repository: "/home/a/relay", sha: "a".repeat(40), branch: "main" }],
     cleaned: null,
+    folderKept: false,
     ...extra,
   };
 }
@@ -102,6 +103,7 @@ describe("the past workers store", () => {
         noBases,
         { ...worker("bad-end"), end: "exploded" },
         { ...worker("bad-cleaned"), cleaned: "half" },
+        { ...worker("bad-folder-kept"), folderKept: "yes" },
         { ...worker("bad-base"), bases: [{ repo: "", sha: 1 }] },
         { ...worker("bad-model"), model: 3 },
         { ...worker("bad-repos"), repos: [1] },
@@ -117,7 +119,19 @@ describe("the past workers store", () => {
   });
 
   it("keeps a stored entry of the right shape as it is", () => {
-    const entry = worker("w1", { model: "opus", result: "Done.", cleaned: "folder" });
+    const entry = worker("w1", {
+      model: "opus",
+      result: "Done.",
+      cleaned: "folder",
+      folderKept: true,
+    });
     expect(migratePastWorkers({ workers: [entry] })).toEqual({ workers: [entry] });
+  });
+
+  it("reads a stored entry without folderKept as not kept", () => {
+    const { folderKept: _folderKept, ...older } = worker("w1", { cleaned: "all" });
+    expect(migratePastWorkers({ workers: [older] })).toEqual({
+      workers: [worker("w1", { cleaned: "all", folderKept: false })],
+    });
   });
 });

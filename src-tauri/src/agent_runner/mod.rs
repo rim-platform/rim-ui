@@ -42,7 +42,7 @@ use process::{StdoutEnd, StopGraces, WriteRequest};
 use stderr_log::StderrLog;
 pub use terminal::TerminalOutcome;
 pub use worker_folder::{WorkerBase, WorkerFolder};
-pub use worker_history::RepoChanges;
+pub use worker_history::{Cleaned, RepoChanges};
 
 /// The event that hands the page one line of a run's stdout, with a [`LineEvent`].
 pub(crate) const LINE_EVENT: &str = "agent-runner://line";
@@ -1066,7 +1066,7 @@ pub async fn agent_runner_make_worker_folder<R: Runtime>(
 /// What changed in each repository of an ended worker whose top folder is `worktree`, since the
 /// starts recorded in `bases`: commits on its `rim/` branch, files changed with lines added and
 /// removed, whether the branch is merged and into which branch, and how many uncommitted changes
-/// and files git ignores its folder has.
+/// and files git ignores its folder has, or that git could not read that.
 ///
 /// # Errors
 ///
@@ -1085,7 +1085,9 @@ pub async fn agent_runner_worker_changes<R: Runtime>(
 /// Deletes an ended worker's folder and, unless `keep_branch`, its `rim/` branch in each
 /// repository of `bases`, after checking that nothing is lost the person has not agreed to lose:
 /// uncommitted changes need `discard_uncommitted`, files git ignores need `discard_ignored`,
-/// commits not merged need `keep_branch` or `discard_unmerged`.
+/// commits not merged need `keep_branch` or `discard_unmerged`, and a folder whose status git
+/// cannot read needs both discards. Returns whether the top folder of a worker of several
+/// repositories stayed, holding files the worker wrote or changed.
 ///
 /// # Errors
 ///
@@ -1102,7 +1104,7 @@ pub async fn agent_runner_clean_worker<R: Runtime>(
     discard_uncommitted: bool,
     discard_ignored: bool,
     discard_unmerged: bool,
-) -> Result<(), String> {
+) -> Result<Cleaned, String> {
     from_main_window(&webview)?;
     worker_history::clean_worker(
         Path::new(&worktree),

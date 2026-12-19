@@ -277,8 +277,10 @@ files and folders in it git ignores; not the diff's lines, which stay in your ed
 folder and its branch after you confirm. When the folder has uncommitted changes or files git
 ignores, such as build output or local data, or the branch has commits that aren't merged, it says
 so, naming the first ignored files, and waits until you tick that you agree to lose them; **Keep
-the branch, remove only the folder** keeps the branch and its commits. **Forget** removes the entry
-from the list, not its folder or branch.
+the branch, remove only the folder** keeps the branch and its commits. For a worker of several
+repositories, Clean up keeps the folder when the worker wrote or changed files at its top, and says
+so; when git can't read a folder's status, Clean up says so and asks before removing whatever is
+in it. **Forget** removes the entry from the list, not its folder or branch.
 
 **On the project's page**, **Agent teams** lists each team with its lead and workers: what each
 is doing, its program, model and branch, and **Answer** when one waits for you. Each team folds to
