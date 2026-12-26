@@ -9,11 +9,12 @@ vi.mock("graphql-ws", () => ({
 }));
 
 import { createTestQueryClient } from "../../../test/utils";
+import { useAppDialogStore } from "../../commands/state/useAppDialogStore";
 import { useRecentActivityStore } from "../../conversations/state/useRecentActivityStore";
 import { useOfflineStore } from "../../offline/state/useOfflineStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useAuthStore } from "../state/useAuthStore";
-import { useSessionEndedSignOut } from "./signOut";
+import { signOutLocally, useSessionEndedSignOut } from "./signOut";
 
 /** The options wsClient created its graphql-ws client with. */
 const options = vi.mocked(createClient).mock.calls[0][0] as ClientOptions;
@@ -82,5 +83,18 @@ describe("useSessionEndedSignOut", () => {
     unmount();
     serverCloses(4401);
     expect(useAuthStore.getState().session).toEqual({ userId: "alice" });
+  });
+});
+
+describe("signOutLocally", () => {
+  it("closes the Sign out dialog, so it is not open over the next account", () => {
+    useAuthStore.getState().setSession({ userId: "alice" });
+    useAppDialogStore.getState().open("signOut");
+
+    signOutLocally(createTestQueryClient());
+    useAuthStore.getState().setSession({ userId: "bob" });
+
+    expect(useAppDialogStore.getState().dialog).toBeNull();
+    useAuthStore.setState({ session: null, sessionEnded: false });
   });
 });
