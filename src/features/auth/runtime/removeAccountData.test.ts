@@ -23,7 +23,7 @@ import { safeInvoke } from "../../../core/tauri/safeInvoke";
 import { toast } from "../../../shared/toast";
 import { createTestQueryClient } from "../../../test/utils";
 import { committed, database, done } from "../../e2ee/web/db";
-import { markCreatedHere, wasCreatedHere } from "../../home/newAccount";
+import { markNewHere, isNewHere } from "../../home/newHere";
 import { hasSaidHello, markSaidHello } from "../../home/saidHello";
 import { insert, records, storedEndpoint } from "../../key-identity/browser/keyStore";
 import { deferKeySetup, keySetupDeferred } from "../../key-identity/state/keySetupOffer";
@@ -133,7 +133,7 @@ async function seed(a: Account): Promise<void> {
   useDraftStore.getState().setDraft("c1", "half a thought");
   deferKeySetup(a.userId);
   markSaidHello(a.userId);
-  markCreatedHere(a.userId);
+  markNewHere(a.userId);
   await flushSealedStorage();
   lockVault();
 }
@@ -172,7 +172,7 @@ async function held(a: Account) {
     drafts: useDraftStore.getState().drafts.c1 === "half a thought",
     keySetupLater: keySetupDeferred(a.userId),
     saidHello: hasSaidHello(a.userId),
-    createdHere: wasCreatedHere(a.userId),
+    newHere: isNewHere(a.userId),
   };
 }
 
@@ -190,7 +190,7 @@ const ALL_HELD = {
   drafts: true,
   keySetupLater: true,
   saidHello: true,
-  createdHere: true,
+  newHere: true,
 };
 const NONE_HELD = Object.fromEntries(Object.keys(ALL_HELD).map((k) => [k, false]));
 

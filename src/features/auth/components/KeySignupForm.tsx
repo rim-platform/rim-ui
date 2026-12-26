@@ -120,7 +120,11 @@ function signupError(err: unknown): SignupError {
         ? general(
             "An account on this server already uses these keys. Sign in with this device from the sign-in page.",
           )
-        : { field: "username", message: "This username is taken. Choose another." };
+        : {
+            field: "username",
+            message:
+              "This username is taken. Choose another, or if it's your account, link this device instead.",
+          };
     case VALIDATION: {
       const message = graphqlErrorMessage(err, "");
       if (/\busernames?\b/i.test(message)) {

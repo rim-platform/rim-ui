@@ -83,8 +83,8 @@ another), and each needs its own secret vault and credential store entry, so run
 users or on two machines:
 
 1. On the first, sign up or sign in, and choose "Link a device" in Settings > Account & devices.
-2. On the second, open the sign-in screen, choose "Link this device with its code", paste the
-   code, and keep the fingerprint in view.
+2. On the second, open the sign-in screen, choose "Link this device", paste the code, and keep
+   the fingerprint in view.
 3. On the first, compare the fingerprint, adjust the name, and confirm. The second signs in; the
    first says the device is linked and lists it under Devices.
 

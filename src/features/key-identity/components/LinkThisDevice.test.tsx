@@ -32,6 +32,7 @@ vi.mock("../../../core/graphql/config", () => ({
 }));
 
 import { DEVICE_LINK_MESSAGES, DeviceLinkError } from "../api/deviceLink";
+import { isNewHere } from "../../home/newHere";
 import { LinkThisDevice } from "./LinkThisDevice";
 
 const CODE = "rim-link:1:AAECAwQFBgcICQoLDA0ODw:secret:http://localhost:8080/api";
@@ -129,6 +130,20 @@ describe("LinkThisDevice", () => {
     wrap(<LinkThisDevice onSuccess={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: /^link this device$/i }));
     expect(screen.getByLabelText(/link code/i).closest("[data-way-in]")).not.toBeNull();
+  });
+
+  it.each([
+    ["desktop", true],
+    ["web", false],
+  ])("on %s, notes the linked account as new here: %s", async (platform, noted) => {
+    localStorage.clear();
+    Object.assign(runtime, { platform });
+    api.linkNewDevice.mockResolvedValue("u-alice");
+    const onSuccess = vi.fn(() => expect(isNewHere("u-alice")).toBe(noted));
+    wrap(<LinkThisDevice onSuccess={onSuccess} />);
+    await openAndSubmit();
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith("u-alice"));
+    localStorage.clear();
   });
 
   it("explains a code that was used up", async () => {

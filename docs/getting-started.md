@@ -472,9 +472,8 @@ the window always opens, so an account that needs its password asks for it right
   top of the app shows it again until you confirm.
 - **Link a second device.** A device that holds the identity key shows **Link a device** in
   Settings > Account & devices, with a QR code and a text code. On the new device's sign-in page,
-  choose "Have another device signed in? Link this device with its code" (in a browser, "Signed in
-  on the desktop app? Link this browser with its code"), paste the text code, name the device and
-  choose **Link this device**. Check that the first device shows the same fingerprint, then choose
+  choose **Link this device**, paste the text code, name the device and choose **Link this
+  device** again. Check that the first device shows the same fingerprint, then choose
   **Confirm** there. The new device gets a key of its own and signs in with it; managing devices
   stays with the device that holds the identity key. [Device linking](device-linking-desktop.md)
   and [The web app as a linked device](web-linked-device.md) have the details.

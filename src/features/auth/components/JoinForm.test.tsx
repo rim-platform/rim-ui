@@ -197,7 +197,7 @@ describe("JoinForm — the key signup", () => {
 
     await user.click(screen.getByRole("button", { name: /create key account/i }));
 
-    expect(Object.keys(localStorage)).toEqual([expect.stringMatching(/^rim:created-here:.+/)]);
+    expect(Object.keys(localStorage)).toEqual([expect.stringMatching(/^rim:new-here:.+/)]);
     localStorage.clear();
   });
 

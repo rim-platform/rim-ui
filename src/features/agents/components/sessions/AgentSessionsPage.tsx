@@ -12,6 +12,7 @@ import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { CloudTasksPanel } from "../../cloud/CloudTasksPanel";
 import { useCloudTasksStore } from "../../cloud/useCloudTasksStore";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
+import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import {
   isLiveStatus,
   reopenAgentSession,
@@ -28,7 +29,7 @@ import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";
 import {
-  ADD_PROGRAM_FIRST,
+  noProgramText,
   folderName,
   openAgentSession,
   openAgentsSettings,
@@ -181,6 +182,7 @@ function SessionTabs() {
 function SessionList({ local }: { local: LocalSessions }) {
   const { sessions, recent, statuses, running, recentShown } = local;
   const hasPrograms = useAgentProgramsStore((s) => s.profiles.length > 0);
+  const agents = useConnectedAgentsStore((s) => s.agents);
   const showStart = useStartAgentSessionStore((s) => s.show);
   const entryOf = (key: string) => recent.find((entry) => entry.key === key);
   const empty = running.length === 0 && recentShown.length === 0;
@@ -208,7 +210,7 @@ function SessionList({ local }: { local: LocalSessions }) {
             </Button>
           ) : (
             <>
-              <p className="text-xs text-rim-text-muted">{ADD_PROGRAM_FIRST}</p>
+              <p className="text-xs text-rim-text-muted">{noProgramText(agents)}</p>
               <Button type="button" size="sm" variant="secondary" onClick={openAgentsSettings}>
                 Open Settings &gt; Agents
               </Button>
