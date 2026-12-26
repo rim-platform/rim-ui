@@ -23,6 +23,8 @@ import { safeInvoke } from "../../../core/tauri/safeInvoke";
 import { toast } from "../../../shared/toast";
 import { createTestQueryClient } from "../../../test/utils";
 import { committed, database, done } from "../../e2ee/web/db";
+import { markCreatedHere, wasCreatedHere } from "../../home/newAccount";
+import { hasSaidHello, markSaidHello } from "../../home/saidHello";
 import { insert, records, storedEndpoint } from "../../key-identity/browser/keyStore";
 import { deferKeySetup, keySetupDeferred } from "../../key-identity/state/keySetupOffer";
 import { useDraftStore } from "../../messages/state/useDraftStore";
@@ -130,6 +132,8 @@ async function seed(a: Account): Promise<void> {
     .add(removalAccountKey(a.userId), { workspaceId: "ws", cause: "kick" });
   useDraftStore.getState().setDraft("c1", "half a thought");
   deferKeySetup(a.userId);
+  markSaidHello(a.userId);
+  markCreatedHere(a.userId);
   await flushSealedStorage();
   lockVault();
 }
@@ -167,6 +171,8 @@ async function held(a: Account) {
     removalNotices: removalAccountKey(a.userId) in useRemovalNotices.getState().accounts,
     drafts: useDraftStore.getState().drafts.c1 === "half a thought",
     keySetupLater: keySetupDeferred(a.userId),
+    saidHello: hasSaidHello(a.userId),
+    createdHere: wasCreatedHere(a.userId),
   };
 }
 
@@ -183,6 +189,8 @@ const ALL_HELD = {
   removalNotices: true,
   drafts: true,
   keySetupLater: true,
+  saidHello: true,
+  createdHere: true,
 };
 const NONE_HELD = Object.fromEntries(Object.keys(ALL_HELD).map((k) => [k, false]));
 

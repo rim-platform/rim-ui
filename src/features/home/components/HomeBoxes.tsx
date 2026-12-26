@@ -145,7 +145,10 @@ function BoxView({
       {kind.render(data, box)}
     </BoxFrame>
   );
-  return kind.kind === "start" ? <GettingStartedGate>{frame}</GettingStartedGate> : frame;
+  if (kind.kind !== "start") return frame;
+  return (
+    <GettingStartedGate removable={data.onRemoveBox !== undefined}>{frame}</GettingStartedGate>
+  );
 }
 
 /**

@@ -54,6 +54,7 @@ import { Button } from "../../../shared/ui/Button";
 import { InviteByline } from "./InviteByline";
 import { InviteCodeField } from "./InviteCodeField";
 import { KeySignupForm, type KeySignupTokens } from "./KeySignupForm";
+import { markCreatedHere } from "../../home/newAccount";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { BrandHeading } from "./BrandHeading";
 import { ServerChoice } from "./ServerChoice";
@@ -180,6 +181,7 @@ export function JoinForm({
    */
   function accountCreated(userId: string) {
     setCreatedUserId(userId);
+    markCreatedHere(userId);
     useShellStore.getState().setOpenHomeOnce(true);
     if (!joinAfter || joinStarted.current) return;
     joinStarted.current = true;

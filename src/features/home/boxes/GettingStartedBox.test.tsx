@@ -9,6 +9,7 @@ import { useAuthStore } from "../../auth/state/useAuthStore";
 import { toast } from "../../../shared/toast/useToastStore";
 import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { markCreatedHere } from "../newAccount";
 import { markSaidHello } from "../saidHello";
 import { boxKind } from "./registry";
 import { GettingStartedBody, GettingStartedGate } from "./GettingStartedBox";
@@ -200,6 +201,43 @@ describe("the Getting started box", () => {
     expect(screen.queryByRole("button", { name: "Add an agent" })).not.toBeInTheDocument();
   });
 
+  it("offers a first session once an agent is connected and the steps are done", async () => {
+    facts.desktop = true;
+    facts.servers = [JOINED];
+    markSaidHello("me");
+    useConnectedAgentsStore.setState({
+      agents: [{ id: "a", lastSeenAt: "2026-12-01T10:00:00Z" }] as never,
+    });
+    const user = userEvent.setup();
+    render(<GettingStartedBody />);
+    const next = screen.getByRole("group", { name: "Next" });
+    expect(within(next).getByText("Give your agent a first task")).toBeInTheDocument();
+    await user.click(within(next).getByRole("button", { name: "Start a session" }));
+    expect(run).toHaveBeenCalledWith("agents.start_session");
+  });
+
+  it("makes adding an agent what comes next once the steps are done", () => {
+    facts.desktop = true;
+    facts.servers = [JOINED];
+    markSaidHello("me");
+    render(<GettingStartedBody />);
+    const next = screen.getByRole("group", { name: "Next" });
+    expect(within(next).getByRole("button", { name: "Add an agent" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Optional" })).not.toBeInTheDocument();
+  });
+
+  it("points the web app to the desktop app once the steps are done", () => {
+    facts.servers = [JOINED];
+    markSaidHello("me");
+    render(<GettingStartedBody />);
+    const next = screen.getByRole("group", { name: "Next" });
+    expect(within(next).getByRole("link", { name: "Get the desktop app" })).toHaveAttribute(
+      "href",
+      "https://rim-platform.org/#download",
+    );
+    expect(within(next).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("folds the rest under More to try, with the projects, bot and assistant rows where they apply", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<GettingStartedBody />);
@@ -330,20 +368,37 @@ describe("the Getting started box", () => {
   describe("the gate", () => {
     it("shows the box while a step is left", () => {
       facts.servers = [JOINED];
-      render(<GettingStartedGate>frame</GettingStartedGate>);
+      render(<GettingStartedGate removable>frame</GettingStartedGate>);
       expect(screen.getByText("frame")).toBeInTheDocument();
     });
 
     it("shows nothing while the workspaces load", () => {
       facts.servers = undefined;
-      render(<GettingStartedGate>frame</GettingStartedGate>);
+      render(<GettingStartedGate removable>frame</GettingStartedGate>);
       expect(screen.queryByText("frame")).not.toBeInTheDocument();
     });
 
-    it("shows nothing once every counted step is done", () => {
+    it("keeps the box after the last step for an account created on this device", () => {
       facts.servers = [JOINED];
       markSaidHello("me");
-      render(<GettingStartedGate>frame</GettingStartedGate>);
+      markCreatedHere("me");
+      render(<GettingStartedGate removable>frame</GettingStartedGate>);
+      expect(screen.getByText("frame")).toBeInTheDocument();
+    });
+
+    it("lets the box go with its last step where it cannot be removed", () => {
+      facts.servers = [JOINED];
+      markSaidHello("me");
+      markCreatedHere("me");
+      render(<GettingStartedGate removable={false}>frame</GettingStartedGate>);
+      expect(screen.queryByText("frame")).not.toBeInTheDocument();
+    });
+
+    it("shows nothing once every counted step is done, for an account from elsewhere", () => {
+      facts.servers = [JOINED];
+      markSaidHello("me");
+      markCreatedHere("someone-else");
+      render(<GettingStartedGate removable>frame</GettingStartedGate>);
       expect(screen.queryByText("frame")).not.toBeInTheDocument();
     });
   });

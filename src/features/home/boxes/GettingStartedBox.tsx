@@ -5,6 +5,7 @@ import { Button } from "../../../shared/ui/Button";
 import { toast } from "../../../shared/toast/useToastStore";
 import type { MessagesPage } from "../../../core/types/messages";
 import { agentAvailable, commandOfferedHere } from "../../agent/agentAvailability";
+import { ExternalLink } from "../../auth/components/ExternalLink";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCanManageBots } from "../../bots/availability";
@@ -19,6 +20,7 @@ import { useWorkspaceCreationLimit } from "../../workspaces/hooks/useWorkspaceCr
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
 import { useInviteSignals } from "../useWorkspaceInvited";
+import { wasCreatedHere } from "../newAccount";
 import { hasSaidHello } from "../saidHello";
 import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
 import { useChannels } from "../../conversations/api/useChannels";
@@ -47,6 +49,10 @@ const ADD_WORKSPACE_COMMAND_ID = "workspace.add";
 const INVITE_COMMAND_ID = "admin.invite_member";
 /** The command that connects an agent from the app. */
 const CONNECT_AGENT_COMMAND_ID = "agents.connect_agent";
+/** The command that opens the dialog that starts an agent session. */
+const START_SESSION_COMMAND_ID = "agents.start_session";
+/** Where the desktop app is downloaded. */
+const DESKTOP_APP_URL = "https://rim-platform.org/#download";
 /** The Home page heading, which takes focus once this box is hidden. */
 const HOME_HEADING_SELECTOR = "h1";
 
@@ -263,8 +269,72 @@ function StepRow({
 }
 
 /**
- * Three first steps that tick themselves off, an optional agent panel outside the count, and a
- * folded list of more things to try. "I'm done with this" takes the box off Home.
+ * The agent panel under the steps, which is not counted: "Optional" while a step is left, "Next"
+ * once they are done. The desktop app offers to connect an agent, then to start a session; the
+ * web app, where no agent can connect, points to the desktop app once the steps are done.
+ */
+function AgentPanel({
+  desktop,
+  connected,
+  stepsDone,
+}: {
+  desktop: boolean;
+  connected: boolean;
+  stepsDone: boolean;
+}) {
+  if (!desktop && !stepsDone) return null;
+  const label = stepsDone ? "Next" : "Optional";
+  let title = "Give your coding agent your team's context";
+  let hint: string | null = "Connect Claude Code or another agent, then ask it about a channel";
+  let action: ReactNode = (
+    <ActionButton onClick={() => void runCommandFromClick(CONNECT_AGENT_COMMAND_ID)}>
+      Add an agent
+    </ActionButton>
+  );
+  if (!desktop) {
+    hint = "Claude Code, Codex and other agents connect to RIM in the desktop app";
+    action = (
+      <ExternalLink
+        href={DESKTOP_APP_URL}
+        className="shrink-0 rounded-lg border border-rim-line-strong bg-rim-void px-2 py-1 text-xs font-medium text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rim-accent"
+      >
+        Get the desktop app
+      </ExternalLink>
+    );
+  } else if (connected && stepsDone) {
+    title = "Give your agent a first task";
+    hint = "Start a session in a folder, or choose Ask an agent in a channel";
+    action = (
+      <ActionButton onClick={() => void runCommandFromClick(START_SESSION_COMMAND_ID)}>
+        Start a session
+      </ActionButton>
+    );
+  } else if (connected) {
+    title = "Your agent is connected";
+    hint = null;
+    action = null;
+  }
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="rounded-lg border border-dashed border-rim-line px-3 py-2"
+    >
+      <p className="text-[13px] text-rim-text-muted">{label}</p>
+      <div className="mt-1 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <span className="block text-sm text-rim-text">{title}</span>
+          {hint && <span className={HINT_CLASS}>{hint}</span>}
+        </div>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Three first steps that tick themselves off, an agent panel outside the count, and a folded list
+ * of more things to try. "I'm done with this" takes the box off Home.
  *
  * @param onDone - Removes the box from the layout; without it the footer is left out.
  */
@@ -332,34 +402,11 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
           }
         />
       </ul>
-      {desktop && (
-        <div
-          role="group"
-          aria-label="Optional"
-          className="rounded-lg border border-dashed border-rim-line px-3 py-2"
-        >
-          <p className="text-[13px] text-rim-text-muted">Optional</p>
-          <div className="mt-1 flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <span className="block text-sm text-rim-text">
-                {progress.agentConnected
-                  ? "Your agent is connected"
-                  : "Give your coding agent your team's context"}
-              </span>
-              {!progress.agentConnected && (
-                <span className={HINT_CLASS}>
-                  Connect Claude Code or another agent, then ask it about a channel
-                </span>
-              )}
-            </div>
-            {!progress.agentConnected && (
-              <ActionButton onClick={() => void runCommandFromClick(CONNECT_AGENT_COMMAND_ID)}>
-                Add an agent
-              </ActionButton>
-            )}
-          </div>
-        </div>
-      )}
+      <AgentPanel
+        desktop={desktop}
+        connected={progress.agentConnected}
+        stepsDone={!progress.loading && progress.done === progress.total}
+      />
       <details className="group">
         <summary className="cursor-pointer text-[13px] text-rim-text-muted transition hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent">
           More to try
@@ -404,11 +451,23 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
 }
 
 /**
- * Shows `children`, the box's frame, only while Getting started has something left to do: once
- * every counted step is done the box is not on Home at all.
+ * Shows `children`, the box's frame, while Getting started has something left to do. An account
+ * created on this device keeps the box after its last step, so what comes next is not missed,
+ * until the person takes it off Home.
+ *
+ * @param removable - Whether the person can take the box off Home here; a box that could not be
+ *   removed leaves with its last step.
  */
-export function GettingStartedGate({ children }: { children: ReactNode }) {
+export function GettingStartedGate({
+  removable,
+  children,
+}: {
+  removable: boolean;
+  children: ReactNode;
+}) {
+  const userId = useAuthStore((s) => s.session?.userId);
   const progress = useStartProgress();
-  if (progress.loading || progress.done === progress.total) return null;
+  if (progress.loading) return null;
+  if (progress.done === progress.total && !(removable && wasCreatedHere(userId))) return null;
   return <>{children}</>;
 }

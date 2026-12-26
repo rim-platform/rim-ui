@@ -189,6 +189,18 @@ describe("JoinForm — the key signup", () => {
     useShellStore.getState().setOpenHomeOnce(false);
   });
 
+  it("notes that the account was created here, once it exists", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    renderVariant("CODE", null);
+    expect(localStorage).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: /create key account/i }));
+
+    expect(Object.keys(localStorage)).toEqual([expect.stringMatching(/^rim:created-here:.+/)]);
+    localStorage.clear();
+  });
+
   it("hands no token to the key form on a relay that takes key signups with a proof-of-work", () => {
     renderWithServerInfo(
       <MemoryRouter>
