@@ -36,6 +36,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- The welcome card at the top of a channel greets only people new to the workspace. After an update
+  it showed once in every workspace, even to its owner and to people who had posted there.
 - Signing out closes the Sign out dialog. It stayed open over the next account that signed in, where
   **Sign out and remove from this device** would have removed that account instead.
 - On Linux, Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the desktop app's text fields;

@@ -6,8 +6,11 @@ import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-typ
 import { Button } from "../../../shared/ui/Button";
 import { usePostingRights } from "../../conversations/api/useChannelPosting";
 import { useConversation } from "../../conversations/api/useConversation";
+import { useHasPosted } from "../../messages/api/useHasPosted";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
+import { useMyMembership } from "../api/useMyMembership";
 import { useWorkspaceName } from "../hooks/useWorkspaceName";
+import { isOwner } from "../role";
 
 interface WorkspaceWelcomeProps {
   workspaceId: string | null;
@@ -15,18 +18,24 @@ interface WorkspaceWelcomeProps {
   hidden?: boolean;
 }
 
-/** Introduces the workspace when the account first opens one of its joined channels. */
+/**
+ * Introduces the workspace when someone new to it first opens one of its joined channels. Its
+ * Owner, and anyone who has already posted there, does not see it.
+ */
 export function WorkspaceWelcome({ workspaceId, conversationId, hidden }: WorkspaceWelcomeProps) {
   const { account } = useAccountVault();
   const inDirectSpace = useIsDirectSpace(workspaceId);
   const name = useWorkspaceName(workspaceId);
   const { data: conversation } = useConversation(workspaceId, conversationId);
+  const me = useMyMembership(workspaceId ?? undefined);
 
   if (
     !account ||
     !workspaceId ||
     !conversationId ||
     !name ||
+    !me ||
+    isOwner(me.memberRole) ||
     inDirectSpace ||
     conversation?.conversationType !== ConversationTypeEnum.CHANNEL ||
     !conversation.isMember ||
@@ -41,6 +50,7 @@ export function WorkspaceWelcome({ workspaceId, conversationId, hidden }: Worksp
       workspaceId={workspaceId}
       conversationId={conversationId}
       name={name}
+      userId={me.userId}
       hidden={hidden}
     />
   );
@@ -50,21 +60,26 @@ function FirstChannelWelcome({
   workspaceId,
   conversationId,
   name,
+  userId,
   hidden,
 }: {
   workspaceId: string;
   conversationId: string;
   name: string;
+  /** The viewer's user id on the workspace's own server. */
+  userId: string;
   hidden?: boolean;
 }) {
   const storageKey = `rim.workspaceWelcomeSeen:${workspaceId}`;
   const [visible, setVisible] = useState(() => readSealedItem(storageKey) === null);
+  const hasPosted = useHasPosted(workspaceId, userId, visible && !hidden);
+  const settled = visible && !hidden && hasPosted !== undefined;
 
   useEffect(() => {
-    if (visible && !hidden) writeSealedItem(storageKey, "1");
-  }, [hidden, storageKey, visible]);
+    if (settled) writeSealedItem(storageKey, "1");
+  }, [settled, storageKey]);
 
-  if (!visible || hidden) return null;
+  if (!settled || hasPosted) return null;
   return (
     <section
       aria-label="Workspace welcome"
