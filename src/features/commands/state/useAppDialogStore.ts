@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { useAuthStore } from "../../auth/state/useAuthStore";
+
 /** The dialogs an app command opens that no screen owns. */
 export type AppDialog = "signOut" | "status" | "addWorkspace" | "profile";
 
@@ -24,7 +26,10 @@ interface AppDialogState {
   close: () => void;
 }
 
-/** Which of {@link AppDialog} is open; the host in the app shell shows it. */
+/**
+ * Which of {@link AppDialog} is open; the host in the app shell shows it. A dialog belongs to the
+ * account it was opened for: signing out, or in as someone else, closes it.
+ */
 export const useAppDialogStore = create<AppDialogState>((set) => ({
   dialog: null,
   userId: null,
@@ -33,3 +38,7 @@ export const useAppDialogStore = create<AppDialogState>((set) => ({
   anchorStatus: (point) => set({ statusAt: point }),
   close: () => set({ dialog: null, userId: null, statusAt: null }),
 }));
+
+useAuthStore.subscribe((state, previous) => {
+  if (state.session?.userId !== previous.session?.userId) useAppDialogStore.getState().close();
+});
