@@ -36,6 +36,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- The welcome card at the top of a channel greets only people new to the workspace. After an update
+  it showed once in every workspace, even to its owner and to people who had posted there.
 - On Linux, Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the desktop app's text fields;
   its webview had no keys for them.
 - A paused agent's refused calls no longer change its Last used in Settings › Agents.
