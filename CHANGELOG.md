@@ -34,6 +34,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   agent team…** are new commands. Past workers on the project page keep each ended worker's task,
   result and branch, show what it changed, and clean up its folder and branch when you ask.
 
+### Changed
+
+- **Getting started** stays on a new account's Home after the first message, until you choose
+  **I'm done with this**, and shows what comes next: adding an agent or starting a session in the
+  desktop app, and where to get the desktop app on the web.
+
 ### Fixed
 
 - The welcome card at the top of a channel greets only people new to the workspace. After an update

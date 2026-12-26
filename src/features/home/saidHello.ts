@@ -22,3 +22,8 @@ export function markSaidHello(accountId: string | null | undefined): void {
     // Storage that cannot be written leaves the step undone, which is harmless.
   }
 }
+
+/** Forgets that `accountId` has sent a message, when the account is removed from this device. */
+export function forgetSaidHello(accountId: string): void {
+  localStorage.removeItem(saidHelloKey(accountId));
+}
