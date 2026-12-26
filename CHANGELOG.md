@@ -40,7 +40,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - **Getting started** stays on a new account's Home after the first message, until you choose
   **I'm done with this**, and shows what comes next: adding an agent or starting a session in the
-  desktop app, and where to get the desktop app on the web.
+  desktop app, and where to get the desktop app on the web. A desktop app you link to your account
+  shows it too.
+- With only agents you run yourself, starting an agent session says to ask them where you use them,
+  or how to add one RIM starts. It said to add an agent program first.
+- **Link this device** and a taken username say what to do with an account you already use in a
+  browser.
 
 ### Fixed
 

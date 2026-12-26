@@ -173,6 +173,21 @@ describe("agent session screens", () => {
       expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "agents" });
     });
 
+    it("says who runs an agent RIM can't start, in the list and the dialog", () => {
+      useAgentProgramsStore.setState({ profiles: [] });
+      useConnectedAgentsStore.setState({ agents: [{ id: "a", name: "Claude Code" }] as never });
+      useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+      const { unmount } = render(<Shell />);
+      const text =
+        /^You run Claude Code yourself, so ask it where you use it\..*“RIM starts it”\.$/;
+      expect(screen.getByText(text)).toBeInTheDocument();
+      unmount();
+      useShellStore.getState().reset();
+      useStartAgentSessionStore.setState({ open: true, start: null });
+      render(<Shell />);
+      expect(within(screen.getByRole("dialog")).getByText(text)).toBeInTheDocument();
+    });
+
     it("says starting agents needs the desktop app on the web", () => {
       platform.current = "web";
       useShellStore.getState().setMainSurface({ kind: "agent-sessions" });

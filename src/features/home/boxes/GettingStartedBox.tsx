@@ -6,6 +6,7 @@ import { toast } from "../../../shared/toast/useToastStore";
 import type { MessagesPage } from "../../../core/types/messages";
 import { agentAvailable, commandOfferedHere } from "../../agent/agentAvailability";
 import { ExternalLink } from "../../auth/components/ExternalLink";
+import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCanManageBots } from "../../bots/availability";
@@ -20,7 +21,7 @@ import { useWorkspaceCreationLimit } from "../../workspaces/hooks/useWorkspaceCr
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
 import { useInviteSignals } from "../useWorkspaceInvited";
-import { wasCreatedHere } from "../newAccount";
+import { isNewHere } from "../newHere";
 import { hasSaidHello } from "../saidHello";
 import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
 import { useChannels } from "../../conversations/api/useChannels";
@@ -270,8 +271,9 @@ function StepRow({
 
 /**
  * The agent panel under the steps, which is not counted: "Optional" while a step is left, "Next"
- * once they are done. The desktop app offers to connect an agent, then to start a session; the
- * web app, where no agent can connect, points to the desktop app once the steps are done.
+ * once they are done. The desktop app offers to connect an agent, then to start a session with
+ * one RIM can start, or says to ask the agent the person runs; the web app, where no agent can
+ * connect, points to the desktop app once the steps are done.
  */
 function AgentPanel({
   desktop,
@@ -282,6 +284,7 @@ function AgentPanel({
   connected: boolean;
   stepsDone: boolean;
 }) {
+  const canStart = useAgentProgramsStore((s) => s.profiles.length > 0);
   if (!desktop && !stepsDone) return null;
   const label = stepsDone ? "Next" : "Optional";
   let title = "Give your coding agent your team's context";
@@ -301,6 +304,10 @@ function AgentPanel({
         Get the desktop app
       </ExternalLink>
     );
+  } else if (connected && stepsDone && !canStart) {
+    title = "Ask your agent about a channel";
+    hint = "You run it yourself, so ask it where you use it, such as what a channel decided";
+    action = null;
   } else if (connected && stepsDone) {
     title = "Give your agent a first task";
     hint = "Start a session in a folder, or choose Ask an agent in a channel";
@@ -452,8 +459,8 @@ export function GettingStartedBody({ onDone }: { onDone?: () => void }) {
 
 /**
  * Shows `children`, the box's frame, while Getting started has something left to do. An account
- * created on this device keeps the box after its last step, so what comes next is not missed,
- * until the person takes it off Home.
+ * new on this device keeps the box after its last step, so what comes next is not missed, until
+ * the person takes it off Home.
  *
  * @param removable - Whether the person can take the box off Home here; a box that could not be
  *   removed leaves with its last step.
@@ -468,6 +475,6 @@ export function GettingStartedGate({
   const userId = useAuthStore((s) => s.session?.userId);
   const progress = useStartProgress();
   if (progress.loading) return null;
-  if (progress.done === progress.total && !(removable && wasCreatedHere(userId))) return null;
+  if (progress.done === progress.total && !(removable && isNewHere(userId))) return null;
   return <>{children}</>;
 }

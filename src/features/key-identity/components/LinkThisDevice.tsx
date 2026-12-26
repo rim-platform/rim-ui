@@ -10,6 +10,7 @@ import { Button } from "../../../shared/ui/Button";
 import { PasswordSignInForm } from "../../auth/components/PasswordSignIn";
 import { WAY_IN_PROPS } from "../../auth/components/wayIn";
 import { WayInRow } from "../../auth/components/WayInRow";
+import { markNewHere } from "../../home/newHere";
 import { DeviceLinkError, linkNewDevice } from "../api/deviceLink";
 import { defaultDeviceName, SignInCancelled } from "../api/keyIdentity";
 import { BrowserKeyNotice } from "./BrowserKeyNotice";
@@ -21,7 +22,7 @@ const inputClass =
 /**
  * "Link this device" on the sign-in screen: opens a form for the code shown on another device
  * of the account. In the web app, only in a browser that can hold a device key; one that cannot
- * says why.
+ * says why. An account linked to the desktop app is new there, so its Home shows Getting started.
  */
 export function LinkThisDevice({ onSuccess }: { onSuccess: (userId: string) => void }) {
   const { capabilities, platform, deviceKeyStore } = useRuntime();
@@ -44,7 +45,10 @@ export function LinkThisDevice({ onSuccess }: { onSuccess: (userId: string) => v
     <div {...WAY_IN_PROPS}>
       <LinkThisDeviceForm
         inBrowser={inBrowser}
-        onSuccess={onSuccess}
+        onSuccess={(userId) => {
+          if (!inBrowser) markNewHere(userId);
+          onSuccess(userId);
+        }}
         onCancel={() => setOpen(false)}
       />
     </div>
@@ -54,7 +58,7 @@ export function LinkThisDevice({ onSuccess }: { onSuccess: (userId: string) => v
       hint={
         inBrowser
           ? "You're signed in on the desktop app. Use a code from it."
-          : "You're signed in on another device. Use a code from it."
+          : "You already use RIM in a browser or on another device. Use a code from it."
       }
       icon={<Link2 className="h-4 w-4" />}
       onClick={() => setOpen(true)}
@@ -209,7 +213,7 @@ export function LinkThisDeviceForm({
     >
       <p className="text-[15px] font-semibold text-rim-text">Link this device</p>
       <p className="text-xs text-rim-text-muted">
-        On a computer that is signed in and holds your account&apos;s identity key, open Settings
+        Where you created or recovered your account, in a browser or the desktop app, open Settings
         &gt; Account &amp; devices &gt; Link a device, and paste the code it shows here. {here} gets
         its own key; nothing else moves over.
       </p>

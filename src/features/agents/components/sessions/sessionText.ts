@@ -4,6 +4,8 @@ import { useShellStore } from "../../../../shell/state/useShellStore";
 import type { ToolKind } from "../../acp/acpClient";
 import type { JsonValue } from "../../acp/acpConnection";
 import type { AgentSessionStatus } from "../../acp/agentSession";
+import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import type { ConnectedAgent } from "../../state/useConnectedAgentsStore";
 
 /** What the sessions say about where they run. */
 export function sandboxSentence(folder: string): string {
@@ -29,8 +31,22 @@ export function folderName(path: string): string {
 /** The title shown for a session without one yet. */
 export const UNTITLED_SESSION = "New session";
 
-/** What the list says with no agent programs added. */
+/** What the list says with no agent added. */
 export const ADD_PROGRAM_FIRST = "Add an agent program in Settings > Agents first";
+
+/**
+ * Why no session can start while no agent program is added.
+ *
+ * @param agents - The agents added so far, which the person then runs themselves.
+ */
+export function noProgramText(agents: readonly Pick<ConnectedAgent, "name">[]): string {
+  if (agents.length === 0) return ADD_PROGRAM_FIRST;
+  const yours =
+    agents.length === 1
+      ? `You run ${showInvisibleCharacters(agents[0].name)} yourself, so ask it where you use it.`
+      : "You run your agents yourself, so ask them where you use them.";
+  return `${yours} To start sessions here, add an agent in Settings > Agents and choose “RIM starts it”.`;
+}
 
 /** Opens one session's page. */
 export function openAgentSession(key: string): void {

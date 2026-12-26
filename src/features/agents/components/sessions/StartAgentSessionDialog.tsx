@@ -22,8 +22,8 @@ import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore
 import { AgentFolderField } from "../AgentFolderField";
 import { isBareName, programState, useFound } from "../programLookup";
 import {
-  ADD_PROGRAM_FIRST,
   FOLDER_NEEDED,
+  noProgramText,
   openAgentSession,
   openAgentsSettings,
   sandboxSentence,
@@ -159,7 +159,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
     >
       {profiles.length === 0 ? (
         <div className="space-y-3">
-          <p className="text-sm text-rim-text-muted">{ADD_PROGRAM_FIRST}</p>
+          <p className="text-sm text-rim-text-muted">{noProgramText(agents)}</p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel

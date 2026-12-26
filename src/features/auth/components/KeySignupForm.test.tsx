@@ -327,12 +327,12 @@ describe("KeySignupForm", () => {
     await reachKit(user);
     await user.click(screen.getByRole("button", { name: /^create account$/i }));
 
-    expect(await screen.findByText("This username is taken. Choose another.")).toBeInTheDocument();
+    expect(await screen.findByText(/^This username is taken\./)).toBeInTheDocument();
     // The kit stays on screen: the keys are the same for the next try.
     expect(screen.getByLabelText("Recovery phrase")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/^username/i), "2");
-    expect(screen.queryByText("This username is taken. Choose another.")).toBeNull();
+    expect(screen.queryByText(/^This username is taken\./)).toBeNull();
     await user.click(screen.getByRole("button", { name: /^create account$/i }));
 
     expect(api.beginEnrollment).toHaveBeenCalledTimes(1);

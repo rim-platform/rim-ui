@@ -4,12 +4,13 @@ import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { toast } from "../../../shared/toast/useToastStore";
 import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { markCreatedHere } from "../newAccount";
+import { markNewHere } from "../newHere";
 import { markSaidHello } from "../saidHello";
 import { boxKind } from "./registry";
 import { GettingStartedBody, GettingStartedGate } from "./GettingStartedBox";
@@ -106,6 +107,7 @@ describe("the Getting started box", () => {
     useAuthStore.setState({ session: { userId: "me" } });
     useWorkspaceStore.setState({ workspaceId: "ws-1" });
     useConnectedAgentsStore.setState({ agents: [] });
+    useAgentProgramsStore.setState({ profiles: [] });
   });
 
   it("is the first kind, one per Home, with no settings", () => {
@@ -203,6 +205,7 @@ describe("the Getting started box", () => {
 
   it("offers a first session once an agent is connected and the steps are done", async () => {
     facts.desktop = true;
+    useAgentProgramsStore.setState({ profiles: [{ id: "p" }] as never });
     facts.servers = [JOINED];
     markSaidHello("me");
     useConnectedAgentsStore.setState({
@@ -214,6 +217,19 @@ describe("the Getting started box", () => {
     expect(within(next).getByText("Give your agent a first task")).toBeInTheDocument();
     await user.click(within(next).getByRole("button", { name: "Start a session" }));
     expect(run).toHaveBeenCalledWith("agents.start_session");
+  });
+
+  it("says to ask an agent the person runs, which RIM can't start", () => {
+    facts.desktop = true;
+    facts.servers = [JOINED];
+    markSaidHello("me");
+    useConnectedAgentsStore.setState({
+      agents: [{ id: "a", lastSeenAt: "2026-12-01T10:00:00Z" }] as never,
+    });
+    render(<GettingStartedBody />);
+    const next = screen.getByRole("group", { name: "Next" });
+    expect(within(next).getByText("Ask your agent about a channel")).toBeInTheDocument();
+    expect(within(next).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("makes adding an agent what comes next once the steps are done", () => {
@@ -378,10 +394,10 @@ describe("the Getting started box", () => {
       expect(screen.queryByText("frame")).not.toBeInTheDocument();
     });
 
-    it("keeps the box after the last step for an account created on this device", () => {
+    it("keeps the box after the last step for an account new on this device", () => {
       facts.servers = [JOINED];
       markSaidHello("me");
-      markCreatedHere("me");
+      markNewHere("me");
       render(<GettingStartedGate removable>frame</GettingStartedGate>);
       expect(screen.getByText("frame")).toBeInTheDocument();
     });
@@ -389,7 +405,7 @@ describe("the Getting started box", () => {
     it("lets the box go with its last step where it cannot be removed", () => {
       facts.servers = [JOINED];
       markSaidHello("me");
-      markCreatedHere("me");
+      markNewHere("me");
       render(<GettingStartedGate removable={false}>frame</GettingStartedGate>);
       expect(screen.queryByText("frame")).not.toBeInTheDocument();
     });
@@ -397,7 +413,7 @@ describe("the Getting started box", () => {
     it("shows nothing once every counted step is done, for an account from elsewhere", () => {
       facts.servers = [JOINED];
       markSaidHello("me");
-      markCreatedHere("someone-else");
+      markNewHere("someone-else");
       render(<GettingStartedGate removable>frame</GettingStartedGate>);
       expect(screen.queryByText("frame")).not.toBeInTheDocument();
     });
