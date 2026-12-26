@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { lockVault } from "../../../core/accountVault/accountVault";
-import { flushSealedStorage } from "../../../core/accountVault/sealedStorage";
+import { flushSealedStorage, readSealedItem } from "../../../core/accountVault/sealedStorage";
 import {
   ConversationTypeEnum,
   ServerMemberRoleGql,
@@ -165,8 +165,10 @@ describe("WorkspaceWelcome", () => {
     const element = <WorkspaceWelcome workspaceId="posted-workspace" conversationId="c1" />;
     const first = renderWelcome(element);
 
-    await waitFor(() => expect(fetchMessageSearchPage).toHaveBeenCalledTimes(1));
-    await act(async () => {});
+    await waitFor(() =>
+      expect(readSealedItem("rim.workspaceWelcomeSeen:posted-workspace")).toBe("1"),
+    );
+    expect(fetchMessageSearchPage).toHaveBeenCalledTimes(1);
     expect(card()).toBeNull();
 
     first.unmount();
