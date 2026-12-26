@@ -36,6 +36,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Signing out closes the Sign out dialog. It stayed open over the next account that signed in, where
+  **Sign out and remove from this device** would have removed that account instead.
 - On Linux, Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the desktop app's text fields;
   its webview had no keys for them.
 - A paused agent's refused calls no longer change its Last used in Settings › Agents.
