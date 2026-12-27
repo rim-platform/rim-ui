@@ -273,7 +273,7 @@ which is off by default. It is optional, and RIM works the same without it. The 
 A connected program can read only what you grant it, and it can change nothing without you
 confirming that one change, unless a plugin says a command you approved only reads:
 
-- **Grants.** Everything starts off. **Choose what it can read** on a program's row gives that
+- **Grants.** Everything starts off. **Choose what it reads** on a program's row gives that
   program one or more channels, or **All channels you can see** in a workspace. That includes private
   channels you're in and channels you join later. Reads within a grant don't prompt. You can change
   a grant at any time, and the change applies to the program's next call. Grants stay on this

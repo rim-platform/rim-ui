@@ -35,8 +35,9 @@ password, and a recovery kit gets the account back if you lose it.
   Capitals are folded to lowercase, so `Kuba` signs up as `kuba`. It cannot start with `r_` or
   `deleted-`. The form checks these rules before it sends anything and shows the username it will
   save, such as "Saved as kuba." With the server's domain it makes your handle (below).
-- **Display name (optional)**: at most 64 characters. Left blank, your username is shown.
-- **Name of this device**: up to 64 characters, filled in with the computer's name or, in a
+- **Display name (optional)**, under **More options**: at most 64 characters. Left blank, your
+  username is shown.
+- **Name of this device**, also under **More options**: up to 64 characters, filled in with the computer's name or, in a
   browser, a name such as "Firefox on Linux". It names this device in your device list.
 - **Password**: a **PIN** of at least 6 digits or a **Passphrase** of at least 12 characters,
   typed twice. You enter it every time you sign in, and if you forget it, your recovery phrase
@@ -52,8 +53,8 @@ with a link to how to run your own server; sign up on another one, or run one. W
 names where to report abuse, the sign-in and signup pages show it at the bottom.
 
 Then choose **Create account**. In a browser the app first asks the browser to keep this site's
-data; if the browser refuses, the app says your keys could be cleared with it and goes on only
-after **Continue anyway**. On the public relay, without an invite code, the app then proves it is a
+data; if the browser refuses, the app says "This browser may clear what it keeps for RIM" and goes
+on only after **Continue**. On the public relay, without an invite code, the app then proves it is a
 real device: "Proving this is a real device…" counts the seconds, with **Cancel**. It takes seconds
 in the desktop app and can take tens of seconds in a browser.
 
@@ -64,6 +65,7 @@ keep the kit in a password manager, somewhere that is not this device. If you lo
 the kit is the only way back into the account, and anyone who has it can take the account over.
 
 - **I saved it** confirms. The device then deletes its copy, and RIM cannot show the kit again.
+  **Done** opens the app.
 - **Later** closes it. Until you confirm, the device keeps the kit and a bar across the top of the
   app says "Save your recovery kit. Losing this device's data can permanently remove your ability
   to manage this account.", with **Show recovery kit**.
@@ -390,7 +392,7 @@ From left to right:
   program is set up), **Plugins** and **Notifications**. In the desktop app it is also the
   window's title bar. In a narrow window a menu button at its left opens the rail and the
   conversation list.
-- **Workspace rail**, down the left edge: **Home**, **Projects** under it in the desktop app,
+- **Workspace rail**, down the left edge: **Home**, **Projects** under it,
   **Direct messages** after that, one button per workspace with its unread count, and **Add
   workspace**. At its foot: **Audit log** while a workspace is open, **Settings**, and your
   avatar, whose menu has **Set status...**, **Settings** and **Sign out**.
@@ -419,10 +421,11 @@ may act on them also gets a **Moderation** section: **Change role**, **Time out*
 **Ban…**, each behind its confirmation. On yourself the menu has **View profile**, **Set
 status…**, **Copy @username** and **Settings**.
 
-**Projects.** In the desktop app, **Projects** on the workspace rail keeps the workspaces,
-channels, folder and links of one piece of work together, so that what is new in it is on one page.
-A project stays on your device. [Projects](projects.md) covers making one, its sessions and what
-agents can read in it.
+**Projects.** **Projects** on the workspace rail keeps the workspaces, channels and links of one
+piece of work together, so that what is new in it is on one page. Your devices share your projects
+through your home server, the web app included. In the desktop app a project also has a folder,
+agent sessions, notes and agent teams, which stay on that device. [Projects](projects.md) covers
+making one, its sessions and what agents can read in it.
 
 **Agent sessions.** In the desktop app, an agent program such as Claude Code can be started from
 RIM in a folder you choose, and you direct it there. **Agent sessions** in the top bar lists the
