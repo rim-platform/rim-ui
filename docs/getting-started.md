@@ -390,7 +390,7 @@ From left to right:
   program is set up), **Plugins** and **Notifications**. In the desktop app it is also the
   window's title bar. In a narrow window a menu button at its left opens the rail and the
   conversation list.
-- **Workspace rail**, down the left edge: **Home**, **Projects** under it in the desktop app,
+- **Workspace rail**, down the left edge: **Home**, **Projects** under it,
   **Direct messages** after that, one button per workspace with its unread count, and **Add
   workspace**. At its foot: **Audit log** while a workspace is open, **Settings**, and your
   avatar, whose menu has **Set status...**, **Settings** and **Sign out**.
@@ -419,10 +419,11 @@ may act on them also gets a **Moderation** section: **Change role**, **Time out*
 **Ban…**, each behind its confirmation. On yourself the menu has **View profile**, **Set
 status…**, **Copy @username** and **Settings**.
 
-**Projects.** In the desktop app, **Projects** on the workspace rail keeps the workspaces,
-channels, folder and links of one piece of work together, so that what is new in it is on one page.
-A project stays on your device. [Projects](projects.md) covers making one, its sessions and what
-agents can read in it.
+**Projects.** **Projects** on the workspace rail keeps the workspaces, channels and links of one
+piece of work together, so that what is new in it is on one page. Your devices share your projects
+through your home server, the web app included. In the desktop app a project also has a folder,
+agent sessions, notes and agent teams, which stay on that device. [Projects](projects.md) covers
+making one, its sessions and what agents can read in it.
 
 **Agent sessions.** In the desktop app, an agent program such as Claude Code can be started from
 RIM in a folder you choose, and you direct it there. **Agent sessions** in the top bar lists the

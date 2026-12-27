@@ -83,7 +83,7 @@ Then:
 1. Start Claude Code (`claude` in a terminal) and type "connect to RIM" in its chat.
 2. Claude Code shows a code. RIM comes to the front and shows a dialog with a code too.
 3. Check that the two codes are the same. Then choose **The code matches, connect**.
-4. RIM says the program is connected and offers **Choose what it can read**.
+4. RIM says the program is connected and offers **Choose what it reads**.
 5. Restart Claude Code, or type `/mcp` in its chat.
 
 If the codes differ, or you didn't ask for this, choose **Don't connect**. Closing the dialog or
@@ -550,7 +550,7 @@ conversations yet."
    this session", with the reason; you can still pick it, since the agent may have other ways.
 2. **Let it read the channel.** When nothing you let that agent read covers the channel, RIM asks
    "<agent> can't read #channel yet. Let it read #channel?". **Let it read #channel** adds that
-   one channel to what the agent can read, as ticking it in **Choose what it can read** does, and
+   one channel to what the agent can read, as ticking it in **Choose what it reads** does, and
    nothing else. **Not now** adds nothing, and the agent will be refused the channel.
 3. **Write your question.** The session opens with "About: #channel" or "About: a message in
    #channel" above the box; × takes it off. Nothing is sent until you press Enter.
@@ -627,8 +627,8 @@ progress is on claude.ai. RIM keeps no copy of the text you sent.
 
 ## Choose what it can read
 
-A new agent can read nothing. In **Settings > Agents**, pick the agent, then **Choose what it can
-read**:
+A new agent can read nothing. In **Settings > Agents**, pick the agent, then **Choose what it
+reads**:
 
 - tick channels of a workspace one by one, or
 - tick **All channels you can see** in a workspace. That includes private channels you're in, and
