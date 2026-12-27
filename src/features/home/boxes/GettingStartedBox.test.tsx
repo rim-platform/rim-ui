@@ -5,8 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
+import { useAgentsSettingsRequestStore } from "../../agents/state/useAgentsSettingsRequestStore";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { toast } from "../../../shared/toast/useToastStore";
 import { useHomeLayoutStore } from "../state/useHomeLayoutStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -201,6 +203,46 @@ describe("the Getting started box", () => {
     render(<GettingStartedBody />);
     expect(screen.getByText("Your agent is connected")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add an agent" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Optional", false],
+    ["Next", true],
+  ])("points to an agent whose setup isn't finished, under %s", async (label, stepsDone) => {
+    facts.desktop = true;
+    if (stepsDone) {
+      facts.servers = [JOINED];
+      markSaidHello("me");
+    }
+    useConnectedAgentsStore.setState({
+      agents: [{ id: "a", name: "Claude Code", projectId: null, setupPending: true }] as never,
+    });
+    const user = userEvent.setup();
+    render(<GettingStartedBody />);
+    const panel = screen.getByRole("group", { name: label });
+    expect(within(panel).getByText("Finish connecting Claude Code")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add an agent" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Finish setup" }));
+    expect(useAgentsSettingsRequestStore.getState().request).toEqual({
+      kind: "finishSetup",
+      agentId: "a",
+    });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "settings", tab: "agents" });
+    useAgentsSettingsRequestStore.setState({ request: null });
+    useShellStore.getState().reset();
+  });
+
+  it("keeps a connected agent's text when another's setup isn't finished", () => {
+    facts.desktop = true;
+    useConnectedAgentsStore.setState({
+      agents: [
+        { id: "a", name: "Claude Code", projectId: null, lastSeenAt: "2026-12-01T10:00:00Z" },
+        { id: "b", name: "Cursor", projectId: null, setupPending: true },
+      ] as never,
+    });
+    render(<GettingStartedBody />);
+    expect(screen.getByText("Your agent is connected")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finish setup" })).not.toBeInTheDocument();
   });
 
   it("offers a first session once an agent is connected and the steps are done", async () => {

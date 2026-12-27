@@ -1179,6 +1179,29 @@ describe("AgentsSettings", () => {
       expect(screen.getByRole("heading", { name: "All runs" })).toBeInTheDocument();
     });
 
+    it("opens the setup of the unfinished agent picked at its Connect step", async () => {
+      status = { enabled: true, listening: true, error: null, port: 47821 };
+      const pending = { ...AGENT, name: "Cursor", setupPending: true };
+      useConnectedAgentsStore.setState({ agents: [pending] });
+      useAgentsSettingsRequestStore.getState().open({ kind: "finishSetup", agentId: pending.id });
+      await renderedSwitch();
+      const dialog = await screen.findByRole("dialog", { name: "Finish setting up the agent" });
+      await within(dialog).findByLabelText("Token");
+      const [agent] = useConnectedAgentsStore.getState().agents;
+      expect(useConnectedAgentsStore.getState().agents).toHaveLength(1);
+      expect(agent.id).toBe(pending.id);
+      expect(agent.tokenHash).not.toBe(pending.tokenHash);
+    });
+
+    it("opens no window to finish an agent that is not pending", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      useAgentsSettingsRequestStore.getState().open({ kind: "finishSetup", agentId: AGENT.id });
+      await renderedSwitch();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Claude Code in detail" })).toBeInTheDocument();
+      expect(useAgentsSettingsRequestStore.getState().request).toBeNull();
+    });
+
     it("says so when the agent picked is gone", async () => {
       useAgentsSettingsRequestStore.getState().open({ kind: "chooseReads", agentId: "gone" });
       await renderedSwitch();

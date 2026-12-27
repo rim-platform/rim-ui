@@ -152,7 +152,8 @@ type ShellState = {
   /** The width class of the shell, set from its measured width. */
   shellWidth: ShellWidth;
   /**
-   * An account was just created, so the shell opens Home once. Never kept: a restart or a later sign-in starts without it.
+   * An account was just created here or linked to this desktop app, so the shell opens Home once.
+   * Never kept: a restart or a later sign-in starts without it.
    */
   openHomeOnce: boolean;
   /** Whether the navigation drawer is open: the rails and tool panel of a narrow window. */

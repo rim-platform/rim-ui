@@ -6,7 +6,9 @@ import { toast } from "../../../shared/toast/useToastStore";
 import type { MessagesPage } from "../../../core/types/messages";
 import { agentAvailable, commandOfferedHere } from "../../agent/agentAvailability";
 import { ExternalLink } from "../../auth/components/ExternalLink";
+import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../agents/state/useAgentProgramsStore";
+import { useAgentsSettingsRequestStore } from "../../agents/state/useAgentsSettingsRequestStore";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCanManageBots } from "../../bots/availability";
@@ -19,6 +21,7 @@ import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useMyServers } from "../../workspaces/api/useMyServers";
 import { useWorkspaceCreationLimit } from "../../workspaces/hooks/useWorkspaceCreationLimit";
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { EDIT_HOME_COMMAND_ID } from "../editHome";
 import { useInviteSignals } from "../useWorkspaceInvited";
 import { isNewHere } from "../newHere";
@@ -271,9 +274,10 @@ function StepRow({
 
 /**
  * The agent panel under the steps, which is not counted: "Optional" while a step is left, "Next"
- * once they are done. The desktop app offers to connect an agent, then to start a session with
- * one RIM can start, or says to ask the agent the person runs; the web app, where no agent can
- * connect, points to the desktop app once the steps are done.
+ * once they are done. The desktop app offers to connect an agent, or to finish the setup of one
+ * that hasn't reached RIM yet, then to start a session with one RIM can start, or says to ask the
+ * agent the person runs; the web app, where no agent can connect, points to the desktop app once
+ * the steps are done.
  */
 function AgentPanel({
   desktop,
@@ -285,6 +289,9 @@ function AgentPanel({
   stepsDone: boolean;
 }) {
   const canStart = useAgentProgramsStore((s) => s.profiles.length > 0);
+  const unfinished = useConnectedAgentsStore((s) =>
+    s.agents.find((agent) => agent.projectId === null && agent.setupPending === true),
+  );
   if (!desktop && !stepsDone) return null;
   const label = stepsDone ? "Next" : "Optional";
   let title = "Give your coding agent your team's context";
@@ -320,6 +327,21 @@ function AgentPanel({
     title = "Your agent is connected";
     hint = null;
     action = null;
+  } else if (unfinished) {
+    title = `Finish connecting ${showInvisibleCharacters(unfinished.name)}`;
+    hint = "It hasn't reached RIM yet. Finish its setup, then ask it about a channel";
+    action = (
+      <ActionButton
+        onClick={() => {
+          useAgentsSettingsRequestStore
+            .getState()
+            .open({ kind: "finishSetup", agentId: unfinished.id });
+          useShellStore.getState().setMainSurface({ kind: "settings", tab: "agents" });
+        }}
+      >
+        Finish setup
+      </ActionButton>
+    );
   }
   return (
     <div
