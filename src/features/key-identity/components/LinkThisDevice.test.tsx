@@ -32,6 +32,7 @@ vi.mock("../../../core/graphql/config", () => ({
 }));
 
 import { DEVICE_LINK_MESSAGES, DeviceLinkError } from "../api/deviceLink";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { isNewHere } from "../../home/newHere";
 import { LinkThisDevice } from "./LinkThisDevice";
 
@@ -138,11 +139,16 @@ describe("LinkThisDevice", () => {
   ])("on %s, notes the linked account as new here: %s", async (platform, noted) => {
     localStorage.clear();
     Object.assign(runtime, { platform });
+    useShellStore.getState().setOpenHomeOnce(false);
     api.linkNewDevice.mockResolvedValue("u-alice");
-    const onSuccess = vi.fn(() => expect(isNewHere("u-alice")).toBe(noted));
+    const onSuccess = vi.fn(() => {
+      expect(isNewHere("u-alice")).toBe(noted);
+      expect(useShellStore.getState().openHomeOnce).toBe(noted);
+    });
     wrap(<LinkThisDevice onSuccess={onSuccess} />);
     await openAndSubmit();
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith("u-alice"));
+    useShellStore.getState().setOpenHomeOnce(false);
     localStorage.clear();
   });
 

@@ -9,6 +9,7 @@ export type AgentsSettingsRequest =
   | { kind: "runs"; agentId: string }
   | { kind: "record"; agentId?: string }
   | { kind: "clearRecord" }
+  | { kind: "finishSetup"; agentId: string }
   | { kind: "connect" };
 
 interface AgentsSettingsRequestState {

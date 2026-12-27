@@ -3,9 +3,9 @@ import { useEffect } from "react";
 import { useShellStore } from "../state/useShellStore";
 
 /**
- * After an account is created, opens Home once and clears the flag, so a later workspace switch
- * or sign-in opens nothing. The flag is dropped without opening Home when the person has already
- * picked a conversation or started a direct message.
+ * After an account is created here or linked to this desktop app, opens Home once and clears the
+ * flag, so a later workspace switch or sign-in opens nothing. The flag is dropped without opening
+ * Home when the person has already picked a conversation or started a direct message.
  */
 export function useOpenHomeOnce(): void {
   const pending = useShellStore((s) => s.openHomeOnce);

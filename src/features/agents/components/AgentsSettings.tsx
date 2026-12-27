@@ -358,7 +358,9 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
       else if (request.kind === "chooseReads") setChoosing(agent);
       else if (request.kind === "choosePlugins") setChoosingPlugins(agent);
       else if (request.kind === "runs") setRunsOf(agent);
-      else setViewing(agent);
+      else if (request.kind === "finishSetup") {
+        if (agent.setupPending === true) setAdding({ finishing: agent });
+      } else setViewing(agent);
     };
     take();
     return useAgentsSettingsRequestStore.subscribe(take);

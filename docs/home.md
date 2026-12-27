@@ -47,11 +47,12 @@ The first step reads "You created <name>" or "You're in <name>" once done. A per
 workspace sees two steps, so "of 3" is "of 2".
 
 In the desktop app an **Optional** panel sits under the steps and is not counted. It offers **Add an
-agent**, which starts connecting an agent, until a connected agent has been seen; then it says
-"Your agent is connected". Once the steps are done the panel is titled **Next**: it still offers
-**Add an agent**, or **Start a session** when one RIM can start is connected; with only an agent you
-run yourself, it says to ask that agent where you use it. The web app shows the panel only then, with
-**Get the desktop app**, because agents connect in the desktop app.
+agent**, which starts connecting an agent, until a connected agent has been seen; then it says "Your
+agent is connected". While an agent you added hasn't connected yet, it offers **Finish setup** for
+it instead of **Add an agent**. Once the steps are done the panel is titled **Next**: it still
+offers **Add an agent**, or **Start a session** when one RIM can start is connected; with only an
+agent you run yourself, it says to ask that agent where you use it. The web app shows the panel only
+then, with **Get the desktop app**, because agents connect in the desktop app.
 
 **More to try** is folded away. Its rows, each running a command:
 
@@ -69,7 +70,7 @@ On the device where you created your account, and in a desktop app you linked to
 after the last step, until **I'm done with this** takes it off and saves the layout, as **Remove**
 does; Edit Home brings it back. On your other devices, and on a server that keeps no Home layouts,
 it leaves Home once every counted step is done. A layout you saved before this box existed is left
-as it is.
+as it is. A newly linked desktop app opens on Home the first time.
 
 The **Invite your team** card at the top of an empty channel, shown to the workspace's owners, hides
 itself by the same signal: once someone is invited it is gone. **Hide** on the card keeps it away

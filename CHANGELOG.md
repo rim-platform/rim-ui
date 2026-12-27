@@ -22,6 +22,13 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Changed
+
+- **Getting started** offers to finish connecting an agent you added that hasn't connected yet,
+  where it offered to add another.
+- A desktop app you link to your account opens on Home the first time, like one where you create
+  the account.
+
 ## [0.0.18] - 2026-12-26
 
 ### Added

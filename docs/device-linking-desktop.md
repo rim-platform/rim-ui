@@ -86,7 +86,8 @@ users or on two machines:
 2. On the second, open the sign-in screen, choose "Link this device", paste the code, and keep
    the fingerprint in view.
 3. On the first, compare the fingerprint, adjust the name, and confirm. The second signs in; the
-   first says the device is linked and lists it under Devices.
+   first says the device is linked and lists it under Devices. The newly linked desktop app opens on
+   Home.
 
 To try the restart path, quit the first app after confirming and before the second signs in;
 the next start finishes the link, or revokes the device if the link expired meanwhile.

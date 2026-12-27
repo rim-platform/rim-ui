@@ -6,6 +6,7 @@ import { getGraphqlEndpoint } from "../../../core/graphql/config";
 import { FORBIDDEN, graphqlErrorCode, graphqlErrorMessage } from "../../../core/graphql/errors";
 import { queryKeys } from "../../../core/query/keys";
 import { useRuntime } from "../../../core/runtime/RuntimeProvider";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { Button } from "../../../shared/ui/Button";
 import { PasswordSignInForm } from "../../auth/components/PasswordSignIn";
 import { WAY_IN_PROPS } from "../../auth/components/wayIn";
@@ -22,7 +23,8 @@ const inputClass =
 /**
  * "Link this device" on the sign-in screen: opens a form for the code shown on another device
  * of the account. In the web app, only in a browser that can hold a device key; one that cannot
- * says why. An account linked to the desktop app is new there, so its Home shows Getting started.
+ * says why. An account linked to the desktop app is new there, so the app opens on Home, which
+ * shows Getting started.
  */
 export function LinkThisDevice({ onSuccess }: { onSuccess: (userId: string) => void }) {
   const { capabilities, platform, deviceKeyStore } = useRuntime();
@@ -46,7 +48,10 @@ export function LinkThisDevice({ onSuccess }: { onSuccess: (userId: string) => v
       <LinkThisDeviceForm
         inBrowser={inBrowser}
         onSuccess={(userId) => {
-          if (!inBrowser) markNewHere(userId);
+          if (!inBrowser) {
+            markNewHere(userId);
+            useShellStore.getState().setOpenHomeOnce(true);
+          }
           onSuccess(userId);
         }}
         onCancel={() => setOpen(false)}
