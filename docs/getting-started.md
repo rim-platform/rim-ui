@@ -35,8 +35,9 @@ password, and a recovery kit gets the account back if you lose it.
   Capitals are folded to lowercase, so `Kuba` signs up as `kuba`. It cannot start with `r_` or
   `deleted-`. The form checks these rules before it sends anything and shows the username it will
   save, such as "Saved as kuba." With the server's domain it makes your handle (below).
-- **Display name (optional)**: at most 64 characters. Left blank, your username is shown.
-- **Name of this device**: up to 64 characters, filled in with the computer's name or, in a
+- **Display name (optional)**, under **More options**: at most 64 characters. Left blank, your
+  username is shown.
+- **Name of this device**, also under **More options**: up to 64 characters, filled in with the computer's name or, in a
   browser, a name such as "Firefox on Linux". It names this device in your device list.
 - **Password**: a **PIN** of at least 6 digits or a **Passphrase** of at least 12 characters,
   typed twice. You enter it every time you sign in, and if you forget it, your recovery phrase
@@ -52,8 +53,8 @@ with a link to how to run your own server; sign up on another one, or run one. W
 names where to report abuse, the sign-in and signup pages show it at the bottom.
 
 Then choose **Create account**. In a browser the app first asks the browser to keep this site's
-data; if the browser refuses, the app says your keys could be cleared with it and goes on only
-after **Continue anyway**. On the public relay, without an invite code, the app then proves it is a
+data; if the browser refuses, the app says "This browser may clear what it keeps for RIM" and goes
+on only after **Continue**. On the public relay, without an invite code, the app then proves it is a
 real device: "Proving this is a real device…" counts the seconds, with **Cancel**. It takes seconds
 in the desktop app and can take tens of seconds in a browser.
 
@@ -64,6 +65,7 @@ keep the kit in a password manager, somewhere that is not this device. If you lo
 the kit is the only way back into the account, and anyone who has it can take the account over.
 
 - **I saved it** confirms. The device then deletes its copy, and RIM cannot show the kit again.
+  **Done** opens the app.
 - **Later** closes it. Until you confirm, the device keeps the kit and a bar across the top of the
   app says "Save your recovery kit. Losing this device's data can permanently remove your ability
   to manage this account.", with **Show recovery kit**.
