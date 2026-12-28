@@ -8,6 +8,7 @@ mod simulation;
 mod sizes;
 mod support;
 mod tampering;
+mod upload_plan;
 mod vectors;
 
 // In a browser: `cargo test -p rim_mls --no-default-features --target wasm32-unknown-unknown`.
