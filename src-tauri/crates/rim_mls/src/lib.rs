@@ -50,7 +50,7 @@ pub use content::{
 pub use device::{
     plan_key_package_upload, GeneratedKeyPackage, KeyPackageStatus, UploadPlan,
     KEY_PACKAGE_CLOCK_MARGIN_SECS, KEY_PACKAGE_LIFETIME_SECS, KEY_PACKAGE_LOW_WATER,
-    KEY_PACKAGE_TARGET,
+    KEY_PACKAGE_TARGET, LAST_RESORT_RENEW_BEFORE_SECS,
 };
 pub use error::{Error, Result};
 pub use franking::{franking_commitment, franking_receipt, franking_receipt_input, ReceiptFacts};

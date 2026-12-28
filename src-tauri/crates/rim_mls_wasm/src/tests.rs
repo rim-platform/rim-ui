@@ -338,3 +338,17 @@ fn the_upload_plan_tops_up_below_ten() {
     assert_eq!(plan["oneTime"], 17);
     assert_eq!(plan["lastResort"], true);
 }
+
+#[test]
+fn the_upload_plan_renews_a_last_resort_package_with_sixty_days_left() {
+    let now = 1_800_000_000_u64;
+    let plan = |days_left: u64| {
+        let status = json!({
+            "available": 20,
+            "lastResortNotAfter": now + days_left * 24 * 60 * 60,
+        });
+        parse(&plan_upload(&status.to_string(), now as f64).unwrap())
+    };
+    assert_eq!(plan(61)["lastResort"], false);
+    assert_eq!(plan(60)["lastResort"], true);
+}

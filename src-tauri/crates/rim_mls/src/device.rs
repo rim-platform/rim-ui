@@ -33,6 +33,10 @@ const KEY_PACKAGE_BACKDATE_SECS: u64 = 60 * 60;
 /// How far short of [`KEY_PACKAGE_LIFETIME_SECS`] a key package's lifetime ends, so a server
 /// whose clock is behind this device's still accepts it.
 pub const KEY_PACKAGE_CLOCK_MARGIN_SECS: u64 = 60 * 60;
+/// A last-resort package is renewed once it has this long or less left, about 30 days after
+/// upload, so a device in use uploads well within the 60 days after which the server counts it
+/// inactive.
+pub const LAST_RESORT_RENEW_BEFORE_SECS: u64 = 60 * 24 * 60 * 60;
 const DAY_SECS: u64 = 24 * 60 * 60;
 
 /// The device's MLS identity as stored with the group state.
@@ -311,7 +315,7 @@ pub struct UploadPlan {
 }
 
 /// Top up to 20 one-time packages when fewer than 10 remain; a new last-resort package when the
-/// current one expires within 7 days or was claimed more than 5 times.
+/// current one expires within 60 days or was claimed more than 5 times.
 pub fn plan_key_package_upload(status: &KeyPackageStatus, now: u64) -> UploadPlan {
     let one_time = if status.available < KEY_PACKAGE_LOW_WATER {
         (KEY_PACKAGE_TARGET - status.available) as usize
@@ -320,7 +324,7 @@ pub fn plan_key_package_upload(status: &KeyPackageStatus, now: u64) -> UploadPla
     };
     let last_resort = status
         .last_resort_not_after
-        .is_none_or(|not_after| not_after <= now + 7 * DAY_SECS)
+        .is_none_or(|not_after| not_after <= now + LAST_RESORT_RENEW_BEFORE_SECS)
         || status.last_resort_claims.is_some_and(|claims| claims > 5);
     UploadPlan {
         one_time,
