@@ -61,6 +61,16 @@
 # `Cargo Audit (src-tauri)` job also fails when Cargo.lock holds a `curve25519-dalek` 5.0.x.
 # Remove once those crates release on `curve25519-dalek` 5.1 or later; revisit at once if the
 # toolchain ever moves to nightly.
+#
+# RUSTSEC-2026-0724 — a D-Bus message with an unknown header field stops a `zbus` connection from
+# reading, so a local program can cut the app off from D-Bus (fixed in 5.19.1). The copy the
+# desktop app links is on 5.19.1. The 4.4.0 copy, which has no fixed 4.x, is in Cargo.lock only
+# as a dependency of `secret-service` 4.0, an optional dependency of `keyring` 3.6 behind its
+# `async-secret-service` feature. The app enables `sync-secret-service`, which uses
+# `dbus-secret-service` instead, so `cargo tree --workspace --target all --all-features
+# -i zbus@4.4.0` finds nothing and the copy is never compiled. The ignore is by id, so the CI
+# `Cargo Audit (src-tauri)` job also fails when Cargo.lock holds a 5.x `zbus` before 5.19.1, or
+# when the 4.x copy is part of the build. Remove once `keyring` no longer names `zbus` 4.
 [advisories]
 ignore = [
     "RUSTSEC-2026-0329",
@@ -68,4 +78,5 @@ ignore = [
     "RUSTSEC-2026-0331",
     "RUSTSEC-2026-0387",
     "RUSTSEC-2026-0620",
+    "RUSTSEC-2026-0724",
 ]

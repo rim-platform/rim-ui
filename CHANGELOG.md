@@ -34,6 +34,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - An account in use for more than 60 days could no longer start encrypted direct messages, and
   could drop out of encrypted groups. The app now renews its encryption keys about every 30 days.
 
+### Security
+
+- The desktop app's `zbus` library is updated to 5.19.1, past RUSTSEC-2026-0724: another program
+  on the same Linux computer could cut the app off from D-Bus, which notifications use.
+
 ## [0.0.18] - 2026-12-26
 
 ### Added
