@@ -131,6 +131,19 @@ jobs:
             echo "::error::Cargo.lock has curve25519-dalek 5.0.x, affected by RUSTSEC-2026-0620"
             exit 1
           fi
+      # .cargo/audit.toml ignores RUSTSEC-2026-0724 for a 4.x copy that is never compiled; this
+      # fails on an affected 5.x copy, or once the 4.x copy is part of the build.
+      - name: zbus 5.x on 5.19.1 or later, 4.x not compiled
+        run: |
+          if grep -A1 '^name = "zbus"$' Cargo.lock | grep -qE '^version = "5\.([0-9]|1[0-8])\.|^version = "5\.19\.0"'; then
+            echo "::error::Cargo.lock has a zbus 5.x before 5.19.1, affected by RUSTSEC-2026-0724"
+            exit 1
+          fi
+          tree=$(cargo tree --workspace --target all --all-features --prefix none)
+          if grep -q '^zbus v4\.' <<<"$tree"; then
+            echo "::error::zbus 4.x is compiled, affected by RUSTSEC-2026-0724"
+            exit 1
+          fi
 
   build:
     name: Build
