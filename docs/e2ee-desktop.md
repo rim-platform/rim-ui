@@ -147,9 +147,10 @@ On start and every 12 hours: `e2ee_ensure_identity` (the MLS key and its `mls-ke
 signed by the device key), then `myMlsKeyPackageStatus` → `e2ee_key_packages` (prune, top up to
 20 below 10, a new last-resort package when needed) → `uploadMlsKeyPackages`. A re-add request
 uploads 5 fresh one-time packages after the request. While the app is used, a new last-resort
-package goes up about every 30 days, which keeps the device counted as active. A key package's
-lifetime runs from an hour before it was made to an hour short of 90 days after, so a server
-whose clock is behind this one still accepts it.
+package goes up about every 30 days, which keeps the device counted as active. The same runs
+right after sign-up, while the recovery kit is shown. A key package's lifetime runs from an hour
+before it was made to an hour short of 90 days after, so a server whose clock is behind this
+one still accepts it.
 
 ## Hardening
 

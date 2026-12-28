@@ -118,13 +118,16 @@ export async function catchUp(session: E2eeSession, workspaceId: string, convers
 /**
  * Make sure this device has its MLS identity and enough key packages on the server: a top-up
  * below 10, a new last-resort package when needed, and `minOneTime` fresh ones (after a re-add
- * request). Uploading is also the device's activity signal.
+ * request). Uploading is also the device's activity signal. Calls for one account and device
+ * run one at a time.
  */
-export async function refreshKeyPackages(session: E2eeSession, minOneTime = 0) {
-  await e2eeCommands.ensureIdentity(session.account, session.principalId);
-  const status = await fetchKeyPackageStatus().catch(() => null);
-  const packages = await e2eeCommands.keyPackages(session.account, status, minOneTime);
-  if (packages.length > 0) await uploadKeyPackages(packages);
+export function refreshKeyPackages(session: E2eeSession, minOneTime = 0): Promise<void> {
+  return serialize(`key-packages:${session.userId}:${session.deviceId}`, async () => {
+    await e2eeCommands.ensureIdentity(session.account, session.principalId);
+    const status = await fetchKeyPackageStatus().catch(() => null);
+    const packages = await e2eeCommands.keyPackages(session.account, status, minOneTime);
+    if (packages.length > 0) await uploadKeyPackages(packages);
+  });
 }
 
 // ─── Welcomes ───────────────────────────────────────────────────────────────

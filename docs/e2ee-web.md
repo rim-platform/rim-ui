@@ -131,9 +131,9 @@ The webview runtime is the desktop's, unchanged in what it does:
   against the device's certificate as the server serves it. Re-add requests are signed the same
   way over `rim.mls-readd.v1\0`.
 - **Key packages**: on start and every 12 hours while a tab is open (`myMlsKeyPackageStatus`,
-  `planKeyPackageUpload`, prune, top up, last resort). A closed browser uploads nothing.
-  While the app is used, a new last-resort package goes up about every 30 days, which keeps the
-  device counted as active.
+  `planKeyPackageUpload`, prune, top up, last resort), and right after sign-up, while the
+  recovery kit is shown. A closed browser uploads nothing. While the app is used, a new
+  last-resort package goes up about every 30 days, which keeps the device counted as active.
 - **The client loop** (`web/feed.ts`, a port of the desktop's `feed.rs` and cache sync): the
   conversations this browser follows (an encrypted conversation once opened, and any
   conversation a plugin reads), Commits applied up to each entry's epoch, decrypt once, placeholders,

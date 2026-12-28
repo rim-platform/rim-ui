@@ -17,6 +17,7 @@ import {
 } from "../../../core/graphql/errors";
 import { queryKeys } from "../../../core/query/keys";
 import { Button } from "../../../shared/ui/Button";
+import { setUpNewAccount } from "../../e2ee/runtime/newAccount";
 import {
   abandonKeySignup,
   beginEnrollment,
@@ -312,6 +313,8 @@ export function KeySignupForm({
   /** The account exists: open it now, or once the person is done with the kit. */
   function accountCreated(result: KeySignupResult) {
     onAccountCreated?.(result.userId);
+    // Not awaited: the kit screen does not wait for the keys.
+    void setUpNewAccount(result.userId);
     if (!kitAfter) {
       finish(result);
       return;
