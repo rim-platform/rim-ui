@@ -66,6 +66,19 @@ export function e2eeSession(): Promise<E2eeSession | null> {
   return cached.session;
 }
 
+/**
+ * This device's session for an account that was just created, before the app has opened it, or
+ * `null` when it cannot use end-to-end encryption or looking fails.
+ */
+export async function newAccountSession(userId: string): Promise<E2eeSession | null> {
+  try {
+    const endpoint = getGraphqlEndpoint();
+    return await (isTauri() ? desktopSession({ endpoint, userId }) : webSession(endpoint, userId));
+  } catch {
+    return null;
+  }
+}
+
 /** Forget the resolved session (the keys changed: a link, a recovery, a sign-out). */
 export function resetE2eeSession() {
   cached = null;

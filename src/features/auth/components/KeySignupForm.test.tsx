@@ -19,6 +19,16 @@ const api = vi.hoisted(() => ({
   confirmRecoveryKitSaved: vi.fn(),
 }));
 
+const e2ee = vi.hoisted(() => ({ newAccountSession: vi.fn(), refreshKeyPackages: vi.fn() }));
+
+vi.mock("../../e2ee/runtime/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../e2ee/runtime/session")>()),
+  newAccountSession: e2ee.newAccountSession,
+}));
+vi.mock("../../e2ee/runtime/groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../e2ee/runtime/groups")>()),
+  refreshKeyPackages: e2ee.refreshKeyPackages,
+}));
 vi.mock("../../key-identity/api/keyIdentity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../key-identity/api/keyIdentity")>()),
   ...api,
@@ -120,6 +130,9 @@ async function reachKit(user: ReturnType<typeof userEvent.setup>, username = "ad
 describe("KeySignupForm", () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset());
+    Object.values(e2ee).forEach((fn) => fn.mockReset());
+    e2ee.newAccountSession.mockResolvedValue(null);
+    e2ee.refreshKeyPackages.mockResolvedValue(undefined);
     api.defaultDeviceName.mockResolvedValue("Laptop");
     api.beginEnrollment.mockResolvedValue(draft);
     api.abandonKeySignup.mockResolvedValue(undefined);
@@ -663,6 +676,35 @@ describe("KeySignupForm", () => {
         { password: "123456", keep: true },
         expect.objectContaining({ recoveryKit: "later" }),
       );
+    });
+
+    const newSession = { userId: "u-ada" };
+
+    it("sets up encryption keys while the recovery kit is still on screen", async () => {
+      const user = userEvent.setup();
+      e2ee.newAccountSession.mockResolvedValue(newSession);
+      const { onSuccess } = renderForm();
+
+      await createAccount(user);
+
+      await waitFor(() => expect(e2ee.refreshKeyPackages).toHaveBeenCalledWith(newSession));
+      expect(e2ee.newAccountSession).toHaveBeenCalledWith("u-ada");
+      expect(await screen.findByText("Your account is ready.")).toBeInTheDocument();
+      expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it("leaves the kit screen working when setting up the keys fails", async () => {
+      const user = userEvent.setup();
+      e2ee.newAccountSession.mockResolvedValue(newSession);
+      e2ee.refreshKeyPackages.mockRejectedValue(new Error("offline"));
+      const { onSuccess } = renderForm();
+
+      await createAccount(user);
+      await waitFor(() => expect(e2ee.refreshKeyPackages).toHaveBeenCalled());
+      expect(screen.queryByRole("alert")).toBeNull();
+      await user.click(await screen.findByRole("button", { name: "Later" }));
+
+      expect(onSuccess).toHaveBeenCalledWith("u-ada", null);
     });
 
     it("opens the account on Later without confirming the kit", async () => {

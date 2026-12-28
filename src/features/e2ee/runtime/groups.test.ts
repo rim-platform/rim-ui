@@ -728,4 +728,22 @@ describe("refreshKeyPackages", () => {
     expect(commands.keyPackages).toHaveBeenCalledWith(session.account, status, 0);
     expect(api.uploadKeyPackages).toHaveBeenCalledWith(["kp1", "kp2"]);
   });
+
+  it("uploads one set of packages for two calls at once on a new device", async () => {
+    let available = 0;
+    api.fetchKeyPackageStatus.mockImplementation(async () => ({
+      cipherSuite: 0x4f,
+      available,
+      lastResortNotAfter: null,
+      lastResortClaims: 0,
+    }));
+    commands.keyPackages.mockImplementation(async (_account, status) =>
+      status.available < 10 ? ["kp1", "kp2"] : [],
+    );
+    api.uploadKeyPackages.mockImplementation(async () => {
+      available = 25;
+    });
+    await Promise.all([refreshKeyPackages(session), refreshKeyPackages(session)]);
+    expect(api.uploadKeyPackages).toHaveBeenCalledTimes(1);
+  });
 });

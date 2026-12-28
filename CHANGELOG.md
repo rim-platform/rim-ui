@@ -33,6 +33,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - An account in use for more than 60 days could no longer start encrypted direct messages, and
   could drop out of encrypted groups. The app now renews its encryption keys about every 30 days.
+- A new account can receive encrypted direct messages as soon as it is created, before you close
+  the recovery kit.
 
 ### Security
 
