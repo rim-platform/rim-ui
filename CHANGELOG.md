@@ -29,6 +29,11 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - A desktop app you link to your account opens on Home the first time, like one where you create
   the account.
 
+### Security
+
+- The desktop app's `zbus` library is updated to 5.19.1, past RUSTSEC-2026-0724: another program
+  on the same Linux computer could cut the app off from D-Bus, which notifications use.
+
 ## [0.0.18] - 2026-12-26
 
 ### Added
