@@ -59,3 +59,7 @@ A read every workspace depends on goes by the capabilities of the workspace's ow
 keeps the answer for a few minutes. The unread counts ask for `unreadAfter` this way
 (`read_marker`), so a workspace on an older host keeps its badges under a newer relay. What those
 counts brought then gates Mark unread from here and Mark as unread, also by the workspace's host.
+
+Read receipts (`read_receipts`) use both: the person's choice (`MyReadReceipts`,
+`SetMyReadReceipts`) goes by their own server's capabilities, and a DM's receipts
+(`DirectReadReceipt`, `SendReadReceipt`) by those of the DM's host.

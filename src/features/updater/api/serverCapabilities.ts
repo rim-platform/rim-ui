@@ -106,6 +106,13 @@ export const COMMAND_RELATIVE_MINUTES = "command_relative_minutes";
  */
 export const MESSAGE_POSTED_VIA = "message_posted_via";
 
+/**
+ * The capability of a server with read receipts in direct conversations: `directReadReceipt`,
+ * `sendReadReceipt`, `setMyReadReceipts`, `MyDmSettings.readReceipts` and the
+ * `ReadReceiptAdvanced` event.
+ */
+export const READ_RECEIPTS = "read_receipts";
+
 /** Whether `info` lists `capability`; false while unknown or for an older server. */
 export function hasCapability(info: KnownServerInfo | undefined, capability: string): boolean {
   return info?.capabilities?.includes(capability) ?? false;

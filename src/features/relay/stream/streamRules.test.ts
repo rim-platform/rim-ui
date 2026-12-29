@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { streamMatches } from "./streamRules";
 
-const event = { type: "ReadMarkerRewound", conversation_id: "conv-1" };
+describe.each(["ReadMarkerRewound", "ReadReceiptAdvanced"])("streamMatches: %s", (type) => {
+  const event = { type, conversation_id: "conv-1" };
 
-describe("streamMatches: ReadMarkerRewound", () => {
   it("belongs on the e route with no seq, like typing and presence", () => {
     expect(streamMatches({ stream: "e", seq: null, event }, "me")).toBe(true);
   });
