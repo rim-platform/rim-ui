@@ -35,7 +35,7 @@ function targetText(target: SwitchTarget): string {
 function Line({ text, keystroke }: { text: string; keystroke: string | null }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="max-w-64 truncate">{text}</span>
+      <span className="min-w-0 max-w-64 truncate">{text}</span>
       {keystroke !== null && (
         <kbd className="shrink-0 rounded border border-rim-line px-1.5 font-mono text-[11px] text-rim-text-muted">
           {keystrokeLabel(keystroke)}
@@ -51,7 +51,7 @@ export function AgentSessionsTooltip() {
   const toggle = useBoundKeystroke(TOGGLE_AGENT_SESSION);
   const menu = useBoundKeystroke(OPEN_AGENT_SESSIONS_MENU);
   return (
-    <div className="space-y-1 text-xs text-rim-text">
+    <div className="w-max max-w-[calc(100vw-3rem)] space-y-1 text-xs text-rim-text">
       <Line text={targetText(target)} keystroke={toggle} />
       <Line text="All sessions here" keystroke={menu} />
     </div>
