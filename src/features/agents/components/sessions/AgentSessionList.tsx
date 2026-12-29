@@ -2,9 +2,12 @@ import { FolderKanban } from "lucide-react";
 
 import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
+import { detectOs } from "../../../../core/runtime/runtime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
+import { keystrokeLabel } from "../../../commands/runtime/keystrokeLabel";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { showAgentSession } from "../../runtime/sessionSwitch";
 import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { formatShare } from "./contextUse";
@@ -18,6 +21,21 @@ const ROW_CLASS =
 const LINK_CLASS =
   "rounded px-1.5 py-0.5 text-xs text-rim-accent hover:bg-rim-panel-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent";
 
+/** What the list marks and how its rows open when it is the top bar's menu. */
+export interface SessionMenuRows {
+  /** The session the switch keybind would open, or `null`. */
+  switchKey: string | null;
+  /** The keystroke of the switch keybind, as stored, or `null` when none is bound. */
+  keystroke: string | null;
+  /** The session whose page is open, or `null`. */
+  currentKey: string | null;
+}
+
+/** A keystroke as `aria-keyshortcuts` names it. */
+function ariaKeys(keystroke: string): string {
+  return keystroke.replace("Ctrl+", detectOs() === "macos" ? "Meta+" : "Control+");
+}
+
 /** A link-like button under the list. */
 function ListAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -29,16 +47,19 @@ function ListAction({ label, onClick }: { label: string; onClick: () => void }) 
 
 /**
  * One session: its agent, the team it leads, its project unless the list is a project's own, its
- * status or when it was last active, and its title.
+ * status or when it was last active, and its title. In the top bar's menu it also shows the
+ * switch keystroke on the session that keybind would open, and which session is open now.
  */
 function SessionRowButton({
   row,
   onOpen,
   showProject,
+  menu,
 }: {
   row: AgentSessionRow;
   onOpen: () => void;
   showProject: boolean;
+  menu?: SessionMenuRows;
 }) {
   const sessionProject = useSessionProject(row.key);
   const project =
@@ -54,11 +75,16 @@ function SessionRowButton({
   const name = showInvisibleCharacters(row.agentName);
   const role = teamName !== null ? `${teamName} lead` : null;
   const showContext = useAgentSessionDisplayStore((s) => s.showListContext);
+  const current = menu?.currentKey === row.key;
+  const shortcut = menu?.switchKey === row.key ? menu.keystroke : null;
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={`Open ${name}${role !== null ? `, ${role}` : ""}${project !== null ? ` in ${project}` : ""}: ${title}${row.unseen ? ", new" : ""}`}
+      aria-current={current ? "page" : undefined}
+      aria-keyshortcuts={shortcut !== null ? ariaKeys(shortcut) : undefined}
+      data-session-row={row.key}
       className={ROW_CLASS}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -93,6 +119,15 @@ function SessionRowButton({
             </time>
           )
         )}
+        {current && <span className="ml-auto shrink-0 text-xs text-rim-text-faint">Open now</span>}
+        {shortcut !== null && (
+          <kbd
+            aria-hidden="true"
+            className="ml-auto shrink-0 rounded border border-rim-line px-1.5 font-mono text-[11px] text-rim-text-muted"
+          >
+            {keystrokeLabel(shortcut)}
+          </kbd>
+        )}
       </span>
       <span className="block truncate text-xs text-rim-text-muted">{title}</span>
     </button>
@@ -108,15 +143,18 @@ function SessionRowButton({
  * @param rows - The sessions, in order.
  * @param onDone - Runs after any of its buttons did what it does, such as closing a menu.
  * @param project - The project whose page shows the list: its New session starts one there.
+ * @param menu - Given by the top bar's menu: rows then give focus to the session they open.
  */
 export function AgentSessionList({
   rows,
   onDone,
   project,
+  menu,
 }: {
   rows: readonly AgentSessionRow[];
   onDone?: () => void;
   project?: { id: string; profileId: string | null; folder: string | null };
+  menu?: SessionMenuRows;
 }) {
   const then = (action: () => void) => () => {
     action();
@@ -157,7 +195,8 @@ export function AgentSessionList({
             <SessionRowButton
               row={row}
               showProject={!project}
-              onOpen={then(() => openAgentSession(row.key))}
+              onOpen={then(() => (menu ? showAgentSession : openAgentSession)(row.key))}
+              menu={menu}
             />
           </li>
         ))}

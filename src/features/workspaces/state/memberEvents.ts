@@ -86,6 +86,7 @@ export function leaveWorkspace(qc: QueryClient, workspaceId: string): void {
   qc.setQueryData<CachedServer[]>(queryKeys.myServers(), (old) =>
     old?.filter((server) => server.id !== workspaceId),
   );
+  useShellStore.getState().forgetPlaceOutside((place) => place.workspaceId === workspaceId);
   if (useWorkspaceStore.getState().workspaceId === workspaceId) {
     useMembersPanelStore.getState().setOpen(false);
     useMemberDirectoryStore.getState().setOpen(false);

@@ -59,7 +59,7 @@ export function useNavigationHistory(): void {
 }
 
 /** Opens `place`: its workspace, then its page, then its conversation. */
-function open(place: Place): void {
+export function openPlace(place: Place): void {
   const workspace = useWorkspaceStore.getState();
   if (workspace.workspaceId !== place.workspaceId) workspace.setWorkspaceId(place.workspaceId);
   const shell = useShellStore.getState();
@@ -76,7 +76,7 @@ function open(place: Place): void {
  */
 export function goBack(): boolean {
   const place = useShellStore.getState().stepHistory(-1);
-  if (place) open(place);
+  if (place) openPlace(place);
   return place !== null;
 }
 
@@ -87,7 +87,7 @@ export function goBack(): boolean {
  */
 export function goForward(): boolean {
   const place = useShellStore.getState().stepHistory(1);
-  if (place) open(place);
+  if (place) openPlace(place);
   return place !== null;
 }
 

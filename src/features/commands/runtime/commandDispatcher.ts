@@ -23,6 +23,7 @@ import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useMembersPanelStore } from "../../conversations/state/useMembersPanelStore";
 import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
 import { useNotificationsPanelStore } from "../../notifications/state/useNotificationsPanelStore";
+import { useAgentSessionsMenuStore } from "../../agents/state/useAgentSessionsMenuStore";
 import { useMemberDirectoryStore } from "../../workspaces/state/useMemberDirectoryStore";
 import { isDirectSpace } from "../../relay/state/useRelayStore";
 import { AGENT_DESKTOP_ONLY_MESSAGE, agentAvailable } from "../../agent/agentAvailability";
@@ -356,6 +357,8 @@ const localHandlers: Record<string, LocalHandler> = {
     shell.setBotsPanelOpen(!shell.botsPanelOpen);
   },
   "workspace.toggle_notifications": () => {
+    // Both open under the same corner of the top bar.
+    useAgentSessionsMenuStore.getState().setOpen(false);
     useNotificationsPanelStore.getState().toggle();
   },
   "workspace.toggle_conversation_members": (_args, commandContext) => {

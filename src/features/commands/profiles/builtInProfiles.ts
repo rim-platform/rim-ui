@@ -27,6 +27,8 @@ export const DEFAULT_BINDINGS: readonly ProfileBinding[] = [
   bind("Ctrl+Shift+M", "chat.mark_all_as_read"),
   bind("Ctrl+Shift+K", "workspace.navigate_to_channel"),
   bind("Ctrl+Shift+P", "workspace.switch_project"),
+  bind("Ctrl+J", "workspace.toggle_agent_session"),
+  bind("Ctrl+Shift+J", "workspace.open_agent_sessions_menu"),
   bind("Ctrl+Shift+T", "workspace.reopen_last_thread"),
   bind("Ctrl+R", "workspace.cycle_recent_activity"),
   bind("Ctrl+B", "workspace.toggle_sidebar"),

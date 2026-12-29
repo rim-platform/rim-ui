@@ -20,12 +20,16 @@ import {
 import { commandsToBackendTools } from "../../../agent/tools/loader";
 import { makeCommand } from "../../../agent/tools/test-helpers";
 import { useAgentApprovalWarningStore } from "../../../agents/state/useAgentApprovalWarningStore";
+import { useAgentProgramsStore } from "../../../agents/state/useAgentProgramsStore";
 import { useAgentRecordStore } from "../../../agents/state/useAgentRecordStore";
+import { useAgentSessionsMenuStore } from "../../../agents/state/useAgentSessionsMenuStore";
+import { useNotificationsPanelStore } from "../../../notifications/state/useNotificationsPanelStore";
 import { useAgentsSettingsRequestStore } from "../../../agents/state/useAgentsSettingsRequestStore";
 import { useConnectedAgentsStore } from "../../../agents/state/useConnectedAgentsStore";
 import { usePendingPairingStore } from "../../../agents/state/usePendingPairingStore";
 import { CommandExecutionTarget } from "../../../../core/graphql/generated/schema-types";
 import { useCommandStore } from "../../state/useCommandStore";
+import { useSearchOverlayStore } from "../../../messages/state/useSearchOverlayStore";
 import { dispatchCommand, hasLocalHandler, runDesktopLocalCommand } from "../commandDispatcher";
 import { LOCAL_COMMANDS } from "../localCommands";
 import { AGENT_MANAGEMENT_COMMAND_IDS } from "./agentCommandIds";
@@ -77,6 +81,8 @@ const IDS = [
   "agents.clear_record",
   "agents.connect_agent",
   "workspace.open_agent_sessions",
+  "workspace.toggle_agent_session",
+  "workspace.open_agent_sessions_menu",
   "agents.start_session",
   "agents.stop_session",
   "agents.rename_session",
@@ -197,6 +203,8 @@ describe("agent commands", () => {
   describe("agent session commands", () => {
     const SESSION_COMMANDS = [
       "workspace.open_agent_sessions",
+      "workspace.toggle_agent_session",
+      "workspace.open_agent_sessions_menu",
       "agents.start_session",
       "agents.stop_session",
       "agents.rename_session",
@@ -229,6 +237,83 @@ describe("agent commands", () => {
       });
       useAgentSessionsStore.setState({ recent: [] });
       useStartAgentSessionStore.getState().close();
+    });
+
+    describe("switching between chat and a session", () => {
+      it("goes to the running session, and from it back Home", async () => {
+        heldSession("s1", "ready");
+        await run("workspace.toggle_agent_session");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "s1" });
+        expect(useRunningAgentSessionsStore.getState().focusComposerKey).toBe("s1");
+        await run("workspace.toggle_agent_session");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "home" });
+      });
+
+      it("opens the start dialog with no session, for the project whose page is open", async () => {
+        useProjectsStore.setState({
+          projects: [makeProject("a", "Relay", {}, { folder: "/home/a/relay", profileId: "p9" })],
+        });
+        useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
+        await run("workspace.toggle_agent_session");
+        expect(useStartAgentSessionStore.getState().start).toEqual({
+          projectId: "a",
+          profileId: "p9",
+          folder: "/home/a/relay",
+        });
+        useProjectsStore.setState({ projects: [] });
+      });
+    });
+
+    describe("the sessions menu", () => {
+      beforeEach(() => {
+        useAgentProgramsStore.setState({ profiles: [{ id: "p1" }] as never });
+      });
+
+      afterEach(() => {
+        useAgentProgramsStore.setState({ profiles: [] });
+        useAgentSessionsMenuStore.getState().setOpen(false);
+        useNotificationsPanelStore.getState().setOpen(false);
+      });
+
+      it("opens and closes, closing the notifications", async () => {
+        useNotificationsPanelStore.getState().setOpen(true);
+        await run("workspace.open_agent_sessions_menu");
+        expect(useAgentSessionsMenuStore.getState().open).toBe(true);
+        expect(useNotificationsPanelStore.getState().open).toBe(false);
+        await run("workspace.open_agent_sessions_menu");
+        expect(useAgentSessionsMenuStore.getState().open).toBe(false);
+      });
+
+      it("closes the palette and the search, as the switch does", async () => {
+        for (const id of ["workspace.open_agent_sessions_menu", "workspace.toggle_agent_session"]) {
+          useCommandStore.getState().openCommandPalette();
+          useSearchOverlayStore.getState().openWithScope({ kind: "all" });
+          await run(id);
+          expect(useCommandStore.getState().isCommandPaletteOpen, id).toBe(false);
+          expect(useSearchOverlayStore.getState().isOpen, id).toBe(false);
+        }
+        useStartAgentSessionStore.getState().close();
+      });
+
+      it("closes when the notifications are toggled", () => {
+        useAgentSessionsMenuStore.getState().setOpen(true);
+        runDesktopLocalCommand("workspace.toggle_notifications");
+        expect(useAgentSessionsMenuStore.getState().open).toBe(false);
+      });
+
+      it("opens the list page in zen mode", async () => {
+        useShellStore.getState().toggleZenMode();
+        await run("workspace.open_agent_sessions_menu");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-sessions" });
+        expect(useAgentSessionsMenuStore.getState().open).toBe(false);
+      });
+
+      it("opens the list page with no agent program", async () => {
+        useAgentProgramsStore.setState({ profiles: [] });
+        await run("workspace.open_agent_sessions_menu");
+        expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-sessions" });
+        expect(useAgentSessionsMenuStore.getState().open).toBe(false);
+      });
     });
 
     it("opens the agent sessions page", async () => {
@@ -643,6 +728,7 @@ describe("agent commands", () => {
       }
       expect(useStartAgentSessionStore.getState().open).toBe(false);
       expect(useAskAgentStore.getState().choosing).toBeNull();
+      expect(useAgentSessionsMenuStore.getState().open).toBe(false);
       expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "s1" });
     });
 

@@ -28,6 +28,7 @@ import { keybindCommand, keybindCommandTitle } from "./keybindCommand";
 import { installVimLayer } from "./vimLayer";
 import { CommandInitiator } from "../../../core/graphql/generated/schema-types";
 import { keybindAnswersWaitingAgent } from "./appCommands/agents";
+import { ONCE_PER_PRESS_COMMAND_IDS } from "./appCommands/agentCommandIds";
 
 interface KeybindProviderProps {
   children: ReactNode;
@@ -112,6 +113,13 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
 
     if (!match) return;
     if (dialogOpen && !keybindAnswersWaitingAgent(match.commandId)) return;
+
+    // A held key runs these once, and the repeats reach nothing else.
+    if (event.repeat && ONCE_PER_PRESS_COMMAND_IDS.has(match.commandId)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
 
     // If an overlay/dialog is open, let it handle Escape instead of dispatching close_panel
     if (match.commandId === "workspace.close_panel") {

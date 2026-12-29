@@ -17,6 +17,7 @@ import {
   isViewingAgentSession,
   notifyAgentSession,
 } from "../runtime/agentSessionNotifications";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { ensureLeadIdentity, ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
 import {
@@ -25,6 +26,9 @@ import {
   type AgentProgramProfile,
   type PreferredModel,
 } from "./useAgentProgramsStore";
+import { useSessionPageStore, type SessionPage } from "./useSessionPageStore";
+import { useStartAgentSessionStore } from "./useStartAgentSessionStore";
+import { useTranscriptFoldStore } from "./useTranscriptFoldStore";
 
 /** A session's place in one of a project's agent teams. */
 export type SessionTeam =
@@ -297,6 +301,15 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   renameKey: null,
 }));
 
+/**
+ * Keeps what the page of the session with `key` shows, while that session is in memory: a write
+ * for a session closed or signed out meanwhile is dropped.
+ */
+export function keepSessionPage(key: string, patch: Partial<SessionPage>): void {
+  if (!useRunningAgentSessionsStore.getState().sessions[key]) return;
+  useSessionPageStore.getState().keep(key, patch);
+}
+
 /** Marks the session with `key` as having something the person has not seen. */
 function markUnseen(key: string): void {
   if (isViewingAgentSession(key)) return;
@@ -379,11 +392,13 @@ export function teamOfSession(key: string): SessionTeam | null {
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
  * notification when it starts waiting for the person or a turn ends. A team's worker has no recent
  * entry, and raises no notification when a turn ends, since its lead takes that. When a team's
- * lead ends, the team's workers in its project are stopped and forgotten.
+ * lead ends, the team's workers in its project are stopped and forgotten. A session no longer in
+ * memory, one closed, replaced or left at sign-out, changes nothing.
  */
 function follow(key: string, session: AgentSession, startedAt: string): void {
   let before = session.getSnapshot();
   session.subscribe(() => {
+    if (agentSessionOf(key) !== session) return;
     const after = session.getSnapshot();
     const previous = before;
     before = after;
@@ -445,7 +460,7 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
     ) {
       // Queued messages start the next turn at once; only a session left ready has finished.
       queueMicrotask(() => {
-        if (session.getSnapshot().status !== "ready") return;
+        if (session.getSnapshot().status !== "ready" || agentSessionOf(key) !== session) return;
         markUnseen(key);
         notifyAgentSession({ kind: "finished", key, agentName: after.name, title: title ?? null });
       });
@@ -472,7 +487,9 @@ export function liveSessionTitle(key: string): string | null {
 }
 
 /**
- * Puts `session` in memory under `key`, replacing an ended one there, and follows it.
+ * Puts `session` in memory under `key`, replacing an ended one there, and follows it. What the
+ * ended one's page kept stays, but for its scroll position, which means nothing in the new one's
+ * transcript.
  *
  * @param projectId - The project the session belongs to, or `null`.
  * @param team - Its place in the project's agent team, or `null`.
@@ -493,6 +510,7 @@ function hold(
       teams: team === null ? otherTeams : { ...otherTeams, [key]: team },
     };
   });
+  if (useSessionPageStore.getState().pages[key]) keepSessionPage(key, { scroll: null });
   follow(key, session, startedAt);
 }
 
@@ -654,6 +672,8 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
   await current.stop().catch((error: unknown) => {
     logger.warn("[RIM:agents] could not stop an agent session", error);
   });
+  // Signed out or closed while the old run stopped.
+  if (agentSessionOf(key) !== current) return "unknown";
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
   const running = useRunningAgentSessionsStore.getState();
   const projectId = entry?.projectId ?? running.projectIds[key] ?? null;
@@ -779,6 +799,8 @@ export function dismissAgentSession(key: string): void {
     const { [key]: _team, ...teams } = state.teams;
     return { sessions, unseen, projectIds, teams };
   });
+  useSessionPageStore.getState().forget([key]);
+  useShellStore.getState().forgetSessionVisits([key]);
 }
 
 /** Listeners told the keys of the worker sessions {@link endTeamWorkers} forgot. */
@@ -854,6 +876,8 @@ export async function endTeamWorkers(projectId: string, teamId: string): Promise
     stopConfirmKey: clear(state.stopConfirmKey),
     renameKey: clear(state.renameKey),
   }));
+  useSessionPageStore.getState().forget(keys);
+  useShellStore.getState().forgetSessionVisits(keys);
   for (const key of keys) startNames.delete(key);
   for (const listener of [...workersForgottenListeners]) listener(keys);
 }
@@ -861,6 +885,10 @@ export async function endTeamWorkers(projectId: string, teamId: string): Promise
 /** Drops a recent session from the list, and its transcript when it is not running. */
 export function removeRecentAgentSession(key: string): void {
   dismissAgentSession(key);
+  const session = agentSessionOf(key);
+  if (!session || !isLiveStatus(session.status)) {
+    useShellStore.getState().forgetSessionVisits([key]);
+  }
   useAgentSessionsStore.getState().remove(key);
 }
 
@@ -877,6 +905,9 @@ export async function stopAllAgentSessions(): Promise<void> {
     teams: {},
     renameKey: null,
   });
+  useSessionPageStore.getState().clear();
+  useTranscriptFoldStore.getState().clear();
+  useStartAgentSessionStore.getState().close();
   await Promise.all(
     sessions.map((session) =>
       session.stop().catch((error: unknown) => {

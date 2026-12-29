@@ -22,6 +22,19 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Added
+
+- Desktop app: <kbd>Ctrl+J</kbd> switches between chat and your last agent session, and
+  <kbd>Ctrl+Shift+J</kbd> opens the menu of agent sessions, which now lists every running one. A
+  session's page keeps your unsent prompt, cursor and scroll position while the app runs.
+- Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `workspace.toggle_agent_session` and
+  `workspace.open_agent_sessions_menu`.
+
+### Fixed
+
+- Desktop app: an agent session still stopping while you sign out no longer appears in the recent
+  sessions of the account that signs in next, and the start dialog closes at sign-out.
+
 ## [0.0.19] - 2026-12-29
 
 ### Changed

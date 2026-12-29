@@ -12,6 +12,10 @@ export const CONNECT_AGENT = "agents.connect_agent";
 
 /** Opens the agent sessions page. */
 export const OPEN_AGENT_SESSIONS = "workspace.open_agent_sessions";
+/** Goes to the last agent session, or from a session back to where the person was. */
+export const TOGGLE_AGENT_SESSION = "workspace.toggle_agent_session";
+/** Opens or closes the menu of agent sessions under the top bar. */
+export const OPEN_AGENT_SESSIONS_MENU = "workspace.open_agent_sessions_menu";
 /** Opens the dialog that starts an agent session. */
 export const START_AGENT_SESSION = "agents.start_session";
 /** Stops the agent session that is open. */
@@ -66,6 +70,8 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   ASK_AGENT_ABOUT_MESSAGE,
   ASK_AGENT_ABOUT_CONVERSATION,
   OPEN_AGENT_SESSIONS,
+  TOGGLE_AGENT_SESSION,
+  OPEN_AGENT_SESSIONS_MENU,
   SEND_MESSAGE_TO_CLOUD,
   SEND_CONVERSATION_TO_CLOUD,
   NEW_CLOUD_TASK,
@@ -73,4 +79,10 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   WRAP_UP_PROJECT,
   START_LEAD_SESSION,
   STOP_TEAM,
+]);
+
+/** The commands a held key runs once. */
+export const ONCE_PER_PRESS_COMMAND_IDS: ReadonlySet<string> = new Set([
+  TOGGLE_AGENT_SESSION,
+  OPEN_AGENT_SESSIONS_MENU,
 ]);

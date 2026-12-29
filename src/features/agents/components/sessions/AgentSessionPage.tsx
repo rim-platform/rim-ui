@@ -27,6 +27,7 @@ import {
   endedWithLead,
   endRenameAgentSession,
   isLiveStatus,
+  keepSessionPage,
   markAgentSessionSeen,
   renameAgentSession,
   reopenAgentSession,
@@ -41,6 +42,7 @@ import {
   type SessionTeam,
 } from "../../state/useAgentSessionsStore";
 import { removeAbout, setAbout, useAskAgentStore } from "../../state/useAskAgentStore";
+import { useSessionPageStore } from "../../state/useSessionPageStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentSignInDialog } from "../AgentSignInDialog";
 import { AgentTranscript } from "./AgentTranscript";
@@ -676,7 +678,10 @@ function ToolsBanner({
   return null;
 }
 
-/** The transcript, following new content unless the person scrolled up. */
+/**
+ * The transcript, following new content unless the person scrolled up. A place above the bottom is
+ * kept while the page is not shown.
+ */
 function Transcript({
   snapshot,
   agentName,
@@ -689,15 +694,41 @@ function Transcript({
   teamName: string | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
-  const [behind, setBehind] = useState(false);
   const { transcript, status, error, stderrTail } = snapshot;
+  const [kept] = useState(() => useSessionPageStore.getState().pages[sessionKey]?.scroll ?? null);
+  const following = useRef(kept === null);
+  const [behind, setBehind] = useState(
+    () =>
+      kept !== null && (kept.behind || kept.transcript !== transcript || kept.status !== status),
+  );
+  const behindRef = useRef(behind);
+  /** The transcript and status last handled. */
+  const handled = useRef({ transcript, status });
+
+  useLayoutEffect(() => {
+    behindRef.current = behind;
+  }, [behind]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
+    if (kept !== null) element.scrollTop = kept.top;
+    return () => {
+      keepSessionPage(sessionKey, {
+        scroll: following.current
+          ? null
+          : { top: element.scrollTop, behind: behindRef.current, ...handled.current },
+      });
+    };
+  }, [sessionKey, kept]);
+
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const changed = handled.current.transcript !== transcript || handled.current.status !== status;
+    handled.current = { transcript, status };
     if (following.current) element.scrollTop = element.scrollHeight;
-    else setBehind(true);
+    else if (changed) setBehind(true);
   }, [transcript, status]);
 
   const jump = () => {
@@ -856,7 +887,8 @@ function Composer({
   snapshot: AgentSessionSnapshot;
   agentName: string;
 }) {
-  const [text, setText] = useState("");
+  const text = useSessionPageStore((s) => s.pages[sessionKey]?.text ?? "");
+  const setText = (value: string) => keepSessionPage(sessionKey, { text: value });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const hint = composerHint(snapshot, agentName);
   const { status, queued } = snapshot;
@@ -864,6 +896,24 @@ function Composer({
   const open = status === "ready" || turnRunning;
   const focusWanted = useRunningAgentSessionsStore((s) => s.focusComposerKey === sessionKey);
   const project = useSessionProject(sessionKey);
+
+  // Puts the cursor where it was left, or at the end, and keeps it when the page is left.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const kept = useSessionPageStore.getState().pages[sessionKey]?.selection;
+    const end = input.value.length;
+    input.setSelectionRange(kept?.start ?? end, kept?.end ?? end, kept?.direction);
+    return () => {
+      keepSessionPage(sessionKey, {
+        selection: {
+          start: input.selectionStart,
+          end: input.selectionEnd,
+          direction: input.selectionDirection,
+        },
+      });
+    };
+  }, [sessionKey]);
 
   // Takes the text a command put in for this composer, once.
   useEffect(() => {
@@ -874,7 +924,7 @@ function Composer({
         const { [sessionKey]: _taken, ...fillComposer } = state.fillComposer;
         return { fillComposer };
       });
-      setText(fill);
+      keepSessionPage(sessionKey, { text: fill });
     };
     take();
     return useRunningAgentSessionsStore.subscribe(take);
@@ -894,8 +944,10 @@ function Composer({
     const context = about ? askContext(about) : undefined;
     setText("");
     if (about) removeAbout(sessionKey);
+    // Text typed since the prompt was sent stays after it.
     const putBack = () => {
-      setText(prompt);
+      const typed = useSessionPageStore.getState().pages[sessionKey]?.text ?? "";
+      setText(typed === "" ? prompt : `${prompt}\n\n${typed}`);
       if (about) setAbout(sessionKey, about);
     };
     const current = session.getSnapshot();
@@ -959,6 +1011,7 @@ function Composer({
         <AboutChip sessionKey={sessionKey} />
         <textarea
           ref={inputRef}
+          data-session-composer
           rows={3}
           value={text}
           disabled={!open}

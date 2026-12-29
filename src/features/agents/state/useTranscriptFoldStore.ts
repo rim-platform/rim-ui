@@ -1,12 +1,14 @@
+import { useState } from "react";
 import { create } from "zustand";
 
 interface TranscriptFoldState {
-  /** The folded action groups the person opened, keyed `${sessionKey}:${groupId}`. */
+  /** The folds the person opened, each keyed by its session and what it folds. */
   open: Record<string, true>;
   toggle: (key: string) => void;
+  clear: () => void;
 }
 
-/** Which folded action groups of the agent sessions are open; kept while the app runs only. */
+/** Which folds of the agent sessions' transcripts are open; kept while the app runs only. */
 export const useTranscriptFoldStore = create<TranscriptFoldState>((set) => ({
   open: {},
   toggle: (key) =>
@@ -16,4 +18,18 @@ export const useTranscriptFoldStore = create<TranscriptFoldState>((set) => ({
       else next[key] = true;
       return { open: next };
     }),
+  clear: () => set({ open: {} }),
 }));
+
+/**
+ * Whether one fold is open, and what opens or closes it.
+ *
+ * @param key - What names the fold in the store; without one the state lasts as long as the
+ *   component.
+ */
+export function useTranscriptFold(key?: string): [boolean, () => void] {
+  const [local, setLocal] = useState(false);
+  const stored = useTranscriptFoldStore((state) => key !== undefined && state.open[key] === true);
+  const toggle = useTranscriptFoldStore((state) => state.toggle);
+  return key === undefined ? [local, () => setLocal((open) => !open)] : [stored, () => toggle(key)];
+}

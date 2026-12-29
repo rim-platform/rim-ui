@@ -32,7 +32,7 @@ import {
 } from "../../acp/acpClient";
 import type { AgentSessionStatus, TranscriptItem } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
-import { useTranscriptFoldStore } from "../../state/useTranscriptFoldStore";
+import { useTranscriptFold } from "../../state/useTranscriptFoldStore";
 import { lineDiff, type DiffLine } from "./lineDiff";
 import { AboutChip, RimPlacesLine } from "./RimPlacesLine";
 import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
@@ -93,7 +93,12 @@ export function AgentTranscript({
       {rows.map((row, index) => (
         <li key={row.kind === "item" ? row.item.id : row.id}>
           {row.kind === "item" ? (
-            <TranscriptEntry item={row.item} agentName={agentName} teamName={teamName} />
+            <TranscriptEntry
+              item={row.item}
+              agentName={agentName}
+              teamName={teamName}
+              sessionKey={sessionKey}
+            />
           ) : (
             <ActionGroup
               row={row}
@@ -123,11 +128,9 @@ function ActionGroup({
   sessionKey?: string;
   turnStatus?: AgentSessionStatus;
 }) {
-  const [localOpen, setLocalOpen] = useState(false);
-  const foldKey = `${sessionKey ?? ""}:${row.id}`;
-  const storedOpen = useTranscriptFoldStore((state) => state.open[foldKey] === true);
-  const toggle = useTranscriptFoldStore((state) => state.toggle);
-  const open = sessionKey === undefined ? localOpen : storedOpen;
+  const [open, toggle] = useTranscriptFold(
+    sessionKey === undefined ? undefined : `${sessionKey}:${row.id}`,
+  );
   const bodyId = useId();
   const failed = failedCount(row.calls);
   const live = liveActivity(row.calls, turnStatus);
@@ -149,7 +152,7 @@ function ActionGroup({
         aria-expanded={open}
         aria-controls={bodyId}
         aria-label={label}
-        onClick={() => (sessionKey === undefined ? setLocalOpen(!localOpen) : toggle(foldKey))}
+        onClick={toggle}
         className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-rim-line bg-rim-panel px-3 py-2 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >
         {open ? (
@@ -192,7 +195,12 @@ function ActionGroup({
         >
           {row.items.map((item) => (
             <li key={item.id}>
-              <TranscriptEntry item={item} agentName={agentName} teamName={teamName} />
+              <TranscriptEntry
+                item={item}
+                agentName={agentName}
+                teamName={teamName}
+                sessionKey={sessionKey}
+              />
             </li>
           ))}
         </ol>
@@ -254,10 +262,12 @@ function TranscriptEntry({
   item,
   agentName,
   teamName,
+  sessionKey,
 }: {
   item: TranscriptItem;
   agentName: string;
   teamName: string | null;
+  sessionKey?: string;
 }) {
   switch (item.kind) {
     case "user":
@@ -285,9 +295,21 @@ function TranscriptEntry({
         </div>
       );
     case "thought":
-      return <Thought content={item.content} />;
+      return (
+        <Thought
+          content={item.content}
+          foldKey={sessionKey === undefined ? undefined : `${sessionKey}:thought:${item.id}`}
+        />
+      );
     case "tool_call":
-      return <ToolCallCard call={item.call} />;
+      return (
+        <ToolCallCard
+          call={item.call}
+          foldKey={
+            sessionKey === undefined ? undefined : `${sessionKey}:call:${item.call.toolCallId}`
+          }
+        />
+      );
     case "plan":
       return <PlanList entries={item.entries} />;
     case "notice":
@@ -322,8 +344,8 @@ function AgentContent({ content }: { content: ContentBlock[] }) {
   );
 }
 
-function Thought({ content }: { content: ContentBlock[] }) {
-  const [open, setOpen] = useState(false);
+function Thought({ content, foldKey }: { content: ContentBlock[]; foldKey?: string }) {
+  const [open, toggle] = useTranscriptFold(foldKey);
   const bodyId = useId();
   return (
     <div className="px-1">
@@ -331,7 +353,7 @@ function Thought({ content }: { content: ContentBlock[] }) {
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         className="flex items-center gap-1 rounded text-xs text-rim-text-faint hover:text-rim-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >
         {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -364,9 +386,13 @@ export function ToolStatusChip({ status }: { status: ToolCallStatus }) {
   );
 }
 
-/** A tool call: its kind, title and status, opening to what it changed and was called with. */
-export function ToolCallCard({ call }: { call: ToolCall }) {
-  const [open, setOpen] = useState(false);
+/**
+ * A tool call: its kind, title and status, opening to what it changed and was called with.
+ *
+ * @param foldKey - Keeps the card's open state under this name after the card is gone.
+ */
+export function ToolCallCard({ call, foldKey }: { call: ToolCall; foldKey?: string }) {
+  const [open, toggle] = useTranscriptFold(foldKey);
   const bodyId = useId();
   const Icon = KIND_ICONS[call.kind];
   const title = call.title.trim() === "" ? "Tool call" : call.title;
@@ -376,7 +402,7 @@ export function ToolCallCard({ call }: { call: ToolCall }) {
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         className="flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >
         {open ? (

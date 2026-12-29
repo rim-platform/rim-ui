@@ -84,6 +84,7 @@ function patchInbox(
  */
 export function leaveInvitation(qc: QueryClient, workspaceId: string, conversationId: string) {
   const shell = useShellStore.getState();
+  shell.forgetPlaceOutside((place) => place.conversationId === conversationId);
   if (shell.selectedConversationId === conversationId) {
     useMembersPanelStore.getState().setOpen(false);
     shell.setSelectedConversationId(null);

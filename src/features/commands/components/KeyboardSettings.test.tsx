@@ -30,7 +30,7 @@ const custom: KeybindProfile = {
   name: "Team keys",
   description: "",
   vimMode: true,
-  bindings: [{ keystroke: "Ctrl+J", commandId: "workspace.open_search", context: "GLOBAL" }],
+  bindings: [{ keystroke: "Ctrl+Alt+J", commandId: "workspace.open_search", context: "GLOBAL" }],
 };
 
 function jsonFile(content: string, name = "team.json"): File {

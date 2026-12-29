@@ -1,3 +1,4 @@
+import { useAgentSessionsMenuStore } from "../../features/agents/state/useAgentSessionsMenuStore";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
@@ -11,6 +12,9 @@ function topPanelClose(): (() => void) | null {
   const onConversation = shell.mainSurface.kind === "conversation";
   // The navigation drawer of a narrow window sits in front of everything else.
   if (shell.navDrawerOpen && !shell.zenMode) return () => shell.setNavDrawerOpen(false);
+  // The menu of agent sessions opens under the top bar, over every page.
+  const sessionsMenu = useAgentSessionsMenuStore.getState();
+  if (sessionsMenu.open && !shell.zenMode) return () => sessionsMenu.setOpen(false);
   // The notification inbox opens under the top bar, over every page.
   const notifications = useNotificationsPanelStore.getState();
   if (notifications.open && workspaceId) return () => notifications.setOpen(false);
@@ -39,8 +43,9 @@ function topPanelClose(): (() => void) | null {
 }
 
 /**
- * Whether Escape has a panel to close: the notification inbox, a plugin panel, the thread, a
- * page in place of the conversation, or a members list in the tool panel.
+ * Whether Escape has a panel to close: the menu of agent sessions, the notification inbox, a
+ * plugin panel, the thread, a page in place of the conversation, or a members list in the tool
+ * panel.
  */
 export function hasPanelToClose(): boolean {
   return topPanelClose() !== null;

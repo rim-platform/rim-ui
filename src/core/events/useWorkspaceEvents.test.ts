@@ -300,7 +300,14 @@ describe("useWorkspaceEvents conversation membership and archive", () => {
 
   it("removal of the viewer drops the conversation and leaves it when open, with a toast", () => {
     const { qc } = setup();
-    useShellStore.setState({ selectedConversationId: "c-secret" });
+    useShellStore.setState({
+      selectedConversationId: "c-secret",
+      placeOutsideSessions: {
+        workspaceId: "ws-1",
+        surface: { kind: "conversation" },
+        conversationId: "c-secret",
+      },
+    });
     useMembersPanelStore.setState({ open: true });
 
     emitWorkspaceEvent({
@@ -312,6 +319,7 @@ describe("useWorkspaceEvents conversation membership and archive", () => {
 
     expect(joinedIds(qc)).toEqual(["c-general"]);
     expect(useShellStore.getState().selectedConversationId).toBeNull();
+    expect(useShellStore.getState().placeOutsideSessions).toBeNull();
     expect(useMembersPanelStore.getState().open).toBe(false);
     expect(toast.info).toHaveBeenCalledWith("You are no longer a member of #secret");
   });

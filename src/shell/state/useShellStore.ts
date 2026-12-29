@@ -124,6 +124,19 @@ type ShellState = {
    * @returns The place moved to, or `null` when there is none in that direction.
    */
   stepHistory: (delta: number) => Place | null;
+  /**
+   * The latest place opened that is neither an agent session's page nor the Agent sessions list;
+   * kept in memory only.
+   */
+  placeOutsideSessions: Place | null;
+  /** The key of the agent session whose page was opened last; kept in memory only. */
+  lastSessionKey: string | null;
+  /** The different session whose page was opened before that one; kept in memory only. */
+  previousSessionKey: string | null;
+  /** Forgets the place outside the sessions when `gone` says it can't be opened any more. */
+  forgetPlaceOutside: (gone: (place: Place) => boolean) => void;
+  /** Clears whichever of the last and previous session is one of `keys`. */
+  forgetSessionVisits: (keys: readonly string[]) => void;
   activePanel: ActivePanel;
   mainSurface: MainSurface;
   activePluginPanel: ActivePluginPanel;
@@ -211,6 +224,33 @@ type ShellState = {
   reset: () => void;
 };
 
+/** What opening `place` changes in what was visited last. */
+function visitsWith(state: ShellState, place: Place): Partial<ShellState> {
+  const { surface } = place;
+  if (surface.kind === "agent-sessions") return {};
+  if (surface.kind !== "agent-session") return { placeOutsideSessions: place };
+  if (surface.key === state.lastSessionKey) return {};
+  const before = state.lastSessionKey ?? state.previousSessionKey;
+  return {
+    lastSessionKey: surface.key,
+    previousSessionKey: before === surface.key ? null : before,
+  };
+}
+
+/** Whether a plugin's panel is open in place of the page. */
+export function pluginPanelOverPage(state: Pick<ShellState, "activePluginPanel">): boolean {
+  return state.activePluginPanel?.slot === "main_area" && !state.activePluginPanel.besidePage;
+}
+
+/** The key of the agent session whose page is shown, or `null`, also under a plugin's panel. */
+export function shownSessionKey(
+  state: Pick<ShellState, "mainSurface" | "activePluginPanel">,
+): string | null {
+  return state.mainSurface.kind === "agent-session" && !pluginPanelOverPage(state)
+    ? state.mainSurface.key
+    : null;
+}
+
 /** Closes plugin panels tied to the current page. */
 function withoutPagePluginPanel(state: ShellState): Partial<ShellState> {
   return state.activePluginPanel?.slot === "main_area" || state.activePluginPanel?.besidePage
@@ -247,9 +287,10 @@ export const useShellStore = create<ShellState>((set, get) => ({
   historyIndex: -1,
   recordPlace: (place) =>
     set((state) => {
+      const visits = visitsWith(state, place);
       const current = state.history[state.historyIndex];
       const key = placeKey(place);
-      if (current && placeKey(current) === key) return {};
+      if (current && placeKey(current) === key) return visits;
       const kept = state.history.slice(0, state.historyIndex + 1);
       const fillsCurrent =
         current &&
@@ -260,7 +301,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       if (fillsCurrent) kept[kept.length - 1] = place;
       else kept.push(place);
       const history = kept.slice(-HISTORY_LIMIT);
-      return { history, historyIndex: history.length - 1 };
+      return { ...visits, history, historyIndex: history.length - 1 };
     }),
   stepHistory: (delta) => {
     const { history, historyIndex } = get();
@@ -270,6 +311,24 @@ export const useShellStore = create<ShellState>((set, get) => ({
     set({ historyIndex: index });
     return place;
   },
+  placeOutsideSessions: null,
+  lastSessionKey: null,
+  previousSessionKey: null,
+  forgetPlaceOutside: (gone) =>
+    set((state) =>
+      state.placeOutsideSessions && gone(state.placeOutsideSessions)
+        ? { placeOutsideSessions: null }
+        : {},
+    ),
+  forgetSessionVisits: (keys) =>
+    set((state) => ({
+      ...(state.lastSessionKey !== null && keys.includes(state.lastSessionKey)
+        ? { lastSessionKey: null }
+        : {}),
+      ...(state.previousSessionKey !== null && keys.includes(state.previousSessionKey)
+        ? { previousSessionKey: null }
+        : {}),
+    })),
   activePanel: "inbox",
   mainSurface: { kind: "conversation" },
   activePluginPanel: null,
@@ -423,6 +482,9 @@ export const useShellStore = create<ShellState>((set, get) => ({
     set({
       history: [],
       historyIndex: -1,
+      placeOutsideSessions: null,
+      lastSessionKey: null,
+      previousSessionKey: null,
       openHomeOnce: false,
       activePanel: "inbox",
       mainSurface: { kind: "conversation" },

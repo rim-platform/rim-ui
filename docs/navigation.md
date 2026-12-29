@@ -51,6 +51,15 @@ beside an agent's name in a session goes to Agent sessions; when the list came j
 session, it steps back to it, so **Back** then goes on to the place before the list and not to the
 session just left.
 
+In the desktop app, <kbd>Ctrl+J</kbd> (`workspace.toggle_agent_session`) switches between chat
+and your agent session. From any other page, the Agent sessions list included, it opens the
+session you had open last; after a restart, or once you closed or removed that one, the session
+listed first; with no session, the dialog that starts one. From a session's page it goes back to
+the place you were last outside the sessions, or Home. A session that is waiting for you never
+changes where it goes. <kbd>Ctrl+Shift+J</kbd> (`workspace.open_agent_sessions_menu`) opens the
+menu of the **Agent sessions** button in the top bar; in zen mode, or before an agent program is
+added, it opens the Agent sessions page instead.
+
 In the desktop app the top bar is the title bar: its empty areas drag the window. On Windows and
 Linux the app draws its own window frame, with the window controls at the top bar's far right. On
 macOS the window keeps the system's close, minimize and zoom buttons, which sit over the window's
@@ -85,6 +94,8 @@ gestures and no bottom bar.
 | Notifications | Bell in the top bar | `workspace.toggle_notifications` |
 | A conversation's members | Member count in a channel header | `workspace.toggle_conversation_members` |
 | The workspace's members | Members button above the conversation list | `workspace.toggle_member_directory` |
+| The last agent session, and back | The **Agent sessions** button in the top bar, whose tooltip says where the keystroke goes; desktop app | `workspace.toggle_agent_session` |
+| The menu of agent sessions | The **Agent sessions** button in the top bar; desktop app | `workspace.open_agent_sessions_menu` |
 | Command palette | The search field in the top bar, then <kbd>&gt;</kbd> | `workspace.open_command_palette` |
 | The place before or after this one | Back and Forward in the top bar | `workspace.go_back`, `workspace.go_forward` |
 | The assistant's plugin commands | Plugin commands it may run, in Settings > Assistant | `settings.open.plugin_ai` |
