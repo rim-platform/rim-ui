@@ -463,7 +463,9 @@ turn runs. See [Projects](projects.md#handoff-notes).
 name goes to **Agent sessions**. **Back** in the top bar goes to where you were before: the list
 for a session opened from it, the channel for one opened with **Ask agent about**. Home, **Direct
 messages** or a workspace on the rail opens that place, a workspace with its conversations
-([Navigation](navigation.md#the-top-bar)).
+([Navigation](navigation.md#the-top-bar)). <kbd>Ctrl+J</kbd> switches between the session and
+where you were. What you typed and haven't sent, the cursor and the scroll position are kept
+while the app runs, and never stored.
 
 **The agent's settings.** Under the header, the session shows the settings the agent offers, such
 as its model, reasoning effort or mode, each as a list with the agent's name for it, the model
@@ -513,7 +515,11 @@ first prompt. A dot marks a session that finished or started waiting since you l
 The **Agent sessions** box on Home shows the same, up to six, with **New session** and **All
 sessions** ([Home](home.md)). So does the **Agent sessions** button in the top bar, once you've
 added an agent program: it shows how many sessions wait for you, or a dot while one is working,
-and opens that list under the bar.
+and opens a menu under the bar. The menu lists every running session, then recent ones up to six
+rows in all. <kbd>Ctrl+Shift+J</kbd> opens it too. It opens on the session you had open last, or,
+on a session's page, the one before. <kbd>ArrowUp</kbd> and <kbd>ArrowDown</kbd> move among the
+sessions, <kbd>Enter</kbd> opens one, and <kbd>Escape</kbd> or the same keystroke closes the
+menu.
 
 **Transcripts aren't kept.** RIM keeps a session's transcript in memory while the app runs, and
 never stores it. The recent list keeps only the agent, the folder, the agent's id for the session,
