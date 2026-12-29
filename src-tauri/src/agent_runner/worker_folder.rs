@@ -26,7 +26,7 @@ const NO_GIT: &str =
     "Git isn't installed or isn't on the PATH, so workers can't get folders of their own.";
 const NO_COMMITS: &str =
     "The project's repository has no commits yet, so a worker has nothing to start from.";
-const TOO_SLOW: &str = "Git took too long to make the worker's folder.";
+const TOO_SLOW: &str = "Git took too long to answer. Try again.";
 const NO_LEAD_FOLDER: &str = "The lead's folder isn't one RIM made, or it's gone.";
 
 /// A worker's folder made for it: where its session runs and the branch it works on.
