@@ -47,6 +47,11 @@ export interface ConnectedAgent {
    * out when it is none.
    */
   leadOf?: string;
+  /**
+   * The session key of the lead this identity was made for, whose workers alone it reaches. Left
+   * out when it is no lead's.
+   */
+  leadKey?: string;
 }
 
 interface ConnectedAgentsState {
@@ -89,8 +94,8 @@ const STORE_VERSION = 2;
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
  * existed gets none, a missing `pluginApprovals` becomes none, a `projectId` that is not a
  * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped,
- * `setupPending` and `paused` are kept only when they are `true`, `leadOf` only when it is a
- * non-empty string, and a `lead` mark without a team is dropped.
+ * `setupPending` and `paused` are kept only when they are `true`, `leadOf` and `leadKey` only when
+ * they are non-empty strings, and a `lead` mark without a team is dropped.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -99,7 +104,7 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const stored = (persisted as { agents?: unknown } | null | undefined)?.agents;
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
-    agents: agents.map(({ lastSeenAt, setupPending, paused, leadOf, ...fields }) => {
+    agents: agents.map(({ lastSeenAt, setupPending, paused, leadOf, leadKey, ...fields }) => {
       const { lead: _lead, ...agent } = fields as Partial<ConnectedAgent> & { lead?: unknown };
       return {
         ...agent,
@@ -107,6 +112,7 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
         ...(setupPending === true ? { setupPending } : {}),
         ...(paused === true ? { paused } : {}),
         ...(typeof leadOf === "string" && leadOf !== "" ? { leadOf } : {}),
+        ...(typeof leadKey === "string" && leadKey !== "" ? { leadKey } : {}),
         pluginApprovals: agent.pluginApprovals ?? {},
         commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
         projectId:

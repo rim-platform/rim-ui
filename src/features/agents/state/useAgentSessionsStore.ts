@@ -5,6 +5,7 @@ import { onVaultLock } from "../../../core/accountVault/accountVault";
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
 import { logger } from "../../../core/logger";
 import { resolveStoredPrograms } from "../acp/agentPrograms";
+import { readWorkerFolder, type WorkerFolder } from "../acp/workerFolder";
 import {
   AgentSession,
   MODEL_CATEGORY,
@@ -19,7 +20,13 @@ import {
 } from "../runtime/agentSessionNotifications";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
-import { ensureLeadIdentity, ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
+import {
+  disconnectProjectIdentity,
+  ensureProjectIdentity,
+  makeLeadIdentity,
+  revokeLeadIdentity,
+} from "../../projects/runtime/projectIdentity";
+import { tellLeadHeld } from "./leadSessions";
 import {
   cleanKnownModels,
   useAgentProgramsStore,
@@ -30,17 +37,24 @@ import { useSessionPageStore, type SessionPage } from "./useSessionPageStore";
 import { useStartAgentSessionStore } from "./useStartAgentSessionStore";
 import { useTranscriptFoldStore } from "./useTranscriptFoldStore";
 
+/** The folder made for a lead: its git worktrees, the branch it works on and where each started. */
+export type LeadFolder = WorkerFolder;
+
 /** A session's place in one of a project's agent teams. */
 export type SessionTeam =
   | {
       role: "lead";
       /** The id of the team it leads. */
       teamId: string;
+      /** The folder made for it, or `null` for a lead that works in the project's own folder. */
+      folder: LeadFolder | null;
     }
   | {
       role: "worker";
-      /** The id of the team it works in; any lead of that team reaches it. */
+      /** The id of the team it works in. */
       teamId: string;
+      /** The session key of the lead that started it, the only lead that reaches it. */
+      leadKey: string;
       /** The git branch it works on. */
       branch: string;
       /** The git worktree it works in, a full path. */
@@ -149,13 +163,15 @@ function storedRole(value: unknown): unknown {
 }
 
 /**
- * A stored lead's team place, or `null` when it is not a lead's or has no team id. A worker is
- * never stored.
+ * A stored lead's team place, or `null` when it is not a lead's or has no team id. A folder that is
+ * missing or not well formed reads as `null`. A worker is never stored.
  */
 function storedTeam(value: unknown): SessionTeam | null {
   if (storedRole(value) !== "lead") return null;
-  const { teamId } = value as Record<string, unknown>;
-  return isString(teamId) && teamId !== "" ? { role: "lead", teamId } : null;
+  const { teamId, folder } = value as Record<string, unknown>;
+  return isString(teamId) && teamId !== ""
+    ? { role: "lead", teamId, folder: readWorkerFolder(folder) }
+    : null;
 }
 
 /** A stored custom name when it is a trimmed, non-empty string within the limit, else `null`. */
@@ -392,8 +408,8 @@ export function teamOfSession(key: string): SessionTeam | null {
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
  * notification when it starts waiting for the person or a turn ends. A team's worker has no recent
  * entry, and raises no notification when a turn ends, since its lead takes that. When a team's
- * lead ends, the team's workers in its project are stopped and forgotten. A session no longer in
- * memory, one closed, replaced or left at sign-out, changes nothing.
+ * lead ends, the workers it started are stopped and forgotten, and its identity is disconnected. A
+ * session no longer in memory, one closed, replaced or left at sign-out, changes nothing.
  */
 function follow(key: string, session: AgentSession, startedAt: string): void {
   let before = session.getSnapshot();
@@ -404,13 +420,15 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
     before = after;
     const running = useRunningAgentSessionsStore.getState();
     const teamPlace = running.teams[key];
-    if (
-      teamPlace?.role === "lead" &&
-      isLiveStatus(previous.status) &&
-      (after.status === "ended" || after.status === "failed")
-    ) {
-      const projectId = running.projectIds[key];
-      if (projectId !== undefined) void endTeamWorkers(projectId, teamPlace.teamId);
+    if (isLiveStatus(previous.status) && !isLiveStatus(after.status)) {
+      // Nothing is left to confirm, and the question must not show again when it is reopened.
+      if (running.stopConfirmKey === key) {
+        useRunningAgentSessionsStore.setState({ stopConfirmKey: null });
+      }
+      if (teamPlace?.role === "lead") {
+        void endLeadWorkers(key);
+        revokeLeadIdentity(key);
+      }
     }
     if (
       teamPlace?.role !== "worker" &&
@@ -512,22 +530,34 @@ function hold(
   });
   if (useSessionPageStore.getState().pages[key]) keepSessionPage(key, { scroll: null });
   follow(key, session, startedAt);
+  if (team?.role === "lead") tellLeadHeld(key, session);
+}
+
+/**
+ * The name a lead's identity is made with: the one the session was started with, else its recent
+ * entry's title, or `null` before it has either.
+ */
+function leadTitle(key: string): string | null {
+  const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+  return startNames.get(key) ?? (entry ? shownTitle(entry) : null);
 }
 
 /**
  * Starts `session`, first finding the full path of a stored profile that has none, so a session
  * started before Settings > Agents looked it up still starts the program that was allowed. A
  * session in a project reads RIM with the program's identity in that project, and with none at
- * all when the project is gone; never with the program's own. A team's lead reads with the
- * program's lead identity for that team instead. A new session of the project's own program uses
- * the project's model, if it has one, instead of the program's remembered model; a model given in
- * `options` comes before both.
+ * all when the project is gone; never with the program's own. A team's lead reads with an identity
+ * made for this run alone instead, disconnected when the lead ended meanwhile. A new session of the
+ * project's own program uses the project's model, if it has one, instead of the program's
+ * remembered model; a model given in `options` comes before both.
  *
+ * @param key - The session's key.
  * @param projectId - The project the session belongs to, or `null`.
  * @param reopen - The agent's id of the session to open again, or `undefined` for a new one.
  * @param options - Its place in the project's agent team, and the model a worker starts with.
  */
 async function begin(
+  key: string,
   session: AgentSession,
   profile: AgentProgramProfile,
   cwd: string,
@@ -543,8 +573,8 @@ async function begin(
     current =
       useAgentProgramsStore.getState().profiles.find((item) => item.id === profile.id) ?? profile;
   }
+  if (session.status !== "starting") return;
   if (projectId === null) {
-    if (session.status !== "starting") return;
     await session.start({ profile: current, cwd, reopen });
     return;
   }
@@ -553,15 +583,19 @@ async function begin(
     options.model ??
     (project?.local.profileId === current.id ? (project.local.model ?? null) : null);
   const { team } = options;
+  const leads = team?.role === "lead";
   const identity = await (
-    team?.role === "lead"
-      ? ensureLeadIdentity(projectId, team.teamId, current)
+    leads
+      ? makeLeadIdentity(projectId, team.teamId, key, current, leadTitle(key))
       : ensureProjectIdentity(projectId, current)
   ).catch(() => {
     logger.warn("[RIM:agents] could not make the program's identity in the project");
     return null;
   });
-  if (session.status !== "starting") return;
+  if (session.status !== "starting") {
+    if (leads && identity !== null) disconnectProjectIdentity(identity.agentId);
+    return;
+  }
   await session.start({
     profile: current,
     cwd,
@@ -610,7 +644,7 @@ export function startAgentSession(
   if (options.team?.role !== "worker") {
     useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   }
-  void begin(session, profile, cwd, projectId, undefined, options);
+  void begin(key, session, profile, cwd, projectId, undefined, options);
   return key;
 }
 
@@ -636,7 +670,7 @@ export function reopenAgentSession(key: string): ReopenRefusal | null {
   const session = newSession();
   hold(key, session, entry.startedAt, entry.projectId, team);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, entry.cwd, entry.projectId, entry.acpSessionId, { team }).then(
+  void begin(key, session, profile, entry.cwd, entry.projectId, entry.acpSessionId, { team }).then(
     () => {
       if (!session.wasGone()) return;
       // The agent has no record of it, so it is no longer offered to reopen.
@@ -681,7 +715,7 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
   const session = newSession();
   hold(key, session, entry?.startedAt ?? new Date().toISOString(), projectId, team);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  void begin(session, profile, cwd, projectId, undefined, { team }).then(() => {
+  void begin(key, session, profile, cwd, projectId, undefined, { team }).then(() => {
     if (retryPrompt === null || session.status !== "ready") return;
     session.prompt(retryPrompt.text, retryPrompt.context).catch((error: unknown) => {
       logger.warn("[RIM:agents] could not send the prompt again", error);
@@ -753,15 +787,28 @@ export async function stopAgentSession(key: string): Promise<void> {
   await agentSessionOf(key)?.stop();
 }
 
+/** Whether a worker the lead with `key` started is live. */
+function hasLiveWorker(key: string): boolean {
+  const { sessions, teams } = useRunningAgentSessionsStore.getState();
+  return Object.entries(teams).some(
+    ([worker, team]) =>
+      team.role === "worker" &&
+      team.leadKey === key &&
+      sessions[worker] !== undefined &&
+      isLiveStatus(sessions[worker].status),
+  );
+}
+
 /**
- * Stops the session, or asks the person first while a turn is running.
+ * Stops the session, or asks the person first while a turn is running or, for a team's lead, while
+ * a worker it started is live.
  *
  * @returns Whether the session was running.
  */
 export function requestStopAgentSession(key: string): boolean {
   const session = agentSessionOf(key);
   if (!session || !isLiveStatus(session.status)) return false;
-  if (session.status === "working" || session.status === "waiting") {
+  if (session.status === "working" || session.status === "waiting" || hasLiveWorker(key)) {
     useRunningAgentSessionsStore.setState({ stopConfirmKey: key });
   } else {
     void stopAgentSession(key);
@@ -803,7 +850,7 @@ export function dismissAgentSession(key: string): void {
   useShellStore.getState().forgetSessionVisits([key]);
 }
 
-/** Listeners told the keys of the worker sessions {@link endTeamWorkers} forgot. */
+/** Listeners told the keys of the worker sessions {@link endLeadWorkers} forgot. */
 const workersForgottenListeners = new Set<(keys: string[]) => void>();
 
 /**
@@ -818,12 +865,12 @@ export function onWorkersForgotten(listener: (keys: string[]) => void): () => vo
   };
 }
 
-/** Listeners told the keys of the worker sessions {@link endTeamWorkers} is about to stop. */
+/** Listeners told the keys of the worker sessions {@link endLeadWorkers} is about to stop. */
 const workersEndingListeners = new Set<(keys: string[]) => void>();
 
 /**
- * Tells `listener` the keys of a team's worker sessions when their lead ends, before they are
- * stopped and forgotten.
+ * Tells `listener` the keys of a lead's worker sessions when it ends, before they are stopped and
+ * forgotten.
  *
  * @returns A function that stops telling it.
  */
@@ -842,12 +889,12 @@ export function endedWithLead(key: string): boolean {
   return workersEndedWithLead.has(key);
 }
 
-/** Stops a team's live workers in a project and forgets every worker session of that team. */
-export async function endTeamWorkers(projectId: string, teamId: string): Promise<void> {
-  const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
+/** Stops the live workers the lead with `leadKey` started, and forgets every worker of that lead. */
+export async function endLeadWorkers(leadKey: string): Promise<void> {
+  const { sessions, teams } = useRunningAgentSessionsStore.getState();
   const keys = Object.keys(teams).filter((key) => {
     const team = teams[key];
-    return team.role === "worker" && team.teamId === teamId && projectIds[key] === projectId;
+    return team.role === "worker" && team.leadKey === leadKey;
   });
   if (keys.length === 0) return;
   for (const listener of [...workersEndingListeners]) listener(keys);

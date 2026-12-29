@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
-import type { WorkerBase } from "../../agents/acp/workerFolder";
+import { readWorkerBase, type WorkerBase } from "../../agents/acp/workerFolder";
 import { useRunningAgentSessionsStore } from "../../agents/state/useAgentSessionsStore";
 
 /** How a past worker ended, or `"running"` while its session runs. */
@@ -12,26 +12,41 @@ export type PastWorkerEnd =
 /** What a past worker's clean-up removed: its folder only, or its folder and branch. */
 export type PastWorkerCleaned = "folder" | "all";
 
+/** Whether a past entry was a team's lead or a worker one started. */
+export type PastWorkerRole = "worker" | "lead";
+
 /**
- * What this device keeps of a worker an agent team's lead started: never its transcript, only
- * what it was asked, its last result, and where its work is.
+ * What this device keeps of an agent team's lead with a folder of its own, or of a worker a lead
+ * started: never its transcript, only what a worker was asked, its last result, and where the
+ * work is.
  */
 export interface PastWorker {
-  /** The worker's session key. */
+  /** Its session key. */
   id: string;
+  role: PastWorkerRole;
+  /** The session key of the lead that started a worker, or `null` for a lead or when unknown. */
+  leadId: string | null;
+  /** The lead's name when it started a worker, or `null` for a lead or when unknown. */
+  leadName: string | null;
   projectId: string;
   teamId: string;
-  /** The team's name when the worker started. */
+  /** The team's name when it started. */
   teamName: string;
-  /** The worker's name as its team's card names it: the agent's title, else its start name. */
+  /** Its name as its team's card names it: its title, else the name it started with. */
   name: string;
   /** The agent program's name. */
   program: string;
   /** The model value it started with, or `null` for the program's default. */
   model: string | null;
-  /** The lead's task, without what RIM adds to it, at most {@link PAST_WORKER_TASK_LENGTH}. */
+  /**
+   * The lead's task, without what RIM adds to it, at most {@link PAST_WORKER_TASK_LENGTH}; empty
+   * for a lead.
+   */
   task: string;
-  /** Its latest result, at most {@link PAST_WORKER_RESULT_LENGTH}, or `null` before it has one. */
+  /**
+   * A worker's latest result, at most {@link PAST_WORKER_RESULT_LENGTH}, or `null` before it has
+   * one and for a lead.
+   */
   result: string | null;
   /** When it started, ISO 8601. */
   startedAt: string;
@@ -54,7 +69,7 @@ export interface PastWorker {
   folderKept: boolean;
 }
 
-/** The most past workers kept for each project. */
+/** The most past workers kept for each project, and the most past leads. */
 export const PAST_WORKERS_LIMIT = 50;
 
 /** The longest task kept, in characters. */
@@ -86,19 +101,6 @@ export function cutText(text: string, length: number): string {
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 }
 
-/** A stored repository start, or `null` when it is not well formed. */
-function storedBase(value: unknown): WorkerBase | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { repo, repository, sha, branch } = value as Record<string, unknown>;
-  if (![repo, repository, sha, branch].every(isString)) return null;
-  return {
-    repo: repo as string,
-    repository: repository as string,
-    sha: sha as string,
-    branch: branch as string,
-  };
-}
-
 /** A stored past worker, or `null` when it is not well formed. */
 function storedWorker(value: unknown): PastWorker | null {
   if (typeof value !== "object" || value === null) return null;
@@ -114,6 +116,8 @@ function storedWorker(value: unknown): PastWorker | null {
   ) {
     return null;
   }
+  const role = item.role ?? "worker";
+  if (role !== "worker" && role !== "lead") return null;
   const model = stringOrNull(item.model);
   const result = stringOrNull(item.result);
   const endedAt = stringOrNull(item.endedAt);
@@ -121,7 +125,7 @@ function storedWorker(value: unknown): PastWorker | null {
   if (!isString(item.end) || !ENDS.has(item.end)) return null;
   if (!Array.isArray(item.repos) || !item.repos.every(isString)) return null;
   if (!Array.isArray(item.bases)) return null;
-  const bases = item.bases.map(storedBase);
+  const bases = item.bases.map(readWorkerBase);
   if (bases.some((base) => base === null)) return null;
   const cleaned = item.cleaned ?? null;
   if (cleaned !== null && cleaned !== "folder" && cleaned !== "all") return null;
@@ -129,6 +133,9 @@ function storedWorker(value: unknown): PastWorker | null {
   if (typeof folderKept !== "boolean") return null;
   return {
     id: id as string,
+    role,
+    leadId: isString(item.leadId) ? item.leadId : null,
+    leadName: isString(item.leadName) ? item.leadName : null,
     projectId: projectId as string,
     teamId: teamId as string,
     teamName: teamName as string,
@@ -149,15 +156,19 @@ function storedWorker(value: unknown): PastWorker | null {
   };
 }
 
-/** `entries` without the oldest of each project past {@link PAST_WORKERS_LIMIT}, in their order. */
+/**
+ * `entries` in their order, without the oldest workers and the oldest leads of each project past
+ * {@link PAST_WORKERS_LIMIT} of each.
+ */
 function capped(entries: PastWorker[]): PastWorker[] {
   const counts = new Map<string, number>();
   const kept = new Set(
     [...entries]
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
       .filter((entry) => {
-        const count = (counts.get(entry.projectId) ?? 0) + 1;
-        counts.set(entry.projectId, count);
+        const group = `${entry.role} ${entry.projectId}`;
+        const count = (counts.get(group) ?? 0) + 1;
+        counts.set(group, count);
         return count <= PAST_WORKERS_LIMIT;
       }),
   );
@@ -165,9 +176,10 @@ function capped(entries: PastWorker[]): PastWorker[] {
 }
 
 /**
- * Brings stored past workers up to the current shape: leaves out entries that are not well formed,
- * keeps at most {@link PAST_WORKERS_LIMIT} per project, and marks an entry still running whose
- * session is not in memory as ended when the app closed.
+ * Brings stored past workers and leads up to the current shape: leaves out entries that are not well
+ * formed, reads one without a role as a worker's, keeps at most {@link PAST_WORKERS_LIMIT} workers
+ * and as many leads per project, and marks an entry still running whose session is not in memory as
+ * ended when the app closed.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every entry in the current shape.
@@ -189,9 +201,9 @@ export function migratePastWorkers(persisted: unknown): { workers: PastWorker[] 
 }
 
 interface WorkerHistoryState {
-  /** The past workers, in the order they were added. */
+  /** The past workers and leads, in the order they were added. */
   workers: PastWorker[];
-  /** Adds an entry, replacing one with its id, and drops each project's oldest past the limit. */
+  /** Adds an entry, replacing one with its id, and drops each project's oldest past the limits. */
   add: (entry: PastWorker) => void;
   /** Changes the entry with `id`; nothing when there is none. */
   update: (id: string, patch: Partial<Omit<PastWorker, "id">>) => void;
@@ -199,7 +211,7 @@ interface WorkerHistoryState {
   forget: (id: string) => void;
 }
 
-/** The past workers of this account's agent teams on this device, sealed under the vault. */
+/** The past workers and leads of this account's agent teams on this device, sealed under the vault. */
 export const useWorkerHistoryStore = create<WorkerHistoryState>()(
   persist(
     (set) => ({

@@ -25,12 +25,16 @@ const REQUEST: WorkerStartConfirmation = {
   projectId: "relay",
   teamName: "Frontend",
   leadName: "Claude Code, Frontend lead in Relay",
+  leadTitle: "Message search",
+  running: 3,
+  maxWorkers: 3,
   programName: "Gemini",
   model: null,
   task: "Make the build pass.\nThen run the tests.",
   name: "Fix build",
   branch: "rim/frontend-fix-build-abc123",
   repos: null,
+  from: null,
 };
 
 const NOW = Date.parse("2026-12-17T10:00:00.000Z");
@@ -65,6 +69,8 @@ describe("confirming a worker start", () => {
         name: "Claude Code, Frontend lead in Relay",
         target: [
           { label: "Team", value: "Frontend" },
+          { label: "Lead", value: "Message search" },
+          { label: "Running now", value: "3 of 3 workers of this lead" },
           { label: "Program", value: "Gemini" },
           { label: "Model", value: "Gemini's own default" },
           { label: "Branch", value: "rim/frontend-fix-build-abc123" },
@@ -82,7 +88,7 @@ describe("confirming a worker start", () => {
   it("names the repositories the lead chose, and the folder as worktrees of them", async () => {
     askPerson.mockResolvedValue("approved");
     await confirmWorkerStart({ ...REQUEST, repos: ["rim-ui", "rim-server"] }, OPEN);
-    expect(askPerson.mock.calls[0][0].outsideAgent.target.slice(3)).toEqual([
+    expect(askPerson.mock.calls[0][0].outsideAgent.target.slice(5)).toEqual([
       { label: "Branch", value: "rim/frontend-fix-build-abc123" },
       { label: "Repositories", value: "rim-ui, rim-server" },
       {
@@ -93,10 +99,25 @@ describe("confirming a worker start", () => {
     ]);
   });
 
+  it("names the lead's branch the worker starts from", async () => {
+    askPerson.mockResolvedValue("approved");
+    const from = "rim/frontend-message-search-k3f9ab";
+    await confirmWorkerStart({ ...REQUEST, from }, OPEN);
+    await confirmWorkerStart({ ...REQUEST, from, repos: ["rim-ui"] }, OPEN);
+    const folders = askPerson.mock.calls.map(
+      ([asked]) =>
+        asked.outsideAgent.target.find((row: { label: string }) => row.label === "Folder").value,
+    );
+    expect(folders).toEqual([
+      `A new git worktree next to the project's folder, from the last commit on ${from}`,
+      `New git worktrees of the named repositories, next to the project's folder, from the last commit on ${from}`,
+    ]);
+  });
+
   it("names the model when the lead chose one", async () => {
     askPerson.mockResolvedValue("approved");
     await confirmWorkerStart({ ...REQUEST, model: "gemini-2.5-pro" }, OPEN);
-    expect(askPerson.mock.calls[0][0].outsideAgent.target[2]).toEqual({
+    expect(askPerson.mock.calls[0][0].outsideAgent.target[4]).toEqual({
       label: "Model",
       value: "gemini-2.5-pro",
     });

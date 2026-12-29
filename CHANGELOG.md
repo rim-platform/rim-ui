@@ -30,6 +30,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `workspace.toggle_agent_session` and
   `workspace.open_agent_sessions_menu`.
 
+### Changed
+
+- Desktop app: a team in a project can have several leads at once, for example one per feature.
+  Each lead works in its own git worktree and branch, and stopping it stops only its own workers.
+  The worker limit now counts for each lead.
+
 ### Fixed
 
 - Desktop app: an agent session still stopping while you sign out no longer appears in the recent

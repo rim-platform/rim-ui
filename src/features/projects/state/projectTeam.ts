@@ -1,6 +1,6 @@
 /**
  * A project's agent teams: whether leads may run, and each named team's programs and models a
- * lead may start without asking, how many workers may run at once, and where its reports may go.
+ * lead may start without asking, how many workers each lead may run at once, and where its reports may go.
  */
 
 /** What a lead may start of one program: any model it offers, or only these model values. */
@@ -27,7 +27,10 @@ export interface AgentTeam {
   name: string;
   /** The programs the team's lead may start without asking, by profile id. */
   programs: Record<string, TeamProgram>;
-  /** How many workers may run at once without asking, 1 to {@link MAX_WORKERS_LIMIT}. */
+  /**
+   * How many workers each lead of the team may run at once without asking, 1 to
+   * {@link MAX_WORKERS_LIMIT}.
+   */
   maxWorkers: number;
   /** Where the team's lead may ask to post reports, or `null` to keep them in the app. */
   reportChannel: ReportChannel | null;
@@ -51,10 +54,10 @@ export interface ProjectTeams {
   teams: AgentTeam[];
 }
 
-/** How many workers may run at once when the person has not chosen. */
+/** How many workers each lead may run at once when the person has not chosen. */
 export const DEFAULT_MAX_WORKERS = 3;
 
-/** The most workers the person can let run at once in one team. */
+/** The most workers the person can let each lead of a team run at once. */
 export const MAX_WORKERS_LIMIT = 5;
 
 /** The most teams one project keeps. */

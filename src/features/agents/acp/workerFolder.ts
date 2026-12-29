@@ -1,5 +1,5 @@
 /**
- * Git worktrees the desktop app makes for agent team workers, and the names they get.
+ * Git worktrees the desktop app makes for agent team leads and workers, and the names they get.
  */
 
 import { callDesktop } from "./desktopIpc";
@@ -31,6 +31,30 @@ export interface WorkerBase {
   sha: string;
   /** The branch the repository was on then, or `HEAD` when detached. */
   branch: string;
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+/** A stored repository start, or `null` when it is not well formed. */
+export function readWorkerBase(value: unknown): WorkerBase | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { repo, repository, sha, branch } = value as Record<string, unknown>;
+  if (!isString(repo) || !isString(repository) || !isString(sha) || !isString(branch)) return null;
+  return { repo, repository, sha, branch };
+}
+
+/** A stored folder the desktop app made, or `null` when any part of it is not well formed. */
+export function readWorkerFolder(value: unknown): WorkerFolder | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { folder, worktree, branch, repos, bases } = value as Record<string, unknown>;
+  if (!isString(folder) || !isString(worktree) || !isString(branch)) return null;
+  if (folder === "" || worktree === "" || branch === "") return null;
+  if (!Array.isArray(repos) || !repos.every(isString) || !Array.isArray(bases)) return null;
+  const read = bases.flatMap((base) => readWorkerBase(base) ?? []);
+  if (read.length !== bases.length) return null;
+  return { folder, worktree, branch, repos: [...repos], bases: read };
 }
 
 /** The state of one repository in a project's folder. */
@@ -210,8 +234,8 @@ const SUFFIX_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 /** Longest part of a slug taken from the worker's name. */
 const MAX_NAME_PART = 41;
 
-/** Six random lowercase letters or digits. */
-function randomSuffix(): string {
+/** Six random lowercase letters or digits, as {@link workerSlug} ends a slug. */
+export function randomSuffix(): string {
   const values = crypto.getRandomValues(new Uint8Array(SUFFIX_LENGTH));
   return Array.from(values, (value) => SUFFIX_ALPHABET[value % SUFFIX_ALPHABET.length]).join("");
 }

@@ -9,6 +9,7 @@ import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
 import { ConfirmActionDialog } from "../../../conversations/components/ConfirmActionDialog";
 import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
 import { useProjectTeamViews } from "../../../projects/hooks/useProjectTeamViews";
+import { stopLeadText } from "../../../projects/runtime/agentTeam";
 import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
@@ -296,7 +297,7 @@ function NotRunning({
         <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
           <p className="text-sm text-rim-text-muted">
             {endedWithLead(sessionKey)
-              ? "This worker ended with its team's lead."
+              ? "This worker ended with its lead."
               : "That agent session is no longer here."}
           </p>
           <Button type="button" size="sm" variant="secondary" onClick={backToList}>
@@ -353,7 +354,7 @@ function NotRunning({
 }
 
 /**
- * A worker's team line: its team, its lead, opening the lead's session when it is known, the
+ * A worker's team line: its team, the lead that started it, opening that session, the
  * lead's program, and the worker's branch, folder and repositories.
  */
 function WorkerTeamLine({
@@ -366,7 +367,8 @@ function WorkerTeamLine({
   teamName: string | null;
 }) {
   const views = useProjectTeamViews(project.id);
-  const lead = views.find((view) => view.team.id === place.teamId)?.lead ?? null;
+  const lead =
+    views.flatMap((view) => view.leads).find((item) => item.key === place.leadKey) ?? null;
   return (
     <p className="flex flex-wrap items-baseline gap-x-1 text-xs text-rim-text-muted">
       <span>
@@ -439,6 +441,16 @@ function LiveSession({
   const canReopen = !live && entry?.canReopen === true && profileThere;
   const project = useSessionProject(sessionKey);
   const team = useSessionTeam(sessionKey);
+  // Read while the question shows, so that it tells the workers and leads running then.
+  const leadStop = confirmingStop ? stopLeadText(sessionKey) : null;
+  const stopText = [
+    turnRunning
+      ? `${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.${queuedSentence}`
+      : null,
+    leadStop === null ? null : showInvisibleCharacters(leadStop),
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
   // An open draft that was closed opens again; otherwise the request goes to the agent.
   const wrapUp = () => {
     const current = useWrapUpStore.getState().wrapUps[sessionKey];
@@ -573,7 +585,7 @@ function LiveSession({
       {confirmingStop && (
         <ConfirmActionDialog
           title={`Stop ${shownName}?`}
-          description={`${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.${queuedSentence}`}
+          description={stopText}
           confirmLabel="Stop"
           danger
           onConfirm={() => void stopAgentSession(sessionKey)}

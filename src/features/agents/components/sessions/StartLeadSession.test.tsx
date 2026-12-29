@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,7 +80,7 @@ function runningLead(key: string, teamId: string) {
   vi.spyOn(session, "status", "get").mockReturnValue("ready");
   useRunningAgentSessionsStore.setState((state) => ({
     sessions: { ...state.sessions, [key]: session },
-    teams: { ...state.teams, [key]: { role: "lead", teamId } },
+    teams: { ...state.teams, [key]: { role: "lead", teamId, folder: null } },
     projectIds: { ...state.projectIds, [key]: "a" },
   }));
 }
@@ -167,32 +167,25 @@ describe("starting a lead from the start dialog", () => {
     expect(screen.getByText("Notes has no agent teams. Add one in its settings.")).toBeVisible();
   });
 
-  it("disables a team whose lead runs, and chooses the first whose lead doesn't", () => {
-    setProject(true, [BACKEND, DOCS]);
-    runningLead("k1", "t1");
-    show("t1");
-    expect(leadBox()).toBeChecked();
-    expect(teamSelect()).toHaveDisplayValue("Docs");
-    const running = within(teamSelect()).getByRole("option", {
-      name: "Backend (its lead is running)",
-    });
-    expect(running).toBeDisabled();
-  });
-
-  it("can't lead when every team's lead runs, and says so", () => {
+  it("offers every team, also one whose lead runs", async () => {
     setProject(true, [BACKEND, DOCS]);
     runningLead("k1", "t1");
     runningLead("k2", "t2");
-    show("t1");
-    expect(leadBox()).toBeDisabled();
-    expect(leadBox()).not.toBeChecked();
-    expect(screen.getByText("Every team in this project has its lead running.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    const user = show("t1");
+    expect(leadBox()).toBeChecked();
+    expect(leadBox()).toBeEnabled();
+    expect(teamSelect()).toHaveDisplayValue("Backend");
+    const options = within(teamSelect()).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["Backend", "Docs"]);
+    for (const option of options) expect(option).toBeEnabled();
+    lead.start.mockResolvedValue({ ok: true, value: "k3" });
+    await user.click(screen.getByRole("button", { name: "Start lead" }));
+    expect(lead.start).toHaveBeenCalledTimes(1);
   });
 
   it("starts the lead of the chosen team and opens its session", async () => {
     setProject(true, [BACKEND, DOCS]);
-    lead.start.mockReturnValue({ ok: true, value: "lead-key" });
+    lead.start.mockResolvedValue({ ok: true, value: "lead-key" });
     const onStarted = vi.fn();
     useStartAgentSessionStore
       .getState()
@@ -203,7 +196,12 @@ describe("starting a lead from the start dialog", () => {
     await user.selectOptions(teamSelect(), "Docs");
     await user.type(screen.getByRole("textbox", { name: "Name (optional)" }), "Docs lead");
     await user.click(screen.getByRole("button", { name: "Start lead" }));
-    expect(lead.start).toHaveBeenCalledWith(REVIEWER, "a", "t2", "Docs lead");
+    expect(lead.start).toHaveBeenCalledWith(REVIEWER, {
+      projectId: "a",
+      teamId: "t2",
+      name: "Docs lead",
+      slug: expect.stringMatching(/^docs-docs-lead-[a-z0-9]{6}$/),
+    });
     expect(sessions.start).not.toHaveBeenCalled();
     expect(useStartAgentSessionStore.getState().open).toBe(false);
     expect(useShellStore.getState().mainSurface).toEqual({
@@ -213,13 +211,48 @@ describe("starting a lead from the start dialog", () => {
     expect(onStarted).toHaveBeenCalledWith("lead-key");
   });
 
-  it("shows a refusal and keeps the dialog open", async () => {
+  it("is busy while the lead's worktree is made, and starts one lead for two clicks", async () => {
     setProject(true, [BACKEND]);
-    lead.start.mockReturnValue({ ok: false, message: "This team's lead is already running." });
+    let made: (result: unknown) => void = () => {};
+    lead.start.mockReturnValue(new Promise((resolve) => (made = resolve)));
     const user = show("t1");
-    await user.click(screen.getByRole("button", { name: "Start lead" }));
-    expect(toast.error).toHaveBeenCalledWith("This team's lead is already running.");
+    await user.dblClick(screen.getByRole("button", { name: "Start lead" }));
+    expect(lead.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Start lead/ })).toBeDisabled();
     expect(useStartAgentSessionStore.getState().open).toBe(true);
+    await act(async () => made({ ok: true, value: "lead-key" }));
+    expect(useStartAgentSessionStore.getState().open).toBe(false);
+    expect(useShellStore.getState().mainSurface).toEqual({
+      kind: "agent-session",
+      key: "lead-key",
+    });
+  });
+
+  it("shows a refusal, keeps the dialog open and names another folder for the next try", async () => {
+    setProject(true, [BACKEND]);
+    lead.start.mockResolvedValue({ ok: false, message: "The project's folder has no commits." });
+    const user = show("t1");
+    await user.type(screen.getByRole("textbox", { name: "Name (optional)" }), "Search");
+    await user.click(screen.getByRole("button", { name: "Start lead" }));
+    expect(toast.error).toHaveBeenCalledWith("The project's folder has no commits.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name (optional)" })).toHaveValue("Search");
+    await user.click(screen.getByRole("button", { name: "Start lead" }));
+    const [first, second] = lead.start.mock.calls.map(([, input]) => input.slug as string);
+    expect(first).toMatch(/^backend-search-[a-z0-9]{6}$/);
+    expect(second).toMatch(/^backend-search-[a-z0-9]{6}$/);
+    expect(second).not.toBe(first);
+  });
+
+  it("opens nothing for a lead that starts after the dialog was closed", async () => {
+    setProject(true, [BACKEND]);
+    let made: (result: unknown) => void = () => {};
+    lead.start.mockReturnValue(new Promise((resolve) => (made = resolve)));
+    const user = show("t1");
+    const before = useShellStore.getState().mainSurface;
+    await user.click(screen.getByRole("button", { name: "Start lead" }));
+    act(() => useStartAgentSessionStore.getState().close());
+    await act(async () => made({ ok: true, value: "lead-key" }));
+    expect(useShellStore.getState().mainSurface).toEqual(before);
   });
 });

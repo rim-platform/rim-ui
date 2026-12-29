@@ -12,17 +12,24 @@ import { askPerson } from "./appAgentChanges";
 /** How long the person has to answer, in milliseconds. */
 export const WORKER_CONFIRM_MS = 60_000;
 
-/** The folder a worker works in, as the confirmation names it. */
-const WORKER_FOLDER = "A new git worktree next to the project's folder, from the last commit";
-
-/** The folder a worker works in when the lead named repositories, as the confirmation names it. */
-const WORKER_REPO_FOLDER =
-  "New git worktrees of the named repositories, next to the project's folder, from the last commit";
+/**
+ * The folder a worker works in, as the confirmation names it.
+ *
+ * @param named - Whether the lead named repositories.
+ * @param from - The lead's branch, or `null` when the worker starts from the project's folder.
+ */
+function workerFolderText(named: boolean, from: string | null): string {
+  const what = named
+    ? "New git worktrees of the named repositories, next"
+    : "A new git worktree next";
+  const commit = from === null ? "the last commit" : `the last commit on ${from}`;
+  return `${what} to the project's folder, from ${commit}`;
+}
 
 /**
  * Asks the person whether a lead may start a worker outside its team's allowance, showing the
- * team, the program, the model, the branch, the repositories it named, the folder and the whole
- * task. The question expires after {@link WORKER_CONFIRM_MS}, and closes when `signal` aborts.
+ * team, the lead and how many workers it runs, the program, the model, the branch, the
+ * repositories it named, the folder and the whole task. The question expires after {@link WORKER_CONFIRM_MS}, and closes when `signal` aborts.
  *
  * @param signal - Aborts when the start is cancelled.
  * @returns `"approved"`; `"expired"` when the time passed before the dialog ended; `"discarded"`
@@ -57,11 +64,16 @@ export async function confirmWorkerStart(
       name: request.leadName,
       target: [
         { label: "Team", value: request.teamName },
+        { label: "Lead", value: request.leadTitle },
+        {
+          label: "Running now",
+          value: `${request.running} of ${request.maxWorkers} workers of this lead`,
+        },
         { label: "Program", value: request.programName },
         { label: "Model", value: request.model ?? `${request.programName}'s own default` },
         { label: "Branch", value: request.branch },
         ...(repos.length > 0 ? [{ label: "Repositories", value: repos.join(", ") }] : []),
-        { label: "Folder", value: repos.length > 0 ? WORKER_REPO_FOLDER : WORKER_FOLDER },
+        { label: "Folder", value: workerFolderText(repos.length > 0, request.from) },
       ],
       text: request.task,
     },

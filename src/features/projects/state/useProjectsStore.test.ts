@@ -72,7 +72,6 @@ describe("useProjectsStore", () => {
         briefPrompt: null,
         lastSeenBriefAt: null,
         teams: defaultTeams(),
-        leadIdentities: {},
       },
     });
   });
@@ -88,34 +87,6 @@ describe("useProjectsStore", () => {
     expect(store().projects[0].local.notes).toHaveLength(1);
     store().setIdentity(id, "p1", null);
     expect(store().projects[0].local.identities).toEqual({});
-  });
-
-  it("keeps and forgets a program's lead identity per team, apart from its ordinary one", () => {
-    const id = store().add(INPUT);
-    store().setIdentity(id, "p1", { agentId: "id-1", token: "rimagent_fake" });
-    store().setLeadIdentity(id, "t1", "p1", { agentId: "lead-1", token: "rimagent_lead" });
-    store().setLeadIdentity(id, "t1", "p2", { agentId: "lead-2", token: "rimagent_lead2" });
-    store().setLeadIdentity(id, "t2", "p1", { agentId: "lead-3", token: "rimagent_lead3" });
-    expect(store().projects[0].local.leadIdentities).toEqual({
-      t1: {
-        p1: { agentId: "lead-1", token: "rimagent_lead" },
-        p2: { agentId: "lead-2", token: "rimagent_lead2" },
-      },
-      t2: { p1: { agentId: "lead-3", token: "rimagent_lead3" } },
-    });
-    store().setLeadIdentity(id, "t1", "p1", null);
-    expect(store().projects[0].local.leadIdentities).toEqual({
-      t1: { p2: { agentId: "lead-2", token: "rimagent_lead2" } },
-      t2: { p1: { agentId: "lead-3", token: "rimagent_lead3" } },
-    });
-    store().setLeadIdentity(id, "t2", "p1", null);
-    store().setLeadIdentity(id, "t3", "p1", null);
-    expect(store().projects[0].local.leadIdentities).toEqual({
-      t1: { p2: { agentId: "lead-2", token: "rimagent_lead2" } },
-    });
-    expect(store().projects[0].local.identities).toEqual({
-      p1: { agentId: "id-1", token: "rimagent_fake" },
-    });
   });
 
   it("keeps the team settings cleaned, without a change to send", () => {
@@ -534,7 +505,6 @@ describe("migrateProjects", () => {
       briefPrompt: null,
       lastSeenBriefAt: null,
       teams: defaultTeams(),
-      leadIdentities: {},
     });
     const bare = { ...stored, about: { name: "A", places: [], links: {} }, local: undefined };
     expect(migrateProjects({ projects: [bare] }).projects).toEqual([makeProject("a", "A", {})]);
@@ -588,7 +558,7 @@ describe("migrateProjects", () => {
     expect(project.local.ownRimConnections).toEqual({ good: { names: ["rim"], readable: true } });
   });
 
-  it("gives a project stored without team settings or lead identities the defaults", () => {
+  it("gives a project stored without team settings the defaults", () => {
     const stored = {
       id: "a",
       createdAt: "2026-12-10T08:00:00.000Z",
@@ -597,10 +567,9 @@ describe("migrateProjects", () => {
     };
     const [project] = migrateProjects({ projects: [stored] }).projects;
     expect(project.local.teams).toEqual(defaultTeams());
-    expect(project.local.leadIdentities).toEqual({});
   });
 
-  it("reads a single stored team and flat lead identities as the team with id team", () => {
+  it("reads a single stored team as the team with id team, and drops its lead identities", () => {
     const stored = {
       id: "a",
       createdAt: "2026-12-10T08:00:00.000Z",
@@ -633,12 +602,10 @@ describe("migrateProjects", () => {
         },
       ],
     });
-    expect(project.local.leadIdentities).toEqual({
-      team: { p1: { agentId: "lead-1", token: "rimagent_lead" } },
-    });
+    expect("leadIdentities" in project.local).toBe(false);
   });
 
-  it("reads stored named teams and lead identities by team", () => {
+  it("reads stored named teams, and drops their lead identities", () => {
     const stored = {
       id: "a",
       createdAt: "2026-12-10T08:00:00.000Z",
@@ -671,27 +638,7 @@ describe("migrateProjects", () => {
         },
       ],
     });
-    expect(project.local.leadIdentities).toEqual({
-      t1: { p1: { agentId: "lead-1", token: "rimagent_lead" } },
-    });
-  });
-
-  it("reads lead identities of any other shape as none", () => {
-    const read = (leadIdentities: unknown) =>
-      migrateProjects({
-        projects: [
-          {
-            id: "a",
-            createdAt: "2026-12-10T08:00:00.000Z",
-            about: { name: "A" },
-            local: { leadIdentities },
-          },
-        ],
-      }).projects[0].local.leadIdentities;
-    expect(read("lead-1")).toEqual({});
-    expect(read(["lead-1"])).toEqual({});
-    expect(read({ p1: "lead-1" })).toEqual({});
-    expect(read({ p1: { agentId: 7, token: "rimagent_lead" } })).toEqual({});
+    expect("leadIdentities" in project.local).toBe(false);
   });
 
   it("reads the notes defensively, the newest first and no more than the limit", () => {

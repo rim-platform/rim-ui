@@ -548,8 +548,8 @@ describe("agent commands", () => {
             ...state.teams,
             [key]:
               role === "lead"
-                ? { role, teamId }
-                : { role, teamId, branch: "b", worktree: "/w", leadName: "Lead" },
+                ? { role, teamId, folder: null }
+                : { role, teamId, leadKey: "k1", branch: "b", worktree: "/w", leadName: "Lead" },
           },
         }));
         return stop;
@@ -570,23 +570,15 @@ describe("agent commands", () => {
       afterEach(() => useProjectsStore.setState({ projects: [] }));
 
       describe("start_lead_session", () => {
-        it("opens the start dialog for the first team whose lead isn't running", async () => {
+        it("opens the start dialog for the first team, also while its lead runs", async () => {
           teamProject(true, [team("t1", "Backend"), team("t2", "Docs")]);
           teamSession("k1", "t1", "lead");
           useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
           await run("agents.start_lead_session");
           expect(useStartAgentSessionStore.getState()).toMatchObject({
             open: true,
-            start: { projectId: "a", profileId: null, folder: null, teamId: "t2" },
+            start: { projectId: "a", profileId: null, folder: null, teamId: "t1" },
           });
-        });
-
-        it("opens it with no team when every lead runs", async () => {
-          teamProject(true, [team("t1", "Backend")]);
-          teamSession("k1", "t1", "lead");
-          useShellStore.getState().setMainSurface({ kind: "project", id: "a" });
-          await run("agents.start_lead_session");
-          expect(useStartAgentSessionStore.getState().start?.teamId).toBeNull();
         });
 
         it("opens the project's settings when teams are off or there are none", async () => {
@@ -613,7 +605,7 @@ describe("agent commands", () => {
           await run("agents.start_lead_session");
           expect(useStartAgentSessionStore.getState()).toMatchObject({
             open: true,
-            start: { projectId: "a", folder: "/home/a/relay", teamId: "t2", lead: true },
+            start: { projectId: "a", folder: "/home/a/relay", teamId: "t1", lead: true },
           });
         });
 
@@ -662,7 +654,7 @@ describe("agent commands", () => {
           useShellStore.getState().setMainSurface({ kind: "agent-session", key: "k2" });
           expect(await stopWith("confirm")).toEqual({
             title: "Stop the Backend team?",
-            description: "Its lead and workers stop. Their folders and branches stay.",
+            description: "Its leads and workers stop. Their folders and branches stay.",
             confirmLabel: "Stop team",
           });
           expect(leadStop).toHaveBeenCalled();

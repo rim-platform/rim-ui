@@ -1,7 +1,9 @@
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentSession } from "../../agents/acp/agentSession";
 import { useRunningAgentSessionsStore } from "../../agents/state/useAgentSessionsStore";
+import { useEndedLeads, useEndedWorkers } from "../hooks/useEndedWorkers";
 import {
   migratePastWorkers,
   PAST_WORKER_RESULT_LENGTH,
@@ -14,6 +16,9 @@ import {
 function worker(id: string, extra: Partial<PastWorker> = {}): PastWorker {
   return {
     id,
+    role: "worker",
+    leadId: null,
+    leadName: null,
     projectId: "relay",
     teamId: "t-front",
     teamName: "Frontend",
@@ -61,6 +66,40 @@ describe("the past workers store", () => {
     expect(ids).toContain("other");
   });
 
+  it("keeps 50 workers and 50 leads of a project apart", () => {
+    const store = useWorkerHistoryStore.getState();
+    for (let index = 0; index <= PAST_WORKERS_LIMIT; index += 1) {
+      store.add(worker(`w${index}`, { startedAt: at(index) }));
+      store.add(worker(`l${index}`, { role: "lead", task: "", startedAt: at(index) }));
+    }
+    const check = (entries: PastWorker[]) => {
+      const ids = (role: PastWorker["role"]) =>
+        entries.filter((entry) => entry.role === role).map((entry) => entry.id);
+      expect(ids("worker")).toHaveLength(PAST_WORKERS_LIMIT);
+      expect(ids("worker")).not.toContain("w0");
+      expect(ids("lead")).toHaveLength(PAST_WORKERS_LIMIT);
+      expect(ids("lead")).not.toContain("l0");
+    };
+    const { workers } = useWorkerHistoryStore.getState();
+    check(workers);
+    check(migratePastWorkers({ workers }).workers);
+  });
+
+  it("gives a project's ended workers and its ended leads apart, without running ones", () => {
+    useWorkerHistoryStore.setState({
+      workers: [
+        worker("w1"),
+        worker("l1", { role: "lead", end: "stopped" }),
+        worker("l2", { role: "lead", end: "app_closed", startedAt: at(5) }),
+        worker("l3", { role: "lead", end: "running" }),
+        worker("l4", { role: "lead", projectId: "site" }),
+      ],
+    });
+    const ids = (entries: PastWorker[]) => entries.map((entry) => entry.id);
+    expect(ids(renderHook(() => useEndedWorkers("relay")).result.current)).toEqual(["w1"]);
+    expect(ids(renderHook(() => useEndedLeads("relay")).result.current)).toEqual(["l2", "l1"]);
+  });
+
   it("changes an entry, and forgets one", () => {
     const store = useWorkerHistoryStore.getState();
     store.add(worker("w1"));
@@ -102,6 +141,7 @@ describe("the past workers store", () => {
         "text",
         noBases,
         { ...worker("bad-end"), end: "exploded" },
+        { ...worker("bad-role"), role: "boss" },
         { ...worker("bad-cleaned"), cleaned: "half" },
         { ...worker("bad-folder-kept"), folderKept: "yes" },
         { ...worker("bad-base"), bases: [{ repo: "", sha: 1 }] },
@@ -126,6 +166,15 @@ describe("the past workers store", () => {
       folderKept: true,
     });
     expect(migratePastWorkers({ workers: [entry] })).toEqual({ workers: [entry] });
+  });
+
+  it("reads a stored entry without a role as a worker's, of a lead it doesn't know", () => {
+    const { role: _role, leadId: _leadId, leadName: _leadName, ...older } = worker("w1");
+    expect(migratePastWorkers({ workers: [older] })).toEqual({ workers: [worker("w1")] });
+    const lead = worker("l1", { role: "lead", task: "" });
+    expect(migratePastWorkers({ workers: [lead] })).toEqual({ workers: [lead] });
+    const known = worker("w2", { leadId: "l1", leadName: "Search" });
+    expect(migratePastWorkers({ workers: [known] })).toEqual({ workers: [known] });
   });
 
   it("reads a stored entry without folderKept as not kept", () => {

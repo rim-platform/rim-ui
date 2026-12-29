@@ -120,11 +120,6 @@ export interface Project {
     lastSeenBriefAt: string | null;
     /** The project's agent team settings. */
     teams: ProjectTeams;
-    /**
-     * The identity each agent program leads each of the project's teams with, by team id and then
-     * profile id: apart from the one in `identities`, and the only one that gets a lead's tools.
-     */
-    leadIdentities: Record<string, Record<string, ProjectIdentity>>;
   };
 }
 
@@ -230,16 +225,6 @@ interface ProjectsState {
   setIdentity: (projectId: string, profileId: string, identity: ProjectIdentity | null) => void;
   /** Keeps the project's agent team settings, cleaned; nothing of it is synced. */
   setTeams: (projectId: string, teams: ProjectTeams) => void;
-  /**
-   * Keeps the identity a program leads one of the project's teams with, or with `null` forgets
-   * it; a team left with no lead identity is forgotten too.
-   */
-  setLeadIdentity: (
-    projectId: string,
-    teamId: string,
-    profileId: string,
-    identity: ProjectIdentity | null,
-  ) => void;
   /**
    * Adds one channel to the project's places, unless its whole workspace is already there, and
    * lets the project's agents read.
@@ -387,26 +372,6 @@ function readIdentities(value: unknown): Record<string, ProjectIdentity> {
   return Object.fromEntries(identities);
 }
 
-/**
- * The well-formed lead identities of a stored project, by team id and then profile id. A flat map
- * of identities by profile id, as kept before teams had names, belongs to the team with id
- * `"team"`; a team with no well-formed identity is left out.
- */
-function readLeadIdentities(value: unknown): Record<string, Record<string, ProjectIdentity>> {
-  const fields = fieldsOf(value);
-  const flat = Object.values(fields).some((item) => isString(fieldsOf(item).agentId));
-  if (flat) {
-    const identities = readIdentities(fields);
-    return Object.keys(identities).length > 0 ? { team: identities } : {};
-  }
-  const teams: [string, Record<string, ProjectIdentity>][] = [];
-  for (const [teamId, stored] of Object.entries(fields)) {
-    const identities = readIdentities(stored);
-    if (teamId !== "" && Object.keys(identities).length > 0) teams.push([teamId, identities]);
-  }
-  return Object.fromEntries(teams);
-}
-
 /** The well-formed findings of a stored project's Claude Code sessions. */
 function readOwnRimConnections(value: unknown): Record<string, OwnRimConnections> {
   const found: [string, OwnRimConnections][] = [];
@@ -542,7 +507,6 @@ export function migrateProjects(
         briefPrompt: cleanBriefPrompt(local.briefPrompt),
         lastSeenBriefAt: textOrNull(local.lastSeenBriefAt),
         teams: readTeams(local.teams ?? local.team),
-        leadIdentities: readLeadIdentities(local.leadIdentities),
       },
     });
   }
@@ -584,7 +548,6 @@ function emptyLocal(): Project["local"] {
     briefPrompt: null,
     lastSeenBriefAt: null,
     teams: defaultTeams(),
-    leadIdentities: {},
   };
 }
 
@@ -698,22 +661,6 @@ export const useProjectsStore = create<ProjectsState>()(
             ...project,
             local: { ...project.local, teams: readTeams(teams) },
           })),
-        ),
-      setLeadIdentity: (projectId, teamId, profileId, identity) =>
-        set((state) =>
-          changed(state.projects, projectId, (project) => {
-            const { [teamId]: team = {}, ...otherTeams } = project.local.leadIdentities;
-            const { [profileId]: _before, ...others } = team;
-            const kept = identity === null ? others : { ...others, [profileId]: identity };
-            return {
-              ...project,
-              local: {
-                ...project.local,
-                leadIdentities:
-                  Object.keys(kept).length === 0 ? otherTeams : { ...otherTeams, [teamId]: kept },
-              },
-            };
-          }),
         ),
       addChannelForAgents: (projectId, workspaceId, channelId) => {
         if (!get().projects.some((project) => project.id === projectId)) return false;

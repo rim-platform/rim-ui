@@ -18,17 +18,27 @@ export type FakeAnswer = (params: unknown, id: number) => unknown;
 export class FakeAcpAgent {
   /** Every message the client wrote, parsed, in order. */
   received: FakeMessage[] = [];
+  /** The run the agent's own messages come from: the newest one. */
   runId = "ar_fake";
+  /** Whether each started run gets an id of its own, so one can end while others go on. */
+  separateRuns = false;
   private readonly lineListeners = new Set<(line: AgentRunLine) => void>();
   private readonly exitListeners = new Set<(exit: AgentRunExit) => void>();
+  private runs = 0;
   private answers = new Map<string, FakeAnswer>();
 
-  readonly startAgentRun = vi.fn(() => Promise.resolve(this.runId));
-  readonly stopAgentRun = vi.fn(() => {
-    this.exit({ code: null, signal: 15, reason: "stopped" });
+  readonly startAgentRun = vi.fn(() => {
+    if (this.separateRuns) {
+      this.runs += 1;
+      this.runId = `ar_fake_${this.runs}`;
+    }
+    return Promise.resolve(this.runId);
+  });
+  readonly stopAgentRun = vi.fn((runId: string) => {
+    this.exit({ code: null, signal: 15, reason: "stopped" }, runId);
     return Promise.resolve();
   });
-  readonly sendAgentLine = vi.fn((_runId: string, line: string) => {
+  readonly sendAgentLine = vi.fn((runId: string, line: string) => {
     const message = JSON.parse(line) as FakeMessage;
     this.received.push(message);
     const method = message.method;
@@ -37,7 +47,7 @@ export class FakeAcpAgent {
       if (answer) {
         const id = message.id;
         const result = answer(message.params, id);
-        if (result !== undefined) queueMicrotask(() => this.respond(id, result));
+        if (result !== undefined) queueMicrotask(() => this.respond(id, result, runId));
       }
     }
     return Promise.resolve();
@@ -46,6 +56,8 @@ export class FakeAcpAgent {
   /** Clears what was received, the answers and the listeners. */
   reset(): void {
     this.received = [];
+    this.runId = "ar_fake";
+    this.separateRuns = false;
     this.answers = new Map();
     this.lineListeners.clear();
     this.exitListeners.clear();
@@ -61,14 +73,14 @@ export class FakeAcpAgent {
   }
 
   /** Writes one line as the agent's stdout. */
-  emit(message: FakeMessage | string): void {
+  emit(message: FakeMessage | string, runId = this.runId): void {
     const line = typeof message === "string" ? message : JSON.stringify(message);
-    for (const listener of [...this.lineListeners]) listener({ runId: this.runId, line });
+    for (const listener of [...this.lineListeners]) listener({ runId, line });
   }
 
-  /** Answers request `id` with `result`. */
-  respond(id: number, result: unknown): void {
-    this.emit({ jsonrpc: "2.0", id, result });
+  /** Answers request `id` of the run `runId` with `result`. */
+  respond(id: number, result: unknown, runId = this.runId): void {
+    this.emit({ jsonrpc: "2.0", id, result }, runId);
   }
 
   /** Answers request `id` with an error. */
@@ -86,10 +98,10 @@ export class FakeAcpAgent {
     this.emit({ jsonrpc: "2.0", id, method, params });
   }
 
-  /** Ends the run. */
-  exit(exit: Partial<Omit<AgentRunExit, "runId">> = {}): void {
+  /** Ends the run `runId`. */
+  exit(exit: Partial<Omit<AgentRunExit, "runId">> = {}, runId = this.runId): void {
     const ended: AgentRunExit = {
-      runId: this.runId,
+      runId,
       code: 0,
       signal: null,
       reason: null,
