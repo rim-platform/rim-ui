@@ -313,6 +313,7 @@ pub fn run() {
             agent_runner::agent_runner_open_terminal,
             agent_runner::agent_runner_pick_folder,
             agent_runner::agent_runner_make_worker_folder,
+            agent_runner::agent_runner_project_repos,
             agent_runner::agent_runner_worker_changes,
             agent_runner::agent_runner_clean_worker,
             agent_runner::agent_runner_open_worker_folder,

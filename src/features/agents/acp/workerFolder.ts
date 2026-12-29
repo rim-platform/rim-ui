@@ -33,6 +33,16 @@ export interface WorkerBase {
   branch: string;
 }
 
+/** The state of one repository in a project's folder. */
+export interface ProjectRepo {
+  /** The repository's folder name in the project's folder; empty for one repository. */
+  repo: string;
+  /** The branch checked out, or `HEAD` when detached. */
+  branch: string;
+  /** Entries `git status` lists. */
+  uncommitted: number;
+}
+
 /** One commit on a worker's branch. */
 export interface CommitLine {
   /** The commit id's first 7 characters. */
@@ -115,18 +125,33 @@ export interface CleanWorkerOptions {
  * @param slug - The worker's folder and branch name: lowercase letters, digits and hyphens.
  * @param repos - When the folder holds several repositories: the ones, by folder name, to make
  *   worktrees of; all of them when left out. Refused for a folder that is one repository.
+ * @param from - The top folder of the lead's worktree to start from; the project's folder when
+ *   left out.
  * @returns The folder made. Rejects with the app's sentence when it can't.
  */
 export function makeWorkerFolder(
   projectFolder: string,
   slug: string,
   repos?: readonly string[],
+  from?: string,
 ): Promise<WorkerFolder> {
   return callDesktop<WorkerFolder>("agent_runner_make_worker_folder", {
     projectFolder,
     slug,
     repos: repos ?? null,
+    from: from ?? null,
   });
+}
+
+/**
+ * Asks the desktop app for the branch and uncommitted changes of each repository in a project's
+ * folder.
+ *
+ * @param projectFolder - The project's folder, a full path.
+ * @returns One entry per repository. Rejects with the app's sentence when it can't.
+ */
+export function projectRepos(projectFolder: string): Promise<ProjectRepo[]> {
+  return callDesktop<ProjectRepo[]>("agent_runner_project_repos", { projectFolder });
 }
 
 /**
@@ -192,8 +217,9 @@ function randomSuffix(): string {
 }
 
 /**
- * A worker's slug from its name: lowercase, runs of other characters as one hyphen, trimmed of
- * hyphens, cut to 41 characters, then `-` and 6 random lowercase letters or digits.
+ * A worker's slug from its name: lowercase without accents, runs of other characters as one
+ * hyphen, trimmed of hyphens, cut to 41 characters, then `-` and 6 random lowercase letters or
+ * digits.
  * A name with nothing left uses `worker`.
  *
  * @param name - The worker's name.
@@ -202,6 +228,8 @@ function randomSuffix(): string {
 export function workerSlug(name: string, random: () => string = randomSuffix): string {
   const part = name
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, MAX_NAME_PART)

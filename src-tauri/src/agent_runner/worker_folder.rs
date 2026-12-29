@@ -1,5 +1,6 @@
-//! Git worktrees for agent team workers: each worker gets a folder of its own next to the
-//! project's repository, on a new branch.
+//! Git worktrees for agent team leads and workers: each gets a folder of its own next to the
+//! project's repository, on a new branch, starting from the project's checkout or from a lead's
+//! worktree. Also reads the state of the repositories in a project's folder.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -8,6 +9,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tokio::time::timeout;
+
+use super::worker_history::{checked_worker, status_count};
 
 /// How long one git call may take.
 const GIT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -23,7 +26,8 @@ const NO_GIT: &str =
     "Git isn't installed or isn't on the PATH, so workers can't get folders of their own.";
 const NO_COMMITS: &str =
     "The project's repository has no commits yet, so a worker has nothing to start from.";
-const TOO_SLOW: &str = "Git took too long to make the worker's folder.";
+const TOO_SLOW: &str = "Git took too long to answer. Try again.";
+const NO_LEAD_FOLDER: &str = "The lead's folder isn't one RIM made, or it's gone.";
 
 /// A worker's folder made for it: where its session runs and the branch it works on.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -42,6 +46,19 @@ pub struct WorkerFolder {
     /// Where each repository of the worker started, in the order of `repos`; one entry with an
     /// empty `repo` when the project's folder is inside one repository.
     pub bases: Vec<WorkerBase>,
+}
+
+/// The state of one repository in a project's folder.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRepo {
+    /// The repository's folder name inside the project's folder, or "" when the project's folder
+    /// is (inside) one repository.
+    pub repo: String,
+    /// `git rev-parse --abbrev-ref HEAD`, "HEAD" when detached.
+    pub branch: String,
+    /// How many entries `git status --porcelain --untracked-files=normal` lists.
+    pub uncommitted: u32,
 }
 
 /// Where one repository of a worker started: the repository, the commit and the branch it was on.
@@ -191,17 +208,18 @@ fn first_line(output: &GitOutput, failure: &str) -> Result<String, String> {
     Ok(line.to_owned())
 }
 
-/// Where a worker of `repository` starts: its top folder as git reports it, the commit `HEAD`
-/// points at and the branch it is on, recorded under `repo`.
-async fn base_of(repository: &Path, repo: &str) -> Result<WorkerBase, String> {
+/// Where a worker starts: the top folder of `repository` as git reports it, and the commit `HEAD`
+/// points at and the branch it is on in `source`, the checkout or worktree of it the worker starts
+/// from, recorded under `repo`.
+async fn base_of(source: &Path, repository: &Path, repo: &str) -> Result<WorkerBase, String> {
     const FAILURE: &str = "Git couldn't tell where the worker starts";
     let top = first_line(
         &git_in(repository, &["rev-parse", "--show-toplevel"]).await?,
         FAILURE,
     )?;
-    let sha = first_line(&git_in(repository, &["rev-parse", "HEAD"]).await?, FAILURE)?;
+    let sha = first_line(&git_in(source, &["rev-parse", "HEAD"]).await?, FAILURE)?;
     let branch = first_line(
-        &git_in(repository, &["rev-parse", "--abbrev-ref", "HEAD"]).await?,
+        &git_in(source, &["rev-parse", "--abbrev-ref", "HEAD"]).await?,
         FAILURE,
     )?;
     Ok(WorkerBase {
@@ -212,8 +230,54 @@ async fn base_of(repository: &Path, repo: &str) -> Result<WorkerBase, String> {
     })
 }
 
-/// Adds a worktree of `repository` at `dest` on the new `branch`, from its `HEAD`.
-async fn add_worktree(repository: &Path, dest: &Path, branch: &str) -> Result<GitOutput, String> {
+/// Checks that `from` is an existing worker folder RIM names.
+///
+/// # Errors
+///
+/// "The lead's folder isn't one RIM made, or it's gone." otherwise.
+fn check_lead_folder(from: &Path) -> Result<(), String> {
+    if checked_worker(from).is_err() || !from.is_dir() {
+        return Err(NO_LEAD_FOLDER.to_owned());
+    }
+    Ok(())
+}
+
+/// The real path of the git folder the checkout or worktree at `folder` shares with the other
+/// worktrees of its repository, or `None` when git cannot tell.
+async fn common_dir(folder: &Path) -> Result<Option<PathBuf>, String> {
+    let output = git_in(
+        folder,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .await?;
+    let line = output.stdout.lines().next().unwrap_or_default();
+    if !output.success || line.is_empty() {
+        return Ok(None);
+    }
+    Ok(Path::new(line).canonicalize().ok())
+}
+
+/// Checks that `source` is a worktree of the same repository as `repository`.
+///
+/// # Errors
+///
+/// "The lead's folder isn't one RIM made, or it's gone." when it is not, or a sentence for the
+/// page when git is missing or too slow.
+async fn check_same_repository(source: &Path, repository: &Path) -> Result<(), String> {
+    let theirs = common_dir(source).await?;
+    if theirs.is_none() || theirs != common_dir(repository).await? {
+        return Err(NO_LEAD_FOLDER.to_owned());
+    }
+    Ok(())
+}
+
+/// Adds a worktree of `repository` at `dest` on the new `branch`, from the commit `start` names.
+async fn add_worktree(
+    repository: &Path,
+    dest: &Path,
+    branch: &str,
+    start: &str,
+) -> Result<GitOutput, String> {
     use std::ffi::OsStr;
     git(&[
         OsStr::new("-C"),
@@ -223,7 +287,7 @@ async fn add_worktree(repository: &Path, dest: &Path, branch: &str) -> Result<Gi
         OsStr::new("-b"),
         OsStr::new(branch),
         dest.as_os_str(),
-        OsStr::new("HEAD"),
+        OsStr::new(start),
     ])
     .await
 }
@@ -245,10 +309,10 @@ fn find_repositories(project_folder: &Path) -> Vec<String> {
     found
 }
 
-/// Copies the plain files at the top of `project_folder` into `dest`: no hidden files, links,
-/// folders or files over 1 MiB. A file that cannot be copied is skipped.
-fn copy_top_level_files(project_folder: &Path, dest: &Path) {
-    let Ok(entries) = std::fs::read_dir(project_folder) else {
+/// Copies the plain files at the top of `source` into `dest`: no hidden files, links, folders or
+/// files over 1 MiB. A file that cannot be copied is skipped.
+fn copy_top_level_files(source: &Path, dest: &Path) {
+    let Ok(entries) = std::fs::read_dir(source) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
@@ -274,17 +338,26 @@ fn copy_top_level_files(project_folder: &Path, dest: &Path) {
 /// (all of them, at most 20, when `repos` is left out) and a copy of the plain files at the
 /// folder's top.
 ///
+/// `from` is the top folder of a lead's worktree. With it, each worktree starts at the commit the
+/// lead's worktree of that repository is at, the branch recorded is the lead's, and the top-level
+/// files are copied from `from`; the repositories to choose from are those both `from` and the
+/// project's folder hold. The new folder's place and the recorded repository stay those of the
+/// project's folder.
+///
 /// # Errors
 ///
 /// A sentence for the page when `slug` is not 1 to 48 lowercase letters, digits and hyphens,
 /// the project folder is not an existing absolute folder, git is missing or too slow, the folder
 /// is not or holds no git repository, `repos` is not fit for the folder or is left out for a folder
 /// holding more than 20 repositories, a repository has no
-/// commits, the worker's folder or branch already exists, or git cannot make a worktree.
+/// commits, the worker's folder or branch already exists, or git cannot make a worktree. With
+/// `from`: "The lead's folder isn't one RIM made, or it's gone." when it is not an existing folder
+/// RIM made holding worktrees of the project's repositories.
 pub async fn make_worker_folder(
     project_folder: &Path,
     slug: &str,
     repos: Option<&[String]>,
+    from: Option<&Path>,
 ) -> Result<WorkerFolder, String> {
     use std::ffi::OsStr;
 
@@ -293,6 +366,9 @@ pub async fn make_worker_folder(
     }
     if !project_folder.is_absolute() || !project_folder.is_dir() {
         return Err(NO_FOLDER.to_owned());
+    }
+    if let Some(from) = from {
+        check_lead_folder(from)?;
     }
     let repos = repos.filter(|names| !names.is_empty());
 
@@ -305,7 +381,7 @@ pub async fn make_worker_folder(
     ])
     .await?;
     if !found.success {
-        return make_multi_repo_folder(project_folder, slug, repos).await;
+        return make_multi_repo_folder(project_folder, slug, repos, from).await;
     }
     if repos.is_some() {
         return Err(ONE_REPOSITORY.to_owned());
@@ -321,7 +397,10 @@ pub async fn make_worker_folder(
     if !has_commits(&top).await? {
         return Err(NO_COMMITS.to_owned());
     }
-    let base = base_of(&top, "").await?;
+    if let Some(from) = from {
+        check_same_repository(from, &top).await?;
+    }
+    let base = base_of(from.unwrap_or(&top), &top, "").await?;
 
     let (Some(parent), Some(name)) = (top.parent(), top.file_name()) else {
         return Err(NOT_A_REPOSITORY.to_owned());
@@ -341,7 +420,8 @@ pub async fn make_worker_folder(
         return Err(format!("A branch named {branch} already exists."));
     }
 
-    let added = add_worktree(&top, &dest, &branch).await?;
+    let start = from.map_or("HEAD", |_| base.sha.as_str());
+    let added = add_worktree(&top, &dest, &branch, start).await?;
     if !added.success {
         return Err(format!(
             "Git couldn't make the worker's folder: {}",
@@ -368,10 +448,20 @@ async fn make_multi_repo_folder(
     project_folder: &Path,
     slug: &str,
     repos: Option<&[String]>,
+    from: Option<&Path>,
 ) -> Result<WorkerFolder, String> {
-    let available = find_repositories(project_folder);
+    let mut available = find_repositories(project_folder);
     if available.is_empty() {
         return Err(NOT_A_REPOSITORY.to_owned());
+    }
+    let mut holder = "project's";
+    if let Some(from) = from {
+        let held = find_repositories(from);
+        available.retain(|name| held.contains(name));
+        if available.is_empty() {
+            return Err(NO_LEAD_FOLDER.to_owned());
+        }
+        holder = "lead's";
     }
     let chosen: Vec<String> = match repos {
         None => {
@@ -395,7 +485,7 @@ async fn make_multi_repo_folder(
             for name in names {
                 if !available.contains(name) {
                     return Err(format!(
-                        "The project's folder has no repository named {name}. It has: {}.",
+                        "The {holder} folder has no repository named {name}. It has: {}.",
                         available.join(", ")
                     ));
                 }
@@ -412,14 +502,16 @@ async fn make_multi_repo_folder(
     for name in &chosen {
         let repository = project_folder.join(name);
         if !has_commits(&repository).await? {
-            return Err(format!(
-                "The repository {name} has no commits yet, so a worker has nothing to start from."
-            ));
+            return Err(no_commits_in(name));
+        }
+        let source = from.map(|from| from.join(name));
+        if let Some(source) = &source {
+            check_same_repository(source, &repository).await?;
         }
         if has_branch(&repository, &branch).await? {
             return Err(format!("A branch named {branch} already exists in {name}."));
         }
-        bases.push(base_of(&repository, name).await?);
+        bases.push(base_of(source.as_deref().unwrap_or(&repository), &repository, name).await?);
     }
 
     let (Some(parent), Some(folder_name)) = (project_folder.parent(), project_folder.file_name())
@@ -436,9 +528,10 @@ async fn make_multi_repo_folder(
         .map_err(|error| format!("The worker folders' folder couldn't be made: {error}"))?;
 
     let mut made: Vec<&String> = Vec::new();
-    for name in &chosen {
+    for (name, base) in chosen.iter().zip(&bases) {
         let repository = project_folder.join(name);
-        let added = add_worktree(&repository, &dest.join(name), &branch).await;
+        let start = from.map_or("HEAD", |_| base.sha.as_str());
+        let added = add_worktree(&repository, &dest.join(name), &branch, start).await;
         let failure = match added {
             Ok(output) if output.success => {
                 made.push(name);
@@ -463,7 +556,7 @@ async fn make_multi_repo_folder(
         ));
     }
 
-    copy_top_level_files(project_folder, &dest);
+    copy_top_level_files(from.unwrap_or(project_folder), &dest);
     let dest_text = dest.to_string_lossy().into_owned();
     Ok(WorkerFolder {
         folder: dest_text.clone(),
@@ -472,6 +565,74 @@ async fn make_multi_repo_folder(
         repos: chosen,
         bases,
     })
+}
+
+/// The sentence for a repository of a project's folder that has no commit to start from.
+fn no_commits_in(name: &str) -> String {
+    format!("The repository {name} has no commits yet, so a worker has nothing to start from.")
+}
+
+/// The state of the repository at `top`, recorded under `repo`.
+async fn project_repo(top: &Path, repo: &str) -> Result<ProjectRepo, String> {
+    let shown = if repo.is_empty() {
+        "the project's folder"
+    } else {
+        repo
+    };
+    let failure = format!("Git couldn't read {shown}");
+    let branch = first_line(
+        &git_in(top, &["rev-parse", "--abbrev-ref", "HEAD"]).await?,
+        &failure,
+    )?;
+    let uncommitted = status_count(top)
+        .await?
+        .map_err(|output| format!("{failure}: {}", error_line(&output)))?;
+    Ok(ProjectRepo {
+        repo: repo.to_owned(),
+        branch,
+        uncommitted,
+    })
+}
+
+/// The branch and the number of uncommitted changes of each repository of the project whose folder
+/// is `project_folder`: one entry for the repository the folder is inside, read at its top folder,
+/// or one for each repository the folder holds one level down, sorted by name.
+///
+/// # Errors
+///
+/// A sentence for the page when the project folder is not an existing absolute folder, git is
+/// missing or too slow, the folder is not or holds no git repository, a repository has no commits,
+/// or git cannot read one.
+pub async fn project_repos(project_folder: &Path) -> Result<Vec<ProjectRepo>, String> {
+    if !project_folder.is_absolute() || !project_folder.is_dir() {
+        return Err(NO_FOLDER.to_owned());
+    }
+    let found = git_in(project_folder, &["rev-parse", "--show-toplevel"]).await?;
+    if found.success {
+        let top = PathBuf::from(found.stdout.lines().next().unwrap_or_default());
+        if top.as_os_str().is_empty() {
+            return Err(NOT_A_REPOSITORY.to_owned());
+        }
+        if !has_commits(&top).await? {
+            return Err(NO_COMMITS.to_owned());
+        }
+        return Ok(vec![project_repo(&top, "").await?]);
+    }
+    let names = find_repositories(project_folder);
+    if names.is_empty() {
+        return Err(NOT_A_REPOSITORY.to_owned());
+    }
+    let read = names.iter().map(|name| async move {
+        let repository = project_folder.join(name);
+        if !has_commits(&repository).await? {
+            return Err(no_commits_in(name));
+        }
+        project_repo(&repository, name).await
+    });
+    futures_util::future::join_all(read)
+        .await
+        .into_iter()
+        .collect()
 }
 
 #[cfg(test)]
@@ -507,7 +668,7 @@ pub(super) mod tests {
     #[tokio::test]
     async fn makes_the_worktree_next_to_the_repository() {
         let (temp, root) = repo();
-        let made = make_worker_folder(&root, "review-1", None)
+        let made = make_worker_folder(&root, "review-1", None, None)
             .await
             .expect("made");
         let dest = temp
@@ -537,7 +698,7 @@ pub(super) mod tests {
     #[tokio::test]
     async fn keeps_the_project_folders_place_in_the_repository() {
         let (temp, root) = repo();
-        let made = make_worker_folder(&root.join("sub/dir"), "w", None)
+        let made = make_worker_folder(&root.join("sub/dir"), "w", None, None)
             .await
             .expect("made");
         let dest = temp
@@ -558,7 +719,9 @@ pub(super) mod tests {
         let (_temp, root) = repo();
         let sha = run(&root, &["rev-parse", "HEAD"]);
         run(&root, &["checkout", "--detach", "HEAD"]);
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         assert_eq!(made.bases[0].sha, sha);
         assert_eq!(made.bases[0].branch, "HEAD");
     }
@@ -566,7 +729,7 @@ pub(super) mod tests {
     #[tokio::test]
     async fn refuses_a_folder_that_is_not_a_repository() {
         let temp = tempfile::tempdir().expect("temp dir");
-        let error = make_worker_folder(temp.path(), "w", None)
+        let error = make_worker_folder(temp.path(), "w", None, None)
             .await
             .unwrap_err();
         assert_eq!(error, NOT_A_REPOSITORY);
@@ -576,7 +739,7 @@ pub(super) mod tests {
     async fn refuses_a_repository_without_commits() {
         let temp = tempfile::tempdir().expect("temp dir");
         run(temp.path(), &["init", "-b", "main"]);
-        let error = make_worker_folder(temp.path(), "w", None)
+        let error = make_worker_folder(temp.path(), "w", None, None)
             .await
             .unwrap_err();
         assert_eq!(error, NO_COMMITS);
@@ -585,8 +748,12 @@ pub(super) mod tests {
     #[tokio::test]
     async fn refuses_an_existing_folder() {
         let (_temp, root) = repo();
-        make_worker_folder(&root, "w", None).await.expect("first");
-        let error = make_worker_folder(&root, "w", None).await.unwrap_err();
+        make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("first");
+        let error = make_worker_folder(&root, "w", None, None)
+            .await
+            .unwrap_err();
         assert_eq!(error, "A worker folder named w already exists.");
     }
 
@@ -594,21 +761,23 @@ pub(super) mod tests {
     async fn refuses_an_existing_branch() {
         let (_temp, root) = repo();
         run(&root, &["branch", "rim/w"]);
-        let error = make_worker_folder(&root, "w", None).await.unwrap_err();
+        let error = make_worker_folder(&root, "w", None, None)
+            .await
+            .unwrap_err();
         assert_eq!(error, "A branch named rim/w already exists.");
     }
 
     #[tokio::test]
     async fn refuses_a_relative_or_missing_project_folder() {
         assert_eq!(
-            make_worker_folder(Path::new("relative/folder"), "w", None)
+            make_worker_folder(Path::new("relative/folder"), "w", None, None)
                 .await
                 .unwrap_err(),
             NO_FOLDER
         );
         let temp = tempfile::tempdir().expect("temp dir");
         assert_eq!(
-            make_worker_folder(&temp.path().join("missing"), "w", None)
+            make_worker_folder(&temp.path().join("missing"), "w", None, None)
                 .await
                 .unwrap_err(),
             NO_FOLDER
@@ -618,7 +787,7 @@ pub(super) mod tests {
     #[tokio::test]
     async fn refuses_bad_slugs_before_anything_else() {
         for slug in ["", "-a", "a-", "A", "a_b", &"a".repeat(49), "../x"] {
-            let error = make_worker_folder(Path::new("relative"), slug, None)
+            let error = make_worker_folder(Path::new("relative"), slug, None, None)
                 .await
                 .unwrap_err();
             assert_eq!(error, BAD_SLUG, "{slug:?}");
@@ -656,7 +825,9 @@ pub(super) mod tests {
     #[tokio::test]
     async fn makes_a_worktree_of_every_repository_and_copies_plain_files() {
         let (temp, root) = parent();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let dest = temp
             .path()
             .canonicalize()
@@ -694,7 +865,7 @@ pub(super) mod tests {
     async fn makes_only_the_named_repositories() {
         let (temp, root) = parent();
         let repos = names(&["b"]);
-        let made = make_worker_folder(&root, "w", Some(&repos))
+        let made = make_worker_folder(&root, "w", Some(&repos), None)
             .await
             .expect("made");
         let dest = temp
@@ -712,7 +883,7 @@ pub(super) mod tests {
     #[tokio::test]
     async fn refuses_an_unknown_repository_naming_the_known_ones() {
         let (_temp, root) = parent();
-        let error = make_worker_folder(&root, "w", Some(&names(&["c"])))
+        let error = make_worker_folder(&root, "w", Some(&names(&["c"])), None)
             .await
             .unwrap_err();
         assert_eq!(
@@ -725,7 +896,7 @@ pub(super) mod tests {
     async fn refuses_more_than_twenty_repositories() {
         let (_temp, root) = parent();
         let many: Vec<String> = (0..21).map(|n| format!("r{n}")).collect();
-        let error = make_worker_folder(&root, "w", Some(&many))
+        let error = make_worker_folder(&root, "w", Some(&many), None)
             .await
             .unwrap_err();
         assert_eq!(error, "Name at most 20 repositories.");
@@ -743,7 +914,9 @@ pub(super) mod tests {
             run(&repository, &["add", "."]);
             run(&repository, &["commit", "-m", "first"]);
         }
-        let error = make_worker_folder(&root, "w", None).await.unwrap_err();
+        let error = make_worker_folder(&root, "w", None, None)
+            .await
+            .unwrap_err();
         assert_eq!(
             error,
             "many holds 21 repositories. Name at most 20 with repos."
@@ -754,7 +927,7 @@ pub(super) mod tests {
             assert_eq!(run(&repository, &["branch", "--list", "rim/w"]), "");
         }
 
-        let made = make_worker_folder(&root, "w", Some(&names(&["r03", "r17"])))
+        let made = make_worker_folder(&root, "w", Some(&names(&["r03", "r17"])), None)
             .await
             .expect("made");
         assert_eq!(made.repos, names(&["r03", "r17"]));
@@ -764,7 +937,7 @@ pub(super) mod tests {
     async fn refuses_a_folder_holding_no_repository() {
         let temp = tempfile::tempdir().expect("temp dir");
         std::fs::create_dir_all(temp.path().join("plain")).expect("folder");
-        let error = make_worker_folder(temp.path(), "w", None)
+        let error = make_worker_folder(temp.path(), "w", None, None)
             .await
             .unwrap_err();
         assert_eq!(error, NOT_A_REPOSITORY);
@@ -773,11 +946,11 @@ pub(super) mod tests {
     #[tokio::test]
     async fn refuses_repos_for_one_repository_but_accepts_an_empty_list() {
         let (_temp, root) = repo();
-        let error = make_worker_folder(&root, "w", Some(&names(&["x"])))
+        let error = make_worker_folder(&root, "w", Some(&names(&["x"])), None)
             .await
             .unwrap_err();
         assert_eq!(error, ONE_REPOSITORY);
-        let made = make_worker_folder(&root, "w", Some(&[]))
+        let made = make_worker_folder(&root, "w", Some(&[]), None)
             .await
             .expect("made");
         assert!(made.repos.is_empty());
@@ -787,7 +960,9 @@ pub(super) mod tests {
     async fn refuses_before_making_anything_when_a_branch_exists() {
         let (temp, root) = parent();
         run(&root.join("b"), &["branch", "rim/w"]);
-        let error = make_worker_folder(&root, "w", None).await.unwrap_err();
+        let error = make_worker_folder(&root, "w", None, None)
+            .await
+            .unwrap_err();
         assert_eq!(error, "A branch named rim/w already exists in b.");
         assert!(!temp.path().join("parent.rim-workers").exists());
         assert_eq!(run(&root.join("a"), &["branch", "--list", "rim/w"]), "");
@@ -798,7 +973,9 @@ pub(super) mod tests {
         let (_temp, root) = parent();
         std::fs::create_dir_all(root.join("c")).expect("folder");
         run(&root.join("c"), &["init", "-b", "main"]);
-        let error = make_worker_folder(&root, "w", None).await.unwrap_err();
+        let error = make_worker_folder(&root, "w", None, None)
+            .await
+            .unwrap_err();
         assert_eq!(
             error,
             "The repository c has no commits yet, so a worker has nothing to start from."
@@ -813,5 +990,196 @@ pub(super) mod tests {
         for slug in ["", "-a", "a-", "A", "a_b", &"a".repeat(49), "../x"] {
             assert!(!is_valid_slug(slug), "{slug:?}");
         }
+    }
+
+    /// A lead's folder of the project at `root`, holding `repos`, with its top folder.
+    async fn lead(root: &Path, repos: Option<&[String]>) -> (WorkerFolder, PathBuf) {
+        let made = make_worker_folder(root, "lead", repos, None)
+            .await
+            .expect("lead");
+        let folder = PathBuf::from(&made.worktree);
+        (made, folder)
+    }
+
+    /// Writes `name` in the folder `dir` and commits it.
+    fn commit(dir: &Path, name: &str) {
+        std::fs::write(dir.join(name), "x").expect("file");
+        run(dir, &["add", name]);
+        run(dir, &["commit", "-m", name]);
+    }
+
+    #[tokio::test]
+    async fn starts_a_worker_from_the_leads_commit() {
+        let (_temp, root) = repo();
+        let (_, from) = lead(&root, None).await;
+        commit(&from, "lead.txt");
+        let made = make_worker_folder(&root, "w", None, Some(&from))
+            .await
+            .expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        assert!(worktree.join("lead.txt").is_file());
+        assert_eq!(worktree.parent(), from.parent());
+        assert_eq!(
+            made.bases,
+            vec![WorkerBase {
+                repo: String::new(),
+                repository: root.to_string_lossy().into_owned(),
+                sha: run(&from, &["rev-parse", "HEAD"]),
+                branch: "rim/lead".to_owned(),
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_out_what_the_lead_did_not_commit() {
+        let (_temp, root) = repo();
+        let (_, from) = lead(&root, None).await;
+        std::fs::write(from.join("draft.txt"), "x").expect("file");
+        std::fs::write(from.join("sub/dir/file.txt"), "changed").expect("file");
+        let made = make_worker_folder(&root, "w", None, Some(&from))
+            .await
+            .expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        assert!(!worktree.join("draft.txt").exists());
+        assert_eq!(
+            std::fs::read_to_string(worktree.join("sub/dir/file.txt")).expect("read"),
+            "x"
+        );
+    }
+
+    #[tokio::test]
+    async fn starts_a_worker_of_several_repositories_from_the_leads_folder() {
+        let (_temp, root) = parent();
+        let (_, from) = lead(&root, None).await;
+        commit(&from.join("b"), "lead.txt");
+        std::fs::write(from.join("CLAUDE.md"), "the lead's rules").expect("file");
+        let made = make_worker_folder(&root, "w", None, Some(&from))
+            .await
+            .expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        assert_eq!(made.repos, names(&["a", "b"]));
+        assert!(worktree.join("b/lead.txt").is_file());
+        for (base, name) in made.bases.iter().zip(["a", "b"]) {
+            assert_eq!(base.repository, root.join(name).to_string_lossy());
+            assert_eq!(base.sha, run(&from.join(name), &["rev-parse", "HEAD"]));
+            assert_eq!(base.branch, "rim/lead");
+        }
+        assert_eq!(
+            std::fs::read_to_string(worktree.join("CLAUDE.md")).expect("read"),
+            "the lead's rules"
+        );
+    }
+
+    #[tokio::test]
+    async fn refuses_a_repository_the_lead_does_not_have() {
+        let (temp, root) = parent();
+        let (_, from) = lead(&root, Some(&names(&["a"]))).await;
+        let error = make_worker_folder(&root, "w", Some(&names(&["b"])), Some(&from))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "The lead's folder has no repository named b. It has: a."
+        );
+        assert!(!temp.path().join("parent.rim-workers/w").exists());
+        let made = make_worker_folder(&root, "w", None, Some(&from))
+            .await
+            .expect("made");
+        assert_eq!(made.repos, names(&["a"]));
+    }
+
+    #[tokio::test]
+    async fn refuses_a_folder_that_is_not_a_leads() {
+        let (temp, root) = repo();
+        let (_, from) = lead(&root, None).await;
+        let base = temp.path().canonicalize().expect("canonical");
+        let plain = base.join("plain");
+        std::fs::create_dir_all(&plain).expect("folder");
+        let (_other_temp, other) = repo();
+        let (_, theirs) = lead(&other, None).await;
+        let climbing = from.join("../lead");
+        let missing = from.with_file_name("gone");
+        for folder in [&plain, &missing, &theirs, &climbing, &root] {
+            assert_eq!(
+                make_worker_folder(&root, "w", None, Some(folder))
+                    .await
+                    .unwrap_err(),
+                NO_LEAD_FOLDER,
+                "{folder:?}"
+            );
+        }
+        assert!(!base.join("repo.rim-workers/w").exists());
+        assert_eq!(run(&root, &["branch", "--list", "rim/w"]), "");
+    }
+
+    #[tokio::test]
+    async fn refuses_another_projects_folder_for_several_repositories() {
+        let (temp, root) = parent();
+        let (_other_temp, other) = parent();
+        let (_, theirs) = lead(&other, None).await;
+        assert_eq!(
+            make_worker_folder(&root, "w", None, Some(&theirs))
+                .await
+                .unwrap_err(),
+            NO_LEAD_FOLDER
+        );
+        assert!(!temp.path().join("parent.rim-workers").exists());
+    }
+
+    /// The entry [`project_repos`] gives for `repo`.
+    fn state(repo: &str, branch: &str, uncommitted: u32) -> ProjectRepo {
+        ProjectRepo {
+            repo: repo.to_owned(),
+            branch: branch.to_owned(),
+            uncommitted,
+        }
+    }
+
+    #[tokio::test]
+    async fn reports_a_projects_repositories() {
+        let (_temp, root) = repo();
+        assert_eq!(
+            project_repos(&root).await.expect("read"),
+            [state("", "main", 0)]
+        );
+        std::fs::write(root.join("new.txt"), "x").expect("file");
+        assert_eq!(
+            project_repos(&root.join("sub/dir")).await.expect("read"),
+            [state("", "main", 1)]
+        );
+        run(&root, &["checkout", "--detach", "HEAD"]);
+        assert_eq!(
+            project_repos(&root).await.expect("read"),
+            [state("", "HEAD", 1)]
+        );
+
+        let (_several_temp, several) = parent();
+        std::fs::write(several.join("b/file.txt"), "changed").expect("file");
+        std::fs::write(several.join("b/new.txt"), "x").expect("file");
+        assert_eq!(
+            project_repos(&several).await.expect("read"),
+            [state("a", "main", 0), state("b", "main", 2)]
+        );
+
+        std::fs::create_dir_all(several.join("c")).expect("folder");
+        run(&several.join("c"), &["init", "-b", "main"]);
+        assert_eq!(
+            project_repos(&several).await.unwrap_err(),
+            "The repository c has no commits yet, so a worker has nothing to start from."
+        );
+
+        let empty = tempfile::tempdir().expect("temp dir");
+        assert_eq!(
+            project_repos(empty.path()).await.unwrap_err(),
+            NOT_A_REPOSITORY
+        );
+        assert_eq!(
+            project_repos(&empty.path().join("missing"))
+                .await
+                .unwrap_err(),
+            NO_FOLDER
+        );
+        run(empty.path(), &["init", "-b", "main"]);
+        assert_eq!(project_repos(empty.path()).await.unwrap_err(), NO_COMMITS);
     }
 }

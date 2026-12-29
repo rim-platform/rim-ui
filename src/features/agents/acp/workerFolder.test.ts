@@ -10,6 +10,7 @@ import {
   cleanWorker,
   makeWorkerFolder,
   openWorkerFolder,
+  projectRepos,
   workerChanges,
   workerSlug,
   type WorkerBase,
@@ -26,8 +27,12 @@ describe("workerSlug", () => {
     expect(workerSlug("   ", random)).toBe("worker-abc123");
   });
 
-  it("turns non-ASCII letters into hyphens", () => {
-    expect(workerSlug("Čtení kódu", random)).toBe("ten-k-du-abc123");
+  it("strips accents from letters", () => {
+    expect(workerSlug("Příliš", random)).toBe("prilis-abc123");
+    expect(workerSlug("Čtení kódu", random)).toBe("cteni-kodu-abc123");
+  });
+
+  it("turns other non-ASCII letters into hyphens", () => {
     expect(workerSlug("日本語", random)).toBe("worker-abc123");
   });
 
@@ -62,6 +67,7 @@ describe("makeWorkerFolder", () => {
       projectFolder: "/w/repo",
       slug: "a",
       repos: null,
+      from: null,
     });
   });
 
@@ -72,6 +78,18 @@ describe("makeWorkerFolder", () => {
       projectFolder: "/w",
       slug: "a",
       repos: ["rim-ui"],
+      from: null,
+    });
+  });
+
+  it("sends the lead's folder to start from", async () => {
+    tauri.invoke.mockResolvedValue({});
+    await makeWorkerFolder("/w", "a", undefined, "/w.rim-workers/lead");
+    expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_make_worker_folder", {
+      projectFolder: "/w",
+      slug: "a",
+      repos: null,
+      from: "/w.rim-workers/lead",
     });
   });
 
@@ -80,6 +98,26 @@ describe("makeWorkerFolder", () => {
     await expect(makeWorkerFolder("/nope", "a")).rejects.toThrow(
       "The project's folder doesn't exist.",
     );
+  });
+});
+
+describe("projectRepos", () => {
+  beforeEach(() => {
+    tauri.invoke.mockReset();
+  });
+
+  it("asks for the repositories of a project's folder", async () => {
+    const repos = [{ repo: "", branch: "main", uncommitted: 2 }];
+    tauri.invoke.mockResolvedValue(repos);
+    await expect(projectRepos("/w/repo")).resolves.toEqual(repos);
+    expect(tauri.invoke).toHaveBeenCalledWith("agent_runner_project_repos", {
+      projectFolder: "/w/repo",
+    });
+  });
+
+  it("rejects with the app's sentence", async () => {
+    tauri.invoke.mockRejectedValue("The project's folder doesn't exist.");
+    await expect(projectRepos("/nope")).rejects.toThrow("The project's folder doesn't exist.");
   });
 });
 

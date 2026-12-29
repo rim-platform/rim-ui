@@ -41,7 +41,7 @@ pub use claude_settings::ClaudeRimServers;
 use process::{StdoutEnd, StopGraces, WriteRequest};
 use stderr_log::StderrLog;
 pub use terminal::TerminalOutcome;
-pub use worker_folder::{WorkerBase, WorkerFolder};
+pub use worker_folder::{ProjectRepo, WorkerBase, WorkerFolder};
 pub use worker_history::{Cleaned, RepoChanges};
 
 /// The event that hands the page one line of a run's stdout, with a [`LineEvent`].
@@ -1044,23 +1044,48 @@ pub async fn agent_runner_pick_folder<R: Runtime>(
 
 /// Makes git worktrees for a worker of the project whose folder is `project_folder`, next to the
 /// folder and on a new branch `rim/<slug>`: one of the repository the folder is in, or, for a
-/// folder holding repositories, one of each repository in `repos` (all when left out).
+/// folder holding repositories, one of each repository in `repos` (all when left out). With
+/// `from`, the top folder of a lead's worktree, they start from the lead's commits.
 ///
 /// # Errors
 ///
 /// A sentence for the page when the call does not come from the main window, the slug is not 1 to
 /// 48 lowercase letters, digits and hyphens, the project folder does not exist or is not in a git
-/// repository with a commit, git is missing or too slow, the worker's folder or branch already
-/// exists, or git cannot make the worktree.
+/// repository with a commit, `from` is not a lead's folder of this project, git is missing or too
+/// slow, the worker's folder or branch already exists, or git cannot make the worktree.
 #[tauri::command]
 pub async fn agent_runner_make_worker_folder<R: Runtime>(
     webview: Webview<R>,
     project_folder: String,
     slug: String,
     repos: Option<Vec<String>>,
+    from: Option<String>,
 ) -> Result<WorkerFolder, String> {
     from_main_window(&webview)?;
-    worker_folder::make_worker_folder(Path::new(&project_folder), &slug, repos.as_deref()).await
+    worker_folder::make_worker_folder(
+        Path::new(&project_folder),
+        &slug,
+        repos.as_deref(),
+        from.as_deref().map(Path::new),
+    )
+    .await
+}
+
+/// The branch and the number of uncommitted changes of each repository of the project whose folder
+/// is `project_folder`.
+///
+/// # Errors
+///
+/// A sentence for the page when the call does not come from the main window, the project folder
+/// does not exist or is not in a git repository with a commit, git is missing or too slow, or git
+/// cannot read a repository.
+#[tauri::command]
+pub async fn agent_runner_project_repos<R: Runtime>(
+    webview: Webview<R>,
+    project_folder: String,
+) -> Result<Vec<ProjectRepo>, String> {
+    from_main_window(&webview)?;
+    worker_folder::project_repos(Path::new(&project_folder)).await
 }
 
 /// What changed in each repository of an ended worker whose top folder is `worktree`, since the
