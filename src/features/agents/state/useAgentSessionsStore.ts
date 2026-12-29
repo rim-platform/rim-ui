@@ -17,6 +17,7 @@ import {
   isViewingAgentSession,
   notifyAgentSession,
 } from "../runtime/agentSessionNotifications";
+import { useShellStore } from "../../../shell/state/useShellStore";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { ensureLeadIdentity, ensureProjectIdentity } from "../../projects/runtime/projectIdentity";
 import {
@@ -25,6 +26,7 @@ import {
   type AgentProgramProfile,
   type PreferredModel,
 } from "./useAgentProgramsStore";
+import { useSessionPageStore, type SessionPage } from "./useSessionPageStore";
 
 /** A session's place in one of a project's agent teams. */
 export type SessionTeam =
@@ -296,6 +298,15 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   teams: {},
   renameKey: null,
 }));
+
+/**
+ * Keeps what the page of the session with `key` shows, while that session is in memory: a write
+ * for a session closed or signed out meanwhile is dropped.
+ */
+export function keepSessionPage(key: string, patch: Partial<SessionPage>): void {
+  if (!useRunningAgentSessionsStore.getState().sessions[key]) return;
+  useSessionPageStore.getState().keep(key, patch);
+}
 
 /** Marks the session with `key` as having something the person has not seen. */
 function markUnseen(key: string): void {
@@ -779,6 +790,8 @@ export function dismissAgentSession(key: string): void {
     const { [key]: _team, ...teams } = state.teams;
     return { sessions, unseen, projectIds, teams };
   });
+  useSessionPageStore.getState().forget([key]);
+  useShellStore.getState().forgetSessionVisits([key]);
 }
 
 /** Listeners told the keys of the worker sessions {@link endTeamWorkers} forgot. */
@@ -854,6 +867,8 @@ export async function endTeamWorkers(projectId: string, teamId: string): Promise
     stopConfirmKey: clear(state.stopConfirmKey),
     renameKey: clear(state.renameKey),
   }));
+  useSessionPageStore.getState().forget(keys);
+  useShellStore.getState().forgetSessionVisits(keys);
   for (const key of keys) startNames.delete(key);
   for (const listener of [...workersForgottenListeners]) listener(keys);
 }
@@ -861,6 +876,10 @@ export async function endTeamWorkers(projectId: string, teamId: string): Promise
 /** Drops a recent session from the list, and its transcript when it is not running. */
 export function removeRecentAgentSession(key: string): void {
   dismissAgentSession(key);
+  const session = agentSessionOf(key);
+  if (!session || !isLiveStatus(session.status)) {
+    useShellStore.getState().forgetSessionVisits([key]);
+  }
   useAgentSessionsStore.getState().remove(key);
 }
 
@@ -877,6 +896,7 @@ export async function stopAllAgentSessions(): Promise<void> {
     teams: {},
     renameKey: null,
   });
+  useSessionPageStore.getState().clear();
   await Promise.all(
     sessions.map((session) =>
       session.stop().catch((error: unknown) => {
