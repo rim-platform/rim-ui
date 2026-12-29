@@ -17,9 +17,13 @@ function mainPanel(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-panel="mainSurface"]');
 }
 
-/** The conversation's composer, when it is there and can take focus. */
+/** The composer of the conversation or agent session shown, when it is there and can take focus. */
 function enabledComposer(): HTMLTextAreaElement | null {
-  const composer = document.querySelector<HTMLTextAreaElement>("[data-composer-input]");
+  const { kind } = useShellStore.getState().mainSurface;
+  if (kind !== "conversation" && kind !== "agent-session") return null;
+  const composer = document.querySelector<HTMLTextAreaElement>(
+    kind === "conversation" ? "[data-composer-input]" : "[data-session-composer]",
+  );
   return composer && !composer.disabled ? composer : null;
 }
 
@@ -74,22 +78,22 @@ function waitForComposer(): void {
 }
 
 /**
- * On the next frame, gives focus to the page shown, whatever outside it had focus: to a
- * conversation's composer, else to the main panel, unless something in the panel has focus
- * already. A composer that is not there yet takes focus when it appears, within ten seconds.
+ * On the next frame, gives focus to the page shown, whatever outside it had focus: to the
+ * composer of a conversation or an agent session, else to the main panel, unless something in the
+ * panel has focus already. A conversation's composer that is not there yet takes focus when it
+ * appears, within ten seconds.
  */
 export function focusPageSoon(): void {
   cancel();
   const frame = requestAnimationFrame(() => {
-    const onConversation = useShellStore.getState().mainSurface.kind === "conversation";
-    const composer = onConversation ? enabledComposer() : null;
+    const composer = enabledComposer();
     if (composer) {
       composer.focus({ preventScroll: true });
       return;
     }
     const panel = mainPanel();
     if (!panel?.contains(document.activeElement)) panel?.focus({ preventScroll: true });
-    if (onConversation) waitForComposer();
+    if (useShellStore.getState().mainSurface.kind === "conversation") waitForComposer();
   });
   cancel = () => cancelAnimationFrame(frame);
 }

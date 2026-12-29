@@ -77,6 +77,7 @@ export function handleMemberRemovedFromConversation(
   dropFromList(qc, queryKeys.conversations(workspaceId), conversationId);
 
   const shell = useShellStore.getState();
+  shell.forgetPlaceOutside((place) => place.conversationId === conversationId);
   if (shell.selectedConversationId === conversationId) {
     useMembersPanelStore.getState().setOpen(false);
     shell.setSelectedConversationId(null);

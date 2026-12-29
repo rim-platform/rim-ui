@@ -340,6 +340,34 @@ describe("Agent sessions button", () => {
     expect(field).toHaveFocus();
   });
 
+  it("moves focus to a row left when the focused one leaves the list", async () => {
+    act(() => useAgentSessionsStore.setState({ recent: [recent("a", 1), recent("b", 5)] }));
+    visit("b");
+    const user = userEvent.setup();
+    render(<AgentSessionsButton />);
+    await user.click(button());
+    expect(row("b")).toHaveFocus();
+    act(() => useAgentSessionsStore.setState({ recent: [recent("a", 1)] }));
+    expect(row("a")).toHaveFocus();
+    act(() => useAgentSessionsStore.setState({ recent: [] }));
+    expect(screen.getByRole("region", { name: "Agent sessions" })).toHaveFocus();
+  });
+
+  it("names the keystroke that works everywhere before one for a single place", async () => {
+    act(() => {
+      useAgentSessionsStore.setState({ recent: [recent("a", 1)] });
+      useDeviceKeybindStore.getState().add({
+        keystroke: "Ctrl+Alt+J",
+        commandId: "workspace.toggle_agent_session",
+        context: "COMPOSER",
+      });
+    });
+    const user = userEvent.setup();
+    render(<AgentSessionsButton />);
+    await user.click(button());
+    expect(within(row("a")).getByText("Ctrl+J")).toBeInTheDocument();
+  });
+
   it("closes with zen mode and when it unmounts", () => {
     const { unmount } = render(<AgentSessionsButton />);
     act(() => useAgentSessionsMenuStore.getState().setOpen(true));

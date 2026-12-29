@@ -903,10 +903,14 @@ function Composer({
     if (!input) return;
     const kept = useSessionPageStore.getState().pages[sessionKey]?.selection;
     const end = input.value.length;
-    input.setSelectionRange(kept?.start ?? end, kept?.end ?? end);
+    input.setSelectionRange(kept?.start ?? end, kept?.end ?? end, kept?.direction);
     return () => {
       keepSessionPage(sessionKey, {
-        selection: { start: input.selectionStart, end: input.selectionEnd },
+        selection: {
+          start: input.selectionStart,
+          end: input.selectionEnd,
+          direction: input.selectionDirection,
+        },
       });
     };
   }, [sessionKey]);
@@ -1007,6 +1011,7 @@ function Composer({
         <AboutChip sessionKey={sessionKey} />
         <textarea
           ref={inputRef}
+          data-session-composer
           rows={3}
           value={text}
           disabled={!open}

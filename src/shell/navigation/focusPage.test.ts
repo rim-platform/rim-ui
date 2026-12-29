@@ -75,14 +75,35 @@ describe("focusing the page after a switch", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("leaves focus that is in a page without a composer", async () => {
+  it("focuses a session's prompt field, not a permission request or a button outside", async () => {
     useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+    const panel = mainPanel();
+    const allow = document.createElement("button");
     const prompt = document.createElement("textarea");
-    mainPanel().append(prompt);
-    prompt.focus();
+    prompt.setAttribute("data-session-composer", "true");
+    panel.append(allow, prompt);
+    allow.focus();
     focusPageSoon();
     await frame();
     expect(document.activeElement).toBe(prompt);
+
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    prompt.disabled = true;
+    outside.focus();
+    focusPageSoon();
+    await frame();
+    expect(document.activeElement).toBe(panel);
+  });
+
+  it("leaves focus that is in a page without a composer", async () => {
+    useShellStore.getState().setMainSurface({ kind: "settings" });
+    const field = document.createElement("input");
+    mainPanel().append(field);
+    field.focus();
+    focusPageSoon();
+    await frame();
+    expect(document.activeElement).toBe(field);
   });
 
   it("stops waiting once the person moves focus", async () => {

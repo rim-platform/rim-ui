@@ -133,6 +133,15 @@ describe("what was visited last", () => {
     expect(shell().placeOutsideSessions?.conversationId).toBe("general");
   });
 
+  it("forgets a place that is gone, and only that one", async () => {
+    await openChannel("general");
+    await show(session("s1"));
+    act(() => shell().forgetPlaceOutside((place) => place.conversationId === "dev"));
+    expect(shell().placeOutsideSessions?.conversationId).toBe("general");
+    act(() => shell().forgetPlaceOutside((place) => place.conversationId === "general"));
+    expect(shell().placeOutsideSessions).toBeNull();
+  });
+
   it("forgets everything on reset", async () => {
     await show(session("s1"));
     await show(session("s2"));

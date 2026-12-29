@@ -29,6 +29,7 @@ import { useConnectedAgentsStore } from "../../../agents/state/useConnectedAgent
 import { usePendingPairingStore } from "../../../agents/state/usePendingPairingStore";
 import { CommandExecutionTarget } from "../../../../core/graphql/generated/schema-types";
 import { useCommandStore } from "../../state/useCommandStore";
+import { useSearchOverlayStore } from "../../../messages/state/useSearchOverlayStore";
 import { dispatchCommand, hasLocalHandler, runDesktopLocalCommand } from "../commandDispatcher";
 import { LOCAL_COMMANDS } from "../localCommands";
 import { AGENT_MANAGEMENT_COMMAND_IDS } from "./agentCommandIds";
@@ -281,6 +282,17 @@ describe("agent commands", () => {
         expect(useNotificationsPanelStore.getState().open).toBe(false);
         await run("workspace.open_agent_sessions_menu");
         expect(useAgentSessionsMenuStore.getState().open).toBe(false);
+      });
+
+      it("closes the palette and the search, as the switch does", async () => {
+        for (const id of ["workspace.open_agent_sessions_menu", "workspace.toggle_agent_session"]) {
+          useCommandStore.getState().openCommandPalette();
+          useSearchOverlayStore.getState().openWithScope({ kind: "all" });
+          await run(id);
+          expect(useCommandStore.getState().isCommandPaletteOpen, id).toBe(false);
+          expect(useSearchOverlayStore.getState().isOpen, id).toBe(false);
+        }
+        useStartAgentSessionStore.getState().close();
       });
 
       it("closes when the notifications are toggled", () => {

@@ -5,6 +5,7 @@ interface TranscriptFoldState {
   /** The folds the person opened, each keyed by its session and what it folds. */
   open: Record<string, true>;
   toggle: (key: string) => void;
+  clear: () => void;
 }
 
 /** Which folds of the agent sessions' transcripts are open; kept while the app runs only. */
@@ -17,6 +18,7 @@ export const useTranscriptFoldStore = create<TranscriptFoldState>((set) => ({
       else next[key] = true;
       return { open: next };
     }),
+  clear: () => set({ open: {} }),
 }));
 
 /**

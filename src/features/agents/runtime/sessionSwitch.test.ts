@@ -9,7 +9,7 @@ import {
   useRunningAgentSessionsStore,
   type RecentAgentSession,
 } from "../state/useAgentSessionsStore";
-import { currentSwitchTarget } from "./sessionSwitch";
+import { currentSwitchTarget, goToSwitchTarget } from "./sessionSwitch";
 
 const shell = () => useShellStore.getState();
 
@@ -100,6 +100,19 @@ describe("where the switch goes", () => {
 
   it("goes Home from a session with nowhere to return to", () => {
     shell().setMainSurface({ kind: "agent-session", key: "old" });
+    expect(currentSwitchTarget()).toEqual({ kind: "home" });
+  });
+
+  it("goes back to the session under a plugin's panel that covers its page", () => {
+    visit("old");
+    shell().setMainSurface({ kind: "agent-session", key: "old" });
+    shell().openPluginPanel("plugin", "panel", "main_area");
+    expect(currentSwitchTarget()).toEqual({ kind: "session", key: "old" });
+    goToSwitchTarget(currentSwitchTarget());
+    expect(shell().activePluginPanel).toBeNull();
+    expect(currentSwitchTarget()).toEqual({ kind: "home" });
+
+    shell().openPluginPanel("plugin", "panel", "tool_panel");
     expect(currentSwitchTarget()).toEqual({ kind: "home" });
   });
 

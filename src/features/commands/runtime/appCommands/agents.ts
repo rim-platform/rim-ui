@@ -14,6 +14,8 @@ import { useAgentRecordStore } from "../../../agents/state/useAgentRecordStore";
 import { useAgentSessionsMenuStore } from "../../../agents/state/useAgentSessionsMenuStore";
 import { currentSwitchTarget, goToSwitchTarget } from "../../../agents/runtime/sessionSwitch";
 import { useNotificationsPanelStore } from "../../../notifications/state/useNotificationsPanelStore";
+import { useSearchOverlayStore } from "../../../messages/state/useSearchOverlayStore";
+import { focusPageSoon } from "../../../../shell/navigation/focusPage";
 import {
   useAgentsSettingsRequestStore,
   type AgentsSettingsRequest,
@@ -39,7 +41,7 @@ import { isDirectSpace } from "../../../relay/state/useRelayStore";
 import type { Server } from "../../../workspaces/api/useMyServers";
 import { useStartAgentSessionStore } from "../../../agents/state/useStartAgentSessionStore";
 import { usePendingPairingStore } from "../../../agents/state/usePendingPairingStore";
-import type { TargetPickerKind } from "../../state/useCommandStore";
+import { useCommandStore, type TargetPickerKind } from "../../state/useCommandStore";
 import type { CommandDefinition } from "../../types";
 import type { LocalHandler } from "../commandDispatcher";
 import { currentCommandContext } from "../commandContext";
@@ -152,6 +154,12 @@ function showStartDialog(): void {
   } else {
     useStartAgentSessionStore.getState().show();
   }
+}
+
+/** Closes the command palette and the search, which would cover what the command shows. */
+function closeSearchBoxes(): void {
+  useCommandStore.getState().closeCommandPalette();
+  useSearchOverlayStore.getState().close();
 }
 
 /** Whether this app can start agents; when it can't, says so. */
@@ -521,6 +529,7 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
   },
   [TOGGLE_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;
+    closeSearchBoxes();
     const target = currentSwitchTarget();
     if (target.kind === "start") showStartDialog();
     else goToSwitchTarget(target);
@@ -528,9 +537,11 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
   // Without the top bar's button, in zen mode or with no agent program, the list page opens.
   [OPEN_AGENT_SESSIONS_MENU]: () => {
     if (!canStartAgents()) return;
+    closeSearchBoxes();
     const shell = useShellStore.getState();
     if (shell.zenMode || useAgentProgramsStore.getState().profiles.length === 0) {
       shell.setMainSurface({ kind: "agent-sessions" });
+      focusPageSoon();
       return;
     }
     useNotificationsPanelStore.getState().setOpen(false);

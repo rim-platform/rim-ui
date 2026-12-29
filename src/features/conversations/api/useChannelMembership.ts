@@ -102,6 +102,7 @@ export function startLeaving(conversationId: string): void {
  */
 export function closeLeftConversation(conversationId: string): void {
   const shell = useShellStore.getState();
+  shell.forgetPlaceOutside((place) => place.conversationId === conversationId);
   if (shell.selectedConversationId !== conversationId) return;
   useMembersPanelStore.getState().setOpen(false);
   shell.setSelectedConversationId(null);

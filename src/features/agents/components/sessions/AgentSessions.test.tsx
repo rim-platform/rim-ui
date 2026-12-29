@@ -129,9 +129,12 @@ function holdPrompt(held: { id: number }) {
 }
 
 /** Starts a session from the list's empty state and waits until it is ready. */
-async function startFromDialog(user: ReturnType<typeof userEvent.setup>) {
+async function startFromDialog(
+  user: ReturnType<typeof userEvent.setup>,
+  options: { strict?: boolean } = {},
+) {
   useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
-  render(<Shell />);
+  render(<Shell />, { reactStrictMode: options.strict });
   await user.click(screen.getByRole("button", { name: "Start a session" }));
   const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
   await user.click(within(dialog).getByRole("button", { name: "Start" }));
@@ -1019,9 +1022,9 @@ describe("agent session screens", () => {
 
     it("keeps the unsent prompt, cursor and scroll position when the page is left", async () => {
       const user = userEvent.setup();
-      const composer = await startFromDialog(user);
+      const composer = await startFromDialog(user, { strict: true });
       await user.type(composer, "half a message");
-      field().setSelectionRange(2, 6);
+      field().setSelectionRange(2, 6, "backward");
       say("Something long.");
       scrollTo(300);
       leave();
@@ -1029,6 +1032,7 @@ describe("agent session screens", () => {
       back();
       expect(field()).toHaveValue("half a message");
       expect([field().selectionStart, field().selectionEnd]).toEqual([2, 6]);
+      expect(field().selectionDirection).toBe("backward");
       await waitFor(() => expect(field()).toHaveFocus());
       expect(scroller().scrollTop).toBe(300);
       expect(jump()).toBeNull();
@@ -1036,7 +1040,7 @@ describe("agent session screens", () => {
 
     it("keeps following new output when it was at the bottom", async () => {
       const user = userEvent.setup();
-      await startFromDialog(user);
+      await startFromDialog(user, { strict: true });
       say("One.");
       scrollTo(800);
       leave();
@@ -1044,11 +1048,15 @@ describe("agent session screens", () => {
       back();
       expect(scroller().scrollTop).toBe(1000);
       expect(jump()).toBeNull();
+      scroller().scrollTop = 0;
+      say(" Three.");
+      expect(scroller().scrollTop).toBe(1000);
+      expect(jump()).toBeNull();
     });
 
     it("shows Jump to latest only for output that came meanwhile", async () => {
       const user = userEvent.setup();
-      await startFromDialog(user);
+      await startFromDialog(user, { strict: true });
       say("One.");
       scrollTo(300);
       leave();
@@ -1074,7 +1082,7 @@ describe("agent session screens", () => {
 
     it("forgets the prompt at sign-out", async () => {
       const user = userEvent.setup();
-      const composer = await startFromDialog(user);
+      const composer = await startFromDialog(user, { strict: true });
       const old = key();
       const refuse = holdRefusal();
       await user.type(composer, "secret{Enter}");
@@ -1087,7 +1095,7 @@ describe("agent session screens", () => {
 
     it("puts a refused prompt in front of what was typed since", async () => {
       const user = userEvent.setup();
-      const composer = await startFromDialog(user);
+      const composer = await startFromDialog(user, { strict: true });
       const refuse = holdRefusal();
       await user.type(composer, "First{Enter}");
       await user.type(composer, "next");
@@ -1097,7 +1105,7 @@ describe("agent session screens", () => {
 
     it("forgets the prompt of a closed session", async () => {
       const user = userEvent.setup();
-      const composer = await startFromDialog(user);
+      const composer = await startFromDialog(user, { strict: true });
       const old = key();
       await user.type(composer, "draft");
       await act(() => stopAgentSession(old));
@@ -1108,7 +1116,7 @@ describe("agent session screens", () => {
     it("focuses the prompt field, not the request, when switching to a waiting session", async () => {
       holdPrompt({ id: -1 });
       const user = userEvent.setup();
-      const composer = await startFromDialog(user);
+      const composer = await startFromDialog(user, { strict: true });
       await user.type(composer, "Run the tests{Enter}");
       await screen.findByRole("button", { name: "Cancel turn" });
       leave();

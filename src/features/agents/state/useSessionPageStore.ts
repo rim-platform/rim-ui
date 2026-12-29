@@ -17,7 +17,11 @@ export interface SessionPage {
   /** The unsent prompt. */
   text: string;
   /** The cursor or selection in the prompt field, or `null` for its end. */
-  selection: { start: number; end: number } | null;
+  selection: {
+    start: number;
+    end: number;
+    direction: HTMLTextAreaElement["selectionDirection"];
+  } | null;
   /** Where the transcript was scrolled to, or `null` when it follows the bottom. */
   scroll: KeptScroll | null;
 }

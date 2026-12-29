@@ -27,6 +27,8 @@ import {
   type PreferredModel,
 } from "./useAgentProgramsStore";
 import { useSessionPageStore, type SessionPage } from "./useSessionPageStore";
+import { useStartAgentSessionStore } from "./useStartAgentSessionStore";
+import { useTranscriptFoldStore } from "./useTranscriptFoldStore";
 
 /** A session's place in one of a project's agent teams. */
 export type SessionTeam =
@@ -390,11 +392,13 @@ export function teamOfSession(key: string): SessionTeam | null {
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
  * notification when it starts waiting for the person or a turn ends. A team's worker has no recent
  * entry, and raises no notification when a turn ends, since its lead takes that. When a team's
- * lead ends, the team's workers in its project are stopped and forgotten.
+ * lead ends, the team's workers in its project are stopped and forgotten. A session no longer in
+ * memory, one closed, replaced or left at sign-out, changes nothing.
  */
 function follow(key: string, session: AgentSession, startedAt: string): void {
   let before = session.getSnapshot();
   session.subscribe(() => {
+    if (agentSessionOf(key) !== session) return;
     const after = session.getSnapshot();
     const previous = before;
     before = after;
@@ -456,7 +460,7 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
     ) {
       // Queued messages start the next turn at once; only a session left ready has finished.
       queueMicrotask(() => {
-        if (session.getSnapshot().status !== "ready") return;
+        if (session.getSnapshot().status !== "ready" || agentSessionOf(key) !== session) return;
         markUnseen(key);
         notifyAgentSession({ kind: "finished", key, agentName: after.name, title: title ?? null });
       });
@@ -483,7 +487,9 @@ export function liveSessionTitle(key: string): string | null {
 }
 
 /**
- * Puts `session` in memory under `key`, replacing an ended one there, and follows it.
+ * Puts `session` in memory under `key`, replacing an ended one there, and follows it. What the
+ * ended one's page kept stays, but for its scroll position, which means nothing in the new one's
+ * transcript.
  *
  * @param projectId - The project the session belongs to, or `null`.
  * @param team - Its place in the project's agent team, or `null`.
@@ -504,6 +510,7 @@ function hold(
       teams: team === null ? otherTeams : { ...otherTeams, [key]: team },
     };
   });
+  if (useSessionPageStore.getState().pages[key]) keepSessionPage(key, { scroll: null });
   follow(key, session, startedAt);
 }
 
@@ -665,6 +672,8 @@ export async function retryAgentSession(key: string): Promise<RetryRefusal | nul
   await current.stop().catch((error: unknown) => {
     logger.warn("[RIM:agents] could not stop an agent session", error);
   });
+  // Signed out or closed while the old run stopped.
+  if (agentSessionOf(key) !== current) return "unknown";
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
   const running = useRunningAgentSessionsStore.getState();
   const projectId = entry?.projectId ?? running.projectIds[key] ?? null;
@@ -897,6 +906,8 @@ export async function stopAllAgentSessions(): Promise<void> {
     renameKey: null,
   });
   useSessionPageStore.getState().clear();
+  useTranscriptFoldStore.getState().clear();
+  useStartAgentSessionStore.getState().close();
   await Promise.all(
     sessions.map((session) =>
       session.stop().catch((error: unknown) => {

@@ -1,6 +1,11 @@
 import { focusPageSoon } from "../../../shell/navigation/focusPage";
 import { openPlace } from "../../../shell/navigation/history";
-import { useShellStore, type MainSurface, type Place } from "../../../shell/state/useShellStore";
+import {
+  pluginPanelOverPage,
+  shownSessionKey,
+  useShellStore,
+  type Place,
+} from "../../../shell/state/useShellStore";
 import { openAgentSession } from "../components/sessions/sessionText";
 import {
   agentSessionOf,
@@ -23,19 +28,19 @@ export type SwitchTarget =
  * else the first listed one, else to starting one.
  */
 export function switchTarget({
-  surface,
+  onSessionPage,
   placeOutsideSessions,
   lastSessionKey,
   known,
   first,
 }: {
-  surface: MainSurface;
+  onSessionPage: boolean;
   placeOutsideSessions: Place | null;
   lastSessionKey: string | null;
   known: (key: string) => boolean;
   first: string | null;
 }): SwitchTarget {
-  if (surface.kind === "agent-session") {
+  if (onSessionPage) {
     return placeOutsideSessions ? { kind: "place", place: placeOutsideSessions } : { kind: "home" };
   }
   if (lastSessionKey !== null && known(lastSessionKey)) {
@@ -54,9 +59,10 @@ function isKnownSession(key: string): boolean {
 
 /** Where the switch goes now. */
 export function currentSwitchTarget(): SwitchTarget {
-  const { mainSurface, placeOutsideSessions, lastSessionKey } = useShellStore.getState();
+  const shell = useShellStore.getState();
+  const { placeOutsideSessions, lastSessionKey } = shell;
   return switchTarget({
-    surface: mainSurface,
+    onSessionPage: shownSessionKey(shell) !== null,
     placeOutsideSessions,
     lastSessionKey,
     known: isKnownSession,
@@ -66,7 +72,7 @@ export function currentSwitchTarget(): SwitchTarget {
 
 /** {@link currentSwitchTarget}, rendering again when it may have changed. */
 export function useSwitchTarget(): SwitchTarget {
-  useShellStore((s) => s.mainSurface);
+  useShellStore(shownSessionKey);
   useShellStore((s) => s.placeOutsideSessions);
   useShellStore((s) => s.lastSessionKey);
   useRunningAgentSessionsStore((s) => s.sessions);
@@ -84,6 +90,8 @@ export function showAgentSession(key: string): void {
     useRunningAgentSessionsStore.setState({ focusComposerKey: key });
   }
   openAgentSession(key);
+  const shell = useShellStore.getState();
+  if (pluginPanelOverPage(shell)) shell.closePluginPanel();
   focusPageSoon();
 }
 

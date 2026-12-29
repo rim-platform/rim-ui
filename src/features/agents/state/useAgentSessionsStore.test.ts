@@ -45,6 +45,7 @@ import {
   reopenAgentSession,
   retryAgentSession,
   RECENT_SESSIONS_LIMIT,
+  keepSessionPage,
   removeRecentAgentSession,
   renameAgentSession,
   setAgentSessionDepsForTests,
@@ -58,6 +59,9 @@ import {
   type RecentAgentSession,
   type SessionTeam,
 } from "./useAgentSessionsStore";
+import { useSessionPageStore } from "./useSessionPageStore";
+import { useStartAgentSessionStore } from "./useStartAgentSessionStore";
+import { useTranscriptFoldStore } from "./useTranscriptFoldStore";
 
 const TOKEN = "rimagent_sessions-store-token-0123456789abcdefghijk";
 
@@ -343,6 +347,61 @@ describe("agent sessions store", () => {
         title: "Retried",
         projectId: "a",
       });
+    });
+
+    it("leaves nothing of a session signed out while its program still stopped", async () => {
+      const worker = startAgentSession(PROFILE, "/p", "a", "", {
+        team: {
+          role: "worker",
+          teamId: "t1",
+          branch: "rim/fix-build-abc123",
+          worktree: "/home/a/project-fix-build-abc123",
+          leadName: "Lead",
+        },
+      });
+      await vi.waitFor(() => expect(agentSessionOf(worker)?.status).toBe("ready"));
+      const session = agentSessionOf(worker)!;
+      useStartAgentSessionStore
+        .getState()
+        .showFor({ projectId: "a", profileId: null, folder: "/p" });
+      useTranscriptFoldStore.getState().toggle(`${worker}:call:1`);
+      const stopping = stopAllAgentSessions();
+      useAgentSessionsStore.setState({ recent: [] });
+      await stopping;
+      expect(session.status).toBe("ended");
+      expect(useAgentSessionsStore.getState().recent).toEqual([]);
+      expect(useStartAgentSessionStore.getState()).toMatchObject({ open: false, start: null });
+      expect(useTranscriptFoldStore.getState().open).toEqual({});
+    });
+
+    it("does not retry a session signed out while its old run stopped", async () => {
+      const key = startAgentSession(PROFILE, "/home/a/project", "a");
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      const runs = agent.startAgentRun.mock.calls.length;
+      const retry = retryAgentSession(key);
+      await stopAllAgentSessions();
+      expect(await retry).toBe("unknown");
+      expect(useRunningAgentSessionsStore.getState().sessions).toEqual({});
+      expect(agent.startAgentRun).toHaveBeenCalledTimes(runs);
+    });
+
+    it("keeps the prompt of a session opened again, not its scroll position", async () => {
+      agent.on("session/load", () => ({}));
+      agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+      const key = startAgentSession(PROFILE, "/home/a/project", "a");
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      await agentSessionOf(key)!.prompt("Hello");
+      keepSessionPage(key, {
+        text: "draft",
+        scroll: { top: 300, behind: false, transcript: [], status: "ready" },
+      });
+      await agentSessionOf(key)!.stop();
+      expect(reopenAgentSession(key)).toBeNull();
+      expect(useSessionPageStore.getState().pages[key]).toMatchObject({
+        text: "draft",
+        scroll: null,
+      });
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
     });
 
     it("does not move a session started outside projects into one", async () => {

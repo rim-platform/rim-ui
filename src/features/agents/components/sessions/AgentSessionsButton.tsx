@@ -5,7 +5,7 @@ import { cn } from "../../../../shared/ui/cn";
 import { HoverTooltip } from "../../../../shared/ui/HoverTooltip";
 import { closeOnEscape } from "../../../../shell/hooks/overlayEscape";
 import { useOverlayFocus } from "../../../../shell/hooks/useOverlayFocus";
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import { shownSessionKey, useShellStore } from "../../../../shell/state/useShellStore";
 import { agentAvailable } from "../../../agent/agentAvailability";
 import { useBoundKeystroke } from "../../../commands/hooks/useBoundKeystroke";
 import { TOGGLE_AGENT_SESSION } from "../../../commands/runtime/appCommands/agentCommandIds";
@@ -46,7 +46,7 @@ function SessionsButton() {
   const sessions = useAgentSessionRows({ allRunning: true });
   const open = useAgentSessionsMenuStore((s) => s.open);
   const setOpen = useAgentSessionsMenuStore((s) => s.setOpen);
-  const onSessionPage = useShellStore((s) => s.mainSurface.kind === "agent-session");
+  const onSessionPage = useShellStore((s) => shownSessionKey(s) !== null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const { waiting, working } = sessions;
@@ -154,9 +154,7 @@ function SessionsPopover({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const currentKey = useShellStore((s) =>
-    s.mainSurface.kind === "agent-session" ? s.mainSurface.key : null,
-  );
+  const currentKey = useShellStore(shownSessionKey);
   const target = useSwitchTarget();
   const keystroke = useBoundKeystroke(TOGGLE_AGENT_SESSION);
 
@@ -164,12 +162,19 @@ function SessionsPopover({
   useEffect(() => {
     const shell = useShellStore.getState();
     const wanted =
-      shell.mainSurface.kind === "agent-session" ? shell.previousSessionKey : shell.lastSessionKey;
+      shownSessionKey(shell) !== null ? shell.previousSessionKey : shell.lastSessionKey;
     const rows = sessionRows(ref.current);
     const row = rows.find((item) => item.dataset.sessionRow === wanted) ?? rows[0];
     row?.focus();
   }, []);
   useOverlayFocus(ref);
+  // A focused row that leaves the list hands its focus to the first one left.
+  const { rows } = sessions;
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body)
+      (sessionRows(ref.current)[0] ?? ref.current)?.focus();
+  }, [rows]);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
