@@ -61,7 +61,7 @@ The file:
   "vimMode": false,
   "bindings": [
     { "keystroke": "Ctrl+K", "commandId": "workspace.open_command_palette" },
-    { "keystroke": "Ctrl+J", "commandId": "workspace.open_search", "context": "GLOBAL" },
+    { "keystroke": "Ctrl+Alt+J", "commandId": "workspace.open_search", "context": "GLOBAL" },
     { "keystroke": "Ctrl+R", "commandId": null }
   ]
 }

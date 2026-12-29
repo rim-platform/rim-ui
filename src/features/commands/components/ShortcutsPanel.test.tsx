@@ -53,12 +53,15 @@ describe("ShortcutsPanel", () => {
     render(<ShortcutsPanel />);
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
     const rows = within(dialog).getAllByRole("definition");
-    // The web app leaves out the AI agent's binding and quitting.
+    // The web app leaves out the bindings of the agent and its sessions, and quitting.
+    const desktopOnly = [
+      "workspace.open_agent",
+      "workspace.toggle_agent_session",
+      "workspace.open_agent_sessions_menu",
+      "app.quit",
+    ];
     expect(rows).toHaveLength(
-      DEFAULT_BINDINGS.filter(
-        (binding) =>
-          binding.commandId !== "workspace.open_agent" && binding.commandId !== "app.quit",
-      ).length,
+      DEFAULT_BINDINGS.filter((binding) => !desktopOnly.includes(binding.commandId ?? "")).length,
     );
     expect(screen.queryByText("Ctrl+Q")).not.toBeInTheDocument();
     expect(within(rowFor("Open command palette")).getByText("Ctrl+K")).toBeInTheDocument();
