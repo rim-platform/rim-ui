@@ -17,6 +17,8 @@ interface HoverTooltipProps {
   delay?: number;
   gracePeriod?: number;
   children: ReactElement;
+  /** Hides the tooltip, and keeps it from showing. */
+  disabled?: boolean;
 }
 
 export function HoverTooltip({
@@ -24,6 +26,7 @@ export function HoverTooltip({
   delay = 300,
   gracePeriod = 100,
   children,
+  disabled = false,
 }: HoverTooltipProps) {
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number; flipBelow: boolean }>({
@@ -31,6 +34,9 @@ export function HoverTooltip({
     y: 0,
     flipBelow: false,
   });
+
+  if (disabled && visible) setVisible(false);
+  const shown = visible && !disabled;
 
   const tooltipId = useId();
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -180,9 +186,9 @@ export function HoverTooltip({
           handleBlur();
           existingBlur?.(e);
         },
-        "aria-describedby": visible ? tooltipId : undefined,
+        "aria-describedby": shown ? tooltipId : undefined,
       } as Record<string, unknown>)}
-      {visible &&
+      {shown &&
         createPortal(
           <div
             ref={tooltipRef}

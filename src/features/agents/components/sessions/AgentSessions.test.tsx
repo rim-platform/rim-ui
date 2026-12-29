@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const runner = vi.hoisted(() => ({ findAgentPrograms: vi.fn(), pickAgentFolder: vi.fn() }));
@@ -50,11 +58,14 @@ import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/use
 import {
   agentSessionOf,
   setAgentSessionDepsForTests,
+  stopAgentSession,
   stopAllAgentSessions,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../state/useAgentSessionsStore";
+import { showAgentSession } from "../../runtime/sessionSwitch";
 import { resetAskAgent, setAbout } from "../../state/useAskAgentStore";
+import { useSessionPageStore } from "../../state/useSessionPageStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import { AgentSessionPage } from "./AgentSessionPage";
@@ -968,6 +979,159 @@ describe("agent session screens", () => {
         await startFromDialog(userEvent.setup());
         expect(screen.getByText("Fake Agent can't use RIM's tools.")).toBeInTheDocument();
       });
+    });
+  });
+
+  describe("leaving and returning", () => {
+    let restore: () => void = () => {};
+
+    /** Gives every element a tall scrolling content in a short view, which jsdom lacks. */
+    beforeEach(() => {
+      const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1000);
+      const view = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(200);
+      restore = () => {
+        height.mockRestore();
+        view.mockRestore();
+      };
+    });
+    afterEach(() => restore());
+
+    const key = () => Object.keys(useRunningAgentSessionsStore.getState().sessions)[0];
+    const field = () =>
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Prompt for Fake Agent" });
+    const scroller = () =>
+      screen.getByRole("list", { name: "Transcript" }).parentElement!.parentElement!;
+    const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
+    const leave = () => act(() => useShellStore.getState().setMainSurface({ kind: "home" }));
+    const back = () => act(() => showAgentSession(key()));
+    const say = (text: string) =>
+      act(() =>
+        agent.update("sess_1", {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text },
+        }),
+      );
+
+    function scrollTo(top: number) {
+      scroller().scrollTop = top;
+      fireEvent.scroll(scroller());
+    }
+
+    it("keeps the unsent prompt, cursor and scroll position when the page is left", async () => {
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      await user.type(composer, "half a message");
+      field().setSelectionRange(2, 6);
+      say("Something long.");
+      scrollTo(300);
+      leave();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      back();
+      expect(field()).toHaveValue("half a message");
+      expect([field().selectionStart, field().selectionEnd]).toEqual([2, 6]);
+      await waitFor(() => expect(field()).toHaveFocus());
+      expect(scroller().scrollTop).toBe(300);
+      expect(jump()).toBeNull();
+    });
+
+    it("keeps following new output when it was at the bottom", async () => {
+      const user = userEvent.setup();
+      await startFromDialog(user);
+      say("One.");
+      scrollTo(800);
+      leave();
+      say(" Two.");
+      back();
+      expect(scroller().scrollTop).toBe(1000);
+      expect(jump()).toBeNull();
+    });
+
+    it("shows Jump to latest only for output that came meanwhile", async () => {
+      const user = userEvent.setup();
+      await startFromDialog(user);
+      say("One.");
+      scrollTo(300);
+      leave();
+      back();
+      expect(jump()).toBeNull();
+      leave();
+      say(" Two.");
+      back();
+      expect(scroller().scrollTop).toBe(300);
+      expect(jump()).toBeInTheDocument();
+    });
+
+    /** Makes the session's next prompt wait until the returned function refuses it. */
+    function holdRefusal(): () => void {
+      let refuse: () => void = () => {};
+      vi.spyOn(agentSessionOf(key())!, "prompt").mockReturnValue(
+        new Promise((_resolve, reject) => {
+          refuse = () => reject(new Error("no"));
+        }),
+      );
+      return () => refuse();
+    }
+
+    it("forgets the prompt at sign-out", async () => {
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      const old = key();
+      const refuse = holdRefusal();
+      await user.type(composer, "secret{Enter}");
+      await user.type(composer, "draft");
+      expect(useSessionPageStore.getState().pages[old]?.text).toBe("draft");
+      await act(() => stopAllAgentSessions());
+      await act(async () => refuse());
+      expect(useSessionPageStore.getState().pages).toEqual({});
+    });
+
+    it("puts a refused prompt in front of what was typed since", async () => {
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      const refuse = holdRefusal();
+      await user.type(composer, "First{Enter}");
+      await user.type(composer, "next");
+      await act(async () => refuse());
+      await waitFor(() => expect(composer).toHaveValue("First\n\nnext"));
+    });
+
+    it("forgets the prompt of a closed session", async () => {
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      const old = key();
+      await user.type(composer, "draft");
+      await act(() => stopAgentSession(old));
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(useSessionPageStore.getState().pages).toEqual({});
+    });
+
+    it("focuses the prompt field, not the request, when switching to a waiting session", async () => {
+      holdPrompt({ id: -1 });
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      await user.type(composer, "Run the tests{Enter}");
+      await screen.findByRole("button", { name: "Cancel turn" });
+      leave();
+      act(() =>
+        agent.ask(9, "session/request_permission", {
+          sessionId: "sess_1",
+          toolCall: { toolCallId: "c2", title: "Run npm test", kind: "execute" },
+          options: [{ optionId: "allow", name: "Allow once", kind: "allow_once" }],
+        }),
+      );
+      back();
+      expect(screen.getByRole("group", { name: /wants to/u })).toBeInTheDocument();
+      expect(field()).toHaveFocus();
+      await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+      expect(field()).toHaveFocus();
+    });
+
+    it("still replaces the text with a filled prompt", async () => {
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      await user.type(composer, "draft");
+      act(() => useRunningAgentSessionsStore.setState({ fillComposer: { [key()]: "filled" } }));
+      expect(composer).toHaveValue("filled");
     });
   });
 

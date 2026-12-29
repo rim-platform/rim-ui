@@ -9,7 +9,11 @@ import {
   type ConfirmationRequest,
 } from "../../../agent/state/confirmationModalStore";
 import { useAgentApprovalWarningStore } from "../../../agents/state/useAgentApprovalWarningStore";
+import { useAgentProgramsStore } from "../../../agents/state/useAgentProgramsStore";
 import { useAgentRecordStore } from "../../../agents/state/useAgentRecordStore";
+import { useAgentSessionsMenuStore } from "../../../agents/state/useAgentSessionsMenuStore";
+import { currentSwitchTarget, goToSwitchTarget } from "../../../agents/runtime/sessionSwitch";
+import { useNotificationsPanelStore } from "../../../notifications/state/useNotificationsPanelStore";
 import {
   useAgentsSettingsRequestStore,
   type AgentsSettingsRequest,
@@ -49,6 +53,7 @@ import {
   CONNECT_AGENT,
   NEW_CLOUD_TASK,
   OPEN_AGENT_SESSIONS,
+  OPEN_AGENT_SESSIONS_MENU,
   REFUSE_AGENT_PAIRING,
   REFUSE_AGENT_REQUEST,
   SEND_CONVERSATION_TO_CLOUD,
@@ -58,6 +63,7 @@ import {
   RENAME_AGENT_SESSION,
   STOP_AGENT_SESSION,
   STOP_TEAM,
+  TOGGLE_AGENT_SESSION,
   WRAP_UP_PROJECT,
 } from "./agentCommandIds";
 import { useConversationActionConfirmStore } from "../../../conversations/state/useConversationActionConfirmStore";
@@ -129,6 +135,23 @@ async function confirmStopTeam(project: Project, teamId: string): Promise<void> 
     confirmLabel: "Stop team",
   });
   if (confirmed) await stopTeam(project.id, teamId);
+}
+
+/**
+ * Opens the start dialog; on a project's page it opens for that project, with its program and
+ * folder.
+ */
+function showStartDialog(): void {
+  const project = openProject();
+  if (project) {
+    useStartAgentSessionStore.getState().showFor({
+      projectId: project.id,
+      profileId: project.local.profileId,
+      folder: project.local.folder,
+    });
+  } else {
+    useStartAgentSessionStore.getState().show();
+  }
 }
 
 /** Whether this app can start agents; when it can't, says so. */
@@ -350,6 +373,18 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "See the agent sessions running on this computer and the recent ones",
   ),
   localCommand(
+    TOGGLE_AGENT_SESSION,
+    "Agents",
+    "Switch between chat and agent session",
+    "Go to the last agent session, or back to where you were",
+  ),
+  localCommand(
+    OPEN_AGENT_SESSIONS_MENU,
+    "Agents",
+    "Open the agent sessions menu",
+    "List your agent sessions under the top bar",
+  ),
+  localCommand(
     START_AGENT_SESSION,
     "Agents",
     "Start agent session…",
@@ -484,23 +519,26 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
     if (!canStartAgents()) return;
     useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
   },
-  // On a project's page the dialog opens for that project, with its program and folder.
+  [TOGGLE_AGENT_SESSION]: () => {
+    if (!canStartAgents()) return;
+    const target = currentSwitchTarget();
+    if (target.kind === "start") showStartDialog();
+    else goToSwitchTarget(target);
+  },
+  // Without the top bar's button, in zen mode or with no agent program, the list page opens.
+  [OPEN_AGENT_SESSIONS_MENU]: () => {
+    if (!canStartAgents()) return;
+    const shell = useShellStore.getState();
+    if (shell.zenMode || useAgentProgramsStore.getState().profiles.length === 0) {
+      shell.setMainSurface({ kind: "agent-sessions" });
+      return;
+    }
+    useNotificationsPanelStore.getState().setOpen(false);
+    useAgentSessionsMenuStore.getState().toggle();
+  },
   [START_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;
-    const surface = useShellStore.getState().mainSurface;
-    const project =
-      surface.kind === "project"
-        ? useProjectsStore.getState().projects.find((item) => item.id === surface.id)
-        : undefined;
-    if (project) {
-      useStartAgentSessionStore.getState().showFor({
-        projectId: project.id,
-        profileId: project.local.profileId,
-        folder: project.local.folder,
-      });
-    } else {
-      useStartAgentSessionStore.getState().show();
-    }
+    showStartDialog();
   },
   // Asks first while a turn is running, as the session's own Stop button does.
   [STOP_AGENT_SESSION]: () => {

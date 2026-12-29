@@ -2,8 +2,8 @@ import { useMemo } from "react";
 
 import { agentAvailable } from "../../../agent/agentAvailability";
 import type { AgentSessionStatus } from "../../acp/agentSession";
+import { listedSessionKeys } from "../../runtime/listedSessions";
 import {
-  isLiveStatus,
   shownTitle,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
@@ -45,12 +45,14 @@ export interface AgentSessionRows {
  * activity first in each; none off the desktop app.
  *
  * @param options.limit - The most rows.
+ * @param options.allRunning - Lists every running session, then recent ones until there are
+ *   `limit` rows in all.
  * @param options.projectId - When given, only the sessions of that project.
  */
 export function useAgentSessionRows(
-  options: { limit?: number; projectId?: string } = {},
+  options: { limit?: number; projectId?: string; allRunning?: boolean } = {},
 ): AgentSessionRows {
-  const { limit = AGENT_SESSION_ROWS, projectId } = options;
+  const { limit = AGENT_SESSION_ROWS, projectId, allRunning = false } = options;
   const sessions = useRunningAgentSessionsStore((s) => s.sessions);
   const unseen = useRunningAgentSessionsStore((s) => s.unseen);
   const projectIds = useRunningAgentSessionsStore((s) => s.projectIds);
@@ -69,14 +71,12 @@ export function useAgentSessionRows(
     const inProject = (key: string): boolean =>
       projectId === undefined ||
       (projectIds[key] ?? recent.find((item) => item.key === key)?.projectId ?? null) === projectId;
-    const order = new Map(recent.map((entry, index) => [entry.key, index]));
-    const running = Object.keys(sessions)
-      .filter((key) => {
-        const status = statuses[key];
-        return status !== undefined && isLiveStatus(status) && inProject(key);
-      })
-      .sort((a, b) => (order.get(a) ?? -1) - (order.get(b) ?? -1));
-    const runningKeys = new Set(running);
+    const listed = listedSessionKeys(
+      Object.keys(sessions).filter(inProject),
+      (key) => statuses[key],
+      recent,
+    );
+    const { running } = listed;
     const rows: AgentSessionRow[] = running.map((key) => {
       const entry = recent.find((item) => item.key === key);
       return {
@@ -90,8 +90,9 @@ export function useAgentSessionRows(
         leadOf: entry?.team?.role === "lead" ? entry.team.teamId : null,
       };
     });
+    const recentKeys = new Set(listed.recent);
     for (const entry of recent) {
-      if (runningKeys.has(entry.key) || !inProject(entry.key)) continue;
+      if (!recentKeys.has(entry.key) || !inProject(entry.key)) continue;
       rows.push({
         key: entry.key,
         agentName: entry.agentName,
@@ -105,7 +106,8 @@ export function useAgentSessionRows(
     }
     const waiting = running.filter((key) => statuses[key] === "waiting").length;
     const working = running.filter((key) => statuses[key] === "working").length;
-    return { rows: rows.slice(0, limit), waiting, working };
+    const shown = allRunning ? Math.max(limit, running.length) : limit;
+    return { rows: rows.slice(0, shown), waiting, working };
   }, [
     available,
     sessions,
@@ -117,5 +119,6 @@ export function useAgentSessionRows(
     projectIds,
     limit,
     projectId,
+    allRunning,
   ]);
 }

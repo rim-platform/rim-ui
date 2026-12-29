@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -122,6 +122,20 @@ describe("Agent sessions box", () => {
     expect(within(list).getByText("Needs you")).toBeInTheDocument();
     expect(within(list).getByText("Ready")).toBeInTheDocument();
     expect(screen.getByTestId("count")).toHaveTextContent("1");
+  });
+
+  it("stays at six rows with eight running, on Home and on a project's page", () => {
+    const keys = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    useAgentSessionsStore.setState({
+      recent: keys.map((key, index) => recent(key, index, { projectId: "p" })),
+    });
+    useRunningAgentSessionsStore.setState({
+      sessions: Object.fromEntries(keys.map((key) => [key, running("Claude", "ready")])),
+    });
+    render(<Box />);
+    expect(rowNames()).toHaveLength(6);
+    const project = renderHook(() => useAgentSessionRows({ projectId: "p" }));
+    expect(project.result.current.rows).toHaveLength(6);
   });
 
   it("shows a running session's context use after its status, unless the setting is off", () => {

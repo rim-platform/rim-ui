@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { useAgentSessionsMenuStore } from "../../features/agents/state/useAgentSessionsMenuStore";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
@@ -19,6 +20,14 @@ describe("closeTopPanel", () => {
     useNotificationsPanelStore.getState().setOpen(false);
     useMembersPanelStore.getState().setOpen(false);
     useMemberDirectoryStore.getState().setOpen(false);
+  });
+
+  it("closes the menu of agent sessions and keeps the session page", () => {
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+    useAgentSessionsMenuStore.getState().setOpen(true);
+    expect(closeTopPanel()).toBe(true);
+    expect(useAgentSessionsMenuStore.getState().open).toBe(false);
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "s1" });
   });
 
   it("closes one panel per call, the one in front first, and reports when none is left", () => {

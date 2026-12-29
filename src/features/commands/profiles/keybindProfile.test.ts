@@ -47,6 +47,14 @@ describe("built-in profiles", () => {
     expect(BUILT_IN_PROFILES["mouse-friendly"].vimMode).toBe(false);
   });
 
+  it("all bind the switch to an agent session and the sessions menu", () => {
+    for (const id of BUILT_IN_PROFILE_IDS) {
+      const bound = BUILT_IN_PROFILES[id].bindings.map((b) => `${b.keystroke} ${b.commandId}`);
+      expect(bound, id).toContain("Ctrl+J workspace.toggle_agent_session");
+      expect(bound, id).toContain("Ctrl+Shift+J workspace.open_agent_sessions_menu");
+    }
+  });
+
   it("minimal binds the plain default set, every key once", () => {
     expect(BUILT_IN_PROFILES.minimal.bindings).toEqual(DEFAULT_BINDINGS);
     const slots = DEFAULT_BINDINGS.map((b) => `${b.context} ${b.keystroke}`);

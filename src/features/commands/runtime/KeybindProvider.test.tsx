@@ -7,12 +7,16 @@ vi.mock("../../../core/runtime/RuntimeProvider", () => ({
   useRuntime: () => ({ capabilities: { deviceLocalKeybinds: true } }),
 }));
 
-// The agent's commands are offered as in the desktop app.
-vi.mock("../../agent/agentAvailability", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../agent/agentAvailability")>()),
-  agentAvailable: () => true,
-  commandOfferedHere: () => true,
-}));
+// The agent's commands are offered as in the desktop app, or as on the web when a test says so.
+const app = vi.hoisted(() => ({ web: false }));
+vi.mock("../../agent/agentAvailability", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../agent/agentAvailability")>();
+  return {
+    ...actual,
+    agentAvailable: () => !app.web,
+    commandOfferedHere: (id: string) => !app.web || actual.commandOfferedHere(id),
+  };
+});
 
 vi.mock("../api/useKeybinds", () => ({
   useResolvedKeybinds: vi.fn(() => ({ data: [] })),
@@ -26,7 +30,12 @@ vi.mock("../api/useCommands", () => ({
 
 vi.mock("./commandDispatcher", () => ({
   dispatchCommand: vi.fn(),
-  hasLocalHandler: (id: string) => id === "chat.mark_all_as_read",
+  hasLocalHandler: (id: string) =>
+    [
+      "chat.mark_all_as_read",
+      "workspace.toggle_agent_session",
+      "workspace.open_agent_sessions_menu",
+    ].includes(id),
   isLocalActionResult: (result: { payload: unknown } | null) =>
     (result?.payload as { local?: boolean } | null)?.local === true,
 }));
@@ -237,6 +246,67 @@ describe("KeybindProvider with a plugin panel bound on this device", () => {
     await vi.waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("The plugin with this panel is not running"),
     );
+  });
+});
+
+describe("KeybindProvider and the agent session keys", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    app.web = false;
+    useDeviceKeybindStore.setState({ keybinds: [] });
+    vi.mocked(dispatchCommand).mockResolvedValue(null);
+  });
+
+  function press(shift: boolean, repeat = false): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", {
+      key: shift ? "J" : "j",
+      ctrlKey: true,
+      shiftKey: shift,
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    });
+    const field = document.querySelector("textarea")!;
+    field.dispatchEvent(event);
+    return event;
+  }
+
+  function renderField() {
+    render(
+      <KeybindProvider>
+        <textarea />
+      </KeybindProvider>,
+    );
+  }
+
+  it("runs the switch from inside a text field", () => {
+    renderField();
+    expect(press(false).defaultPrevented).toBe(true);
+    expect(vi.mocked(dispatchCommand).mock.calls.map(([command]) => command.id)).toEqual([
+      "workspace.toggle_agent_session",
+    ]);
+  });
+
+  it("runs once while the key is held", () => {
+    renderField();
+    for (const shift of [false, true]) {
+      press(shift);
+      expect(press(shift, true).defaultPrevented).toBe(true);
+      press(shift, true);
+    }
+    expect(vi.mocked(dispatchCommand).mock.calls.map(([command]) => command.id)).toEqual([
+      "workspace.toggle_agent_session",
+      "workspace.open_agent_sessions_menu",
+    ]);
+  });
+
+  it("takes neither key on the web", () => {
+    app.web = true;
+    renderField();
+    expect(press(false).defaultPrevented).toBe(false);
+    expect(press(true).defaultPrevented).toBe(false);
+    expect(dispatchCommand).not.toHaveBeenCalled();
+    app.web = false;
   });
 });
 

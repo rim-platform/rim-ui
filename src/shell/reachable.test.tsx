@@ -81,6 +81,7 @@ const ENTRY_COMMANDS: Record<string, string> = {
   "conversation members": "workspace.toggle_conversation_members",
   "workspace members": "workspace.toggle_member_directory",
   agents: "workspace.open_agents",
+  "agent sessions menu": "workspace.open_agent_sessions_menu",
   bots: "workspace.open_bots",
   webhooks: "workspace.open_bots",
   "sidebar and drawer": "workspace.toggle_sidebar",

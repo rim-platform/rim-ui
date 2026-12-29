@@ -1,13 +1,19 @@
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent, type RefObject } from "react";
 import { SquareTerminal } from "lucide-react";
 
 import { cn } from "../../../../shared/ui/cn";
 import { HoverTooltip } from "../../../../shared/ui/HoverTooltip";
 import { closeOnEscape } from "../../../../shell/hooks/overlayEscape";
 import { useOverlayFocus } from "../../../../shell/hooks/useOverlayFocus";
+import { useShellStore } from "../../../../shell/state/useShellStore";
 import { agentAvailable } from "../../../agent/agentAvailability";
+import { useBoundKeystroke } from "../../../commands/hooks/useBoundKeystroke";
+import { TOGGLE_AGENT_SESSION } from "../../../commands/runtime/appCommands/agentCommandIds";
+import { useSwitchTarget } from "../../runtime/sessionSwitch";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
+import { useAgentSessionsMenuStore } from "../../state/useAgentSessionsMenuStore";
 import { AgentSessionList } from "./AgentSessionList";
+import { AgentSessionsTooltip } from "./AgentSessionsTooltip";
 import { useAgentSessionRows, type AgentSessionRows } from "./useAgentSessionRows";
 
 /**
@@ -27,7 +33,8 @@ function agentSessionsButtonLabel({
 /**
  * The top bar's Agent sessions button, in the desktop app once an agent program is added: the
  * number of sessions waiting for the person, or a dot while one works, and a menu of the
- * sessions under the bar. The bar must be positioned.
+ * sessions under the bar. It is highlighted while the menu is open and on a session's page. The
+ * bar must be positioned.
  */
 export function AgentSessionsButton() {
   const hasPrograms = useAgentProgramsStore((s) => s.profiles.length > 0);
@@ -36,27 +43,42 @@ export function AgentSessionsButton() {
 }
 
 function SessionsButton() {
-  const sessions = useAgentSessionRows();
-  const [open, setOpen] = useState(false);
+  const sessions = useAgentSessionRows({ allRunning: true });
+  const open = useAgentSessionsMenuStore((s) => s.open);
+  const setOpen = useAgentSessionsMenuStore((s) => s.setOpen);
+  const onSessionPage = useShellStore((s) => s.mainSurface.kind === "agent-session");
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const { waiting, working } = sessions;
 
+  // The menu closes when the page changes, when zen mode hides the bar, and with the button.
+  useEffect(() => {
+    const close = () => useAgentSessionsMenuStore.getState().setOpen(false);
+    const stop = useShellStore.subscribe((state, previous) => {
+      if (state.mainSurface !== previous.mainSurface || (state.zenMode && !previous.zenMode)) {
+        close();
+      }
+    });
+    return () => {
+      stop();
+      close();
+    };
+  }, []);
+
   return (
     <>
-      <HoverTooltip
-        content={<span className="text-xs text-rim-text whitespace-nowrap">Agent sessions</span>}
-      >
+      <HoverTooltip content={<AgentSessionsTooltip />} disabled={open}>
         <button
           ref={buttonRef}
           type="button"
-          onClick={() => setOpen((shown) => !shown)}
+          onClick={() => useAgentSessionsMenuStore.getState().toggle()}
           aria-label={agentSessionsButtonLabel(sessions)}
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
+          aria-current={onSessionPage ? "page" : undefined}
           className={cn(
             "relative flex h-8 w-8 items-center justify-center rounded-lg transition",
-            open
+            open || onSessionPage
               ? "bg-rim-accent/15 text-rim-accent"
               : "text-rim-text-muted hover:bg-white/5 hover:text-rim-text",
           )}
@@ -93,9 +115,32 @@ function SessionsButton() {
   );
 }
 
+/** The session rows inside `root`, in order. */
+function sessionRows(root: HTMLElement | null): HTMLElement[] {
+  return Array.from(root?.querySelectorAll<HTMLElement>("[data-session-row]") ?? []);
+}
+
+/**
+ * Moves focus to the next or previous session on Down or Up, wrapping around; from anything else
+ * in the menu Down goes to the first and Up to the last.
+ */
+function moveAmongRows(event: KeyboardEvent<HTMLElement>): void {
+  const { key } = event;
+  if (key !== "ArrowDown" && key !== "ArrowUp") return;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const rows = sessionRows(event.currentTarget);
+  if (rows.length === 0) return;
+  const at = rows.findIndex((row) => row === document.activeElement);
+  const down = key === "ArrowDown";
+  const next = at === -1 ? (down ? 0 : rows.length - 1) : at + (down ? 1 : -1);
+  event.preventDefault();
+  rows[(next + rows.length) % rows.length].focus();
+}
+
 /**
  * The sessions under the top bar's right edge. Focus moves in when it opens and back when it
- * closes; Escape, a press outside it and any of its buttons close it.
+ * closes; Escape, a press outside it and any of its buttons close it. It opens on the session
+ * visited last, or on a session's page the one before; Up and Down move among the sessions.
  */
 function SessionsPopover({
   id,
@@ -109,6 +154,21 @@ function SessionsPopover({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const currentKey = useShellStore((s) =>
+    s.mainSurface.kind === "agent-session" ? s.mainSurface.key : null,
+  );
+  const target = useSwitchTarget();
+  const keystroke = useBoundKeystroke(TOGGLE_AGENT_SESSION);
+
+  // Declared before the overlay's own focus, which then finds focus inside already.
+  useEffect(() => {
+    const shell = useShellStore.getState();
+    const wanted =
+      shell.mainSurface.kind === "agent-session" ? shell.previousSessionKey : shell.lastSessionKey;
+    const rows = sessionRows(ref.current);
+    const row = rows.find((item) => item.dataset.sessionRow === wanted) ?? rows[0];
+    row?.focus();
+  }, []);
   useOverlayFocus(ref);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -133,11 +193,22 @@ function SessionsPopover({
       role="region"
       aria-label="Agent sessions"
       tabIndex={-1}
-      onKeyDown={(event) => closeOnEscape(event, onClose)}
+      onKeyDown={(event) => {
+        moveAmongRows(event);
+        closeOnEscape(event, onClose);
+      }}
       className="absolute right-2 top-full z-40 mt-1 max-h-[min(70vh,560px)] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-rim-line bg-rim-panel p-3 shadow-xl outline-none"
     >
       <p className="mb-2 text-[11px] font-medium text-rim-text-faint">Agent sessions</p>
-      <AgentSessionList rows={sessions.rows} onDone={onClose} />
+      <AgentSessionList
+        rows={sessions.rows}
+        onDone={onClose}
+        menu={{
+          switchKey: target.kind === "session" ? target.key : null,
+          keystroke,
+          currentKey,
+        }}
+      />
     </div>
   );
 }
