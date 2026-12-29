@@ -130,6 +130,12 @@ export const SETTINGS_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ["colleagues"],
   },
   {
+    id: "direct-messages.read",
+    label: "Read messages",
+    tab: "direct-messages",
+    keywords: ["read receipts", "ticks", "seen", "blue ticks"],
+  },
+  {
     id: "direct-messages.blocked-people",
     label: "Blocked people",
     tab: "direct-messages",
