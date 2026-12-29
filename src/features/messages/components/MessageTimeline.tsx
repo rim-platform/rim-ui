@@ -14,6 +14,7 @@ import { useLensStore } from "../../lenses/state/useLensStore";
 import { LensBanner } from "../../lenses/components/LensBanner";
 import { cn } from "../../../shared/ui/cn";
 import { useOwnWindow } from "../../../shared/ui/ownWindow";
+import { isUncovered } from "../../../shared/utils/onScreen";
 import { MessageItem } from "./MessageItem";
 import { useMessageContextMenu } from "../hooks/useMessageContextMenu";
 import { AttachmentDeleteDialog } from "./AttachmentDeleteDialog";
@@ -26,7 +27,7 @@ import { LockMark } from "../../e2ee/components/LockMark";
 import { ConversationContinuity } from "../../relay/components/ConversationContinuity";
 import { DmRequestBar } from "../../relay/components/DmRequestBar";
 import { incomingRequestOf } from "../../relay/components/useDmRequestActions";
-import { useIsDirectSpace } from "../../relay/state/useRelayStore";
+import { useIsDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { usePendingDmRequests } from "../../relay/api/useDmRequests";
 import {
   useDeviceNames,
@@ -39,6 +40,9 @@ import {
   type EncryptionContext,
   type TimelineMessage,
 } from "../../e2ee/utils/timeline";
+import { useDirectReadReceipt } from "../../read-receipts/api/readReceipts";
+import { ReadReceiptsNotice } from "../../read-receipts/components/ReadReceiptsNotice";
+import { useSendReadReceipt } from "../../read-receipts/hooks/useSendReadReceipt";
 import { useConversation } from "../../conversations/api/useConversation";
 import { useDmRequestPending } from "../../conversations/api/useDmRequestPending";
 import { directPeerId } from "../../conversations/utils";
@@ -52,7 +56,7 @@ import { useMarkSeen } from "./timeline/useMarkSeen";
 import { useTimelineHandlers, type TimelineMenuTarget } from "./timeline/useTimelineHandlers";
 import { useTimelineItems } from "./timeline/useTimelineItems";
 import { useHighlightedMessage } from "./timeline/useHighlightedMessage";
-import { useTimelineScroll } from "./timeline/useTimelineScroll";
+import { isScrolledToBottom, useTimelineScroll } from "./timeline/useTimelineScroll";
 import { replyQuoteFor } from "./message-item/replyQuoteView";
 import { useReplyTargetStore } from "../state/useReplyTargetStore";
 import { useMessageFoldStore } from "../state/useMessageFoldStore";
@@ -163,7 +167,24 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
     [members.displayMap],
   );
 
+  // Read receipts: this direct conversation's, when its host has them and the viewer has not left
+  // it as a request. Whether one waits is not known for another server's until the requests load.
+  const isDirect = conversation?.conversationType === ConversationTypeEnum.DIRECT;
+  const onAnotherServer = useRelayStore((s) =>
+    Boolean(workspaceId && s.spaces[workspaceId]?.hostServerId),
+  );
+  const { data: receipt } = useDirectReadReceipt(workspaceId, conversationId, isDirect);
+  const hasReceipts = isDirect && Boolean(receipt) && !incomingRequest;
+
   const isAtBottomRef = useRef(true);
+  // The hooks below come before the ones that own what these read.
+  const sendReceiptNowRef = useRef<() => void>(() => {});
+  const onMarkedByHand = useCallback(() => sendReceiptNowRef.current(), []);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const isEndOnScreen = useCallback(() => {
+    const list = listRef.current;
+    return list !== null && isUncovered(list) && isScrolledToBottom(list);
+  }, []);
   const {
     firstNewIndex,
     firstNewKnown,
@@ -183,6 +204,7 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
     hasNextPage: timeline.hasNextPage,
     isFetchingNextPage: timeline.isFetchingNextPage,
     fetchNextPage: timeline.fetchNextPage,
+    onMarkedByHand,
   });
   // What the viewer can be said to have in front of them: nothing until the list opens.
   const shownItems = awaitingFirstNew ? NO_ITEMS : items;
@@ -194,12 +216,28 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
     currentUserId,
     isAtBottomRef,
   });
+  const { onScrollPosition: onReceiptScrollPosition, sendNow: sendReceiptNow } = useSendReadReceipt(
+    {
+      workspaceId,
+      conversationId,
+      items: shownItems,
+      isLensActive,
+      currentUserId,
+      peerUserId: isDirect && conversation ? directPeerId(conversation, currentUserId) : undefined,
+      isOnScreen: isEndOnScreen,
+      enabled: hasReceipts && (!onAnotherServer || pendingRequests !== undefined),
+    },
+  );
+  useLayoutEffect(() => {
+    sendReceiptNowRef.current = sendReceiptNow;
+  }, [sendReceiptNow]);
   const onScrollPosition = useCallback(
     (atBottom: boolean) => {
       onDividerScrollPosition(atBottom);
       onSeenScrollPosition(atBottom);
+      onReceiptScrollPosition(atBottom);
     },
-    [onDividerScrollPosition, onSeenScrollPosition],
+    [onDividerScrollPosition, onSeenScrollPosition, onReceiptScrollPosition],
   );
 
   const editingIndex = useMemo(
@@ -238,6 +276,9 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
     pinnedIndex: editingIndex,
     hintBarShown: navigationMode,
     pointerPressRef: pointerEntryRef,
+  });
+  useLayoutEffect(() => {
+    listRef.current = scrollContainerRef.current;
   });
   const highlightedMessageId = useHighlightedMessage({
     items: shownItems,
@@ -645,11 +686,14 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
         <DmRequestBar request={incomingRequest} />
       ) : (
         workspaceId && (
-          <Composer
-            workspaceId={workspaceId}
-            conversationId={conversationId}
-            encryption={e2ee.encrypted ? e2ee : undefined}
-          />
+          <>
+            {hasReceipts && <ReadReceiptsNotice />}
+            <Composer
+              workspaceId={workspaceId}
+              conversationId={conversationId}
+              encryption={e2ee.encrypted ? e2ee : undefined}
+            />
+          </>
         )
       )}
       {contextMenu}

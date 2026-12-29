@@ -72,9 +72,16 @@ vi.mock("../../conversations/api/useMarkAsRead", () => ({
   useMarkAsRead: () => markAsRead,
 }));
 
-// Every other request the real composer makes stays pending.
+// Requests stay pending unless a test routes them.
+const requestMock = vi.hoisted(() => vi.fn((..._args: unknown[]) => new Promise(() => {})));
 vi.mock("../../../core/graphql/client", () => ({
-  graphqlClient: { request: () => new Promise(() => {}) },
+  graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
+}));
+
+// jsdom lays nothing out: whether something covers the list is set here.
+const cover = vi.hoisted(() => ({ on: false }));
+vi.mock("../../../shared/utils/onScreen", () => ({
+  isUncovered: (element: HTMLElement | null) => element !== null && !cover.on,
 }));
 
 // A placeholder composer, or the real one when `real` is set.
@@ -87,7 +94,9 @@ vi.mock("./Composer", async (importOriginal) => {
       composer.real ? <actual.Composer {...props} /> : <div data-testid="composer" />,
   };
 });
-const incoming = vi.hoisted(() => ({ requests: [] as { id: string; conversationId: string }[] }));
+const incoming = vi.hoisted(() => ({
+  requests: [] as { id: string; conversationId: string }[] | undefined,
+}));
 vi.mock("../../relay/api/useDmRequests", () => ({
   usePendingDmRequests: () => ({ data: incoming.requests }),
 }));
@@ -189,7 +198,16 @@ vi.mock("./MessageItem", async (importOriginal) => {
 });
 
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
-import { makeConversation } from "../../conversations/__fixtures__/conversations";
+import { queryKeys } from "../../../core/query/keys";
+import { queryClient } from "../../../core/query/queryClient";
+import { fakeServerInfo } from "../../../test/serverInfo";
+import {
+  callsTo,
+  makeConversation,
+  routeRequests,
+} from "../../conversations/__fixtures__/conversations";
+import { READ_RECEIPTS } from "../../updater/api/serverCapabilities";
+import { RECEIPT_DELAY_MS } from "../../read-receipts/hooks/useSendReadReceipt";
 import { MessageTimeline } from "./MessageTimeline";
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import { useReplyTargetStore } from "../state/useReplyTargetStore";
@@ -1601,5 +1619,211 @@ describe("MessageTimeline — removal lines", () => {
       readAt: short[2].sentAt,
     });
     useUnreadStore.setState({ counts: {}, spaceOf: {} });
+  });
+});
+
+describe("MessageTimeline — read receipts", () => {
+  /** The person's saved choice; null until they answer the notice. */
+  let choice: boolean | null;
+  const NOTICE = /two blue ticks mean a message was read/;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    choice = true;
+    cover.on = false;
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    queryClient.setQueryData(
+      queryKeys.serverInfo,
+      fakeServerInfo({}, { capabilities: [READ_RECEIPTS] }),
+    );
+    routeRequests(requestMock, {
+      "query MyReadReceipts": () => ({ myDmSettings: { readReceipts: choice } }),
+      "mutation SetMyReadReceipts": (vars) => ({ setMyReadReceipts: { readReceipts: vars.on } }),
+      "query DirectReadReceipt": () => ({
+        directReadReceipt: { peerReadUpTo: null, myReadUpTo: null },
+      }),
+      "mutation SendReadReceipt": () => ({ sendReadReceipt: true }),
+    });
+    dmRequest.conversation = makeConversation({
+      id: "conv-1",
+      title: null,
+      conversationType: ConversationTypeEnum.DIRECT,
+      memberIds: ["me", "bob"],
+      memberCount: 2,
+    });
+  });
+
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    requestMock.mockImplementation(() => new Promise(() => {}));
+    queryClient.clear();
+    incoming.requests = [];
+    useRelayStore.getState().reset();
+    useMessageFoldStore.setState({ foldable: new Set(), expanded: new Set() });
+    useMessageDisplaySettingsStore.setState({ markReadByHand: false });
+    useUnreadStore.setState({ counts: {}, spaceOf: {}, watermarks: {} });
+  });
+
+  /** Messages of the other person only. */
+  function fromBob(from: number, to: number) {
+    return range(from, to).map((m) => ({ ...m, authorId: "bob" }));
+  }
+
+  /** How far each receipt sent reads. */
+  function sentUpTo(): string[] {
+    return callsTo(requestMock, "mutation SendReadReceipt").map(
+      ({ input }) => (input as { readUpTo: string }).readUpTo,
+    );
+  }
+
+  async function wait(ms: number) {
+    await act(() => vi.advanceTimersByTimeAsync(ms));
+  }
+
+  /** Renders the timeline again with the mocked data as it is now, keeping the query client. */
+  function refresh() {
+    act(() => useShellStore.setState({ displayDensity: "compact" }));
+  }
+
+  it("sends once the person stayed at the end, not while something covers the list", async () => {
+    cover.on = true;
+    const items = fromBob(0, 20);
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 2.5);
+    expect(sentUpTo()).toEqual([]);
+
+    cover.on = false;
+    await wait(RECEIPT_DELAY_MS * 2.1);
+    expect(sentUpTo()).toEqual([items[19].sentAt]);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("sends nothing scrolled up, and sends back at the end", async () => {
+    const items = fromBob(0, 20);
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(100);
+    act(() => messageList().scrollTo({ top: 0 }));
+    await wait(RECEIPT_DELAY_MS * 2.5);
+    expect(sentUpTo()).toEqual([]);
+
+    act(() => messageList().scrollTo({ top: maxScrollTop() }));
+    await wait(RECEIPT_DELAY_MS * 1.2);
+    expect(sentUpTo()).toEqual([items[19].sentAt]);
+  });
+
+  it("sends nothing for a message below an unfolded one, until folding shows it", async () => {
+    messageItem.real = true;
+    textHeights.set("m-019", 400);
+    const items = fromBob(0, 20);
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(100);
+    await wait(RECEIPT_DELAY_MS * 1.2);
+    expect(sentUpTo()).toEqual([items[19].sentAt]);
+
+    const scrolled = vi.fn();
+    messageList().addEventListener("scroll", scrolled);
+    const row = document.querySelector<HTMLElement>('[data-message-id="m-019"]')!;
+    fireEvent.click(within(row).getByRole("button", { name: "Show more" }));
+    growRow("m-019", ROW + 200);
+    // Short enough to be in view, below the folded row, without a scroll.
+    rowHeights.set("m-020", 30);
+    const more = fromBob(0, 21);
+    setMessages(more);
+    refresh();
+    await wait(RECEIPT_DELAY_MS * 2.5);
+    expect(sentUpTo()).toEqual([items[19].sentAt]);
+    expect(scrolled).not.toHaveBeenCalled();
+
+    growRow("m-019", ROW);
+    await wait(RECEIPT_DELAY_MS * 2.1);
+    expect(sentUpTo()).toEqual([items[19].sentAt, more[20].sentAt]);
+  });
+
+  it("sends nothing before the notice is answered, and a second after Got it", async () => {
+    choice = null;
+    const items = fromBob(0, 3);
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 2);
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(sentUpTo()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    await wait(RECEIPT_DELAY_MS * 0.8);
+    expect(sentUpTo()).toEqual([]);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    await wait(RECEIPT_DELAY_MS * 0.5);
+    expect(sentUpTo()).toEqual([items[2].sentAt]);
+  });
+
+  it("sends at once from the line's own Mark as read, away from the end", async () => {
+    useMessageDisplaySettingsStore.setState({ markReadByHand: true });
+    const items = fromBob(0, 60);
+    useUnreadStore.getState().setCounts("ws-1", { "conv-1": 20 }, { "conv-1": items[39].sentAt });
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 2);
+    expect(sentUpTo()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    await wait(20);
+    expect(sentUpTo()).toEqual([items[59].sentAt]);
+  });
+
+  it("asks and offers nothing in a group or a channel", async () => {
+    choice = null;
+    dmRequest.conversation = makeConversation({
+      id: "conv-1",
+      conversationType: ConversationTypeEnum.GROUP,
+    });
+    setMessages(fromBob(0, 3));
+    render(<MessageTimeline />);
+    await wait(50);
+    expect(callsTo(requestMock, "query DirectReadReceipt")).toEqual([]);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("offers no notice while the conversation waits as a request, and sends nothing", async () => {
+    choice = null;
+    incoming.requests = [{ id: "req-1", conversationId: "conv-1" }];
+    setMessages(fromBob(0, 3));
+    const { unmount } = render(<MessageTimeline />);
+    await wait(50);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    unmount();
+
+    choice = true;
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 2);
+    expect(sentUpTo()).toEqual([]);
+  });
+
+  it("waits for the requests to load in a conversation on another server", async () => {
+    incoming.requests = undefined;
+    useRelayStore.setState({
+      spaces: { "ws-1": { id: "ws-1", hostServerId: "rims1_host", kind: "direct" } as never },
+    });
+    queryClient.setQueryData(queryKeys.hostCapabilities("rims1_host"), [READ_RECEIPTS]);
+    queryClient.setQueryData(queryKeys.serverMembers("ws-1"), [
+      { userId: "bob", principalId: "rimp1_bob" },
+    ]);
+    queryClient.setQueryData(queryKeys.myBlockedPrincipals, []);
+    queryClient.setQueryData(queryKeys.dmRequests("PENDING"), []);
+    queryClient.setQueryData(queryKeys.dmRequests("IGNORED"), []);
+    const items = fromBob(0, 3);
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 2);
+    expect(sentUpTo()).toEqual([]);
+
+    incoming.requests = [];
+    refresh();
+    await wait(RECEIPT_DELAY_MS * 1.2);
+    expect(sentUpTo()).toEqual([items[2].sentAt]);
   });
 });

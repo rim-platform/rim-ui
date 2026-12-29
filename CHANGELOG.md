@@ -38,6 +38,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Desktop app: <kbd>Ctrl+J</kbd> switches between chat and your last agent session, and
   <kbd>Ctrl+Shift+J</kbd> opens the menu of agent sessions, which now lists every running one. A
   session's page keeps your unsent prompt, cursor and scroll position while the app runs.
+- Read receipts in one-to-one DMs. A notice above the composer asks once, and nothing is sent until
+  you answer it. With them on, the other person is told how far you have read once the newest
+  message has been in front of you for a second, or when you press **Mark as read** on the
+  **New messages** line. **Show when messages are read** in Settings → Direct messages changes
+  your choice. They need your server and the DM's server to list `read_receipts` in
+  `serverInfo.capabilities`.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `workspace.toggle_agent_session` and
   `workspace.open_agent_sessions_menu`.
 - Desktop app: <kbd>/lead</kbd> in a channel or a thread starts a lead of one of your agent teams

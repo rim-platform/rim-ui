@@ -22,6 +22,7 @@ function message(minute: number) {
 const items = [message(0), message(1), message(2), message(3)];
 const atBottom = { current: true };
 const fetchNextPage = vi.fn();
+const onMarkedByHand = vi.fn();
 let queryClient: QueryClient;
 
 interface Props {
@@ -55,6 +56,7 @@ function renderDivider(overrides: Partial<Props> = {}) {
         isAtBottomRef: atBottom,
         currentUserId: "me",
         fetchNextPage,
+        onMarkedByHand,
         ...props,
       }),
     {
@@ -82,6 +84,7 @@ beforeEach(() => {
   requestMock.mockReset();
   requestMock.mockResolvedValue({ markAsRead: true });
   fetchNextPage.mockReset();
+  onMarkedByHand.mockReset();
   useUnreadStore.setState({
     counts: {},
     spaceOf: {},
@@ -338,6 +341,7 @@ describe("useNewMessagesDivider: marking", () => {
     await wait(2000);
     expect(marks()).toEqual([items[3].sentAt]);
     expect(useUnreadStore.getState().watermarks).toEqual({});
+    expect(onMarkedByHand).not.toHaveBeenCalled();
   });
 
   it("dismissing with no message marks nothing", async () => {
@@ -358,8 +362,10 @@ describe("useNewMessagesDivider: marking", () => {
     expect(marks()).toEqual([]);
     expect(result.current.firstNewIndex).toBe(2);
     expect(result.current.dividerFading).toBe(false);
+    expect(onMarkedByHand).not.toHaveBeenCalled();
 
     act(() => result.current.markShownRead?.());
+    expect(onMarkedByHand).toHaveBeenCalledTimes(1);
     await wait(0);
     expect(marks()).toEqual([items[3].sentAt]);
     expect(useUnreadStore.getState().counts).toEqual({});
