@@ -143,7 +143,7 @@ fn named_like_a_worker(path: &Path, slug: &str) -> bool {
 /// # Errors
 ///
 /// "That isn't a worker folder RIM made." when any of that fails.
-fn checked_worker(worktree: &Path) -> Result<(PathBuf, String), String> {
+pub(super) fn checked_worker(worktree: &Path) -> Result<(PathBuf, String), String> {
     let refuse = || NOT_A_WORKER.to_owned();
     if !worktree.is_absolute() || climbs(worktree) {
         return Err(refuse());
@@ -249,22 +249,32 @@ fn failed(failure: &str, output: &GitOutput) -> String {
     format!("{failure}: {}", error_line(output))
 }
 
-/// How many entries `git status --porcelain` lists in the worktree folder `path`, untracked files
-/// included; `None` when the folder has no `.git` of its own or git cannot read it.
-async fn uncommitted(path: &Path) -> Result<Option<u32>, String> {
-    if std::fs::symlink_metadata(path.join(".git")).is_err() {
-        return Ok(None);
-    }
+/// How many entries `git status --porcelain` lists in the folder `path`, untracked files included,
+/// or what git left when it failed.
+///
+/// # Errors
+///
+/// A sentence for the page when git is missing, cannot be started or takes too long.
+pub(super) async fn status_count(path: &Path) -> Result<Result<u32, GitOutput>, String> {
     let status = git_in(path, &["status", "--porcelain", "--untracked-files=normal"]).await?;
     if !status.success {
-        return Ok(None);
+        return Ok(Err(status));
     }
     let count = status
         .stdout
         .lines()
         .filter(|line| !line.is_empty())
         .count();
-    Ok(Some(u32::try_from(count).unwrap_or(u32::MAX)))
+    Ok(Ok(u32::try_from(count).unwrap_or(u32::MAX)))
+}
+
+/// How many entries `git status --porcelain` lists in the worktree folder `path`, untracked files
+/// included; `None` when the folder has no `.git` of its own or git cannot read it.
+async fn uncommitted(path: &Path) -> Result<Option<u32>, String> {
+    if std::fs::symlink_metadata(path.join(".git")).is_err() {
+        return Ok(None);
+    }
+    Ok(status_count(path).await?.ok())
 }
 
 /// The files and folders git ignores in the worktree folder `path`, as `git status --porcelain
@@ -777,7 +787,9 @@ mod tests {
     #[tokio::test]
     async fn lists_commits_files_and_uncommitted_changes() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         commit(&worktree, "new.txt", "one\ntwo\n", "Add new");
         std::fs::write(worktree.join("dirty.txt"), "x").expect("file");
@@ -829,7 +841,9 @@ mod tests {
     async fn lists_the_files_and_folders_git_ignores() {
         let (_temp, root) = repo();
         ignore(&root, "*.secret\nbuild/\n");
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("work.secret"), "x").expect("file");
         std::fs::create_dir_all(worktree.join("build")).expect("folder");
@@ -847,7 +861,9 @@ mod tests {
     async fn refuses_ignored_files_unless_agreed_and_changes_nothing() {
         let (_temp, root) = repo();
         ignore(&root, "*.secret\n");
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("work.secret"), "x").expect("file");
 
@@ -872,7 +888,9 @@ mod tests {
     async fn checks_the_merge_into_the_branch_the_worker_started_from() {
         let (_temp, root) = repo();
         run(&root, &["branch", "other"]);
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         commit(&worktree, "new.txt", "x", "Add new");
         run(&root, &["merge", "--no-edit", "rim/w"]);
@@ -921,7 +939,9 @@ mod tests {
     #[tokio::test]
     async fn reads_a_missing_branch_as_gone() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         run(&root, &["worktree", "remove", &made.worktree]);
         run(&root, &["branch", "-D", "rim/w"]);
@@ -941,7 +961,9 @@ mod tests {
     #[tokio::test]
     async fn reads_a_folder_git_cannot_read_as_unread_and_cleans_it_only_when_agreed() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("work.txt"), "x").expect("file");
         std::fs::remove_file(worktree.join(".git")).expect("no .git");
@@ -983,7 +1005,9 @@ mod tests {
     #[tokio::test]
     async fn reads_each_repository_of_a_multi_repository_worker() {
         let (_temp, root) = parent();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         commit(
             &worktree.join("b"),
@@ -1006,7 +1030,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_uncommitted_changes_and_changes_nothing() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("dirty.txt"), "x").expect("file");
         let error = clean_worker(&worktree, &made.bases, false, false, false, true)
@@ -1029,7 +1055,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_unmerged_commits_unless_agreed_or_kept() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         commit(&worktree, "new.txt", "x", "Add new");
         let error = clean_worker(&worktree, &made.bases, false, false, false, false)
@@ -1059,7 +1087,9 @@ mod tests {
     #[tokio::test]
     async fn cleans_a_merged_branch_without_asking() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         commit(&worktree, "new.txt", "x", "Add new");
         run(&root, &["merge", "--no-edit", "rim/w"]);
@@ -1073,7 +1103,9 @@ mod tests {
     #[tokio::test]
     async fn cleans_every_repository_and_the_top_folder_of_a_multi_repository_worker() {
         let (_temp, root) = parent();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         assert!(worktree.join("CLAUDE.md").is_file());
         commit(&worktree.join("a"), "new.txt", "x", "Add new");
@@ -1103,7 +1135,9 @@ mod tests {
     #[tokio::test]
     async fn leaves_a_top_folder_holding_more_than_copied_files() {
         let (_temp, root) = parent();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::create_dir_all(worktree.join("notes")).expect("folder");
         let cleaned = clean_worker(&worktree, &made.bases, false, false, false, false)
@@ -1118,7 +1152,9 @@ mod tests {
     #[tokio::test]
     async fn leaves_a_top_folder_whose_copied_file_the_worker_changed() {
         let (_temp, root) = parent();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         std::fs::write(worktree.join("CLAUDE.md"), "changed by the worker").expect("file");
         std::fs::write(worktree.join("notes.md"), "written by the worker").expect("file");
@@ -1137,7 +1173,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_a_folder_outside_a_workers_folder() {
         let (temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let elsewhere = temp.path().canonicalize().unwrap().join("other/w");
         std::fs::create_dir_all(&elsewhere).expect("folder");
         for path in [
@@ -1161,7 +1199,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_a_repository_that_is_not_its_own_top() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         let mut bases = made.bases.clone();
         bases[0].repository = root.join("sub").to_string_lossy().into_owned();
@@ -1181,7 +1221,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_a_folder_that_is_not_a_worktree_of_the_repository() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let (_other_temp, other) = repo();
         let mut bases = made.bases.clone();
         bases[0].repository = other.to_string_lossy().into_owned();
@@ -1199,7 +1241,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_bad_repo_names_and_commit_ids() {
         let (_temp, root) = parent();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         let edits: [fn(&mut Vec<WorkerBase>); 6] = [
             |bases| bases[0].repo = "..".to_owned(),
@@ -1227,11 +1271,38 @@ mod tests {
     #[tokio::test]
     async fn opens_only_an_existing_worker_folder() {
         let (_temp, root) = repo();
-        let made = make_worker_folder(&root, "w", None).await.expect("made");
+        let made = make_worker_folder(&root, "w", None, None)
+            .await
+            .expect("made");
         let worktree = PathBuf::from(&made.worktree);
         assert_eq!(worker_folder_to_open(&worktree), Ok(worktree.clone()));
         let gone = worktree.with_file_name("gone");
         assert_eq!(worker_folder_to_open(&gone).unwrap_err(), FOLDER_GONE);
+    }
+
+    #[tokio::test]
+    async fn keeps_working_after_the_leads_folder_is_removed() {
+        let (_temp, root) = repo();
+        let lead = make_worker_folder(&root, "lead", None, None)
+            .await
+            .expect("lead");
+        let lead_folder = PathBuf::from(&lead.worktree);
+        let made = make_worker_folder(&root, "w", None, Some(&lead_folder))
+            .await
+            .expect("made");
+        let worktree = PathBuf::from(&made.worktree);
+        commit(&worktree, "new.txt", "x", "Add new");
+        run(&lead_folder, &["merge", "--no-edit", "rim/w"]);
+        clean_worker(&lead_folder, &lead.bases, true, false, false, false)
+            .await
+            .expect("cleaned");
+        assert!(!lead_folder.exists());
+
+        let changes = worker_changes(&worktree, &made.bases)
+            .await
+            .expect("changes");
+        assert!(changes[0].merged);
+        assert_eq!(changes[0].merged_into.as_deref(), Some("rim/lead"));
     }
 
     #[test]
