@@ -1,6 +1,7 @@
 /**
  * A project's agent teams: whether leads may run, and each named team's programs and models a
- * lead may start without asking, how many workers each lead may run at once, and where its reports may go.
+ * lead may start without asking, how many workers each lead may run at once, and where its reports
+ * may go.
  */
 
 /** What a lead may start of one program: any model it offers, or only these model values. */

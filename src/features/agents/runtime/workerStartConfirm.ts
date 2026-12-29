@@ -29,7 +29,8 @@ function workerFolderText(named: boolean, from: string | null): string {
 /**
  * Asks the person whether a lead may start a worker outside its team's allowance, showing the
  * team, the lead and how many workers it runs, the program, the model, the branch, the
- * repositories it named, the folder and the whole task. The question expires after {@link WORKER_CONFIRM_MS}, and closes when `signal` aborts.
+ * repositories it named, the folder and the whole task. The question expires after
+ * {@link WORKER_CONFIRM_MS}, and closes when `signal` aborts.
  *
  * @param signal - Aborts when the start is cancelled.
  * @returns `"approved"`; `"expired"` when the time passed before the dialog ended; `"discarded"`

@@ -90,8 +90,8 @@ function allowedNames(team: AgentTeam, profiles: readonly AgentProgramProfile[])
 
 /**
  * A project's agent teams in its settings: turning them on, and each named team's programs and
- * models its leads may start, how many workers each runs at once, where reports go and the instructions
- * for its leads and workers. Every change keeps the whole settings at once.
+ * models its leads may start, how many workers each runs at once, where reports go and the
+ * instructions for its leads and workers. Every change keeps the whole settings at once.
  */
 export function ProjectTeamsSection({ project }: { project: Project }) {
   const profiles = useAgentProgramsStore((s) => s.profiles);
