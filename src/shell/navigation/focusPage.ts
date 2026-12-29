@@ -74,21 +74,21 @@ function waitForComposer(): void {
 }
 
 /**
- * On the next frame, when focus is on nothing, gives it to the page shown: a conversation's
- * composer, else the main panel. A composer that is not there yet takes focus when it appears,
- * within ten seconds.
+ * On the next frame, gives focus to the page shown, whatever outside it had focus: to a
+ * conversation's composer, else to the main panel, unless something in the panel has focus
+ * already. A composer that is not there yet takes focus when it appears, within ten seconds.
  */
 export function focusPageSoon(): void {
   cancel();
   const frame = requestAnimationFrame(() => {
-    if (!focusOnNothing()) return;
     const onConversation = useShellStore.getState().mainSurface.kind === "conversation";
     const composer = onConversation ? enabledComposer() : null;
     if (composer) {
       composer.focus({ preventScroll: true });
       return;
     }
-    mainPanel()?.focus({ preventScroll: true });
+    const panel = mainPanel();
+    if (!panel?.contains(document.activeElement)) panel?.focus({ preventScroll: true });
     if (onConversation) waitForComposer();
   });
   cancel = () => cancelAnimationFrame(frame);

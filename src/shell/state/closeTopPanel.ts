@@ -43,8 +43,9 @@ function topPanelClose(): (() => void) | null {
 }
 
 /**
- * Whether Escape has a panel to close: the menu of agent sessions, the notification inbox, a plugin panel, the thread, a
- * page in place of the conversation, or a members list in the tool panel.
+ * Whether Escape has a panel to close: the menu of agent sessions, the notification inbox, a
+ * plugin panel, the thread, a page in place of the conversation, or a members list in the tool
+ * panel.
  */
 export function hasPanelToClose(): boolean {
   return topPanelClose() !== null;

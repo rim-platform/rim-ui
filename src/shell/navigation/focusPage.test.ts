@@ -56,15 +56,36 @@ describe("focusing the page after a switch", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("never takes the person's own focus", async () => {
+  it("takes focus from a button outside the page", async () => {
+    const panel = mainPanel();
     const button = document.createElement("button");
-    document.body.append(button, composer());
+    document.body.append(button);
     button.focus();
     focusPageSoon();
     await frame();
-    expect(document.activeElement).toBe(button);
+    expect(document.activeElement).toBe(panel);
+    const input = composer();
+    panel.append(input);
+    await mutations();
+    expect(document.activeElement).toBe(input);
 
-    document.body.innerHTML = "";
+    button.focus();
+    focusPageSoon();
+    await frame();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("leaves focus that is in a page without a composer", async () => {
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+    const prompt = document.createElement("textarea");
+    mainPanel().append(prompt);
+    prompt.focus();
+    focusPageSoon();
+    await frame();
+    expect(document.activeElement).toBe(prompt);
+  });
+
+  it("stops waiting once the person moves focus", async () => {
     const panel = mainPanel();
     const other = document.createElement("button");
     document.body.append(other);
