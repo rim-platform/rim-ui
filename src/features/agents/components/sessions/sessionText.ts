@@ -16,6 +16,11 @@ export function sandboxSentence(folder: string): string {
 export const LEAD_SANDBOX =
   "RIM doesn't sandbox this agent. It runs as you, with its own tools and permission settings.";
 
+/** How many agents already run in a project, said before one more starts there. */
+export function runningInProjectSentence(count: number): string {
+  return `${count === 1 ? "1 agent already runs" : `${count} agents already run`} in this project.`;
+}
+
 /** The classes of a field's label in the start dialog. */
 export const LABEL_CLASS =
   "mb-1 block text-xs font-medium uppercase tracking-wider text-rim-text-faint";
