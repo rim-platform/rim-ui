@@ -272,6 +272,21 @@ describe("Composer: the list after /lead", () => {
     expect(useLeadBoxStore.getState().boxes).toEqual({});
   });
 
+  it("does not take that Escape for the next line", async () => {
+    await show();
+    type("/lead backend hello");
+    press("Escape");
+    press("Enter");
+    await waitFor(() => expect(field()).toHaveValue(""));
+    await settle();
+    requestMock.mockClear();
+    type(`/lead backend ${SECRET}`);
+    press("Enter");
+    await settle();
+    expectNothingSent();
+    expect(task()).toHaveValue(SECRET);
+  });
+
   it("does not take that Escape for the line of another conversation", async () => {
     useDraftStore.setState({ drafts: { "conv-2": `/lead backend ${SECRET}` } });
     const { go } = await show();

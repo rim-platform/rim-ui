@@ -199,7 +199,8 @@ function OpenLeadBox({
     const input = inputRef.current;
     if (!input) return;
     input.style.height = "auto";
-    input.style.height = `${input.scrollHeight}px`;
+    // The height set includes the borders, which the scroll height leaves out.
+    input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
   }, [box.text]);
 
   // A live region is read out when its text changes, not when it appears.
