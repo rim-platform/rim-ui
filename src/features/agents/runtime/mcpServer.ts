@@ -262,7 +262,7 @@ const LEAD_TOOLS: Tool[] = [
   {
     name: "rim_wait_for_workers",
     description:
-      "Wait until one of your workers finishes its turn, starts waiting for the person, ends or fails, or until the time is up, then list their status, with the latest result of each that is done. Without workerIds it waits for all your working workers. Call it again to keep waiting.",
+      "Wait until one of your workers finishes its turn, starts waiting for the person, ends or fails, or until the time is up, then list their status, with the latest result of each that is done. Without workerIds it waits for all your working workers, and answers at once with any that did so since you were last told. Call it again to keep waiting.",
     inputSchema: {
       type: "object",
       properties: {

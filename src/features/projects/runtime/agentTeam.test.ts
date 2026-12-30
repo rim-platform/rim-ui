@@ -1689,6 +1689,142 @@ describe("agent teams", () => {
       expect(listed.ok && listed.value.some((worker) => "result" in worker)).toBe(false);
     });
 
+    /** A transcript of one finished turn that says `text`. */
+    const said = (text: string): TranscriptItem[] => [
+      { kind: "user", id: "p", text: "Go.", fromLead: LEAD.name },
+      { kind: "agent_message", id: "m", messageId: null, content: [{ type: "text", text }] },
+    ];
+
+    /** Starts a worker of `lead` that works on its task, under `key`. */
+    async function working(key: string, lead: ConnectedAgent = LEAD) {
+      setTeam({ maxWorkers: 5 });
+      const use = fakes("refused", key);
+      expect(await startedWorker(TASK, use, lead)).toMatchObject({ ok: true });
+      expect(use.session.status).toBe("working");
+      return use;
+    }
+
+    /** What a wait of `lead` gives, as pairs of worker id and result. */
+    async function told(lead: ConnectedAgent = LEAD, ids?: string[]) {
+      const result = await waitForWorkers(lead, ids);
+      return result.ok ? result.value.map((worker) => [worker.id, worker.result]) : result;
+    }
+
+    /** Whether `pending` has settled after the microtasks that are due. */
+    async function settled(pending: Promise<unknown>) {
+      let done = false;
+      void pending.then(() => (done = true));
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+      return done;
+    }
+
+    it("gives a worker that finished between two waits, once", async () => {
+      const first = await working("run-1");
+      const second = await working("run-2");
+      const wait = told();
+      first.session.set({ status: "ready", transcript: said("First.") });
+      expect(await wait).toEqual([
+        ["run-1", "First."],
+        ["run-2", undefined],
+      ]);
+      second.session.set({ status: "ready", transcript: said("Second.") });
+      expect(await told()).toEqual([["run-2", "Second."]]);
+      expect(await told()).toEqual([]);
+    });
+
+    it("answers at once with a finished worker while another still works", async () => {
+      const first = await working("run-1");
+      await working("run-2");
+      first.session.set({ status: "ready", transcript: said("First.") });
+      expect(await told()).toEqual([
+        ["run-1", "First."],
+        ["run-2", undefined],
+      ]);
+    });
+
+    it("gives workers that failed, ended or wait for the person between two waits", async () => {
+      const failed = await working("run-1");
+      const ended = await working("run-2");
+      const asking = await working("run-3");
+      failed.session.set({ status: "failed" });
+      ended.session.set({ status: "ended" });
+      asking.session.set({ status: "waiting" });
+      const result = await waitForWorkers(LEAD, undefined);
+      expect(result.ok && result.value.map((worker) => [worker.id, worker.status])).toEqual([
+        ["run-1", "failed"],
+        ["run-2", "ended"],
+        ["run-3", "waiting_for_person"],
+      ]);
+      expect(await told()).toEqual([]);
+    });
+
+    it("keeps waiting while a worker the lead knows is done stays so", async () => {
+      const first = await working("run-1");
+      const second = await working("run-2");
+      first.session.set({ status: "ready", transcript: said("First.") });
+      await told();
+      const wait = told(LEAD, ["run-1", "run-2"]);
+      second.session.set({ transcript: said("Halfway.") });
+      expect(await settled(wait)).toBe(false);
+      second.session.set({ status: "ready", transcript: said("Second.") });
+      expect(await wait).toEqual([
+        ["run-1", "First."],
+        ["run-2", "Second."],
+      ]);
+    });
+
+    it("does not give again what the lead read, but gives the worker's next turn", async () => {
+      const { session } = await working("run-1");
+      session.set({ status: "ready", transcript: said("First.") });
+      expect(readWorker(LEAD, "run-1")).toMatchObject({ ok: true });
+      expect(await told()).toEqual([]);
+      expect(messageWorker(LEAD, "run-1", "Go on.")).toMatchObject({ ok: true });
+      session.set({ status: "ready", transcript: said("Next.") });
+      expect(await told()).toEqual([["run-1", "Next."]]);
+    });
+
+    it("still gives a worker the lead read only a part of", async () => {
+      const { session } = await working("run-1");
+      const long = said("x".repeat(WORKER_READ_BUDGET));
+      session.set({ status: "ready", transcript: [...long, ...said("Done.")] });
+      expect(readWorker(LEAD, "run-1", 0, "all")).toMatchObject({ value: { more: true } });
+      expect(await told()).toEqual([["run-1", "Done."]]);
+    });
+
+    it("does not give a worker the lead stopped", async () => {
+      const { session } = await working("run-1");
+      await stopWorker(LEAD, "run-1", { stopAgentSession: () => session.stop() });
+      expect(session.status).toBe("ended");
+      expect(await told()).toEqual([]);
+    });
+
+    it("does not give a worker whose start the lead was told failed", async () => {
+      const use = fakes("refused", "run-1");
+      const pending = startWorker(LEAD, TASK, use.deps);
+      await vi.waitFor(() => expect(use.start).toHaveBeenCalled());
+      use.session.set({ status: "failed", error: "No sign-in." });
+      expect(await pending).toEqual(refused("No sign-in."));
+      expect(await told()).toEqual([]);
+    });
+
+    it("keeps waiting when a queued message starts the next turn at once", async () => {
+      const { session } = await working("run-1");
+      const wait = told();
+      session.set({ status: "ready", transcript: said("First.") });
+      session.set({ status: "working" });
+      expect(await settled(wait)).toBe(false);
+      session.set({ status: "ready", transcript: said("Second.") });
+      expect(await wait).toEqual([["run-1", "Second."]]);
+    });
+
+    it("gives a finished worker only to the lead that started it", async () => {
+      put("lead-front-2", new FakeSession("working"), FRONT_LEAD);
+      const { session } = await working("run-1");
+      session.set({ status: "ready", transcript: said("First.") });
+      expect(await told(SAME_TEAM_LEAD)).toEqual([]);
+      expect(await told()).toEqual([["run-1", "First."]]);
+    });
+
     it("answers at the timeout, which is at most 50 seconds", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const session = put("w1", new FakeSession("working"), workerTeam());

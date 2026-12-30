@@ -259,6 +259,8 @@ interface WorkerMemo {
   model: string | null;
   /** When it started, or its session's status last changed, ISO 8601. */
   lastActivityAt: string;
+  /** Whether it finished a turn, waits for the person, ended or failed and its lead wasn't told. */
+  news: boolean;
 }
 
 /** The workers started in this run of the app, by session key. */
@@ -388,6 +390,12 @@ function rememberWorker(key: string, memo: WorkerMemo): void {
   workerMemos.set(key, memo);
 }
 
+/** Notes that the lead of the worker with `key` knows how the worker stands. */
+function leadTold(key: string): void {
+  const memo = workerMemos.get(key);
+  if (memo?.news) workerMemos.set(key, { ...memo, news: false });
+}
+
 /** The worker's name as its team's card shows it: its title, else the name it started with. */
 function workerName(key: string): string | null {
   return liveSessionTitle(key) ?? workerMemos.get(key)?.name ?? null;
@@ -503,8 +511,9 @@ function recordEnd(
 }
 
 /**
- * Follows a worker session until it ends or fails: keeps the time of its latest status change in
- * its memo, and keeps its past worker's name, latest result and how it ended.
+ * Follows a worker session until it ends or fails: keeps the time of its latest status change and
+ * whether that is news for its lead in its memo, and keeps its past worker's name, latest result
+ * and how it ended. Getting ready for its first prompt is no news.
  */
 function followWorker(key: string, session: AgentSession, now: () => number): void {
   const first = session.getSnapshot();
@@ -526,7 +535,11 @@ function followWorker(key: string, session: AgentSession, now: () => number): vo
     const before = status;
     status = after;
     const memo = workerMemos.get(key);
-    if (memo) workerMemos.set(key, { ...memo, lastActivityAt: new Date(now()).toISOString() });
+    if (memo) {
+      const news =
+        after === "ready" ? before !== "starting" : !BUSY_STATUSES.has(statusOf(session));
+      workerMemos.set(key, { ...memo, lastActivityAt: new Date(now()).toISOString(), news });
+    }
     if (after === "ready" && (before === "working" || before === "waiting")) {
       recordWorker(key, { result: resultOf(session) });
     }
@@ -1161,7 +1174,12 @@ export async function startWorker(
     stopWatching();
     pendingStarts.delete(pending);
   }
-  rememberWorker(key, { name, model, lastActivityAt: new Date(use.now()).toISOString() });
+  rememberWorker(key, {
+    name,
+    model,
+    lastActivityAt: new Date(use.now()).toISOString(),
+    news: false,
+  });
   const session = agentSessionOf(key);
   if (!session) {
     recordWorker(key, { end: "failed", endedAt: new Date(use.now()).toISOString() });
@@ -1172,8 +1190,10 @@ export async function startWorker(
   const outcome = await untilReady(session, use, left);
   const prompt = workerPrompt(task, team);
   if (outcome === "starting") sendTaskWhenReady(session, prompt, leadName);
-  else if (outcome !== null) return refuse(outcome);
-  else sendTask(session, prompt, leadName);
+  else if (outcome !== null) {
+    leadTold(key);
+    return refuse(outcome);
+  } else sendTask(session, prompt, leadName);
   const worker = workerOf(lead, key);
   return worker ? { ok: true, value: infoOf(key, worker) } : refuse(DID_NOT_START);
 }
@@ -1248,7 +1268,9 @@ function latestResult(transcript: AgentSession["transcript"]): { at: number; tex
  * its last turn, cut to {@link WORKER_RESULT_LENGTH} characters keeping the end. With `"all"`,
  * what it did from transcript index `after`: its prompts, messages, tool calls, plans and the
  * app's notices, without its thoughts; one such reading stops before its text passes
- * {@link WORKER_READ_BUDGET} characters, and gives at least one entry.
+ * {@link WORKER_READ_BUDGET} characters, and gives at least one entry. A reading that reaches the
+ * end of what a worker that isn't busy did counts as telling the lead, so that
+ * {@link waitForWorkers} does not give the worker again for it.
  *
  * @param after - Where an `"all"` reading starts; a `"result"` reading ignores it.
  * @returns The entries, where to read from next, and whether more remain.
@@ -1267,7 +1289,9 @@ export function readWorker(
     return { ok: true, value: { items: [], next: 0, more: false, status: "not_running" } };
   }
   const transcript = session.transcript;
+  const status = statusOf(session);
   if (detail === "result") {
+    if (!BUSY_STATUSES.has(status)) leadTold(workerId);
     const result = latestResult(transcript);
     return {
       ok: true,
@@ -1275,7 +1299,7 @@ export function readWorker(
         items: result === null ? [] : [{ at: result.at, kind: "message", text: result.text }],
         next: transcript.length,
         more: false,
-        status: statusOf(session),
+        status,
       },
     };
   }
@@ -1290,10 +1314,9 @@ export function readWorker(
     used += read.text.length;
     items.push({ at: next, ...read });
   }
-  return {
-    ok: true,
-    value: { items, next, more: next < transcript.length, status: statusOf(session) },
-  };
+  const more = next < transcript.length;
+  if (!more && !BUSY_STATUSES.has(status)) leadTold(workerId);
+  return { ok: true, value: { items, next, more, status } };
 }
 
 /**
@@ -1328,11 +1351,13 @@ export function messageWorker(
 }
 
 /**
- * Waits until one of `lead`'s workers is no longer starting or working, or `seconds` pass. Each
- * waited-on worker that is then ready, ended or failed comes with its latest result.
+ * Waits until one of `lead`'s workers finishes its turn, waits for the person, ends or fails, or
+ * `seconds` pass. It answers at once when one of them did so and `lead` was not told yet, or when
+ * none of them is starting or working. Each waited-on worker that is then ready, ended or failed
+ * comes with its latest result.
  *
  * @param workerIds - The workers to wait for; by default every one of `lead`'s that is starting
- *   or working.
+ *   or working, or that `lead` was not told about yet.
  * @param seconds - How long to wait at most, 1 to 50.
  * @returns Every waited-on worker as it is then, or why it did not wait or can no longer answer,
  *   as when the workers ended with their lead while it waited.
@@ -1346,11 +1371,12 @@ export async function waitForWorkers(
   const use = withDefaults(deps);
   const found = leadTeam(lead);
   if (!found.ok) return found;
-  const ids =
-    workerIds ?? workerKeys(lead).filter((key) => BUSY_STATUSES.has(statusOf(agentSessionOf(key))));
+  const isBusy = (id: string) => BUSY_STATUSES.has(statusOf(agentSessionOf(id)));
+  const hasNews = (id: string) => workerMemos.get(id)?.news === true;
+  const ids = workerIds ?? workerKeys(lead).filter((key) => isBusy(key) || hasNews(key));
   if (ids.some((id) => workerOf(lead, id) === null)) return refuse(NOT_YOURS);
-  const busy = () => ids.some((id) => BUSY_STATUSES.has(statusOf(agentSessionOf(id))));
-  if (busy()) {
+  const busyAtFirst = new Set(ids.filter(isBusy));
+  if (busyAtFirst.size > 0 && !ids.some(hasNews)) {
     const clamped = Math.min(
       WAIT_SECONDS.most,
       Math.max(WAIT_SECONDS.least, Number.isFinite(seconds) ? seconds : WAIT_SECONDS.default),
@@ -1364,12 +1390,15 @@ export async function waitForWorkers(
         if (timer !== null) use.clearTimer(timer);
         resolve();
       };
+      const done = () =>
+        ids.some(
+          (id) =>
+            agentSessionOf(id) !== undefined && !isBusy(id) && (busyAtFirst.has(id) || hasNews(id)),
+        );
+      // A worker with a queued message is ready only until that starts its next turn, so a change
+      // counts when it still holds a moment later.
       const check = () => {
-        const done = ids.some((id) => {
-          const status = statusOf(agentSessionOf(id));
-          return status !== "not_running" && !BUSY_STATUSES.has(status);
-        });
-        if (done) settle();
+        if (done()) queueMicrotask(() => done() && settle());
       };
       for (const session of sessions) unsubscribes.push(session.subscribe(check));
       timer = use.setTimer(settle, clamped * 1000);
@@ -1379,10 +1408,12 @@ export async function waitForWorkers(
   const still = leadTeam(lead);
   if (!still.ok) return still;
   const infos: WorkerInfo[] = [];
+  const told: string[] = [];
   for (const id of ids) {
     const place = workerOf(lead, id);
     if (place === null) return refuse(WORKERS_ENDED);
     const info = infoOf(id, place);
+    if (!BUSY_STATUSES.has(info.status)) told.push(id);
     if (!DONE_STATUSES.has(info.status)) {
       infos.push(info);
       continue;
@@ -1391,6 +1422,7 @@ export async function waitForWorkers(
     const result = session ? latestResult(session.transcript) : null;
     infos.push({ ...info, result: result?.text ?? null });
   }
+  told.forEach(leadTold);
   return { ok: true, value: infos };
 }
 
@@ -1408,6 +1440,7 @@ export async function stopWorker(
   if (!found.ok) return found;
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   await withDefaults(deps).stopAgentSession(workerId);
+  leadTold(workerId);
   return { ok: true, value: "stopped" };
 }
 
