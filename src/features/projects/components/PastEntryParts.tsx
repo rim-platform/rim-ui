@@ -178,8 +178,9 @@ export function PastBox({
   );
 }
 
-/** Where a past entry's folder is or was. */
+/** Where a past entry's folder is; nothing once a clean-up removed it. */
 export function PastFolderLine({ entry }: { entry: PastWorker }) {
+  if (entry.cleaned !== null && !entry.folderKept) return null;
   return (
     <p className="text-xs text-rim-text-muted">
       Folder{" "}

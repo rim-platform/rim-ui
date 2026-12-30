@@ -93,11 +93,13 @@ function LeadWithFolder({
       ]}
       line={<PlaceLine entry={entry} name={name} />}
       actions={
-        <>
-          {lead.reopenable && <ReopenButton lead={lead} name={name} />}
-          <ShowChangesButton entry={entry} label={`Show changes of ${name}`} />
-          <CleanUpButton entry={entry} label={`Clean up ${name}`} />
-        </>
+        entry.cleaned !== "all" && (
+          <>
+            {lead.reopenable && <ReopenButton lead={lead} name={name} />}
+            <ShowChangesButton entry={entry} label={`Show changes of ${name}`} />
+            <CleanUpButton entry={entry} label={`Clean up ${name}`} />
+          </>
+        )
       }
       toggleLabels={{ open: `Show details of ${name}`, fold: `Hide details of ${name}` }}
       testId="ended-lead"

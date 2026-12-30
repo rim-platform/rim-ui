@@ -1018,6 +1018,7 @@ describe("the project's agent teams", () => {
       expect(within(all).queryByRole("button", { name: "Clean up…" })).toBeNull();
       expect(within(all).queryByRole("button", { name: "Show changes" })).toBeNull();
       expect(within(all).queryByRole("button", { name: "Copy branch name" })).toBeNull();
+      expect(within(all).queryByText("/home/a/relay.rim-workers/frontend-all")).toBeNull();
       const folder = screen.getByRole("listitem", { name: "Worker folder" });
       expect(within(folder).getByText("Folder removed")).toBeInTheDocument();
       expect(within(folder).getByText(/Folder removed; the branch stays\./)).toBeInTheDocument();
