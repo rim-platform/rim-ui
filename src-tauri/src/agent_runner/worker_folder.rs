@@ -19,13 +19,13 @@ const MAX_GIT_MESSAGE: usize = 200;
 
 const BAD_SLUG: &str = "A worker's name must be 1 to 48 lowercase letters, digits and hyphens.";
 const NO_FOLDER: &str = "The project's folder doesn't exist.";
-const NOT_A_REPOSITORY: &str = "The project's folder neither is nor holds a git repository, so workers can't get folders of their own.";
+const NOT_A_REPOSITORY: &str = "The project's folder neither is nor holds a git repository, so leads and workers can't get folders of their own.";
 const ONE_REPOSITORY: &str =
     "The project's folder is one git repository, so a worker gets all of it. Leave repos out.";
 const NO_GIT: &str =
-    "Git isn't installed or isn't on the PATH, so workers can't get folders of their own.";
+    "Git isn't installed or isn't on the PATH, so leads and workers can't get folders of their own.";
 const NO_COMMITS: &str =
-    "The project's repository has no commits yet, so a worker has nothing to start from.";
+    "The project's repository has no commits yet, so there is nothing to start from.";
 const TOO_SLOW: &str = "Git took too long to answer. Try again.";
 const NO_LEAD_FOLDER: &str = "The lead's folder isn't one RIM made, or it's gone.";
 
@@ -212,7 +212,7 @@ fn first_line(output: &GitOutput, failure: &str) -> Result<String, String> {
 /// points at and the branch it is on in `source`, the checkout or worktree of it the worker starts
 /// from, recorded under `repo`.
 async fn base_of(source: &Path, repository: &Path, repo: &str) -> Result<WorkerBase, String> {
-    const FAILURE: &str = "Git couldn't tell where the worker starts";
+    const FAILURE: &str = "Git couldn't tell where to start from";
     let top = first_line(
         &git_in(repository, &["rev-parse", "--show-toplevel"]).await?,
         FAILURE,
@@ -410,10 +410,10 @@ pub async fn make_worker_folder(
     let workers = parent.join(workers);
     let dest = workers.join(slug);
     if dest.exists() {
-        return Err(format!("A worker folder named {slug} already exists."));
+        return Err(format!("A folder named {slug} already exists."));
     }
     std::fs::create_dir_all(&workers)
-        .map_err(|error| format!("The worker folders' folder couldn't be made: {error}"))?;
+        .map_err(|error| format!("RIM couldn't make the folder for leads and workers: {error}"))?;
 
     let branch = format!("rim/{slug}");
     if has_branch(&top, &branch).await? {
@@ -424,7 +424,7 @@ pub async fn make_worker_folder(
     let added = add_worktree(&top, &dest, &branch, start).await?;
     if !added.success {
         return Err(format!(
-            "Git couldn't make the worker's folder: {}",
+            "Git couldn't make the folder: {}",
             error_line(&added)
         ));
     }
@@ -522,10 +522,10 @@ async fn make_multi_repo_folder(
     workers.push(".rim-workers");
     let dest = parent.join(workers).join(slug);
     if dest.exists() {
-        return Err(format!("A worker folder named {slug} already exists."));
+        return Err(format!("A folder named {slug} already exists."));
     }
     std::fs::create_dir_all(&dest)
-        .map_err(|error| format!("The worker folders' folder couldn't be made: {error}"))?;
+        .map_err(|error| format!("RIM couldn't make the folder for leads and workers: {error}"))?;
 
     let mut made: Vec<&String> = Vec::new();
     for (name, base) in chosen.iter().zip(&bases) {
@@ -552,7 +552,7 @@ async fn make_multi_repo_folder(
         }
         let _ = std::fs::remove_dir_all(&dest);
         return Err(format!(
-            "Git couldn't make the worker's folder: {failure} (in {name})"
+            "Git couldn't make the folder: {failure} (in {name})"
         ));
     }
 
@@ -569,7 +569,7 @@ async fn make_multi_repo_folder(
 
 /// The sentence for a repository of a project's folder that has no commit to start from.
 fn no_commits_in(name: &str) -> String {
-    format!("The repository {name} has no commits yet, so a worker has nothing to start from.")
+    format!("The repository {name} has no commits yet, so there is nothing to start from.")
 }
 
 /// The state of the repository at `top`, recorded under `repo`.
@@ -754,7 +754,7 @@ pub(super) mod tests {
         let error = make_worker_folder(&root, "w", None, None)
             .await
             .unwrap_err();
-        assert_eq!(error, "A worker folder named w already exists.");
+        assert_eq!(error, "A folder named w already exists.");
     }
 
     #[tokio::test]
@@ -978,7 +978,7 @@ pub(super) mod tests {
             .unwrap_err();
         assert_eq!(
             error,
-            "The repository c has no commits yet, so a worker has nothing to start from."
+            "The repository c has no commits yet, so there is nothing to start from."
         );
     }
 
@@ -1165,7 +1165,7 @@ pub(super) mod tests {
         run(&several.join("c"), &["init", "-b", "main"]);
         assert_eq!(
             project_repos(&several).await.unwrap_err(),
-            "The repository c has no commits yet, so a worker has nothing to start from."
+            "The repository c has no commits yet, so there is nothing to start from."
         );
 
         let empty = tempfile::tempdir().expect("temp dir");
