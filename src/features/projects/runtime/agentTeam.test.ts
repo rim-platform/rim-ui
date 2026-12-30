@@ -62,6 +62,7 @@ import {
   onLeadStartsChange,
   projectTeamViews,
   readWorker,
+  runningTeamIds,
   startLeadSession,
   startWorker,
   stopLeadText,
@@ -551,8 +552,10 @@ describe("agent teams", () => {
           front.deps,
         );
         expect(starting()).toEqual([1, 1]);
+        expect([...runningTeamIds("relay")].sort()).toEqual(["t-front", "t-ops"]);
         await stopTeam("relay", "t-front", front.deps);
         expect(starting()).toEqual([0, 1]);
+        expect([...runningTeamIds("relay")]).toEqual(["t-ops"]);
         front.make();
         ops.make();
         expect(await front.result).toEqual(refused(LEFT));

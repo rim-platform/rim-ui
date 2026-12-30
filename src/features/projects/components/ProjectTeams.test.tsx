@@ -530,7 +530,7 @@ describe("the project's agent teams", () => {
       await user.click(within(team("Frontend")).getByRole("button", { name: "Stop team…" }));
       expect(
         within(screen.getByRole("dialog")).getByText(
-          "All 2 leads and 2 workers stop. Folders and branches stay.",
+          "Both leads and 2 workers stop. Folders and branches stay.",
         ),
       ).toBeInTheDocument();
       await user.click(
@@ -1455,7 +1455,7 @@ describe("the project's agent teams", () => {
         .mockResolvedValueOnce([changes()])
         .mockResolvedValue([changes({ ignored: 1, ignoredPaths: ["out.log"] })]);
       git.cleanWorker.mockRejectedValue(
-        new Error("The worker's folder has files git ignores, such as build output."),
+        new Error("The folder has files git ignores, such as build output."),
       );
       await showPast(user, pastWorker("w1"));
       await user.click(screen.getByRole("button", { name: "Open Worker w1" }));

@@ -95,8 +95,8 @@ function unreadWarning(unread: readonly RepoChanges[], several: boolean): string
 }
 
 /**
- * What a past worker or an ended lead changed, read from git when it opens: for each repository its commits,
- * changed files, whether it is merged, what is left uncommitted and what git ignores.
+ * What a past worker or an ended lead changed, read from git when it opens: for each repository its
+ * commits, changed files, whether it is merged, what is left uncommitted and what git ignores.
  */
 export function WorkerChangesDialog({
   worker,
@@ -234,9 +234,8 @@ function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean })
 
 /**
  * Confirms removing the folder of a past worker or an ended lead and, unless kept, its branch. One
- * that runs again is refused. It reads git first, and
- * asks the person to agree to lose uncommitted changes, files git ignores or commits that aren't
- * merged before it lets them go on.
+ * that runs again is refused. It reads git first, and asks the person to agree to lose uncommitted
+ * changes, files git ignores or commits that aren't merged before it lets them go on.
  */
 export function CleanUpWorkerDialog({
   worker,

@@ -148,7 +148,13 @@ function teamLine(view: TeamView, channelTitle: ChannelTitle): string {
 /** What stopping the whole team ends, as its confirmation says it. */
 function stopTeamText({ leads, startingLeads, runningWorkers }: TeamView): string {
   const running = [
-    leads.length === 0 ? null : leads.length === 1 ? "its lead" : `all ${leads.length} leads`,
+    leads.length === 0
+      ? null
+      : leads.length === 1
+        ? "its lead"
+        : leads.length === 2
+          ? "both leads"
+          : `all ${leads.length} leads`,
     runningWorkers === 0 ? null : counted(runningWorkers, "worker"),
   ]
     .filter((part) => part !== null)

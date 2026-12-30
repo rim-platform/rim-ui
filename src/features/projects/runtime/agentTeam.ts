@@ -544,14 +544,19 @@ function runningWorkers(lead: ConnectedAgent): number {
     .length;
 }
 
-/** The ids of the project's teams that have a live lead or worker in memory. */
-export function liveTeamIds(projectId: string): Set<string> {
+/** The ids of the project's teams that have a live lead or worker, or a lead starting. */
+export function runningTeamIds(projectId: string): Set<string> {
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
   const ids = new Set<string>();
   for (const [key, session] of Object.entries(sessions)) {
     const team = teams[key];
     if (team !== undefined && projectIds[key] === projectId && isLiveStatus(session.status)) {
       ids.add(team.teamId);
+    }
+  }
+  for (const pending of pendingLeadStarts) {
+    if (pending.projectId === projectId && !pending.controller.signal.aborted) {
+      ids.add(pending.teamId);
     }
   }
   return ids;
@@ -1375,8 +1380,8 @@ export async function stopWorker(
 }
 
 /**
- * Cancels the project's pending lead and worker starts and stops every live session of the project that
- * leads one of its teams or works in it.
+ * Cancels the project's pending lead and worker starts and stops every live session of the project
+ * that leads one of its teams or works in it.
  *
  * @param teamId - The team whose sessions to stop; every team's when it is left out.
  */
