@@ -272,6 +272,21 @@ it opens the project's settings. Anywhere else the dialog opens with **Lead a te
 pick the project, already picked when only one project has teams. No command, macro, plugin or agent
 starts a lead itself.
 
+**`/lead` in a channel's message box**, or in a thread's reply box, starts a lead without leaving the
+channel. Pick one of your teams from the list, or write its name, and the message box becomes a box
+for a new lead of that team. What you write there goes only to the lead: nothing is posted, nobody is
+notified, and it is not kept as a message's draft. The box says which team and project it is for,
+which agent starts and from which branch, whether the lead gets a link to the channel, and what the
+start dialog would warn about; the team's instructions are folded, to read or change for this start.
+A lead started in a thread gets a link to the thread's first message, and can't read the replies yet.
+**Enter** starts the lead and sends it the task; a message then offers to open its session. When the
+start fails, the box keeps your text and says why. **Escape** cancels a start that is running;
+otherwise it, or the box's **X**, puts the text back in the message box, unsent. When the project's
+folder holds more than 20 repositories, the start dialog opens to choose them, and the text waits in
+the lead's session for you to send. Leads can't start from direct messages, groups or encrypted
+conversations, and `/lead` there, or in a browser, sends nothing and says so. With the list open,
+**Escape** closes it and makes the line ordinary text, as for any `/` command.
+
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
 sessions and can't be reopened. When a lead's session ends, its own workers stop, and those of the
 team's other leads go on; folders and branches stay, so their work is not lost. Only you answer what
