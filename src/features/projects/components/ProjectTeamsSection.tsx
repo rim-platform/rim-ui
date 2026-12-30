@@ -90,8 +90,8 @@ function allowedNames(team: AgentTeam, profiles: readonly AgentProgramProfile[])
 
 /**
  * A project's agent teams in its settings: turning them on, and each named team's programs and
- * models its lead may start, how many workers run at once, where reports go and the instructions
- * for its lead and workers. Every change keeps the whole settings at once.
+ * models its leads may start, how many workers each runs at once, where reports go and the
+ * instructions for its leads and workers. Every change keeps the whole settings at once.
  */
 export function ProjectTeamsSection({ project }: { project: Project }) {
   const profiles = useAgentProgramsStore((s) => s.profiles);
@@ -288,7 +288,7 @@ function TeamCard({
       : `#${places.titleOf(reportChannel.workspaceId, reportChannel.channelId) ?? "channel"}`;
   const summary = [
     allowed.length > 0 ? allowed.join(", ") : "Nothing allowed yet",
-    `${team.maxWorkers} at once`,
+    `${team.maxWorkers} ${team.maxWorkers === 1 ? "worker" : "workers"} per lead`,
     reportName !== null ? `reports to ${reportName}` : "reports kept in RIM",
   ].join(" · ");
 
@@ -343,7 +343,7 @@ function TeamCard({
           </fieldset>
           <div>
             <label htmlFor={`${baseId}-workers`} className={LABEL_CLASS}>
-              Workers at once
+              Workers per lead
             </label>
             <select
               id={`${baseId}-workers`}
@@ -359,7 +359,7 @@ function TeamCard({
               ))}
             </select>
             <p id={`${baseId}-workers-help`} className={HELP_CLASS}>
-              In this team. More waits for you.
+              At once, for each lead of this team. A start past it asks you.
             </p>
           </div>
           <TeamReports

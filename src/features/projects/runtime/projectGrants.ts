@@ -1,11 +1,13 @@
 /**
  * Keeps the read grants of every project identity equal to what its project allows: the project's
  * places while its agents may read, nothing while they may not, and nothing once the project is
- * gone. Identities whose project is gone are disconnected when the account's data is loaded.
+ * gone. Identities whose project is gone, and those of leads that no longer run, are disconnected
+ * when the account's data is loaded.
  */
 
 import { isVaultUnlocked, onVaultUnlock } from "../../../core/accountVault/accountVault";
 import type { AgentGrants } from "../../agents/runtime/grants";
+import { agentSessionOf, isLiveStatus } from "../../agents/state/useAgentSessionsStore";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
 import { samePlaces } from "../state/projectPlaces";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
@@ -37,8 +39,8 @@ export function applyProjectGrants(): void {
 }
 
 /**
- * Disconnects every project identity whose project is gone, and forgets the identities and lead
- * identities a project keeps whose connected agent is gone. Runs only once both stores hold the account's data.
+ * Disconnects every project identity whose project is gone, and forgets the identities a project
+ * keeps whose connected agent is gone. Runs only once both stores hold the account's data.
  */
 export function dropOrphanIdentities(): void {
   const { projects } = useProjectsStore.getState();
@@ -54,13 +56,19 @@ export function dropOrphanIdentities(): void {
         useProjectsStore.getState().setIdentity(project.id, profileId, null);
       }
     }
-    for (const [teamId, byProfile] of Object.entries(project.local.leadIdentities)) {
-      for (const [profileId, identity] of Object.entries(byProfile)) {
-        if (!connected.has(identity.agentId)) {
-          useProjectsStore.getState().setLeadIdentity(project.id, teamId, profileId, null);
-        }
-      }
-    }
+  }
+}
+
+/**
+ * Disconnects the identity of every lead whose session isn't live in memory: one the app closed
+ * on, and one made without naming its session.
+ */
+export function dropEndedLeadIdentities(): void {
+  const agents = useConnectedAgentsStore.getState();
+  for (const agent of agents.agents) {
+    if (agent.leadOf === undefined && agent.leadKey === undefined) continue;
+    const lead = agent.leadKey === undefined ? undefined : agentSessionOf(agent.leadKey);
+    if (lead === undefined || !isLiveStatus(lead.status)) agents.revoke(agent.id);
   }
 }
 
@@ -83,6 +91,7 @@ useConnectedAgentsStore.subscribe(follow);
 /** Checks the identities once the account's data is loaded, then applies the grants. */
 function checkLoaded(): void {
   dropOrphanIdentities();
+  dropEndedLeadIdentities();
   follow();
 }
 
@@ -93,5 +102,6 @@ if (
   useProjectsStore.persist.hasHydrated() &&
   useConnectedAgentsStore.persist.hasHydrated()
 ) {
-  checkLoaded();
+  // Later, since the sessions store may still be loading: it imports this module.
+  queueMicrotask(checkLoaded);
 }

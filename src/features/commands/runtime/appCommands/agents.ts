@@ -119,21 +119,20 @@ function teamsOf(project: Project): readonly AgentTeam[] {
   return project.local.teams.on ? project.local.teams.teams : [];
 }
 
-/** The id of the first team of `project` whose lead isn't running, or `null` when every lead runs. */
-function firstFreeTeam(project: Project): string | null {
-  const running = liveTeamIds(project.id, "lead");
-  return teamsOf(project).find((team) => !running.has(team.id))?.id ?? null;
+/** The id of the first team of `project`, or `null` when it has none. */
+function firstTeam(project: Project): string | null {
+  return teamsOf(project)[0]?.id ?? null;
 }
 
 /**
- * Asks the person to stop the team `teamId` of `project`, and stops its lead and workers when
+ * Asks the person to stop the team `teamId` of `project`, and stops its leads and workers when
  * they confirm.
  */
 async function confirmStopTeam(project: Project, teamId: string): Promise<void> {
   const name = project.local.teams.teams.find((team) => team.id === teamId)?.name;
   const confirmed = await useConversationActionConfirmStore.getState().ask({
     title: name !== undefined ? `Stop the ${name} team?` : "Stop this agent team?",
-    description: "Its lead and workers stop. Their folders and branches stay.",
+    description: "Its leads and workers stop. Their folders and branches stay.",
     confirmLabel: "Stop team",
   });
   if (confirmed) await stopTeam(project.id, teamId);
@@ -420,13 +419,13 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     START_LEAD_SESSION,
     "Agents",
     "Start a team lead…",
-    "Open the start dialog to start the lead of one of a project's agent teams",
+    "Open the start dialog to start a lead of one of a project's agent teams",
   ),
   localCommand(
     STOP_TEAM,
     "Agents",
     "Stop an agent team…",
-    "Stop the lead and workers of the agent team running here, after a confirmation",
+    "Stop the leads and workers of the agent team running here, after a confirmation",
   ),
   localCommand(
     BRIEF_PROJECT,
@@ -620,7 +619,7 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
         projectId: only?.id ?? null,
         profileId: null,
         folder: only?.local.folder ?? null,
-        teamId: only ? firstFreeTeam(only) : null,
+        teamId: only ? firstTeam(only) : null,
         lead: true,
       });
       return;
@@ -635,7 +634,7 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       projectId: project.id,
       profileId: null,
       folder: null,
-      teamId: firstFreeTeam(project),
+      teamId: firstTeam(project),
       lead: true,
     });
   },

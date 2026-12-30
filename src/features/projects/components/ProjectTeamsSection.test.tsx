@@ -237,11 +237,11 @@ describe("ProjectTeamsSection", () => {
       });
       show();
       expect(screen.getByRole("button", { name: /^Docs/ })).toHaveTextContent(
-        "Nothing allowed yet · 3 at once · reports kept in RIM",
+        "Nothing allowed yet · 3 workers per lead · reports kept in RIM",
       );
       return waitFor(() =>
         expect(screen.getByRole("button", { name: /^Backend/ })).toHaveTextContent(
-          "Claude Code · 2 at once · reports to #dev",
+          "Claude Code · 2 workers per lead · reports to #dev",
         ),
       );
     });
@@ -325,10 +325,10 @@ describe("ProjectTeamsSection", () => {
       ).toEqual(["Codex's own default"]);
     });
 
-    it("sets how many workers run at once", async () => {
+    it("sets how many workers each lead runs at once", async () => {
       const user = await openBackend();
       const workers = within(settingsOf("Backend")).getByRole("combobox", {
-        name: "Workers at once",
+        name: "Workers per lead",
       });
       expect(within(workers).getAllByRole("option")).toHaveLength(5);
       await user.selectOptions(workers, "5");

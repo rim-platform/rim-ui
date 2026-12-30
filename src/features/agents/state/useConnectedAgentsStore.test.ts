@@ -194,6 +194,15 @@ describe("useConnectedAgentsStore", () => {
     }
   });
 
+  it("keeps leadKey only when it is a non-empty string", () => {
+    const read = (leadKey: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, leadKey }] }).agents[0];
+    expect(read("k1").leadKey).toBe("k1");
+    for (const other of ["", 7, null, undefined]) {
+      expect("leadKey" in read(other)).toBe(false);
+    }
+  });
+
   it("keeps leadOf only when it is a non-empty string", () => {
     const read = (leadOf: unknown) =>
       migrateConnectedAgents({ agents: [{ ...STORED, leadOf }] }).agents[0];

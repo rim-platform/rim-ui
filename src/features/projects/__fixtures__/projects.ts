@@ -38,7 +38,6 @@ export function makeProject(
       briefPrompt: null,
       lastSeenBriefAt: null,
       teams: defaultTeams(),
-      leadIdentities: {},
       ...local,
     },
   };

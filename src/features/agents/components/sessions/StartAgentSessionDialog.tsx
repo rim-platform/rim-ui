@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
@@ -7,15 +7,12 @@ import { Dialog } from "../../../../shared/ui/Dialog";
 import { commandLine } from "../../acp/acpPresets";
 import { isFullPath, resolveStoredPrograms } from "../../acp/agentPrograms";
 import { ADD_AGAIN } from "../../acp/agentSession";
+import { randomSuffix } from "../../acp/workerFolder";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
-import {
-  AGENT_TITLE_LENGTH,
-  startAgentSession,
-  useRunningAgentSessionsStore,
-} from "../../state/useAgentSessionsStore";
+import { AGENT_TITLE_LENGTH, startAgentSession } from "../../state/useAgentSessionsStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../../state/useConnectedAgentsStore";
-import { liveTeamIds, startLeadSession } from "../../../projects/runtime/agentTeam";
+import { leadSlug, startLeadSession } from "../../../projects/runtime/agentTeam";
 import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore, type Project } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
@@ -92,34 +89,28 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   const [sessionName, setSessionName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const baseId = useId();
-  // Read so that the dialog renders again when a session is added or forgotten.
-  useRunningAgentSessionsStore((s) => s.sessions);
-  const runningLeads = projectId !== null ? liveTeamIds(projectId, "lead") : new Set<string>();
   const teams = teamsToLead(project);
   const toLead = from?.lead === true;
   const [leading, setLeading] = useState(toLead || typeof from?.teamId === "string");
   const [teamId, setTeamId] = useState<string | null>(from?.teamId ?? null);
-  const allLeadsRunning = teams.length > 0 && teams.every((team) => runningLeads.has(team.id));
-  // The team chosen, else the first whose lead is not running.
-  const team =
-    teams.find((item) => item.id === teamId && !runningLeads.has(item.id)) ??
-    teams.find((item) => !runningLeads.has(item.id)) ??
-    null;
-  const asLead = leading && teams.length > 0 && !allLeadsRunning;
+  // The team chosen, else the first.
+  const team = teams.find((item) => item.id === teamId) ?? teams[0] ?? null;
+  const asLead = leading && team !== null;
+  const [slugSuffix, setSlugSuffix] = useState(randomSuffix);
+  const [starting, setStarting] = useState(false);
+  // The state above reaches a second submit only after a render.
+  const startingLead = useRef(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const usable = profiles.filter((profile) => unavailable(profile, found, agents) === null);
   const chosen = usable.find((profile) => profile.id === chosenId) ?? usable[0] ?? null;
   const folderValue = folder ?? chosen?.defaultFolder ?? "";
-
-  const startLead = () => {
-    if (!chosen || projectId === null || team === null) return;
-    const result = startLeadSession(chosen, projectId, team.id, sessionName);
-    if (!result.ok) {
-      toast.error(result.message);
-      return;
-    }
-    opened(result.value);
-  };
 
   const opened = (key: string) => {
     const { onStarted } = useStartAgentSessionStore.getState();
@@ -128,10 +119,32 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
     onStarted?.(key);
   };
 
+  const startLead = async () => {
+    if (!chosen || projectId === null || team === null) return;
+    startingLead.current = true;
+    setStarting(true);
+    const result = await startLeadSession(chosen, {
+      projectId,
+      teamId: team.id,
+      name: sessionName,
+      slug: leadSlug(team.name, sessionName, () => slugSuffix),
+    });
+    startingLead.current = false;
+    if (!result.ok) toast.error(result.message);
+    if (!shown.current) return;
+    if (result.ok) {
+      opened(result.value);
+      return;
+    }
+    // A folder of the refused start may be there already.
+    setSlugSuffix(randomSuffix());
+    setStarting(false);
+  };
+
   const start = () => {
-    if (!chosen) return;
+    if (!chosen || startingLead.current) return;
     if (asLead) {
-      startLead();
+      void startLead();
       return;
     }
     const path = folderValue.trim();
@@ -143,8 +156,6 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
     // program's own identity.
     opened(startAgentSession(chosen, path, projectId, sessionName));
   };
-
-  const leadFolder = project?.local.folder ?? null;
 
   return (
     <Dialog
@@ -235,9 +246,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
             <LeadBox
               baseId={baseId}
               teams={teams}
-              runningLeads={runningLeads}
               leading={asLead}
-              allLeadsRunning={allLeadsRunning}
               team={team}
               onLeading={setLeading}
               onTeam={setTeamId}
@@ -302,7 +311,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
           </fieldset>
           {asLead ? (
             <p className="text-xs text-rim-text-muted">
-              {sandboxSentence(leadFolder ?? "the project's folder")}
+              {sandboxSentence("a new git worktree next to the project's folder")}
             </p>
           ) : (
             <>
@@ -331,7 +340,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={chosen === null}>
+            <Button type="submit" disabled={chosen === null} isLoading={starting}>
               {asLead ? "Start lead" : "Start"}
             </Button>
           </div>
@@ -342,25 +351,20 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * "Lead a team" in the start dialog: the checkbox, the team select with each team whose lead runs
- * disabled, and what the lead of the chosen team may do.
+ * "Lead a team" in the start dialog: the checkbox, the team select, and what a lead of the chosen
+ * team may do.
  */
 function LeadBox({
   baseId,
   teams,
-  runningLeads,
   leading,
-  allLeadsRunning,
   team,
   onLeading,
   onTeam,
 }: {
   baseId: string;
   teams: readonly AgentTeam[];
-  /** The ids of the teams whose lead runs. */
-  runningLeads: ReadonlySet<string>;
   leading: boolean;
-  allLeadsRunning: boolean;
   /** The team chosen to lead, or `null` when none can be. */
   team: AgentTeam | null;
   onLeading: (checked: boolean) => void;
@@ -379,20 +383,13 @@ function LeadBox({
           id={`${baseId}-lead`}
           type="checkbox"
           checked={leading}
-          disabled={allLeadsRunning}
           onChange={(event) => onLeading(event.target.checked)}
-          aria-describedby={allLeadsRunning ? `${baseId}-lead-all` : undefined}
           className="mt-1 accent-rim-accent"
         />
         <div className="min-w-0">
           <label htmlFor={`${baseId}-lead`} className="block text-sm text-rim-text">
             Lead a team
           </label>
-          {allLeadsRunning && (
-            <p id={`${baseId}-lead-all`} className="text-xs text-rim-text-muted">
-              Every team in this project has its lead running.
-            </p>
-          )}
         </div>
       </div>
       {leading && (
@@ -407,15 +404,11 @@ function LeadBox({
             aria-describedby={team ? `${baseId}-team-about` : undefined}
             className="w-full rounded-lg border border-rim-line bg-rim-void px-3 py-2.5 text-sm text-rim-text outline-none transition focus:border-rim-accent/40"
           >
-            {teams.map((item) => {
-              const running = runningLeads.has(item.id);
-              const name = showInvisibleCharacters(item.name);
-              return (
-                <option key={item.id} value={item.id} disabled={running}>
-                  {running ? `${name} (its lead is running)` : name}
-                </option>
-              );
-            })}
+            {teams.map((item) => (
+              <option key={item.id} value={item.id}>
+                {showInvisibleCharacters(item.name)}
+              </option>
+            ))}
           </select>
           {team && (
             <p id={`${baseId}-team-about`} className="mt-1 text-xs text-rim-text-muted">
