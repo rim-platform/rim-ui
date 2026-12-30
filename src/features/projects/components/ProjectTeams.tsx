@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, GitBranch } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
@@ -9,12 +9,14 @@ import { openAgentSession } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import {
   agentSessionOf,
+  askToStopAgentSession,
   requestStopAgentSession,
   stopAgentSession,
   useRunningAgentSessionsStore,
 } from "../../agents/state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../agents/state/useStartAgentSessionStore";
 import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
+import { useEndedLeadRows } from "../hooks/useEndedLeadRows";
 import { useEndedWorkers } from "../hooks/useEndedWorkers";
 import { useProjectTeamViews } from "../hooks/useProjectTeamViews";
 import {
@@ -27,11 +29,14 @@ import {
 } from "../runtime/agentTeam";
 import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
 import type { Project } from "../state/useProjectsStore";
-import { PastWorkerList, PastWorkers, PastWorkersFold } from "./PastWorkers";
+import { EndedLeads } from "./EndedLeads";
+import { LeadBranch } from "./LeadBranch";
+import { PastFold } from "./PastEntryParts";
+import { PastOfTeams, PastWorkers } from "./PastWorkers";
 
 /** What the section says under its teams. */
 const TEAMS_FOOTNOTE =
-  "Workers run as you, with their own tools and permission settings, next to the project's folder. Only you answer what they ask. Workers are throwaway: they stop and go away when their own lead ends, and their branches stay.";
+  "Workers run as you, with their own tools and permission settings. Only you answer what they ask. They stop and go away when their own lead ends, and their branches stay.";
 
 /** What the section says when the project has no team yet. */
 const NO_TEAMS =
@@ -101,23 +106,67 @@ function contextTotal(view: TeamView): string | null {
   return `${Math.round(used.reduce((sum, value) => sum + value, 0) / 1000)}k context`;
 }
 
-/** What a lead does, as the folded team says it after the lead's name. */
-const LEAD_DOES: Record<WorkerStatus, string> = {
-  starting: "working",
-  working: "working",
-  ready: "ready",
-  waiting_for_person: "waits for you",
-  ended: "ended",
-  failed: "failed",
-  not_running: "not running",
-};
+/** How many leads are starting, in words, or `null` when none is. */
+function startingText(count: number): string | null {
+  return count === 0 ? null : `${counted(count, "lead")} starting`;
+}
 
-/** How the folded team names its leads and says what each is doing. */
-function leadsSummary(leads: readonly LeadView[]): string {
-  if (leads.length === 0) return "No lead running";
-  return leads
-    .map((lead) => `${showInvisibleCharacters(lead.name)}: ${LEAD_DOES[lead.status]}`)
+/** What each lead of the folded team does and how many workers it runs. */
+function leadsSummary({ leads, startingLeads }: TeamView): string {
+  const starting = startingText(startingLeads);
+  const each = leads.map(
+    (lead) =>
+      `${showInvisibleCharacters(lead.name)}: ${STATUS_WORDS[lead.status].toLowerCase()}, ${counted(lead.runningWorkers, "worker")}`,
+  );
+  if (starting !== null) each.push(starting);
+  return each.length === 0 ? "No lead running" : each.join(" · ");
+}
+
+/** What a team runs, its limit, its report channel and context, on the line of its name. */
+function teamLine(view: TeamView, channelTitle: ChannelTitle): string {
+  const { team, leads, startingLeads, runningWorkers } = view;
+  const report = team.reportChannel;
+  const reportTitle = report ? channelTitle(report.workspaceId, report.channelId) : null;
+  const starting = startingText(startingLeads);
+  const running =
+    leads.length > 0
+      ? `${counted(leads.length, "lead")} · ${counted(runningWorkers, "worker")} running`
+      : starting === null
+        ? "No lead running"
+        : null;
+  return [
+    running,
+    starting,
+    `up to ${counted(team.maxWorkers, "worker")} per lead`,
+    report ? `reports to #${reportTitle ?? "channel"}` : null,
+    contextTotal(view),
+  ]
+    .filter((part) => part !== null)
     .join(" · ");
+}
+
+/** What stopping the whole team ends, as its confirmation says it. */
+function stopTeamText({ leads, startingLeads, runningWorkers }: TeamView): string {
+  const running = [
+    leads.length === 0 ? null : leads.length === 1 ? "its lead" : `all ${leads.length} leads`,
+    runningWorkers === 0 ? null : counted(runningWorkers, "worker"),
+  ]
+    .filter((part) => part !== null)
+    .join(" and ");
+  const one = leads.length + runningWorkers === 1;
+  return [
+    running === ""
+      ? null
+      : `${running[0].toUpperCase()}${running.slice(1)} ${one ? "stops" : "stop"}.`,
+    startingLeads === 0
+      ? null
+      : startingLeads === 1
+        ? "The lead that is starting is cancelled."
+        : `The ${startingLeads} leads that are starting are cancelled.`,
+    "Folders and branches stay.",
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
 }
 
 /** What stopping `member` ends, as its confirmation says it. */
@@ -154,8 +203,8 @@ function startLead(projectId: string, teamId: string | null): void {
 /**
  * The project's agent teams on its page, in the desktop app with teams on: each team with its
  * running leads, each with its workers, what they do and what waits for the person, the buttons
- * that start, open, answer and stop them, and the past workers of teams since removed. With teams
- * off, only the project's past workers, if it has any.
+ * that start, open, answer and stop them, its ended leads and past workers, and those of teams
+ * since removed. With teams off, only the project's ended leads and past workers, if it has any.
  *
  * @param channelTitle - Gives a report channel's title.
  */
@@ -169,14 +218,15 @@ export function ProjectTeams({
   const { id } = project;
   const views = useProjectTeamViews(id);
   const stopConfirmKey = useRunningAgentSessionsStore((s) => s.stopConfirmKey);
-  const [stopping, setStopping] = useState<TeamView | null>(null);
+  const [stoppingId, setStoppingId] = useState<string | null>(null);
   if (!agentAvailable()) return null;
-  if (!project.local.teams.on) return <ProjectPastWorkers projectId={id} />;
+  if (!project.local.teams.on) return <ProjectPast projectId={id} />;
   const confirming =
     stopConfirmKey === null
       ? undefined
       : views.flatMap(membersOf).find((member) => member.key === stopConfirmKey);
-  const stoppingName = stopping ? showInvisibleCharacters(stopping.team.name) : "";
+  const confirmingLead = views.some((view) => view.leads.some((lead) => lead === confirming));
+  const stopping = views.find((view) => view.team.id === stoppingId);
 
   return (
     <section aria-labelledby="project-teams" className="min-w-0 space-y-3">
@@ -197,7 +247,7 @@ export function ProjectTeams({
           <Button type="button" size="sm" onClick={() => openSettings(id)}>
             Make a team…
           </Button>
-          <RemovedTeamsPastWorkers project={project} />
+          <RemovedTeamsPast project={project} />
         </div>
       ) : (
         <>
@@ -208,32 +258,32 @@ export function ProjectTeams({
                 projectId={id}
                 view={view}
                 channelTitle={channelTitle}
-                onStop={() => setStopping(view)}
+                onStop={() => setStoppingId(view.team.id)}
               />
             ))}
           </ul>
-          <RemovedTeamsPastWorkers project={project} />
+          <RemovedTeamsPast project={project} />
           <p className="text-xs text-rim-text-muted">{TEAMS_FOOTNOTE}</p>
         </>
       )}
       {stopping && (
         <ConfirmActionDialog
-          title={`Stop the ${stoppingName} team?`}
-          description="Its leads and workers stop. Their folders and branches stay."
+          title={`Stop the ${showInvisibleCharacters(stopping.team.name)} team?`}
+          description={stopTeamText(stopping)}
           confirmLabel="Stop team"
           danger
           onConfirm={() => {
             void stopTeam(id, stopping.team.id);
-            setStopping(null);
+            setStoppingId(null);
           }}
-          onClose={() => setStopping(null)}
+          onClose={() => setStoppingId(null)}
         />
       )}
       {confirming && (
         <ConfirmActionDialog
           title={`Stop ${showInvisibleCharacters(confirming.name)}?`}
           description={stopText(confirming)}
-          confirmLabel="Stop"
+          confirmLabel={confirmingLead ? "Stop lead" : "Stop"}
           danger
           onConfirm={() => void stopAgentSession(confirming.key)}
           onClose={() => useRunningAgentSessionsStore.setState({ stopConfirmKey: null })}
@@ -243,47 +293,61 @@ export function ProjectTeams({
   );
 }
 
+/** What a list that may hold ended leads beside past workers is called. */
+function pastLabel(leads: number): string {
+  return leads === 0 ? "Past workers" : "Past leads and workers";
+}
+
 /**
- * Every past worker of the project, each with its team's name, under a heading of its own; for a
- * project with teams off. Nothing when there are none.
+ * Every past worker and ended lead of the project, each with its team's name, under a heading of its
+ * own; for a project with teams off. Nothing when there are none.
  */
-function ProjectPastWorkers({ projectId }: { projectId: string }) {
+function ProjectPast({ projectId }: { projectId: string }) {
   const workers = useEndedWorkers(projectId);
-  if (workers.length === 0) return null;
+  const leads = useEndedLeadRows(projectId);
+  if (workers.length === 0 && leads.length === 0) return null;
   return (
     <section aria-labelledby="project-past-workers" className="min-w-0 space-y-3">
       <div className="border-b border-rim-line pb-2">
         <h2 id="project-past-workers" className="text-base font-semibold text-rim-text">
-          Past workers
+          {pastLabel(leads.length)}
         </h2>
       </div>
       <div>
-        <PastWorkerList workers={workers} showTeam />
+        <PastOfTeams workers={workers} leads={leads} />
       </div>
     </section>
   );
 }
 
 /**
- * The past workers of the project's teams that were removed, each with its team's name, under a
- * fold of their own; nothing when there are none.
+ * The past workers and ended leads of the project's teams that were removed, each with its team's
+ * name, under a fold of their own; nothing when there are none.
  */
-function RemovedTeamsPastWorkers({ project }: { project: Project }) {
-  const ended = useEndedWorkers(project.id);
+function RemovedTeamsPast({ project }: { project: Project }) {
+  const endedWorkers = useEndedWorkers(project.id);
+  const endedLeads = useEndedLeadRows(project.id);
   const teams = project.local.teams.teams;
-  const workers = useMemo(() => {
-    const kept = new Set(teams.map((team) => team.id));
-    return ended.filter((worker) => !kept.has(worker.teamId));
-  }, [ended, teams]);
+  const kept = useMemo(() => new Set(teams.map((team) => team.id)), [teams]);
+  const workers = endedWorkers.filter((worker) => !kept.has(worker.teamId));
+  const leads = endedLeads.filter((lead) => !kept.has(lead.teamId));
+  if (workers.length === 0 && leads.length === 0) return null;
   return (
-    <PastWorkersFold
-      workers={workers}
+    <PastFold
       foldKey={teamFoldKey(project.id, "removed")}
-      label="Past workers of removed teams"
+      label={
+        <>
+          {pastLabel(leads.length)} of removed teams
+          <span className="text-xs font-normal text-rim-text-muted">
+            · {workers.length + leads.length}
+          </span>
+        </>
+      }
       heading="h3"
-      showTeam
       className="rounded-lg border border-rim-line bg-rim-panel px-3 py-2"
-    />
+    >
+      <PastOfTeams workers={workers} leads={leads} />
+    </PastFold>
   );
 }
 
@@ -299,26 +363,16 @@ function TeamGroup({
   channelTitle: ChannelTitle;
   onStop: () => void;
 }) {
-  const { team, leads, waiting } = view;
+  const { team, leads, startingLeads, waiting } = view;
   const foldKey = teamFoldKey(projectId, team.id);
   const folded = useTeamFoldStore((s) => s.folded[foldKey] === true);
   const toggle = useTeamFoldStore((s) => s.toggle);
   const bodyId = useId();
   const name = showInvisibleCharacters(team.name);
-  const workers = useMemo(() => leads.flatMap((lead) => lead.workers), [leads]);
-  const report = team.reportChannel;
-  const reportTitle = report ? channelTitle(report.workspaceId, report.channelId) : null;
-  const context = contextTotal(view);
-  const headerLine = [
-    `${counted(leads.length, "lead")} · ${counted(view.runningWorkers, "worker")} running`,
-    `up to ${counted(team.maxWorkers, "worker")} per lead`,
-    report ? `reports to #${reportTitle ?? "channel"}` : null,
-    context,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
-  const waitingWorkers = workers.filter((member) => member.status === "waiting_for_person").length;
-  const workerKeys = useMemo(() => workers.map((member) => member.key), [workers]);
+  const workerKeys = useMemo(
+    () => leads.flatMap((lead) => lead.workers.map((worker) => worker.key)),
+    [leads],
+  );
 
   return (
     <li
@@ -343,9 +397,11 @@ function TeamGroup({
             <span className="truncate">{name}</span>
           </button>
         </h3>
-        <span className="min-w-0 flex-1 text-xs text-rim-text-muted">{headerLine}</span>
+        <span className="min-w-0 flex-1 text-xs text-rim-text-muted">
+          {teamLine(view, channelTitle)}
+        </span>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {leads.length > 0 && (
+          {(leads.length > 0 || startingLeads > 0) && (
             <Button type="button" size="sm" variant="danger" onClick={onStop}>
               Stop team…
             </Button>
@@ -354,9 +410,10 @@ function TeamGroup({
             type="button"
             size="sm"
             variant="secondary"
+            aria-label={`Start a lead of ${name}`}
             onClick={() => startLead(projectId, team.id)}
           >
-            Start lead
+            Start a lead…
           </Button>
         </div>
       </div>
@@ -366,11 +423,10 @@ function TeamGroup({
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rim-line px-3 py-2"
         >
           <p className="min-w-0 flex-1 text-xs text-rim-text-muted">
-            {leadsSummary(leads)}
-            {` · ${counted(workers.length, "worker")}`}
-            {waitingWorkers > 0 && (
+            {leadsSummary(view)}
+            {waiting.length > 0 && (
               <span className="text-rim-warm">
-                {` · ${waitingWorkers} ${waitingWorkers === 1 ? "waits" : "wait"} for you`}
+                {` · ${waiting.length} ${waiting.length === 1 ? "waits" : "wait"} for you`}
               </span>
             )}
           </p>
@@ -382,14 +438,21 @@ function TeamGroup({
         </div>
       ) : (
         <div id={bodyId}>
-          <ul className="space-y-1 border-t border-rim-line px-3 py-2">
-            {leads.length === 0 && (
-              <li className="text-xs text-rim-text-muted">No lead running.</li>
+          <ul className="divide-y divide-rim-line border-t border-rim-line px-3">
+            {leads.length === 0 && startingLeads === 0 && (
+              <li className="py-2 text-xs text-rim-text-muted">No lead running.</li>
             )}
             {leads.map((lead) => (
-              <LeadRow key={lead.key} lead={lead} />
+              <LeadBlock key={lead.key} lead={lead} maxWorkers={team.maxWorkers} />
             ))}
+            {startingLeads > 0 && (
+              <li className="py-2 text-xs text-rim-text-muted">
+                {startingText(startingLeads)}: git is making{" "}
+                {startingLeads === 1 ? "its folder" : "their folders"}.
+              </li>
+            )}
           </ul>
+          <EndedLeads projectId={projectId} teamId={team.id} />
           <PastWorkers projectId={projectId} teamId={team.id} liveKeys={workerKeys} />
         </div>
       )}
@@ -416,8 +479,20 @@ function StatusWord({ text, status }: { text: string; status: WorkerStatus }) {
   );
 }
 
-/** Asks to stop a member of a team. */
-function StopButton({ member, name }: { member: TeamMemberView; name: string }) {
+/**
+ * Stops a member of a team: a worker at once unless it is in a turn, a lead always after asking.
+ *
+ * @param lead - Whether the member is a lead.
+ */
+function StopButton({
+  member,
+  name,
+  lead,
+}: {
+  member: TeamMemberView;
+  name: string;
+  lead: boolean;
+}) {
   return (
     <Button
       type="button"
@@ -425,27 +500,30 @@ function StopButton({ member, name }: { member: TeamMemberView; name: string }) 
       variant="secondary"
       aria-label={`Stop ${name}`}
       className="border-rim-danger/50 text-rim-danger hover:text-rim-danger"
-      onClick={() => requestStopAgentSession(member.key)}
+      onClick={() =>
+        lead ? askToStopAgentSession(member.key) : requestStopAgentSession(member.key)
+      }
     >
-      Stop
+      {lead ? "Stop…" : "Stop"}
     </Button>
   );
 }
 
 /**
- * One running lead: its title, program, model and branch, status, Open and Stop, and under it the
- * workers it started.
+ * One running lead: its title, program, model, how many of its workers run, status, Open and Stop,
+ * and under it where it works and the workers it started.
+ *
+ * @param maxWorkers - How many workers it may run at once without asking.
  */
-function LeadRow({ lead }: { lead: LeadView }) {
+function LeadBlock({ lead, maxWorkers }: { lead: LeadView; maxWorkers: number }) {
   const name = showInvisibleCharacters(lead.name);
   return (
-    <li aria-label={`${name}, lead`}>
+    <li aria-label={`${name}, lead`} className="py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
         <StatusDot status={lead.status} />
         <span className="min-w-0 truncate text-sm text-rim-text">{name}</span>
         <span className="min-w-0 flex-1 truncate text-xs text-rim-text-muted">
-          {`Lead · ${showInvisibleCharacters(lead.program)} · ${modelText(lead.model)}`}
-          <BranchText branch={lead.branch} />
+          {`Lead · ${showInvisibleCharacters(lead.program)} · ${modelText(lead.model)} · ${lead.runningWorkers} of ${counted(maxWorkers, "worker")}`}
         </span>
         <StatusWord text={statusWord(lead, false)} status={lead.status} />
         <div className="flex shrink-0 items-center gap-2">
@@ -458,21 +536,40 @@ function LeadRow({ lead }: { lead: LeadView }) {
           >
             Open
           </Button>
-          <StopButton member={lead} name={name} />
+          <StopButton member={lead} name={name} lead />
         </div>
       </div>
-      {lead.workers.length > 0 && (
-        <ul aria-label={`${name}'s workers`} className="space-y-1">
+      <LeadPlace lead={lead} />
+      {lead.workers.length > 0 ? (
+        <ul aria-label={`${name}'s workers`} className="mt-1 space-y-1">
           {lead.workers.map((worker) => (
             <WorkerRow key={worker.key} worker={worker} />
           ))}
         </ul>
+      ) : (
+        <p className="mt-1 pl-5 text-xs text-rim-text-muted">No workers yet.</p>
       )}
     </li>
   );
 }
 
-/** A member's branch after its model; nothing when it has none. */
+/** Where a lead works: its branch and what it started from or is in, or the project's folder. */
+function LeadPlace({ lead }: { lead: LeadView }) {
+  return (
+    <p className="flex items-start gap-1.5 pl-5 text-xs text-rim-text-muted">
+      <GitBranch aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rim-text-faint" />
+      {lead.branch === null ? (
+        "Project's folder"
+      ) : (
+        <span className="min-w-0 break-words">
+          <LeadBranch branch={lead.branch} baseBranch={lead.baseBranch} repos={lead.repos} />
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** A worker's branch after its model; nothing when it has none. */
 function BranchText({ branch }: { branch: string | null }) {
   if (branch === null) return null;
   return (
@@ -516,7 +613,7 @@ function WorkerRow({ worker }: { worker: TeamMemberView }) {
             Open
           </Button>
         )}
-        {isLive(worker) && <StopButton member={worker} name={name} />}
+        {isLive(worker) && <StopButton member={worker} name={name} lead={false} />}
       </div>
     </li>
   );

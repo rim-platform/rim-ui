@@ -3,10 +3,16 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
 import { Dialog } from "../../../shared/ui/Dialog";
-import { cleanWorker, workerChanges, type RepoChanges } from "../../agents/acp/workerFolder";
+import { workerChanges, type RepoChanges } from "../../agents/acp/workerFolder";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
-import { copyBranchName, errorMessage, openFolderOf } from "../runtime/pastWorkerActions";
-import { useWorkerHistoryStore, type PastWorker } from "../state/useWorkerHistoryStore";
+import {
+  cleanPastEntry,
+  cleanUpRefusal,
+  copyBranchName,
+  errorMessage,
+  openFolderOf,
+} from "../runtime/pastWorkerActions";
+import type { PastWorker } from "../state/useWorkerHistoryStore";
 
 /** What a past worker's changes are while the dialog reads them from git. */
 type ChangesLoad =
@@ -89,7 +95,7 @@ function unreadWarning(unread: readonly RepoChanges[], several: boolean): string
 }
 
 /**
- * What a past worker changed, read from git when it opens: for each repository its commits,
+ * What a past worker or an ended lead changed, read from git when it opens: for each repository its commits,
  * changed files, whether it is merged, what is left uncommitted and what git ignores.
  */
 export function WorkerChangesDialog({
@@ -227,7 +233,8 @@ function RepoChangesView({ repo, named }: { repo: RepoChanges; named: boolean })
 }
 
 /**
- * Confirms removing a past worker's folder and, unless kept, its branch. It reads git first, and
+ * Confirms removing the folder of a past worker or an ended lead and, unless kept, its branch. One
+ * that runs again is refused. It reads git first, and
  * asks the person to agree to lose uncommitted changes, files git ignores or commits that aren't
  * merged before it lets them go on.
  */
@@ -238,13 +245,13 @@ export function CleanUpWorkerDialog({
   worker: PastWorker;
   onClose: () => void;
 }) {
-  const update = useWorkerHistoryStore((s) => s.update);
   const { load, reload } = useWorkerChanges(worker);
   const [keepBranch, setKeepBranch] = useState(false);
   const [discardUncommitted, setDiscardUncommitted] = useState(false);
   const [discardIgnored, setDiscardIgnored] = useState(false);
   const [discardUnmerged, setDiscardUnmerged] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState(() => cleanUpRefusal(worker));
   const [error, setError] = useState<string | null>(null);
   const name = showInvisibleCharacters(worker.name);
   const branch = showInvisibleCharacters(worker.branch);
@@ -267,6 +274,7 @@ export function CleanUpWorkerDialog({
     " or ",
   );
   const ready =
+    refusal === null &&
     load.kind === "loaded" &&
     !busy &&
     (!askUncommitted || discardUncommitted) &&
@@ -276,17 +284,16 @@ export function CleanUpWorkerDialog({
   const clean = () => {
     setBusy(true);
     setError(null);
-    cleanWorker(worker.worktree, worker.bases, {
+    cleanPastEntry(worker, {
       keepBranch,
       discardUncommitted,
       discardIgnored,
       discardUnmerged,
     })
       .then(({ folderKept }) => {
-        update(worker.id, { cleaned: keepBranch ? "folder" : "all", folderKept });
         onClose();
         toast.success(
-          `Cleaned up ${name}.${folderKept ? " Its folder still holds files the worker wrote or changed." : ""}`,
+          `Cleaned up ${name}.${folderKept ? ` Its folder still holds files the ${worker.role} wrote or changed.` : ""}`,
         );
       })
       .catch((failure: unknown) => {
@@ -303,6 +310,7 @@ export function CleanUpWorkerDialog({
     setDiscardUncommitted(false);
     setDiscardIgnored(false);
     setDiscardUnmerged(false);
+    setRefusal(cleanUpRefusal(worker));
     reload();
   };
 
@@ -315,6 +323,7 @@ export function CleanUpWorkerDialog({
     <Dialog
       open
       role="alertdialog"
+      persistent={busy}
       onClose={onClose}
       title={`Clean up ${name}?`}
       maxWidth="max-w-lg"
@@ -329,7 +338,7 @@ export function CleanUpWorkerDialog({
           >
             Check again
           </Button>
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button type="button" variant="danger" disabled={!ready} isLoading={busy} onClick={clean}>
@@ -340,7 +349,7 @@ export function CleanUpWorkerDialog({
     >
       <div className="space-y-3.5 text-sm">
         <p className="text-rim-text">
-          RIM removes the worker&apos;s folder and its branch. This can&apos;t be undone.
+          RIM removes the {worker.role}&apos;s folder and its branch. This can&apos;t be undone.
         </p>
         <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
           <dt className="text-rim-text-muted">Folder</dt>
@@ -398,9 +407,9 @@ export function CleanUpWorkerDialog({
             </Check>
           </div>
         )}
-        {error !== null && (
+        {(refusal ?? error) !== null && (
           <p role="alert" className="text-rim-danger">
-            {error}
+            {refusal ?? error}
           </p>
         )}
       </div>

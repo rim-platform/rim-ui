@@ -7,11 +7,13 @@ import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
 import { ConfirmActionDialog } from "../../../conversations/components/ConfirmActionDialog";
+import { CodeName, LeadBranch } from "../../../projects/components/LeadBranch";
 import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
 import { useProjectTeamViews } from "../../../projects/hooks/useProjectTeamViews";
 import { stopLeadText } from "../../../projects/runtime/agentTeam";
 import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
+import { useWorkerHistoryStore } from "../../../projects/state/useWorkerHistoryStore";
 import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import {
@@ -23,7 +25,9 @@ import {
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
+import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import {
+  askToStopAgentSession,
   dismissAgentSession,
   endedWithLead,
   endRenameAgentSession,
@@ -281,11 +285,24 @@ function NotRunning({
     entry ? s.profiles.some((profile) => profile.id === entry.profileId) : false,
   );
   const project = useSessionProject(sessionKey);
-  // A new session in the same project starts with this one's program and folder.
+  const projectFolder = useProjectsStore(
+    (s) => s.projects.find((item) => item.id === project?.id)?.local.folder ?? null,
+  );
+  const cleaned = useWorkerHistoryStore((s) =>
+    s.workers.some((item) => item.id === sessionKey && item.cleaned !== null),
+  );
+  const team = useSessionTeam(sessionKey);
+  // A new session in the same project starts with this one's program and folder, or the project's
+  // for a lead, whose folder is its own.
   const showStart = () => {
     const start = useStartAgentSessionStore.getState();
     if (project && entry) {
-      start.showFor({ projectId: project.id, profileId: entry.profileId, folder: entry.cwd });
+      const ownFolder = entry.team?.role === "lead" && entry.team.folder !== null;
+      start.showFor({
+        projectId: project.id,
+        profileId: entry.profileId,
+        folder: ownFolder ? projectFolder : entry.cwd,
+      });
     } else {
       start.show();
     }
@@ -318,6 +335,14 @@ function NotRunning({
         <SessionStatusChip status="ended" />
       </SessionBar>
       <div className="space-y-2 border-b border-rim-line px-4 py-2">
+        {team?.place.role === "lead" && project && (
+          <LeadTeamLines
+            sessionKey={sessionKey}
+            project={project}
+            place={team.place}
+            teamName={team.teamName}
+          />
+        )}
         <FolderLine path={entry.cwd} />
         <SandboxNote folder={entry.cwd} />
       </div>
@@ -341,7 +366,9 @@ function NotRunning({
         ) : (
           <>
             <p className="text-sm text-rim-text-muted">
-              {cannotReopenSentence(showInvisibleCharacters(entry.agentName))}
+              {cleaned
+                ? "This lead's folder was cleaned up, so it can't be reopened."
+                : cannotReopenSentence(showInvisibleCharacters(entry.agentName))}
             </p>
             <Button type="button" size="sm" onClick={showStart}>
               Start a session
@@ -353,9 +380,69 @@ function NotRunning({
   );
 }
 
+/** What the session's team is called: by its name, or that it was removed. */
+function teamText(teamName: string | null): string {
+  return teamName !== null ? `the ${showInvisibleCharacters(teamName)} team` : "a removed team";
+}
+
+/** How many workers a lead runs, in words. */
+function ownWorkers(count: number): string {
+  return `${count === 0 ? "no" : count} ${count === 1 ? "worker" : "workers"} of its own`;
+}
+
 /**
- * A worker's team line: its team, the lead that started it, opening that session, the
- * lead's program, and the worker's branch, folder and repositories.
+ * A lead's team lines: its team, how many of its workers run while it runs, where it works, and the
+ * identity it reads RIM with while it has one.
+ */
+function LeadTeamLines({
+  sessionKey,
+  project,
+  place,
+  teamName,
+}: {
+  sessionKey: string;
+  project: SessionProject;
+  place: Extract<SessionTeam, { role: "lead" }>;
+  teamName: string | null;
+}) {
+  const views = useProjectTeamViews(project.id);
+  const lead = views.flatMap((view) => view.leads).find((item) => item.key === sessionKey);
+  const identity = useConnectedAgentsStore(
+    (s) => s.agents.find((agent) => agent.leadKey === sessionKey)?.name,
+  );
+  const { folder } = place;
+  const several = folder !== null && folder.repos.length > 0;
+  return (
+    <div className="space-y-1 text-xs text-rim-text-muted">
+      <p className="break-words">
+        Leads {teamText(teamName)}
+        {lead && `, ${ownWorkers(lead.runningWorkers)}`}
+        {" · "}
+        {folder === null ? (
+          "works in the project's folder"
+        ) : (
+          <>
+            {several ? "works in worktrees of its own, on " : "works in its own worktree, on "}
+            <LeadBranch
+              branch={folder.branch}
+              baseBranch={!several && folder.bases.length === 1 ? folder.bases[0].branch : null}
+              repos={folder.repos}
+            />
+          </>
+        )}
+      </p>
+      {identity !== undefined && (
+        <p className="break-words">
+          Reads RIM as <span className="text-rim-text">{showInvisibleCharacters(identity)}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A worker's team line: its team, the lead that started it, opening that session, the lead's
+ * program, the worker's branch and repositories, and the lead's branch it started from.
  */
 function WorkerTeamLine({
   project,
@@ -389,20 +476,20 @@ function WorkerTeamLine({
         <span>{showInvisibleCharacters(place.leadName)}</span>
       )}
       <span aria-hidden>·</span>
-      <code className="break-all font-mono text-rim-text">{place.branch}</code>
-      <span aria-hidden>·</span>
-      <code className="break-all font-mono text-rim-text">{place.worktree}</code>
-      {place.repos && place.repos.length > 0 && (
-        <>
-          <span aria-hidden>·</span>
-          <span>
-            in{" "}
-            <code className="break-all font-mono text-rim-text">
-              {place.repos.map((repo) => showInvisibleCharacters(repo)).join(", ")}
-            </code>
-          </span>
-        </>
-      )}
+      <span>
+        <CodeName>{place.branch}</CodeName>
+        {place.repos && place.repos.length > 0 && (
+          <>
+            {" "}
+            in <CodeName>{place.repos.join(", ")}</CodeName>
+          </>
+        )}
+        {lead !== null && lead.branch !== null && (
+          <>
+            , started from <CodeName>{lead.branch}</CodeName>
+          </>
+        )}
+      </span>
     </p>
   );
 }
@@ -441,6 +528,8 @@ function LiveSession({
   const canReopen = !live && entry?.canReopen === true && profileThere;
   const project = useSessionProject(sessionKey);
   const team = useSessionTeam(sessionKey);
+  const leads = team?.place.role === "lead";
+  const leadTitle = leads && entry ? shownTitle(entry) : null;
   // Read while the question shows, so that it tells the workers and leads running then.
   const leadStop = confirmingStop ? stopLeadText(sessionKey) : null;
   const stopText = [
@@ -496,9 +585,11 @@ function LiveSession({
               size="sm"
               variant="secondary"
               className="border-rim-danger/50 text-rim-danger hover:text-rim-danger"
-              onClick={() => requestStopAgentSession(sessionKey)}
+              onClick={() =>
+                leads ? askToStopAgentSession(sessionKey) : requestStopAgentSession(sessionKey)
+              }
             >
-              Stop
+              {leads ? "Stop…" : "Stop"}
             </Button>
           ) : (
             <>
@@ -531,6 +622,14 @@ function LiveSession({
       <div className="relative flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="space-y-2 border-b border-rim-line px-4 py-2">
+            {team?.place.role === "lead" && project && (
+              <LeadTeamLines
+                sessionKey={sessionKey}
+                project={project}
+                place={team.place}
+                teamName={team.teamName}
+              />
+            )}
             {team?.place.role === "worker" && project && (
               <WorkerTeamLine project={project} place={team.place} teamName={team.teamName} />
             )}
@@ -584,9 +683,9 @@ function LiveSession({
 
       {confirmingStop && (
         <ConfirmActionDialog
-          title={`Stop ${shownName}?`}
+          title={`Stop ${leadTitle !== null ? showInvisibleCharacters(leadTitle) : shownName}?`}
           description={stopText}
-          confirmLabel="Stop"
+          confirmLabel={leads ? "Stop lead" : "Stop"}
           danger
           onConfirm={() => void stopAgentSession(sessionKey)}
           onClose={() => useRunningAgentSessionsStore.setState({ stopConfirmKey: null })}

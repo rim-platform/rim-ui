@@ -34,7 +34,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 - Desktop app: a team in a project can have several leads at once, for example one per feature.
   Each lead works in its own git worktree and branch, and stopping it stops only its own workers.
-  The worker limit now counts for each lead.
+  The worker limit now counts for each lead. The start dialog says which branch a lead gets and
+  which uncommitted changes it won't have, and the project's page lists each lead with its workers
+  and, under Ended leads, those you can reopen, see the changes of or clean up.
 
 ### Fixed
 

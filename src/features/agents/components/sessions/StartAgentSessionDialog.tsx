@@ -10,23 +10,35 @@ import { ADD_AGAIN } from "../../acp/agentSession";
 import { randomSuffix } from "../../acp/workerFolder";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
-import { AGENT_TITLE_LENGTH, startAgentSession } from "../../state/useAgentSessionsStore";
+import {
+  AGENT_TITLE_LENGTH,
+  isLiveStatus,
+  startAgentSession,
+  useRunningAgentSessionsStore,
+} from "../../state/useAgentSessionsStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../../state/useConnectedAgentsStore";
+import { useProjectRepos } from "../../../projects/hooks/useProjectRepos";
 import { leadSlug, startLeadSession } from "../../../projects/runtime/agentTeam";
 import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore, type Project } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentFolderField } from "../AgentFolderField";
 import { isBareName, programState, useFound } from "../programLookup";
+import { LeadFolderInfo } from "./LeadFolderInfo";
+import { leadStartRepos } from "./leadRepos";
 import {
   FOLDER_NEEDED,
+  LABEL_CLASS,
+  LEAD_SANDBOX,
   noProgramText,
   openAgentSession,
   openAgentsSettings,
   sandboxSentence,
 } from "./sessionText";
+import { useStatuses } from "./useSessionStatuses";
 
-const LABEL_CLASS = "mb-1 block text-xs font-medium uppercase tracking-wider text-rim-text-faint";
+/** No repositories ticked. */
+const NONE_CHOSEN: ReadonlySet<string> = new Set();
 
 /** The start dialog, while it is open. */
 export function StartAgentSessionDialogHost() {
@@ -54,14 +66,31 @@ function unavailable(
   return null;
 }
 
+/** `names` joined with commas and a final "and". */
+function joinNames(names: readonly string[]): string {
+  return names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 /** The teams of `project` that can be led, when its agent teams are on and it has any. */
 function teamsToLead(project: Project | null) {
   return project !== null && project.local.teams.on ? project.local.teams.teams : [];
 }
 
+/** How many agents run in the project, or 0 without one; re-renders whenever that changes. */
+function useRunningInProject(projectId: string | null): number {
+  const projectIds = useRunningAgentSessionsStore((s) => s.projectIds);
+  const statuses = useStatuses(useRunningAgentSessionsStore((s) => s.sessions));
+  return Object.entries(statuses).filter(
+    ([key, status]) => projectId !== null && projectIds[key] === projectId && isLiveStatus(status),
+  ).length;
+}
+
 /**
  * Picks an agent program and a folder, and starts a session there; in a project with agent teams
- * on, it can start the session as the lead of one of its teams instead.
+ * on, it can start the session as the lead of one of its teams instead, in a folder RIM makes.
+ * Closing the dialog cancels a lead's start that still waits for that folder.
  */
 export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   const profiles = useAgentProgramsStore((s) => s.profiles);
@@ -101,12 +130,20 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   // The state above reaches a second submit only after a render.
   const startingLead = useRef(false);
   const shown = useRef(true);
+  const leadStart = useRef<AbortController | null>(null);
   useEffect(() => {
     shown.current = true;
     return () => {
       shown.current = false;
+      leadStart.current?.abort();
     };
   }, []);
+  const leadFolder = asLead ? (project?.local.folder ?? null) : null;
+  const { check, checkAgain } = useProjectRepos(asLead ? projectId : null, leadFolder);
+  const [chosenRepos, setChosenRepos] = useState(NONE_CHOSEN);
+  const leadStarts = leadFolder === null ? null : leadStartRepos(check, chosenRepos);
+  const running = useRunningInProject(projectId);
+  const slug = team === null ? "" : leadSlug(team.name, sessionName, () => slugSuffix);
 
   const usable = profiles.filter((profile) => unavailable(profile, found, agents) === null);
   const chosen = usable.find((profile) => profile.id === chosenId) ?? usable[0] ?? null;
@@ -120,14 +157,18 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   };
 
   const startLead = async () => {
-    if (!chosen || projectId === null || team === null) return;
+    if (!chosen || projectId === null || team === null || leadStarts === null) return;
     startingLead.current = true;
+    const controller = new AbortController();
+    leadStart.current = controller;
     setStarting(true);
     const result = await startLeadSession(chosen, {
       projectId,
       teamId: team.id,
       name: sessionName,
-      slug: leadSlug(team.name, sessionName, () => slugSuffix),
+      slug,
+      repos: leadStarts.repos,
+      signal: controller.signal,
     });
     startingLead.current = false;
     if (!result.ok) toast.error(result.message);
@@ -162,7 +203,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
       open
       title={
         projectName !== null
-          ? `Start a session in ${showInvisibleCharacters(projectName)}`
+          ? `Start a ${asLead ? "lead" : "session"} in ${showInvisibleCharacters(projectName)}`
           : "Start an agent session"
       }
       maxWidth="max-w-lg"
@@ -207,6 +248,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
                   setProjectId(picked?.id ?? null);
                   setLeading(toLead);
                   setTeamId(null);
+                  setChosenRepos(NONE_CHOSEN);
                   // A project brings its own agent and folder; no project keeps what is chosen.
                   if (picked) {
                     if (picked.local.profileId !== null) setChosenId(picked.local.profileId);
@@ -254,7 +296,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
           )}
           <div>
             <label htmlFor={`${baseId}-name`} className={LABEL_CLASS}>
-              Name (optional)
+              {asLead ? "What it leads (optional)" : "Name (optional)"}
             </label>
             <input
               id={`${baseId}-name`}
@@ -310,9 +352,28 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
             })}
           </fieldset>
           {asLead ? (
-            <p className="text-xs text-rim-text-muted">
-              {sandboxSentence("a new git worktree next to the project's folder")}
-            </p>
+            <>
+              {leadFolder === null ? (
+                <p role="alert" className="text-sm text-rim-danger">
+                  The project has no folder. Choose one in its settings.
+                </p>
+              ) : (
+                <LeadFolderInfo
+                  check={check}
+                  onCheckAgain={checkAgain}
+                  branch={`rim/${slug}`}
+                  chosen={chosenRepos}
+                  onChoose={setChosenRepos}
+                />
+              )}
+              {running > 0 && (
+                <p className="text-xs text-rim-text-muted">
+                  {running === 1 ? "1 agent already runs" : `${running} agents already run`} in this
+                  project.
+                </p>
+              )}
+              <p className="text-xs text-rim-text-muted">{LEAD_SANDBOX}</p>
+            </>
           ) : (
             <>
               <AgentFolderField
@@ -340,7 +401,11 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={chosen === null} isLoading={starting}>
+            <Button
+              type="submit"
+              disabled={chosen === null || (asLead && leadStarts === null)}
+              isLoading={starting}
+            >
               {asLead ? "Start lead" : "Start"}
             </Button>
           </div>
@@ -412,9 +477,9 @@ function LeadBox({
           </select>
           {team && (
             <p id={`${baseId}-team-about`} className="mt-1 text-xs text-rim-text-muted">
-              This session can start {allowed.length > 0 ? allowed.join(", ") : "no programs yet"}{" "}
-              as {showInvisibleCharacters(team.name)}'s workers, up to {team.maxWorkers} at once,
-              and give them tasks. You answer what they ask.
+              {allowed.length > 0
+                ? `Can start ${joinNames(allowed)} as workers, up to ${team.maxWorkers} at once.`
+                : "Can't start any program as a worker yet. Choose them in the team's settings."}
             </p>
           )}
         </div>

@@ -379,7 +379,7 @@ describe("ProjectTeamsSection", () => {
     it("keeps both instructions on blur, up to 4000 characters", async () => {
       const user = await openBackend();
       const settings = settingsOf("Backend");
-      const lead = within(settings).getByRole("textbox", { name: "Instructions for its lead" });
+      const lead = within(settings).getByRole("textbox", { name: "Instructions for its leads" });
       const workers = within(settings).getByRole("textbox", {
         name: "Instructions for its workers",
       });

@@ -12,6 +12,14 @@ export function sandboxSentence(folder: string): string {
   return `RIM doesn't sandbox this agent. It runs as you in ${folder}, with its own tools and permission settings.`;
 }
 
+/** What the start dialog says of a lead, whose folder RIM makes. */
+export const LEAD_SANDBOX =
+  "RIM doesn't sandbox this agent. It runs as you, with its own tools and permission settings.";
+
+/** The classes of a field's label in the start dialog. */
+export const LABEL_CLASS =
+  "mb-1 block text-xs font-medium uppercase tracking-wider text-rim-text-faint";
+
 /** The label of each session status. */
 export const STATUS_LABELS: Record<AgentSessionStatus, string> = {
   starting: "Starting",

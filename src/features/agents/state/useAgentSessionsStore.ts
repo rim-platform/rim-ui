@@ -816,6 +816,13 @@ export function requestStopAgentSession(key: string): boolean {
   return true;
 }
 
+/** Asks the person whether to stop the session, in any live status; nothing when it isn't running. */
+export function askToStopAgentSession(key: string): void {
+  const session = agentSessionOf(key);
+  if (!session || !isLiveStatus(session.status)) return;
+  useRunningAgentSessionsStore.setState({ stopConfirmKey: key });
+}
+
 /**
  * Gives the session with `key` a name of the person's own, shown in place of the agent's title.
  * The name is cut to one line without control characters; an empty one restores the agent's title.
