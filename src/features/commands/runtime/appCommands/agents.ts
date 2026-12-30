@@ -69,7 +69,7 @@ import {
   WRAP_UP_PROJECT,
 } from "./agentCommandIds";
 import { useConversationActionConfirmStore } from "../../../conversations/state/useConversationActionConfirmStore";
-import { liveTeamIds, stopTeam } from "../../../projects/runtime/agentTeam";
+import { runningTeamIds, stopTeam } from "../../../projects/runtime/agentTeam";
 import { fillBriefPrompt } from "../../../projects/runtime/briefMe";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 import type { AgentTeam } from "../../../projects/state/projectTeam";
@@ -645,7 +645,7 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       const team = teamOfSession(surface.key);
       const project = projectWithId(projectOfSession(surface.key));
       if (team && project) {
-        if (!liveTeamIds(project.id).has(team.teamId)) {
+        if (!runningTeamIds(project.id).has(team.teamId)) {
           toast.info(NO_TEAM_RUNNING);
           return;
         }
@@ -658,7 +658,7 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       toast.info(OPEN_A_PROJECT_FIRST);
       return;
     }
-    const running = [...liveTeamIds(project.id)];
+    const running = [...runningTeamIds(project.id)];
     if (running.length === 0) {
       toast.info(NO_TEAM_RUNNING);
       return;

@@ -220,11 +220,11 @@ repositories one level down, such as a folder with a server and a client reposit
 lead gets a folder laid out like it, with a worktree of each repository, and a worker one with a
 worktree of each repository its lead names (all of them when it names none), both with a copy of the
 plain files at the folder's top, such as instructions for agents. A lead or worker gets at most 20
-repositories, so a lead can't start in a folder holding more. A lead starts from each repository's
-last commit, and its workers from the last commit on the lead's branch, so what isn't committed
-isn't in their folders. Leads and workers run as you, with their own tools and permission settings;
-RIM doesn't sandbox them, and deletes a worker's folder and branch only when you clean it up and a
-lead's never.
+repositories; when the folder holds more, you choose the lead's when you start it. A lead starts
+from each repository's last commit, and its workers from the last commit on the lead's branch, so
+what isn't committed isn't in their folders. Leads and workers run as you, with their own tools and
+permission settings; RIM doesn't sandbox them, and deletes a worker's or a lead's folder and branch
+only when you clean it up.
 
 A project has up to 10 teams, each with a name of 1 to 40 characters that no other team of the
 project has, in any case. Add one with **New team's name** and **Add team**. Each team's card folds
@@ -232,35 +232,45 @@ to a line with what it allows, how many workers each lead runs at once and where
 open it to change:
 
 - **Name**, kept when you leave the field or press **Enter**.
-- **What its lead may start without asking**: for each agent program you added, whether the lead
-  may start it, with **Any model it offers** or **Only the models I choose** among the models the
-  program listed in its latest session, and **When the lead names none**, the model a worker
-  starts with when the lead names none, or the program's own default.
+- **What its leads may start without asking**: for each agent program you added, whether a lead may
+  start it, with **Any model it offers** or **Only the models I choose** among the models the
+  program listed in its latest session, and **When the lead names none**, the model a worker starts
+  with when the lead names none, or the program's own default.
 - **Workers per lead**, from 1 to 5: how many workers each lead of the team runs at once. A start
   outside this allowance (another program or model, or one worker too many) waits for you to confirm
   it, for that start only. A start still waiting for you or for git counts as a running worker.
+  There is no limit on leads, since only you can start one.
 - **Reports**: keep them in RIM, on the project's page, or let the lead ask to post them to one of
   the project's channels. A report is posted only after you confirm it, as every agent post, and
   only while the project's agents may read its channels.
-- **Instructions for its lead**, put in the lead's first prompt when you start it, for you to read
+- **Instructions for its leads**, put in each lead's first prompt when you start it, for you to read
   and change before sending; and **Instructions for its workers**, which RIM adds to every task and
   message the lead sends a worker, with a request to end with a short report, so the lead reads a
   short result and spends fewer tokens. Each is up to 4,000 characters, kept when you leave the
   field.
 - **Remove team…**, after a confirmation.
 
-**Start a lead** from the start dialog of a session in the project: tick **Lead a team**, choose the
-team and **Start lead**. RIM makes the lead's worktree first and then opens its session; the folder
-and branch are named after the team and the name you give the session. The dialog says which
-programs it can start as the team's workers and how many at once. Any team can be chosen, also one
-whose leads are running. Each lead has an identity of its own in RIM, disconnected when its session
-ends; a lead you reopen goes on in its folder with a new one. A lead you started before leads had
-worktrees goes on in the project's folder when you reopen it. **Start a team lead…**
-(`agents.start_lead_session`) works anywhere. On a project's page, or in one of its sessions, it
-opens the same dialog with the project's first team; on a project without teams it opens the
-project's settings. Anywhere else the dialog opens with **Lead a team** ticked and you pick the
-project, already picked when only one project has teams. No command, macro, plugin or agent starts a
-lead itself.
+To start a lead, press **Start a lead…** on the project's page, or tick **Lead a team** in the start
+dialog of any session in the project. Choose the team, say **What it leads** if you want to name it,
+choose the agent and press **Start lead**. Any team can be chosen, however many leads it has. The
+dialog reads the project's folder first, then says which branch the lead gets and what it starts
+from: the branch is named after the team and what it leads. It also says when files in the project's
+folder have uncommitted changes, which the lead won't have, and how many agents already run in the
+project. When git can't read the folder, it says why and offers **Check again**; a lead can't start
+until it can. When the folder holds more than 20 repositories, tick the 1 to 20 the lead gets.
+
+RIM then makes the lead's worktree and opens its session. **Cancel**, or closing the dialog, while
+the worktree is being made cancels the start; a folder already made stays, listed under **Ended
+leads**, where you can clean it up.
+Each lead has an identity of its own in RIM, disconnected when its session ends; a lead you reopen
+goes on in its folder with a new one. A lead you started before leads had worktrees goes on in the
+project's folder when you reopen it.
+
+**Start a team lead…** (`agents.start_lead_session`) works anywhere. On a project's page, or in one
+of its sessions, it opens the same dialog with the project's first team; on a project without teams
+it opens the project's settings. Anywhere else the dialog opens with **Lead a team** ticked and you
+pick the project, already picked when only one project has teams. No command, macro, plugin or agent
+starts a lead itself.
 
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
 sessions and can't be reopened. When a lead's session ends, its own workers stop, and those of the
@@ -269,44 +279,59 @@ a worker asks for permission; the lead only sees that the worker is waiting for 
 worker a prompt of your own, or stop it, at any time.
 
 **Past workers** under each team on the project's page lists the team's workers that ended, newest
-first, folded until you open it. The past workers of a team you removed stay listed under **Past
+first, folded until you open it. This device keeps them sealed with your recent sessions, the last
+50 per project: each worker's name, program and model, when it ran and how it ended, the lead that
+gave it its task, the task, its last result as the worker wrote it, its branch and its folder; never
+its transcript. **Show changes** reads git when you open it: the commits on the worker's branch
+since it started, the files changed with lines added and removed, whether the branch is merged into
+the branch the worker started from (or into the repository's current branch when that one is gone),
+whether the folder has uncommitted changes, and how many files and folders in it git ignores; not
+the diff's lines, which stay in your editor or git tool. **Open folder** opens the worker's folder
+in your file manager. **Clean up…** removes the worker's folder and its branch after you confirm.
+When the folder has uncommitted changes or files git ignores, such as build output or local data, or
+the branch has commits that aren't merged, it says so, naming the first ignored files, and waits
+until you tick that you agree to lose them; **Keep the branch, remove only the folder** keeps the
+branch and its commits. For a worker of several repositories, Clean up keeps the folder when the
+worker wrote or changed files at its top, and says so; when git can't read a folder's status, Clean
+up says so and asks before removing whatever is in it. **Forget** removes the entry from the list,
+not its folder or branch.
+
+**Ended leads** under each team lists the team's leads that ended in the same way, apart from its
+workers, with the last 50 of each project kept. **Reopen** starts a lead again in its folder, while
+it is one of your recent sessions, you sent it a prompt and its agent can reopen sessions. **Show changes** and **Clean
+up…** do what they do for a worker, and the arrow opens the rest: its folder, **Open** for its
+session, **Copy branch name**, **Open folder** and **Forget**. A lead that runs can't be cleaned up,
+and one cleaned up can't be reopened, also when you kept its branch. A lead from before leads had
+worktrees shows **Open** and **Reopen** only.
+
+The past workers and ended leads of a team you removed stay listed together under **Past leads and
 workers of removed teams**, and while teams are off the project's page lists all of them under
-**Past workers**, each with its team's name, as their folders and branches stay. This device keeps
-them sealed with your recent sessions, the last 50 per project: each worker's name, program and
-model, when it ran and how it ended, the lead's task, its last result as the worker wrote it, its
-branch and its folder; never its transcript. **Show changes** reads git when you open it: the
-commits on the worker's branch since it started, the files changed with lines added and removed,
-whether the branch is merged into the branch the worker started from (or into the repository's
-current branch when that one is gone), whether the folder has uncommitted changes, and how many
-files and folders in it git ignores; not the diff's lines, which stay in your editor or git tool.
-**Open folder** opens the worker's folder in your file manager. **Clean up…** removes the worker's
-folder and its branch after you confirm. When the folder has uncommitted changes or files git
-ignores, such as build output or local data, or the branch has commits that aren't merged, it says
-so, naming the first ignored files, and waits until you tick that you agree to lose them; **Keep the
-branch, remove only the folder** keeps the branch and its commits. For a worker of several
-repositories, Clean up keeps the folder when the worker wrote or changed files at its top, and says
-so; when git can't read a folder's status, Clean up says so and asks before removing whatever is in
-it. **Forget** removes the entry from the list, not its folder or branch.
+**Past leads and workers**, each with its team's name, as their folders and branches stay.
 
-**On the project's page**, **Agent teams** lists each team with its running leads, each with its own
-workers under it: what each is doing, its program, model and branch, and **Answer** when a worker
-waits for you. Each team folds to one line that says what each lead is doing, and this device keeps
-it folded or open. A team's line also shows how many leads and workers run, how many workers each
-lead may run, its report channel and the context its sessions use. A lead that ended is in the
-project's sessions, where you can reopen it. A worker's page names its team, its lead, its branch
-and its folder, and shows which prompts came from the lead, with what RIM added to them in a block
-of its own. A start outside the team's allowance asks you in the same dialog as an agent's message,
-showing the team, the lead and how many workers it runs, the program, model, branch, the branch it
-starts from and the whole task; it expires after 60 seconds.
+**On the project's page**, **Agent teams** lists each team with its running leads: each lead's
+program and model, how many of its workers run against its limit, what it is doing, the branch it
+works on and what that started from, and its own workers under it, each with its program, model and
+branch, and **Answer** when it waits for you. A team's line shows how many leads and workers run,
+how many leads are starting, how many workers each lead may run, its report channel and the context
+its sessions use. Each team folds to one line that says what each lead is doing, how many workers it
+runs and how many wait for you, and this device keeps it folded or open.
 
-**Stop** a lead on the project's page or on its own page to stop it and its workers; while it is in
-a turn or has a worker running, RIM asks first and says what stops and which leads go on. **Stop a
-team** to stop its leads and workers at once. Starts still waiting for you or for git are cancelled
-too; a folder already made stays, and the lead is told where. **Stop an agent team…**
-(`agents.stop_team`) on a lead's or worker's session stops its whole team, and on a project's page
-stops the one team that is running there, after a confirmation. Turning agent teams off stops every
-team; removing a team stops its leads and workers. Like every command that manages agents, no agent
-or plugin can run these two.
+**On its own page**, a lead says which team it leads, how many workers it runs, where it works and
+which identity it reads RIM as. A worker's page names its team, its lead, its branch and the lead's
+branch it started from, and shows which prompts came from the lead, with what RIM added to them in a
+block of its own. A start outside the team's allowance asks you in the same dialog as an agent's
+message, showing the team, the lead and how many workers it runs, the program, model, branch, the
+branch it starts from and the whole task; it expires after 60 seconds.
+
+**Stop…** on a lead, on the project's page or on its own page, stops it and its workers after you
+confirm; the question says how many workers stop with it and which leads go on. **Stop team…** stops
+a team's leads and workers at once. Starts still waiting for you or for git are cancelled too, of
+leads as of workers; a folder already made stays, listed under **Ended leads** or **Past
+workers**. **Stop an
+agent team…** (`agents.stop_team`) on a lead's or worker's session stops its whole team, and on a
+project's page stops the one team that is running there, after a confirmation. Turning agent teams
+off stops every team; removing a team stops its leads and workers. Like every command that manages
+agents, no agent or plugin can run these two.
 
 ## Switch projects
 

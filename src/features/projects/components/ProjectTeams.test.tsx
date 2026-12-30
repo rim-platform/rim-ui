@@ -20,6 +20,12 @@ vi.mock("../../agents/acp/workerFolder", async (importOriginal) => ({
   ...git,
 }));
 
+const sessions = vi.hoisted(() => ({ reopen: vi.fn() }));
+vi.mock("../../agents/state/useAgentSessionsStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/state/useAgentSessionsStore")>()),
+  reopenAgentSession: sessions.reopen,
+}));
+
 import { useToastStore } from "../../../shared/toast/useToastStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import type {
@@ -28,7 +34,7 @@ import type {
   AgentSessionStatus,
   TranscriptItem,
 } from "../../agents/acp/agentSession";
-import type { RepoChanges } from "../../agents/acp/workerFolder";
+import type { RepoChanges, WorkerFolder } from "../../agents/acp/workerFolder";
 import {
   useAgentProgramsStore,
   type AgentProgramProfile,
@@ -36,14 +42,17 @@ import {
 import {
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
+  type RecentAgentSession,
   type SessionTeam,
 } from "../../agents/state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../agents/state/useStartAgentSessionStore";
 import { makeProject } from "../__fixtures__/projects";
+import { startLeadSession } from "../runtime/agentTeam";
 import type { AgentTeam } from "../state/projectTeam";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
 import { useWorkerHistoryStore, type PastWorker } from "../state/useWorkerHistoryStore";
+import { CleanUpWorkerDialog } from "./PastWorkerDialogs";
 import { ProjectTeams } from "./ProjectTeams";
 
 const CLAUDE: AgentProgramProfile = {
@@ -72,13 +81,22 @@ const DEVOPS: AgentTeam = { ...FRONTEND, id: "t-ops", name: "DevOps", reportChan
 
 const FRONT_LEAD: SessionTeam = { role: "lead", teamId: "t-front", folder: null };
 
-/** The place of a lead of the Frontend team in a git worktree of its own. */
-function leadOn(branch: string): SessionTeam {
+/** The place of a lead of the Frontend team in a git worktree of its own, from `base`. */
+function leadOn(
+  branch: string,
+  base = "master",
+): Extract<SessionTeam, { role: "lead" }> & { folder: WorkerFolder } {
   const folder = `/home/a/relay.rim-workers/${branch}`;
   return {
     role: "lead",
     teamId: "t-front",
-    folder: { folder, worktree: folder, branch, repos: [], bases: [] },
+    folder: {
+      folder,
+      worktree: folder,
+      branch,
+      repos: [],
+      bases: [{ repo: "", repository: "/home/a/relay", sha: "a".repeat(40), branch: base }],
+    },
   };
 }
 
@@ -208,6 +226,37 @@ function pastWorker(id: string, extra: Partial<PastWorker> = {}): PastWorker {
   };
 }
 
+/** The past entry of an ended lead of the Frontend team. */
+function pastLead(id: string, extra: Partial<PastWorker> = {}): PastWorker {
+  return pastWorker(id, { role: "lead", name: `Lead ${id}`, task: "", end: "stopped", ...extra });
+}
+
+/** The recent session of an ended lead of the Frontend team. */
+function recentLead(key: string, extra: Partial<RecentAgentSession> = {}): RecentAgentSession {
+  return {
+    key,
+    profileId: CLAUDE.id,
+    agentName: CLAUDE.name,
+    cwd: "/home/a/relay",
+    acpSessionId: `acp-${key}`,
+    title: null,
+    customTitle: null,
+    startedAt: "2026-12-10T10:41:00.000Z",
+    lastActivityAt: "2026-12-10T10:58:00.000Z",
+    canReopen: true,
+    projectId: "relay",
+    team: leadOn(`rim/frontend-${key}`),
+    ...extra,
+  };
+}
+
+/** The names of the buttons in `element`, in their order. */
+function buttonNames(element: HTMLElement) {
+  return within(element)
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+}
+
 function changes(extra: Partial<RepoChanges> = {}): RepoChanges {
   return {
     repo: "",
@@ -303,7 +352,9 @@ describe("the project's agent teams", () => {
       folder: null,
       teamId: null,
     });
-    await user.click(within(team("DevOps")).getByRole("button", { name: "Start lead" }));
+    await user.click(
+      within(team("DevOps")).getByRole("button", { name: "Start a lead of DevOps" }),
+    );
     expect(useStartAgentSessionStore.getState().start).toEqual({
       projectId: "relay",
       profileId: null,
@@ -332,14 +383,19 @@ describe("the project's agent teams", () => {
       "aria-expanded",
       "true",
     );
-    expect(within(front).getByText("Lead · Claude Code · default model")).toBeInTheDocument();
+    expect(
+      within(front).getByText("Lead · Claude Code · default model · 3 of 3 workers"),
+    ).toBeInTheDocument();
     expect(within(front).getByText("Ship the release")).toBeInTheDocument();
     expect(within(front).getByText("rim/frontend-fix-build")).toBeInTheDocument();
     expect(within(front).getByText("Done")).toBeInTheDocument();
     expect(within(front).getByText("Waits for you")).toHaveClass("text-rim-warm");
-    expect(within(front).getByRole("button", { name: "Start lead" })).toBeInTheDocument();
+    expect(within(front).getByText("Project's folder")).toBeInTheDocument();
     expect(
-      within(team("DevOps")).getByText("0 leads · 0 workers running · up to 3 workers per lead"),
+      within(front).getByRole("button", { name: "Start a lead of Frontend" }),
+    ).toHaveTextContent("Start a lead…");
+    expect(
+      within(team("DevOps")).getByText("No lead running · up to 3 workers per lead"),
     ).toBeInTheDocument();
     expect(screen.getByText(/Workers run as you, with their own tools/)).toBeInTheDocument();
   });
@@ -359,7 +415,7 @@ describe("the project's agent teams", () => {
       "aria-expanded",
       "false",
     );
-    expect(within(front).getByText(/Ship the release: ready · 2 workers/)).toBeInTheDocument();
+    expect(within(front).getByText(/^Ship the release: ready, 2 workers/)).toBeInTheDocument();
     expect(within(front).getByText("· 1 waits for you")).toHaveClass("text-rim-warm");
     expect(within(front).queryByText("Ship the release")).toBeNull();
     await user.click(within(front).getByRole("button", { name: "Answer" }));
@@ -370,7 +426,7 @@ describe("the project's agent teams", () => {
     useTeamFoldStore.setState({ folded: { [teamFoldKey("relay", "t-ops")]: true } });
     show();
     const ops = team("DevOps");
-    expect(within(ops).getByText("No lead running · 0 workers")).toBeInTheDocument();
+    expect(within(ops).getByText("No lead running")).toBeInTheDocument();
     expect(within(ops).queryByRole("button", { name: "Answer" })).toBeNull();
   });
 
@@ -383,7 +439,7 @@ describe("the project's agent teams", () => {
     await user.click(within(team("Frontend")).getByRole("button", { name: "Stop team…" }));
     const dialog = screen.getByRole("dialog", { name: "Stop the Frontend team?" });
     expect(
-      within(dialog).getByText("Its leads and workers stop. Their folders and branches stay."),
+      within(dialog).getByText("Its lead and 1 worker stop. Folders and branches stay."),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Stop team" }));
     expect(lead.stop).toHaveBeenCalled();
@@ -435,7 +491,7 @@ describe("the project's agent teams", () => {
       expect(within(receipts).getByText("rim/receipts")).toBeInTheDocument();
       expect(within(receipts).getByText("Draw ticks")).toBeInTheDocument();
       expect(within(receipts).queryByText("Build index")).toBeNull();
-      expect(within(front).getByRole("button", { name: "Start lead" })).toBeEnabled();
+      expect(within(front).getByRole("button", { name: "Start a lead of Frontend" })).toBeEnabled();
     });
 
     it("names what each lead does while the team is folded", async () => {
@@ -445,7 +501,7 @@ describe("the project's agent teams", () => {
       await user.click(within(team("Frontend")).getByRole("button", { name: "Frontend" }));
       expect(
         within(team("Frontend")).getByText(
-          /^Message search: working · Read receipts: ready · 2 workers/,
+          /^Message search: working, 1 worker · Read receipts: ready, 1 worker/,
         ),
       ).toBeInTheDocument();
     });
@@ -462,7 +518,7 @@ describe("the project's agent teams", () => {
           "Its 1 worker stops too. Message search keeps running. Folders and branches stay.",
         ),
       ).toBeInTheDocument();
-      await user.click(within(dialog).getByRole("button", { name: "Stop" }));
+      await user.click(within(dialog).getByRole("button", { name: "Stop lead" }));
       expect(receipts.stop).toHaveBeenCalledTimes(1);
       expect(search.stop).not.toHaveBeenCalled();
     });
@@ -472,6 +528,11 @@ describe("the project's agent teams", () => {
       const { search, receipts, index, ticks } = twoLeads();
       show();
       await user.click(within(team("Frontend")).getByRole("button", { name: "Stop team…" }));
+      expect(
+        within(screen.getByRole("dialog")).getByText(
+          "Both leads and 2 workers stop. Folders and branches stay.",
+        ),
+      ).toBeInTheDocument();
       await user.click(
         within(screen.getByRole("dialog")).getByRole("button", { name: "Stop team" }),
       );
@@ -481,7 +542,7 @@ describe("the project's agent teams", () => {
     });
   });
 
-  it("lists no lead that isn't running, and leaves past leads out of the past workers", () => {
+  it("shows no block for a lead that isn't running, and leaves ended leads out of the past workers", () => {
     put("old", new FakeSession("ended", "Earlier plan"), FRONT_LEAD);
     useWorkerHistoryStore.setState({
       workers: [pastWorker("l1", { role: "lead", task: "" }), pastWorker("w1")],
@@ -496,6 +557,89 @@ describe("the project's agent teams", () => {
     );
   });
 
+  it("says where each lead works, how many workers it runs, and when it has none", () => {
+    put("plain", new FakeSession("ready", "Plain"), leadOn("rim/plain", "main\u202e"));
+    put("detached", new FakeSession("ready", "Detached"), leadOn("rim/detached", "HEAD"));
+    const several = leadOn("rim/several");
+    put("several", new FakeSession("ready", "Several"), {
+      ...several,
+      folder: { ...several.folder, repos: ["web", "server"] },
+    });
+    put("old", new FakeSession("ready", "Old"), FRONT_LEAD);
+    put("w1", new FakeSession("working"), worker("rim/a", "plain"));
+    put("w2", new FakeSession("ended"), worker("rim/b", "plain"));
+    show();
+    const lead = (name: string) => screen.getByRole("listitem", { name: `${name}, lead` });
+    expect(lead("Plain")).toHaveTextContent("rim/plain from main");
+    expect(lead("Plain").textContent).not.toContain("\u202e");
+    expect(lead("Plain")).toHaveTextContent("Lead · Claude Code · default model · 1 of 3 workers");
+    expect(within(lead("Plain")).queryByText("No workers yet.")).toBeNull();
+    expect(lead("Detached")).toHaveTextContent("rim/detached from the commit checked out");
+    expect(lead("Several")).toHaveTextContent("rim/several in web, server");
+    expect(within(lead("Old")).getByText("Project's folder")).toBeInTheDocument();
+    expect(within(lead("Old")).getByText("No workers yet.")).toBeInTheDocument();
+  });
+
+  it("asks before stopping an idle lead without workers, and leaves it running on Cancel", async () => {
+    const user = userEvent.setup();
+    const lead = put("lead", new FakeSession("ready", "Docs"), leadOn("rim/docs"));
+    show();
+    const stop = screen.getByRole("button", { name: "Stop Docs" });
+    expect(stop).toHaveTextContent("Stop…");
+    stop.focus();
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("dialog", { name: "Stop Docs?" });
+    expect(
+      within(dialog).getByText("It has no workers running. Folders and branches stay."),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(lead.stop).not.toHaveBeenCalled();
+  });
+
+  it("counts a waiting lead among those a folded team says wait, and opens it with Answer", async () => {
+    const user = userEvent.setup();
+    useTeamFoldStore.setState({ folded: { [teamFoldKey("relay", "t-front")]: true } });
+    put("lead", new FakeSession("waiting", "Search"), leadOn("rim/search"));
+    put("w1", new FakeSession("waiting"), worker("rim/a"));
+    show();
+    const front = team("Frontend");
+    expect(within(front).getByText(/^Search: waits for you, 1 worker/)).toBeInTheDocument();
+    expect(within(front).getByText("· 2 wait for you")).toHaveClass("text-rim-warm");
+    await user.click(within(front).getByRole("button", { name: "Answer" }));
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "lead" });
+  });
+
+  it("shows a lead whose folder is being made, and cancels it with Stop team", async () => {
+    const user = userEvent.setup();
+    let made: (folder: WorkerFolder) => void = () => {};
+    show();
+    let starting: ReturnType<typeof startLeadSession> | null = null;
+    act(() => {
+      starting = startLeadSession(
+        CLAUDE,
+        { projectId: "relay", teamId: "t-front", slug: "frontend-search-aaaaaa" },
+        { makeWorkerFolder: () => new Promise((resolve) => (made = resolve)) },
+      );
+    });
+    expect(await screen.findByText(/^1 lead starting · up to 3 workers per lead/)).toBeVisible();
+    expect(screen.getByText("1 lead starting: git is making its folder.")).toBeInTheDocument();
+    expect(within(team("DevOps")).queryByText(/starting/)).toBeNull();
+    await user.click(within(team("Frontend")).getByRole("button", { name: "Stop team…" }));
+    const dialog = screen.getByRole("dialog", { name: "Stop the Frontend team?" });
+    expect(
+      within(dialog).getByText(
+        "The lead that is starting is cancelled. Folders and branches stay.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Stop team" }));
+    expect(within(team("Frontend")).queryByText(/starting/)).toBeNull();
+    expect(within(team("Frontend")).queryByRole("button", { name: "Stop team…" })).toBeNull();
+    await act(async () => made(leadOn("rim/frontend-search-aaaaaa").folder));
+    expect(await starting).toMatchObject({ ok: false });
+    expect(useRunningAgentSessionsStore.getState().sessions).toEqual({});
+  });
+
   it("shows a member's change as it happens", () => {
     const lead = put("lead", new FakeSession("working", "Ship it"), FRONT_LEAD);
     show();
@@ -504,7 +648,261 @@ describe("the project's agent teams", () => {
     expect(within(team("Frontend")).getByText("Waits for you")).toBeInTheDocument();
   });
 
+  describe("ended leads", () => {
+    async function openEnded(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(within(team("Frontend")).getByRole("button", { name: /^Ended leads/ }));
+    }
+
+    it("shows no fold without an ended lead, nor for a lead that runs", () => {
+      put("l1", new FakeSession("ready", "Running"), leadOn("rim/running"));
+      put("old", new FakeSession("ready", "Old"), FRONT_LEAD);
+      useAgentSessionsStore.setState({
+        recent: [recentLead("l1"), recentLead("old", { team: FRONT_LEAD })],
+      });
+      useWorkerHistoryStore.setState({
+        workers: [pastLead("l1", { end: "running", endedAt: null }), pastWorker("w1")],
+      });
+      show();
+      expect(screen.queryByRole("button", { name: /^Ended leads/ })).toBeNull();
+    });
+
+    it("folds a team's ended leads apart from its past workers, closed at first", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({
+        workers: [
+          pastLead("a"),
+          pastLead("b", { startedAt: "2026-12-10T12:00:00.000Z", end: "failed" }),
+          pastLead("ops", { teamId: "t-ops" }),
+          pastWorker("w1"),
+        ],
+      });
+      show();
+      const fold = within(team("Frontend")).getByRole("button", { name: "Ended leads (2)" });
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      fold.focus();
+      await user.keyboard("{Enter}");
+      expect(fold).toHaveAttribute("aria-expanded", "true");
+      expect(useTeamFoldStore.getState().pastOpen).toEqual({
+        [teamFoldKey("relay", "leads:t-front")]: true,
+      });
+      const items = screen.getAllByTestId("ended-lead");
+      expect(items.map((item) => item.getAttribute("aria-label"))).toEqual(["Lead b", "Lead a"]);
+      expect(within(items[0]).getByText("Failed")).toBeInTheDocument();
+      expect(within(items[1]).getByText("Stopped")).toBeInTheDocument();
+      expect(within(items[1]).getByText("rim/frontend-a")).toBeInTheDocument();
+      expect(within(items[1]).getByText(/^Codex · gpt-5\.5 · /)).toBeInTheDocument();
+      expect(screen.queryByTestId("past-worker")).toBeNull();
+    });
+
+    it("names a lead by its recent session's title, and offers Reopen first", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({ workers: [pastLead("a"), pastLead("untitled")] });
+      useAgentSessionsStore.setState({
+        recent: [recentLead("a", { title: "Search", customTitle: "Message search\u202e" })],
+      });
+      sessions.reopen.mockReturnValue(null);
+      show();
+      await openEnded(user);
+      const [named, untitled] = screen.getAllByTestId("ended-lead");
+      const name = named.getAttribute("aria-label")!;
+      expect(name).toContain("Message search");
+      expect(name).not.toContain("\u202e");
+      expect(untitled).toHaveAttribute("aria-label", "Lead untitled");
+      expect(buttonNames(named)).toEqual([
+        `Reopen ${name}`,
+        `Show changes of ${name}`,
+        `Clean up ${name}`,
+        `Show details of ${name}`,
+      ]);
+      expect(buttonNames(untitled)).not.toContain("Reopen Lead untitled");
+      await user.click(within(named).getByRole("button", { name: `Reopen ${name}` }));
+      expect(sessions.reopen).toHaveBeenCalledWith("a");
+      expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "a" });
+    });
+
+    it("says why a lead could not be reopened, and stays on the page", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({ workers: [pastLead("a")] });
+      useAgentSessionsStore.setState({ recent: [recentLead("a")] });
+      sessions.reopen.mockReturnValue("cannot_reopen");
+      show();
+      const before = useShellStore.getState().mainSurface;
+      await openEnded(user);
+      await user.click(screen.getByRole("button", { name: "Reopen Lead a" }));
+      expect(toastTitles()).toContain("Codex can't reopen past sessions. Start a new one.");
+      expect(useShellStore.getState().mainSurface).toEqual(before);
+    });
+
+    it("offers no Reopen when the agent can't, its program is gone or its folder was removed", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({
+        workers: [
+          pastLead("cannot"),
+          pastLead("program"),
+          pastLead("folder", { cleaned: "folder" }),
+          pastLead("all", { cleaned: "all" }),
+        ],
+      });
+      useAgentSessionsStore.setState({
+        recent: [
+          recentLead("cannot", { canReopen: false }),
+          recentLead("program", { profileId: "p-gone" }),
+          recentLead("folder"),
+          recentLead("all"),
+        ],
+      });
+      show();
+      await openEnded(user);
+      expect(screen.queryByRole("button", { name: /^Reopen/ })).toBeNull();
+      expect(screen.getByRole("button", { name: "Clean up Lead folder" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Show changes of Lead folder" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clean up Lead all" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Show changes of Lead all" })).toBeNull();
+    });
+
+    it("opens the details: its folder and the rest it offers, with no task or result", async () => {
+      const user = userEvent.setup();
+      useWorkerHistoryStore.setState({ workers: [pastLead("a")] });
+      useAgentSessionsStore.setState({ recent: [recentLead("a")] });
+      show();
+      await openEnded(user);
+      const item = screen.getByRole("listitem", { name: "Lead a" });
+      await user.click(within(item).getByRole("button", { name: "Show details of Lead a" }));
+      expect(within(item).getByRole("button", { name: "Hide details of Lead a" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(within(item).getByText("/home/a/relay.rim-workers/frontend-a")).toBeInTheDocument();
+      expect(within(item).queryByText(/^Task/)).toBeNull();
+      expect(within(item).queryByText(/Its result/)).toBeNull();
+      expect(within(item).getByRole("button", { name: "Copy branch name" })).toBeInTheDocument();
+      expect(within(item).getByRole("button", { name: "Open folder" })).toBeInTheDocument();
+      await user.click(within(item).getByRole("button", { name: "Open Lead a" }));
+      expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "a" });
+      await user.click(within(item).getByRole("button", { name: "Forget Lead a" }));
+      expect(useWorkerHistoryStore.getState().workers).toEqual([]);
+      expect(screen.queryByRole("button", { name: /^Ended leads/ })).toBeNull();
+    });
+
+    it("offers only Open and Reopen for a lead that worked in the project's folder", async () => {
+      const user = userEvent.setup();
+      useAgentSessionsStore.setState({
+        recent: [recentLead("old", { title: "Earlier plan", team: FRONT_LEAD })],
+      });
+      show();
+      await openEnded(user);
+      const item = screen.getByRole("listitem", { name: "Earlier plan" });
+      expect(within(item).getByText("Project's folder")).toBeInTheDocument();
+      expect(buttonNames(item)).toEqual(["Open Earlier plan", "Reopen Earlier plan"]);
+    });
+
+    it("cleans up a lead in a lead's words, and no longer offers to reopen it", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([changes()]);
+      let cleaned: (result: { folderKept: boolean }) => void = () => {};
+      git.cleanWorker.mockReturnValue(new Promise((resolve) => (cleaned = resolve)));
+      useWorkerHistoryStore.setState({ workers: [pastLead("a")] });
+      useAgentSessionsStore.setState({ recent: [recentLead("a")] });
+      show();
+      await openEnded(user);
+      await user.click(screen.getByRole("button", { name: "Clean up Lead a" }));
+      const dialog = screen.getByRole("alertdialog", { name: "Clean up Lead a?" });
+      expect(
+        within(dialog).getByText(
+          "RIM removes the lead's folder and its branch. This can't be undone.",
+        ),
+      ).toBeInTheDocument();
+      const go = within(dialog).getByRole("button", { name: "Clean up" });
+      await waitFor(() => expect(go).toBeEnabled());
+      await user.click(go);
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+      await act(async () => cleaned({ folderKept: true }));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(toastTitles()).toContain(
+        "Cleaned up Lead a. Its folder still holds files the lead wrote or changed.",
+      );
+      expect(useWorkerHistoryStore.getState().workers[0].cleaned).toBe("all");
+      expect(useAgentSessionsStore.getState().recent[0].canReopen).toBe(false);
+      expect(screen.queryByRole("button", { name: "Reopen Lead a" })).toBeNull();
+    });
+
+    it("refuses to clean up a lead that runs, when the dialog opens and right before", async () => {
+      const user = userEvent.setup();
+      git.workerChanges.mockResolvedValue([changes()]);
+      const refusal = "This lead is running. Stop it before you clean it up.";
+      const { unmount } = render(<CleanUpWorkerDialog worker={pastLead("a")} onClose={vi.fn()} />);
+      const go = () => screen.getByRole("button", { name: "Clean up" });
+      await waitFor(() => expect(go()).toBeEnabled());
+      put("a", new FakeSession("starting"), leadOn("rim/frontend-a"));
+      await user.click(go());
+      expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+      expect(go()).toBeDisabled();
+      unmount();
+      render(<CleanUpWorkerDialog worker={pastLead("a")} onClose={vi.fn()} />);
+      expect(screen.getByRole("alert")).toHaveTextContent(refusal);
+      await screen.findByRole("checkbox", { name: "Keep the branch, remove only the folder" });
+      expect(go()).toBeDisabled();
+      expect(git.cleanWorker).not.toHaveBeenCalled();
+    });
+
+    it("lists removed teams' leads with their workers, each named as a lead of its team", async () => {
+      const user = userEvent.setup();
+      const gone = { teamId: "t-security", teamName: "Security" };
+      useWorkerHistoryStore.setState({
+        workers: [
+          pastWorker("w", { ...gone, startedAt: "2026-12-10T11:00:00.000Z" }),
+          pastLead("a", { ...gone, startedAt: "2026-12-10T12:00:00.000Z" }),
+        ],
+      });
+      useAgentSessionsStore.setState({
+        recent: [
+          recentLead("old", {
+            title: "Earlier audit",
+            startedAt: "2026-12-10T10:00:00.000Z",
+            team: { role: "lead", teamId: "t-security", folder: null },
+          }),
+        ],
+      });
+      show();
+      await user.click(
+        screen.getByRole("button", { name: /^Past leads and workers of removed teams/ }),
+      );
+      const names = screen
+        .getAllByRole("listitem")
+        .map((item) => item.getAttribute("aria-label"))
+        .filter((label) => label !== null && !label.endsWith(" team"));
+      expect(names).toEqual(["Lead a", "Worker w", "Earlier audit"]);
+      expect(screen.getByText(/^Lead · Security · Codex · /)).toBeInTheDocument();
+      expect(screen.getByText(/^Lead · Claude Code · /)).toBeInTheDocument();
+    });
+
+    it("lists every ended lead with its team's name while teams are off", () => {
+      useWorkerHistoryStore.setState({ workers: [pastLead("a")] });
+      useAgentSessionsStore.setState({ recent: [recentLead("old", { team: FRONT_LEAD })] });
+      show(project(false));
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Past leads and workers" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/^Lead · Frontend · Codex · /)).toBeInTheDocument();
+      expect(screen.getByRole("listitem", { name: "Frontend lead" })).toHaveTextContent(
+        "Lead · Frontend · Claude Code",
+      );
+    });
+  });
+
   describe("past workers", () => {
+    it("names the lead that gave the task when the entry has it", async () => {
+      const user = userEvent.setup();
+      await showPast(user, pastWorker("w1", { leadId: "l1", leadName: "Message search\u202e" }));
+      await user.click(screen.getByRole("button", { name: "Open Worker w1" }));
+      const line = screen.getByText(/^Task, from Message search/);
+      expect(line.textContent).not.toContain("\u202e");
+    });
+
     it("shows no fold before a team's first worker ends, nor for a worker still in memory", () => {
       put("lead", new FakeSession("ready"), FRONT_LEAD);
       put("w1", new FakeSession("ready"), worker("rim/a"));
@@ -618,13 +1016,16 @@ describe("the project's agent teams", () => {
       await user.click(within(all).getByRole("button", { name: "Open Worker all" }));
       expect(within(all).queryByRole("button", { name: "Open folder" })).toBeNull();
       expect(within(all).queryByRole("button", { name: "Clean up…" })).toBeNull();
+      expect(within(all).queryByRole("button", { name: "Show changes" })).toBeNull();
+      expect(within(all).queryByRole("button", { name: "Copy branch name" })).toBeNull();
+      expect(within(all).queryByText("/home/a/relay.rim-workers/frontend-all")).toBeNull();
       const folder = screen.getByRole("listitem", { name: "Worker folder" });
       expect(within(folder).getByText("Folder removed")).toBeInTheDocument();
       expect(within(folder).getByText(/Folder removed; the branch stays\./)).toBeInTheDocument();
       await user.click(within(folder).getByRole("button", { name: "Open Worker folder" }));
       expect(within(folder).queryByRole("button", { name: "Open folder" })).toBeNull();
       expect(within(folder).getByRole("button", { name: "Clean up…" })).toBeInTheDocument();
-      await user.click(within(all).getAllByRole("button", { name: "Forget Worker all" })[0]);
+      await user.click(within(all).getByRole("button", { name: "Forget Worker all" }));
       expect(useWorkerHistoryStore.getState().workers.map((entry) => entry.id)).toEqual(["folder"]);
     });
 
@@ -918,7 +1319,7 @@ describe("the project's agent teams", () => {
       const dialog = screen.getByRole("alertdialog");
       const go = within(dialog).getByRole("button", { name: "Clean up" });
       await within(dialog).findByText(
-        "rim/frontend-w1 has 1 commit that aren't merged into the commit checked out.",
+        "rim/frontend-w1 has 1 commit that isn't merged into the commit checked out.",
       );
       expect(go).toBeDisabled();
       await user.click(
@@ -1061,7 +1462,7 @@ describe("the project's agent teams", () => {
         .mockResolvedValueOnce([changes()])
         .mockResolvedValue([changes({ ignored: 1, ignoredPaths: ["out.log"] })]);
       git.cleanWorker.mockRejectedValue(
-        new Error("The worker's folder has files git ignores, such as build output."),
+        new Error("The folder has files git ignores, such as build output."),
       );
       await showPast(user, pastWorker("w1"));
       await user.click(screen.getByRole("button", { name: "Open Worker w1" }));

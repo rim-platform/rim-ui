@@ -12,9 +12,9 @@ use super::worker_folder::{
 };
 
 /// The one answer for a folder, repository or name that is not a worker's RIM made.
-const NOT_A_WORKER: &str = "That isn't a worker folder RIM made.";
-const FOLDER_GONE: &str = "The worker's folder doesn't exist anymore.";
-const NOT_READ: &str = "Git couldn't read the worker's changes";
+const NOT_A_WORKER: &str = "That isn't a folder RIM made.";
+const FOLDER_GONE: &str = "The folder doesn't exist anymore.";
+const NOT_READ: &str = "Git couldn't read the changes";
 const NOT_CLEANED: &str = "Git couldn't clean up";
 /// The end of a worker's top folder's parent's name.
 const WORKERS_SUFFIX: &str = ".rim-workers";
@@ -32,7 +32,7 @@ const SHORT_SHA: usize = 7;
 const MAX_IGNORED_PATHS: usize = 20;
 /// How long removing one worktree may take: it deletes every file in it, build output included.
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(600);
-const REMOVE_TOO_SLOW: &str = "Git took too long to remove the worker's folder. Try again.";
+const REMOVE_TOO_SLOW: &str = "Git took too long to remove the folder. Try again.";
 
 /// What changed in one repository of a worker since it started.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -142,7 +142,7 @@ fn named_like_a_worker(path: &Path, slug: &str) -> bool {
 ///
 /// # Errors
 ///
-/// "That isn't a worker folder RIM made." when any of that fails.
+/// "That isn't a folder RIM made." when any of that fails.
 pub(super) fn checked_worker(worktree: &Path) -> Result<(PathBuf, String), String> {
     let refuse = || NOT_A_WORKER.to_owned();
     if !worktree.is_absolute() || climbs(worktree) {
@@ -197,7 +197,7 @@ fn is_full_sha(sha: &str) -> bool {
 ///
 /// # Errors
 ///
-/// "That isn't a worker folder RIM made." when a start fails a check, or a sentence for the page
+/// "That isn't a folder RIM made." when a start fails a check, or a sentence for the page
 /// when git is missing or too slow.
 async fn checked_bases<'a>(
     worktree: &Path,
@@ -518,7 +518,7 @@ async fn repo_changes(checked: &CheckedBase<'_>, slug: &str) -> Result<RepoChang
 ///
 /// # Errors
 ///
-/// "That isn't a worker folder RIM made." when `worktree` or a start fails the checks, or a
+/// "That isn't a folder RIM made." when `worktree` or a start fails the checks, or a
 /// sentence for the page when git is missing, too slow or cannot read a repository.
 pub async fn worker_changes(
     worktree: &Path,
@@ -637,7 +637,7 @@ async fn remove_unreadable_folder(path: &Path) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// "That isn't a worker folder RIM made." when `worktree`, a start or a folder fails the checks;
+/// "That isn't a folder RIM made." when `worktree`, a start or a folder fails the checks;
 /// a sentence naming the folder with uncommitted changes or files git ignores, or the branch with
 /// commits not merged, when the person has not agreed to lose them; "Git couldn't clean up:" with
 /// git's error line when a step fails, after which nothing further is done; or a sentence for the
@@ -668,7 +668,7 @@ pub async fn clean_worker(
             }
             let place = || {
                 if one.base.repo.is_empty() {
-                    "The worker's folder".to_owned()
+                    "The folder".to_owned()
                 } else {
                     format!("Its {} folder", one.base.repo)
                 }
@@ -757,7 +757,7 @@ pub async fn clean_worker(
 ///
 /// # Errors
 ///
-/// "That isn't a worker folder RIM made." when `path` fails the checks, or a sentence saying the
+/// "That isn't a folder RIM made." when `path` fails the checks, or a sentence saying the
 /// folder is gone.
 pub fn worker_folder_to_open(path: &Path) -> Result<PathBuf, String> {
     let (path, _slug) = checked_worker(path)?;
@@ -872,7 +872,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             error,
-            "The worker's folder has files git ignores, such as build output. Agree to lose them to clean up."
+            "The folder has files git ignores, such as build output. Agree to lose them to clean up."
         );
         assert!(worktree.join("work.secret").is_file());
         assert!(has_rim_branch(&root, "w"));
@@ -1040,7 +1040,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             error,
-            "The worker's folder has uncommitted changes. Agree to lose them to clean up."
+            "The folder has uncommitted changes. Agree to lose them to clean up."
         );
         assert!(worktree.join("dirty.txt").is_file());
         assert!(has_rim_branch(&root, "w"));

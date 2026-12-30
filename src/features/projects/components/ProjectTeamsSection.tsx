@@ -174,9 +174,10 @@ export function ProjectTeamsSection({ project }: { project: Project }) {
         {teams.on && (
           <>
             <p className="rounded-lg border border-rim-warm/40 bg-rim-warm/10 px-3 py-2 text-sm text-rim-warm">
-              Workers run as you, with their own tools and permission settings, each in a git
-              worktree RIM makes next to the project's folder. RIM doesn't sandbox them and never
-              deletes their folders or branches. Only you answer what they ask.
+              Leads and workers run as you, with their own tools and permission settings, each in a
+              git worktree RIM makes next to the project's folder. RIM doesn't sandbox them, and
+              deletes their folders and branches only when you clean them up. Only you answer what
+              they ask.
             </p>
             <div className="space-y-2">
               <div className="flex items-baseline justify-between gap-3">
@@ -242,7 +243,7 @@ export function ProjectTeamsSection({ project }: { project: Project }) {
           </>
         )}
         <p className="text-xs text-rim-text-muted">
-          Turning agent teams off stops every team. Removing a team stops its lead and workers;
+          Turning agent teams off stops every team. Removing a team stops its leads and workers;
           their folders and branches stay.
         </p>
       </div>
@@ -320,7 +321,7 @@ function TeamCard({
         >
           <TeamName team={team} others={others} onChange={onChange} />
           <fieldset className="min-w-0 space-y-2">
-            <legend className={LABEL_CLASS}>What its lead may start without asking</legend>
+            <legend className={LABEL_CLASS}>What its leads may start without asking</legend>
             {profiles.length === 0 ? (
               <p className="text-sm text-rim-text-muted">No agent programs added yet.</p>
             ) : (
@@ -359,7 +360,8 @@ function TeamCard({
               ))}
             </select>
             <p id={`${baseId}-workers-help`} className={HELP_CLASS}>
-              At once, for each lead of this team. A start past it asks you.
+              From 1 to 5 at once, for each lead of this team. A start past it asks you. There is no
+              limit on leads: only you can start one.
             </p>
           </div>
           <TeamReports
@@ -370,8 +372,8 @@ function TeamCard({
             onChange={onChange}
           />
           <InstructionsField
-            label="Instructions for its lead"
-            help="Put in the lead's first prompt when you start it. You read and change them before sending."
+            label="Instructions for its leads"
+            help="Put in each lead's first prompt when you start it. You read and change them before sending."
             value={team.leadInstructions}
             onSave={(leadInstructions) => onChange({ leadInstructions })}
           />
@@ -447,7 +449,7 @@ function TeamName({
   );
 }
 
-/** One added program in a team: whether its lead may start it, which models, and which first. */
+/** One added program in a team: whether its leads may start it, which models, and which first. */
 function ProgramRow({
   profile,
   program,

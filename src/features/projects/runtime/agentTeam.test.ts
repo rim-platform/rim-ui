@@ -9,6 +9,11 @@ vi.mock("../../agents/acp/agentRunner", async (importOriginal) => ({
 vi.mock("../../notifications/runtime/desktopNotification", () => ({
   showDesktopNotification: vi.fn(() => Promise.resolve()),
 }));
+const git = vi.hoisted(() => ({ cleanWorker: vi.fn() }));
+vi.mock("../../agents/acp/workerFolder", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/acp/workerFolder")>()),
+  ...git,
+}));
 
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import type {
@@ -51,10 +56,13 @@ import {
   WORKER_START_BUDGET_MS,
   applyTeamSettings,
   leadSlug,
+  leadStartsVersion,
   listWorkers,
   messageWorker,
+  onLeadStartsChange,
   projectTeamViews,
   readWorker,
+  runningTeamIds,
   startLeadSession,
   startWorker,
   stopLeadText,
@@ -63,11 +71,13 @@ import {
   waitForWorkers,
   workerPrograms,
   workerPrompt,
+  type LeadStartInput,
   type LeadView,
   type TeamDeps,
   type WorkerStartConfirmation,
   type WorkerStartDecision,
 } from "./agentTeam";
+import { cleanPastEntry, cleanUpRefusal } from "./pastWorkerActions";
 
 function profile(id: string, name: string, extra: Partial<AgentProgramProfile> = {}) {
   return {
@@ -439,32 +449,158 @@ describe("agent teams", () => {
       expect(start).not.toHaveBeenCalled();
     });
 
-    it("refuses with the folder named when the team, its teams, the project or the program goes during git", async () => {
+    it("refuses and lists the folder left when the team, its teams or the program goes during git", async () => {
+      const listed = "Its folder is listed on the project's page.";
       const left = `Its folder was left at ${LEAD_FOLDER.folder}, on branch ${LEAD_FOLDER.branch}.`;
-      const cases: [() => void, string][] = [
+      const cases: [() => void, string, string?][] = [
         [
           () => useProjectsStore.getState().setTeams("relay", { on: true, teams: [DEVOPS] }),
           "This team is gone.",
         ],
         [() => setTeam({ on: false }), "Agent teams are off in this project."],
-        [() => useProjectsStore.setState({ projects: [] }), "The project is gone."],
+        [() => useProjectsStore.setState({ projects: [] }), "The project is gone.", left],
         [
           () => useAgentProgramsStore.setState({ profiles: [CODEX] }),
           "That agent program was removed from Settings > Agents.",
         ],
       ];
-      for (const [change, sentence] of cases) {
+      for (const [change, sentence, where = listed] of cases) {
         setTeam();
+        useWorkerHistoryStore.setState({ workers: [] });
         useAgentProgramsStore.setState({ profiles: [CLAUDE, CODEX, GEMINI] });
         const { deps, start, made } = leadFakes();
         made.mockImplementationOnce(() => {
           change();
           return Promise.resolve(LEAD_FOLDER);
         });
-        expect(await startLeadSession(CLAUDE, START, deps)).toEqual(refused(`${sentence} ${left}`));
+        expect(await startLeadSession(CLAUDE, START, deps)).toEqual(
+          refused(`${sentence} ${where}`),
+        );
         expect(start).not.toHaveBeenCalled();
+        const { workers } = useWorkerHistoryStore.getState();
+        expect(workers).toHaveLength(where === listed ? 1 : 0);
       }
-      expect(useWorkerHistoryStore.getState().workers).toEqual([]);
+    });
+
+    describe("while its folder is being made", () => {
+      const LEFT = "This start was cancelled. Its folder is listed on the project's page.";
+
+      /** Starts a lead whose folder the test makes or refuses later. */
+      function pendingLead(input: Partial<LeadStartInput> = {}) {
+        const use = leadFakes(`lead-${input.slug ?? "new"}`);
+        let made: (folder: WorkerFolder) => void = () => {};
+        let failed: (error: Error) => void = () => {};
+        use.made.mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              made = resolve;
+              failed = reject;
+            }),
+        );
+        const result = startLeadSession(CLAUDE, { ...START, ...input }, use.deps);
+        return {
+          ...use,
+          result,
+          make: () => made(LEAD_FOLDER),
+          fail: (error: Error) => failed(error),
+        };
+      }
+      const starting = () => projectTeamViews("relay").map((view) => view.startingLeads);
+
+      it("counts it as starting in its team until the folder is there, and tells of each change", async () => {
+        const told = vi.fn();
+        const off = onLeadStartsChange(told);
+        expect(starting()).toEqual([0, 0]);
+        const before = leadStartsVersion();
+        const one = pendingLead();
+        const two = pendingLead({ slug: "two" });
+        expect(starting()).toEqual([2, 0]);
+        expect(told).toHaveBeenCalledTimes(2);
+        expect(leadStartsVersion()).not.toBe(before);
+        one.make();
+        expect(await one.result).toMatchObject({ ok: true });
+        expect(starting()).toEqual([1, 0]);
+        two.fail(new Error("Git took too long to answer. Try again."));
+        expect(await two.result).toEqual(refused("Git took too long to answer. Try again."));
+        expect(starting()).toEqual([0, 0]);
+        off();
+      });
+
+      it("opens no session once the person cancels, and lists the folder left to be cleaned up", async () => {
+        const cancel = new AbortController();
+        const { result, start, make } = pendingLead({ signal: cancel.signal });
+        cancel.abort();
+        expect(starting()).toEqual([0, 0]);
+        make();
+        expect(await result).toEqual(refused(LEFT));
+        expect(start).not.toHaveBeenCalled();
+        const { workers } = useWorkerHistoryStore.getState();
+        expect(workers).toHaveLength(1);
+        expect(workers[0]).toMatchObject({
+          role: "lead",
+          projectId: "relay",
+          teamId: "t-front",
+          end: "stopped",
+          branch: LEAD_FOLDER.branch,
+          worktree: LEAD_FOLDER.worktree,
+          bases: LEAD_FOLDER.bases,
+          cleaned: null,
+        });
+        expect(workers[0].endedAt).not.toBeNull();
+      });
+
+      it("names no folder when git made none, nor asks git once cancelled", async () => {
+        const cancel = new AbortController();
+        const { result, fail } = pendingLead({ signal: cancel.signal });
+        cancel.abort();
+        fail(new Error("Git took too long to answer. Try again."));
+        expect(await result).toEqual(refused("This start was cancelled."));
+        const late = pendingLead({ signal: cancel.signal });
+        expect(await late.result).toEqual(refused("This start was cancelled."));
+        expect(late.made).not.toHaveBeenCalled();
+      });
+
+      it("is cancelled with its team, and not with another team or a change of settings", async () => {
+        const front = pendingLead();
+        const ops = pendingLead({ teamId: "t-ops", slug: "ops" });
+        await applyTeamSettings(
+          "relay",
+          { on: true, teams: [{ ...FRONTEND, maxWorkers: 4 }, DEVOPS] },
+          front.deps,
+        );
+        expect(starting()).toEqual([1, 1]);
+        expect([...runningTeamIds("relay")].sort()).toEqual(["t-front", "t-ops"]);
+        await stopTeam("relay", "t-front", front.deps);
+        expect(starting()).toEqual([0, 1]);
+        expect([...runningTeamIds("relay")]).toEqual(["t-ops"]);
+        front.make();
+        ops.make();
+        expect(await front.result).toEqual(refused(LEFT));
+        expect(await ops.result).toMatchObject({ ok: true });
+      });
+
+      it("is cancelled when teams are turned off or the project's teams stop", async () => {
+        const off = pendingLead();
+        await applyTeamSettings("relay", { ...TEAMS, on: false }, off.deps);
+        off.make();
+        expect(await off.result).toEqual(refused(LEFT));
+        setTeam();
+        const all = pendingLead();
+        await stopTeam("relay", undefined, all.deps);
+        all.make();
+        expect(await all.result).toEqual(refused(LEFT));
+        expect(all.start).not.toHaveBeenCalled();
+      });
+
+      it("ignores a cancel after its session started", async () => {
+        const cancel = new AbortController();
+        const { result, make, stop } = pendingLead({ signal: cancel.signal });
+        make();
+        expect(await result).toMatchObject({ ok: true });
+        cancel.abort();
+        expect(stop).not.toHaveBeenCalled();
+        expect(starting()).toEqual([0, 0]);
+      });
     });
 
     it("names the folder after the team and what it leads, or lead", () => {
@@ -1025,13 +1161,16 @@ describe("agent teams", () => {
       expect(await pending).toEqual(refused(CANCELLED));
     });
 
-    it("cancels a start waiting for git when the team stops, and names the folder left", async () => {
+    it("cancels a start waiting for git when the team stops, and names and lists the folder left", async () => {
       const use = fakes();
       const { folder, pending } = startWaitingForGit(use);
       await vi.waitFor(() => expect(use.made).toHaveBeenCalled());
       await stopTeam("relay", "t-front", use.deps);
       folder.resolve(FOLDER);
       expect(await pending).toEqual(refused(LEFT));
+      const [entry] = useWorkerHistoryStore.getState().workers;
+      expect(entry).toMatchObject({ role: "worker", branch: FOLDER.branch, cleaned: null });
+      expect(entry.end).not.toBe("running");
       expect(use.start).not.toHaveBeenCalled();
     });
 
@@ -1044,6 +1183,17 @@ describe("agent teams", () => {
       folder.resolve(FOLDER);
       expect(await pending).toEqual(refused(LEFT));
       expect(use.start).not.toHaveBeenCalled();
+      expect(useWorkerHistoryStore.getState().workers).toEqual([
+        expect.objectContaining({
+          role: "worker",
+          leadId: "lead-front",
+          end: "ended_with_lead",
+          result: null,
+          branch: FOLDER.branch,
+          worktree: FOLDER.worktree,
+          cleaned: null,
+        }),
+      ]);
     });
 
     it("refuses at once when the lead isn't live, though another lead of its team is", async () => {
@@ -1752,7 +1902,7 @@ describe("agent teams", () => {
       const one = agentSessionOf("lead-front") as unknown as FakeSession;
       one.set({ title: "Search" });
       expect(stopLeadText("lead-front")).toBe(
-        "Frontend lead keeps running. Folders and branches stay.",
+        "It has no workers running. Frontend lead keeps running. Folders and branches stay.",
       );
       put("a1", new FakeSession("working"), workerTeam());
       put("a-ended", new FakeSession("ended"), workerTeam());
@@ -1767,7 +1917,7 @@ describe("agent teams", () => {
       expect(stopLeadText("lead-front")).toBe(
         "Its 2 workers stop too. Frontend lead and Docs keep running. Folders and branches stay.",
       );
-      expect(stopLeadText("ops")).toBe("Folders and branches stay.");
+      expect(stopLeadText("ops")).toBe("It has no workers running. Folders and branches stay.");
       expect(stopLeadText("a1")).toBeNull();
       expect(stopLeadText("missing")).toBeNull();
     });
@@ -2253,6 +2403,107 @@ describe("agent teams", () => {
       await agentSessionOf(key)?.stop();
       expect(past()).toHaveLength(1);
       expect(past()[0].end).toBe("stopped");
+    });
+
+    it("adds the entry of a reopened lead again when it was dropped, as the newest", async () => {
+      const key = await startedLead("Search");
+      await agentSessionOf(key)?.prompt("Hello");
+      await agentSessionOf(key)?.stop();
+      const [dropped] = past();
+      const newer = Array.from({ length: 50 }, (_, index) => ({
+        ...dropped,
+        id: `newer-${index}`,
+        startedAt: "2026-12-11T09:00:00.000Z",
+      }));
+      useWorkerHistoryStore.setState({ workers: newer });
+      expect(reopenAgentSession(key)).toBeNull();
+      expect(past()).toHaveLength(50);
+      const entry = () => past().find((item) => item.id === key);
+      expect(entry()).toEqual({
+        ...dropped,
+        startedAt: expect.any(String),
+        end: "running",
+        endedAt: null,
+      });
+      expect(Date.parse(entry()!.startedAt)).toBeGreaterThan(
+        Date.parse("2026-12-11T09:00:00.000Z"),
+      );
+      await ready(key);
+      await agentSessionOf(key)?.stop();
+      expect(entry()).toMatchObject({ end: "stopped", endedAt: expect.any(String) });
+    });
+
+    it("adds a dropped entry again for a lead whose team was removed", async () => {
+      const key = await startedLead("Search");
+      await agentSessionOf(key)?.prompt("Hello");
+      await agentSessionOf(key)?.stop();
+      useWorkerHistoryStore.setState({ workers: [] });
+      useProjectsStore.getState().setTeams("relay", { on: true, teams: [DEVOPS] });
+      expect(reopenAgentSession(key)).toBeNull();
+      expect(past()).toMatchObject([
+        { id: key, teamId: "t-front", teamName: "Removed team", branch: LEAD_FOLDER.branch },
+      ]);
+    });
+
+    describe("cleaning up", () => {
+      const OPTIONS = {
+        keepBranch: false,
+        discardUncommitted: false,
+        discardIgnored: false,
+        discardUnmerged: false,
+      };
+
+      /** A lead that ended after a turn, so that it can be reopened. */
+      async function endedLead(): Promise<string> {
+        const key = await startedLead("Search");
+        await agentSessionOf(key)?.prompt("Hello");
+        await agentSessionOf(key)?.stop();
+        expect(useAgentSessionsStore.getState().recent[0].canReopen).toBe(true);
+        return key;
+      }
+
+      it("marks the entry and no longer offers to reopen the lead, also when the branch stays", async () => {
+        for (const keepBranch of [false, true]) {
+          const key = await endedLead();
+          const entry = past().find((item) => item.id === key)!;
+          git.cleanWorker.mockResolvedValueOnce({ folderKept: keepBranch });
+          expect(await cleanPastEntry(entry, { ...OPTIONS, keepBranch })).toEqual({
+            folderKept: keepBranch,
+          });
+          expect(git.cleanWorker).toHaveBeenLastCalledWith(entry.worktree, entry.bases, {
+            ...OPTIONS,
+            keepBranch,
+          });
+          expect(past().find((item) => item.id === key)).toMatchObject({
+            cleaned: keepBranch ? "folder" : "all",
+            folderKept: keepBranch,
+          });
+          expect(reopenAgentSession(key)).toBe("cannot_reopen");
+        }
+      });
+
+      it("refuses a lead that was reopened meanwhile, and changes nothing", async () => {
+        const key = await endedLead();
+        const [entry] = past();
+        expect(cleanUpRefusal(entry)).toBeNull();
+        git.cleanWorker.mockClear();
+        expect(reopenAgentSession(key)).toBeNull();
+        const sentence = "This lead is running. Stop it before you clean it up.";
+        expect(cleanUpRefusal(entry)).toBe(sentence);
+        await expect(cleanPastEntry(entry, OPTIONS)).rejects.toThrow(sentence);
+        expect(git.cleanWorker).not.toHaveBeenCalled();
+        expect(past()[0]).toMatchObject({ cleaned: null, end: "running" });
+      });
+
+      it("changes nothing when the desktop app refuses", async () => {
+        const key = await endedLead();
+        git.cleanWorker.mockRejectedValueOnce(new Error("The branch isn't merged."));
+        await expect(cleanPastEntry(past()[0], OPTIONS)).rejects.toThrow("isn't merged");
+        expect(past()[0].cleaned).toBeNull();
+        expect(
+          useAgentSessionsStore.getState().recent.find((item) => item.key === key),
+        ).toMatchObject({ canReopen: true });
+      });
     });
 
     it("keeps no entry of a lead without a folder of its own", async () => {

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,7 +22,9 @@ import { makeProject } from "../../../projects/__fixtures__/projects";
 import { WORKER_REPORT_LINE, workerPrompt } from "../../../projects/runtime/agentTeam";
 import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
+import { useWorkerHistoryStore } from "../../../projects/state/useWorkerHistoryStore";
 import type { TranscriptItem } from "../../acp/agentSession";
+import type { WorkerFolder } from "../../acp/workerFolder";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
 import {
   agentSessionOf,
@@ -34,6 +36,7 @@ import {
   type SessionTeam,
 } from "../../state/useAgentSessionsStore";
 import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
+import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentSessionList } from "./AgentSessionList";
 import { AgentSessionPage } from "./AgentSessionPage";
 import { AgentTranscript } from "./AgentTranscript";
@@ -139,6 +142,8 @@ describe("team sessions' pages", () => {
     useAgentProgramsStore.setState({ profiles: [] });
     useConnectedAgentsStore.setState({ agents: [] });
     useProjectsStore.setState({ projects: [], lastOpenedId: null });
+    useWorkerHistoryStore.setState({ workers: [] });
+    useStartAgentSessionStore.getState().close();
     useShellStore.getState().reset();
     setAgentSessionDepsForTests({});
   });
@@ -173,6 +178,143 @@ describe("team sessions' pages", () => {
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: lead });
   });
 
+  /** The folder made for a lead on `branch`. */
+  function leadFolder(branch: string, repos: string[] = []): WorkerFolder {
+    const folder = `/home/a/relay.rim-workers/${branch.slice(4)}`;
+    const base = { repository: "/home/a/relay", sha: "a".repeat(40), branch: "master" };
+    const names = repos.length > 0 ? repos : [""];
+    return {
+      folder,
+      worktree: folder,
+      branch,
+      repos,
+      bases: names.map((repo) => ({ ...base, repo })),
+    };
+  }
+
+  /** Starts a lead with a folder of its own and shows its page. */
+  async function shownLead(folder: WorkerFolder | null): Promise<string> {
+    const key = startAgentSession(PROFILE, "/home/a/relay", "relay", "Message search", {
+      team: { role: "lead", teamId: "t-front", folder },
+    });
+    await ready(key);
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+    render(<Shell />);
+    return key;
+  }
+
+  it("says what a lead leads, where it works and what it reads RIM as", async () => {
+    agent.separateRuns = true;
+    const lead = await shownLead(leadFolder("rim/frontend-search-aaaaaa"));
+    expect(screen.getByText(/^Leads the Frontend team/)).toHaveTextContent(
+      "Leads the Frontend team, no workers of its own · works in its own worktree, on rim/frontend-search-aaaaaa from master",
+    );
+    expect(screen.getByText(/^Reads RIM as/)).toHaveTextContent(
+      "Reads RIM as Fake Agent, Frontend lead: Message search",
+    );
+    await act(async () => {
+      const key = startAgentSession(PROFILE, WORKER.worktree, "relay", "Fix build", {
+        team: { ...WORKER, leadKey: lead },
+      });
+      await ready(key);
+    });
+    expect(screen.getByText(/^Leads the Frontend team, 1 worker of its own/)).toBeInTheDocument();
+    await act(async () => agentSessionOf(lead)?.stop());
+    expect(screen.getByText(/^Leads the Frontend team · works in/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Reads RIM as/)).toBeNull();
+  });
+
+  it("says when a lead works in several repositories, or in the project's folder", async () => {
+    agent.separateRuns = true;
+    await shownLead(leadFolder("rim/frontend-search-aaaaaa", ["web", "server"]));
+    expect(screen.getByText(/^Leads the Frontend team/)).toHaveTextContent(
+      "works in worktrees of its own, on rim/frontend-search-aaaaaa in web, server",
+    );
+    cleanup();
+    await shownLead(null);
+    expect(screen.getByText(/^Leads the Frontend team/)).toHaveTextContent(
+      "Leads the Frontend team, no workers of its own · works in the project's folder",
+    );
+  });
+
+  it("names the lead's branch a worker started from", async () => {
+    agent.separateRuns = true;
+    const lead = await shownLead(leadFolder("rim/frontend-search-aaaaaa"));
+    cleanup();
+    const key = startAgentSession(PROFILE, WORKER.worktree, "relay", "Fix build", {
+      team: { ...WORKER, leadKey: lead },
+    });
+    await ready(key);
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+    render(<Shell />);
+    expect(screen.getByText(/Frontend team, led by/).parentElement).toHaveTextContent(
+      /\(Fake Agent\)\s*·\s*rim\/frontend-fix-build-abc123, started from rim\/frontend-search-aaaaaa$/,
+    );
+  });
+
+  it("asks before stopping an idle lead, by its title", async () => {
+    const user = userEvent.setup();
+    const lead = await shownLead(leadFolder("rim/frontend-search-aaaaaa"));
+    await user.click(screen.getByRole("button", { name: "Stop…" }));
+    const dialog = screen.getByRole("dialog", { name: "Stop Message search?" });
+    expect(
+      within(dialog).getByText("It has no workers running. Folders and branches stay."),
+    ).toBeInTheDocument();
+    expect(agentSessionOf(lead)?.status).toBe("ready");
+    await user.click(within(dialog).getByRole("button", { name: "Stop lead" }));
+    await vi.waitFor(() => expect(agentSessionOf(lead)?.status).toBe("ended"));
+  });
+
+  it("says that a cleaned-up lead can't be reopened, and starts anew in the project's folder", async () => {
+    const user = userEvent.setup();
+    const folder = leadFolder("rim/frontend-search-aaaaaa");
+    const { recent, upsert } = useAgentSessionsStore.getState();
+    upsert({
+      ...recent[0],
+      cwd: folder.folder,
+      canReopen: false,
+      team: { role: "lead", teamId: "t-front", folder },
+    });
+    useWorkerHistoryStore.setState({
+      workers: [
+        {
+          id: "lead",
+          role: "lead",
+          leadId: null,
+          leadName: null,
+          projectId: "relay",
+          teamId: "t-front",
+          teamName: "Frontend",
+          name: "Plan the release",
+          program: "Fake Agent",
+          model: null,
+          task: "",
+          result: null,
+          startedAt: "2026-12-10T10:00:00.000Z",
+          endedAt: "2026-12-10T11:00:00.000Z",
+          end: "stopped",
+          branch: folder.branch,
+          worktree: folder.worktree,
+          repos: [],
+          bases: folder.bases,
+          cleaned: "all",
+          folderKept: false,
+        },
+      ],
+    });
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key: "lead" });
+    render(<Shell />);
+    expect(
+      screen.getByText("This lead's folder was cleaned up, so it can't be reopened."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Start a session" }));
+    expect(useStartAgentSessionStore.getState().start).toMatchObject({
+      projectId: "relay",
+      folder: "/home/a/relay",
+    });
+  });
+
   it("names a worker's lead without a link when it isn't running", async () => {
     const key = await startedWorker();
     useShellStore.getState().setMainSurface({ kind: "agent-session", key });
@@ -192,14 +334,14 @@ describe("team sessions' pages", () => {
     await ready(key);
     useShellStore.getState().setMainSurface({ kind: "agent-session", key: lead });
     render(<Shell />);
-    await user.click(screen.getByRole("button", { name: "Stop" }));
-    const dialog = screen.getByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Stop…" }));
+    const dialog = screen.getByRole("dialog", { name: "Stop Message search?" });
     expect(
       within(dialog).getByText(
         "Its 1 worker stops too. Read receipts keeps running. Folders and branches stay.",
       ),
     ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Stop" }));
+    await user.click(within(dialog).getByRole("button", { name: "Stop lead" }));
     await vi.waitFor(() => expect(agentSessionOf(lead)?.status).toBe("ended"));
     await vi.waitFor(() => expect(agentSessionOf(key)).toBeUndefined());
     expect(agentSessionOf(other)?.status).toBe("ready");

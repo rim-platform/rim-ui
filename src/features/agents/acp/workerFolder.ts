@@ -67,6 +67,9 @@ export interface ProjectRepo {
   uncommitted: number;
 }
 
+/** The most repositories one lead or worker gets worktrees of. */
+export const MAX_FOLDER_REPOS = 20;
+
 /** One commit on a worker's branch. */
 export interface CommitLine {
   /** The commit id's first 7 characters. */

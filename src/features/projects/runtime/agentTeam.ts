@@ -33,6 +33,7 @@ import {
   teamOfSession,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
+  type LeadFolder,
   type SessionTeam,
 } from "../../agents/state/useAgentSessionsStore";
 import type { ConnectedAgent } from "../../agents/state/useConnectedAgentsStore";
@@ -223,12 +224,16 @@ const NO_ANSWER = "The person didn't answer in time.";
 const SAID_NO = "The person said no.";
 const PERSON_BUSY = "The person is answering another request. Try again in a moment.";
 const DID_NOT_START = "The worker's program didn't start.";
+/** The team's name in the entry of a lead whose team was removed. */
+const REMOVED_TEAM = "Removed team";
 const NOT_YOURS = "That worker isn't one of yours.";
 const NOT_RUNNING = "That worker isn't running.";
 const BUSY = "The worker is busy. Wait for it with rim_wait_for_workers, then send.";
 const EMPTY_MESSAGE = "Give the worker a message.";
 const START_CANCELLED =
   "The start was cancelled: the team stopped, its lead ended or its settings changed. No worker started.";
+const LEAD_START_CANCELLED = "This start was cancelled.";
+const LEAD_FOLDER_LISTED = "Its folder is listed on the project's page.";
 const WORKERS_ENDED =
   "Those workers ended with their lead and are gone. Their folders and branches stay.";
 
@@ -287,6 +292,69 @@ function pendingCount(leadKey: string): number {
  */
 export function cancelPendingStarts(projectId: string, teamId?: string): void {
   for (const pending of pendingStarts) {
+    if (pending.projectId === projectId && (teamId === undefined || pending.teamId === teamId)) {
+      pending.controller.abort();
+    }
+  }
+}
+
+/** A lead start whose folder is being made, so that no session runs yet. */
+interface PendingLeadStart {
+  projectId: string;
+  teamId: string;
+  /** Aborted when the start is cancelled. */
+  controller: AbortController;
+}
+
+/** The lead starts pending in this run of the app. */
+const pendingLeadStarts = new Set<PendingLeadStart>();
+
+/** Told each time a pending lead start is added, cancelled or over. */
+const leadStartListeners = new Set<() => void>();
+
+/** How often {@link pendingLeadStarts} or a start in it changed. */
+let leadStartChanges = 0;
+
+/** Tells every listener that the pending lead starts changed. */
+function leadStartsChanged(): void {
+  leadStartChanges += 1;
+  for (const listener of [...leadStartListeners]) listener();
+}
+
+/**
+ * Tells `listener` each time a pending lead start is added, cancelled or over.
+ *
+ * @returns A function that stops telling it.
+ */
+export function onLeadStartsChange(listener: () => void): () => void {
+  leadStartListeners.add(listener);
+  return () => {
+    leadStartListeners.delete(listener);
+  };
+}
+
+/** A number that changes with the pending lead starts. */
+export function leadStartsVersion(): number {
+  return leadStartChanges;
+}
+
+/** How many lead starts of the project's team are pending and not cancelled. */
+function startingLeads(projectId: string, teamId: string): number {
+  return [...pendingLeadStarts].filter(
+    (pending) =>
+      pending.projectId === projectId &&
+      pending.teamId === teamId &&
+      !pending.controller.signal.aborted,
+  ).length;
+}
+
+/**
+ * Cancels the pending lead starts of a project's team: none of them opens a session.
+ *
+ * @param teamId - The team whose starts to cancel; every team's when it is left out.
+ */
+function cancelPendingLeadStarts(projectId: string, teamId?: string): void {
+  for (const pending of [...pendingLeadStarts]) {
     if (pending.projectId === projectId && (teamId === undefined || pending.teamId === teamId)) {
       pending.controller.abort();
     }
@@ -477,14 +545,19 @@ function runningWorkers(lead: ConnectedAgent): number {
     .length;
 }
 
-/** The ids of the project's teams that have a live lead or worker in memory. */
-export function liveTeamIds(projectId: string): Set<string> {
+/** The ids of the project's teams that have a live lead or worker, or a lead starting. */
+export function runningTeamIds(projectId: string): Set<string> {
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
   const ids = new Set<string>();
   for (const [key, session] of Object.entries(sessions)) {
     const team = teams[key];
     if (team !== undefined && projectIds[key] === projectId && isLiveStatus(session.status)) {
       ids.add(team.teamId);
+    }
+  }
+  for (const pending of pendingLeadStarts) {
+    if (pending.projectId === projectId && !pending.controller.signal.aborted) {
+      ids.add(pending.teamId);
     }
   }
   return ids;
@@ -559,14 +632,84 @@ function leadTitle(key: string): string | null {
   return title !== null && title.trim() !== "" ? title : null;
 }
 
-/** What a lead of `team` is called while its session has no title. */
-function untitledLead(team: AgentTeam): string {
-  return `${team.name} lead`;
+/** What a lead of the team named `teamName` is called while its session has no title. */
+function untitledLead(teamName: string): string {
+  return `${teamName} lead`;
 }
 
 /** The name `lead`'s workers know it by: its session's title, else its identity's name. */
 function leadNameOf(lead: ConnectedAgent, leadKey: string): string {
   return leadTitle(leadKey) ?? lead.name;
+}
+
+/** What a lead's past entry says of its team and program. */
+interface LeadEntrySource {
+  projectId: string;
+  teamId: string;
+  teamName: string;
+  program: string;
+  /** The model value it starts with, or `null` for the program's default. */
+  model: string | null;
+  /** The folder made for it. */
+  folder: LeadFolder;
+  /** When this run started, ISO 8601. */
+  startedAt: string;
+}
+
+/** The past entry of the lead with session `key`, while it runs. */
+function runningLeadEntry(key: string, source: LeadEntrySource): PastWorker {
+  const { projectId, teamId, teamName, program, model, folder, startedAt } = source;
+  return {
+    id: key,
+    role: "lead",
+    leadId: null,
+    leadName: null,
+    projectId,
+    teamId,
+    teamName,
+    name: leadTitle(key) ?? untitledLead(teamName),
+    program,
+    model,
+    task: "",
+    result: null,
+    startedAt,
+    endedAt: null,
+    end: "running",
+    branch: folder.branch,
+    worktree: folder.worktree,
+    repos: [...folder.repos],
+    bases: [...folder.bases],
+    cleaned: null,
+    folderKept: false,
+  };
+}
+
+/**
+ * Marks the past entry of the lead with session `key` as running, or adds one again for a lead
+ * opened again after its entry was dropped, as started now, so that it is not the oldest at once.
+ * A lead with neither an entry nor a recent session is a new one, whose start adds its entry.
+ */
+function keepLeadEntry(key: string, teamId: string, folder: LeadFolder): void {
+  const history = useWorkerHistoryStore.getState();
+  if (history.workers.some((entry) => entry.id === key)) {
+    history.update(key, { end: "running", endedAt: null });
+    return;
+  }
+  const recent = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
+  const project = projectOf(projectOfSession(key) ?? "");
+  if (!recent || !project) return;
+  const profile = profileOf(recent.profileId);
+  history.add(
+    runningLeadEntry(key, {
+      projectId: project.id,
+      teamId,
+      teamName: teamOf(project, teamId)?.name ?? REMOVED_TEAM,
+      program: profile?.name ?? recent.agentName,
+      model: profile ? firstModel(project, profile) : null,
+      folder,
+      startedAt: new Date().toISOString(),
+    }),
+  );
 }
 
 /**
@@ -577,8 +720,8 @@ function leadNameOf(lead: ConnectedAgent, leadKey: string): string {
 function followLead(key: string, session: AgentSession): void {
   const place = teamOfSession(key);
   if (place?.role !== "lead" || place.folder === null) return;
+  keepLeadEntry(key, place.teamId, place.folder);
   const history = useWorkerHistoryStore.getState();
-  history.update(key, { end: "running", endedAt: null });
   let title: string | null = null;
   let done = false;
   const unsubscribes: (() => void)[] = [];
@@ -628,6 +771,8 @@ export interface LeadStartInput {
    * several; all of them when left out.
    */
   repos?: string[];
+  /** Aborts when the person cancels the start. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -658,14 +803,15 @@ function teamToLead(
 /**
  * Starts a lead of one of a project's agent teams in a new git worktree of the project's folder,
  * with the team's lead instructions in its composer for the person to edit and send. A team can
- * have any number of leads at once. A folder made for a lead that then can't start is left and
- * named.
+ * have any number of leads at once. Until its folder is made the start is pending, and `signal` or
+ * {@link stopTeam} cancels it. A folder made for a lead that then can't start, or whose start was
+ * cancelled, is left, and gets a past entry that lists it.
  *
  * @returns The session's key, or why it was not started.
  */
 export async function startLeadSession(
   profile: AgentProgramProfile,
-  { projectId, teamId, name = "", slug, repos }: LeadStartInput,
+  { projectId, teamId, name = "", slug, repos, signal }: LeadStartInput,
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<string>> {
   const use = withDefaults(deps);
@@ -673,41 +819,65 @@ export async function startLeadSession(
   if (!found.ok) return found;
   const { folder } = found.value.project.local;
   if (folder === null) return refuse(NO_FOLDER);
+  if (signal?.aborted) return refuse(LEAD_START_CANCELLED);
+  const controller = new AbortController();
+  const cancelled = controller.signal;
+  const cancel = () => controller.abort();
+  const pending: PendingLeadStart = { projectId, teamId, controller };
+  cancelled.addEventListener("abort", leadStartsChanged);
+  signal?.addEventListener("abort", cancel);
+  pendingLeadStarts.add(pending);
+  leadStartsChanged();
   let made: WorkerFolder;
   try {
     made = await use.makeWorkerFolder(folder, slug, repos);
   } catch (error) {
+    if (cancelled.aborted) return refuse(LEAD_START_CANCELLED);
     return refuse(error instanceof Error ? error.message : String(error));
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    pendingLeadStarts.delete(pending);
+    leadStartsChanged();
   }
-  const still = teamToLead(profile, projectId, teamId);
-  if (!still.ok) return refuse(`${still.message} ${folderLeft(made)}`);
+  const still = cancelled.aborted
+    ? refuse<{ project: Project; team: AgentTeam }>(LEAD_START_CANCELLED)
+    : teamToLead(profile, projectId, teamId);
+  if (!still.ok) {
+    const project = projectOf(projectId);
+    if (!project) return refuse(`${still.message} ${folderLeft(made)}`);
+    const { name: teamName } = found.value.team;
+    const at = new Date(use.now()).toISOString();
+    useWorkerHistoryStore.getState().add({
+      ...runningLeadEntry(crypto.randomUUID(), {
+        projectId,
+        teamId,
+        teamName,
+        program: profile.name,
+        model: firstModel(project, profile),
+        folder: made,
+        startedAt: at,
+      }),
+      name: name.trim() || untitledLead(teamName),
+      endedAt: at,
+      end: "stopped",
+    });
+    return refuse(`${still.message} ${LEAD_FOLDER_LISTED}`);
+  }
   const { project, team } = still.value;
   const key = use.startAgentSession(profile, made.folder, projectId, name, {
     team: { role: "lead", teamId, folder: made },
   });
-  useWorkerHistoryStore.getState().add({
-    id: key,
-    role: "lead",
-    leadId: null,
-    leadName: null,
-    projectId,
-    teamId,
-    teamName: team.name,
-    name: leadTitle(key) ?? untitledLead(team),
-    program: profile.name,
-    model: firstModel(project, profile),
-    task: "",
-    result: null,
-    startedAt: new Date(use.now()).toISOString(),
-    endedAt: null,
-    end: "running",
-    branch: made.branch,
-    worktree: made.worktree,
-    repos: [...made.repos],
-    bases: [...made.bases],
-    cleaned: null,
-    folderKept: false,
-  });
+  useWorkerHistoryStore.getState().add(
+    runningLeadEntry(key, {
+      projectId,
+      teamId,
+      teamName: team.name,
+      program: profile.name,
+      model: firstModel(project, profile),
+      folder: made,
+      startedAt: new Date(use.now()).toISOString(),
+    }),
+  );
   const { leadInstructions } = team;
   if (leadInstructions !== "") {
     useRunningAgentSessionsStore.setState((state) => ({
@@ -845,7 +1015,7 @@ function sendTaskWhenReady(session: AgentSession, task: string, leadName: string
  * its program is ready, without waiting for the turn. A start outside the team's allowance waits
  * for the person. Until its session starts, the start counts against the lead's allowance, and it
  * is refused once it is cancelled, the lead's team is no longer there or the lead ended; a folder
- * already made is left and named. It answers within
+ * already made is left and named, and gets a past entry that lists it. It answers within
  * {@link WORKER_START_BUDGET_MS}: a worker whose program is still starting by then is answered as
  * starting, and gets its task once ready.
  *
@@ -901,6 +1071,30 @@ export async function startWorker(
     const now = leadTeam(lead);
     return now.ok ? null : now.message;
   };
+  /** The past entry of the worker `id` in the folder `made`, while it runs. */
+  const entryOf = (id: string, made: WorkerFolder, startedAt: string): PastWorker => ({
+    id,
+    role: "worker",
+    leadId: leadKey,
+    leadName,
+    projectId: project.id,
+    teamId: team.id,
+    teamName: team.name,
+    name,
+    program: profile.name,
+    model,
+    task: cutText(task, PAST_WORKER_TASK_LENGTH),
+    result: null,
+    startedAt,
+    endedAt: null,
+    end: "running",
+    branch: made.branch,
+    worktree: made.worktree,
+    repos: [...made.repos],
+    bases: [...made.bases],
+    cleaned: null,
+    folderKept: false,
+  });
   let key: string;
   try {
     const unwanted = stillWanted();
@@ -938,6 +1132,14 @@ export async function startWorker(
       return refuse(error instanceof Error ? error.message : String(error));
     }
     if (stillWanted() !== null) {
+      if (projectOf(project.id)) {
+        const at = new Date(use.now()).toISOString();
+        useWorkerHistoryStore.getState().add({
+          ...entryOf(crypto.randomUUID(), made, at),
+          endedAt: at,
+          end: leadLive(leadKey) ? "stopped" : "ended_with_lead",
+        });
+      }
       return refuse(`${START_CANCELLED} ${folderLeft(made)}`);
     }
     const preferred: PreferredModel | null =
@@ -954,29 +1156,7 @@ export async function startWorker(
       },
       model: preferred,
     });
-    useWorkerHistoryStore.getState().add({
-      id: key,
-      role: "worker",
-      leadId: leadKey,
-      leadName,
-      projectId: project.id,
-      teamId: team.id,
-      teamName: team.name,
-      name,
-      program: profile.name,
-      model,
-      task: cutText(task, PAST_WORKER_TASK_LENGTH),
-      result: null,
-      startedAt: new Date(use.now()).toISOString(),
-      endedAt: null,
-      end: "running",
-      branch: made.branch,
-      worktree: made.worktree,
-      repos: [...made.repos],
-      bases: [...made.bases],
-      cleaned: null,
-      folderKept: false,
-    });
+    useWorkerHistoryStore.getState().add(entryOf(key, made, new Date(use.now()).toISOString()));
   } finally {
     stopWatching();
     pendingStarts.delete(pending);
@@ -1232,8 +1412,8 @@ export async function stopWorker(
 }
 
 /**
- * Cancels the project's pending worker starts and stops every live session of the project that
- * leads one of its teams or works in it.
+ * Cancels the project's pending lead and worker starts and stops every live session of the project
+ * that leads one of its teams or works in it.
  *
  * @param teamId - The team whose sessions to stop; every team's when it is left out.
  */
@@ -1242,6 +1422,7 @@ export async function stopTeam(
   teamId?: string,
   deps: Partial<TeamDeps> = {},
 ): Promise<void> {
+  cancelPendingLeadStarts(projectId, teamId);
   cancelPendingStarts(projectId, teamId);
   const use = withDefaults(deps);
   const { sessions, teams, projectIds } = useRunningAgentSessionsStore.getState();
@@ -1298,6 +1479,8 @@ export interface TeamView {
   team: AgentTeam;
   /** The team's running leads, the oldest first. */
   leads: LeadView[];
+  /** How many leads are starting whose folder is still being made. */
+  startingLeads: number;
   /** How many workers of all its leads run. */
   runningWorkers: number;
   /** The members that wait for the person's answer, each lead followed by its workers. */
@@ -1320,7 +1503,7 @@ function leadView(key: string, team: AgentTeam): LeadView {
   const workers = workerViews(key);
   return {
     key,
-    name: leadTitle(key) ?? untitledLead(team),
+    name: leadTitle(key) ?? untitledLead(team.name),
     program: profileOf(snapshot?.profileId ?? "")?.name ?? snapshot?.name ?? "",
     model: snapshot ? sessionModelName(snapshot) : null,
     status: statusOf(agentSessionOf(key)),
@@ -1380,6 +1563,7 @@ export function projectTeamViews(projectId: string): TeamView[] {
     return {
       team,
       leads,
+      startingLeads: startingLeads(projectId, team.id),
       runningWorkers: leads.reduce((sum, lead) => sum + lead.runningWorkers, 0),
       waiting: leads
         .flatMap((lead) => [lead, ...lead.workers])
@@ -1389,8 +1573,8 @@ export function projectTeamViews(projectId: string): TeamView[] {
 }
 
 /**
- * What stopping the lead with `key` does, as its confirmation says it: that its running workers
- * stop too, that the team's other running leads go on, and that folders and branches stay.
+ * What stopping the lead with `key` does, as its confirmation says it: whether running workers of
+ * its own stop too, that the team's other running leads go on, and that folders and branches stay.
  *
  * @returns The sentences, with names as they are stored, or `null` when the session is no lead.
  */
@@ -1402,9 +1586,9 @@ export function stopLeadText(key: string): string | null {
   const workers = view?.leads.find((lead) => lead.key === key)?.runningWorkers ?? 0;
   const others = (view?.leads ?? []).filter((lead) => lead.key !== key).map((lead) => lead.name);
   const sentences: string[] = [];
-  if (workers > 0) {
-    sentences.push(workers === 1 ? "Its 1 worker stops too." : `Its ${workers} workers stop too.`);
-  }
+  if (workers === 0) sentences.push("It has no workers running.");
+  else if (workers === 1) sentences.push("Its 1 worker stops too.");
+  else sentences.push(`Its ${workers} workers stop too.`);
   if (others.length > 0) {
     const names =
       others.length === 1
