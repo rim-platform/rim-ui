@@ -191,12 +191,13 @@ export function PastFolderLine({ entry }: { entry: PastWorker }) {
 }
 
 /**
- * Opens what a past entry changed, read from git.
+ * Opens what a past entry changed, read from git; nothing once its folder and branch are gone.
  *
  * @param label - What the button is called when its words alone don't say of which entry it is.
  */
 export function ShowChangesButton({ entry, label }: { entry: PastWorker; label?: string }) {
   const [open, setOpen] = useState(false);
+  if (entry.cleaned === "all") return null;
   return (
     <>
       <Button
@@ -238,18 +239,20 @@ export function CleanUpButton({ entry, label }: { entry: PastWorker; label?: str
   );
 }
 
-/** Copy branch name, and Open folder while a past entry has one. */
+/** Copy branch name while a past entry has its branch, and Open folder while it has its folder. */
 export function PlaceButtons({ entry }: { entry: PastWorker }) {
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        variant="secondary"
-        onClick={() => copyBranchName(entry.branch)}
-      >
-        Copy branch name
-      </Button>
+      {entry.cleaned !== "all" && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => copyBranchName(entry.branch)}
+        >
+          Copy branch name
+        </Button>
+      )}
       {(entry.cleaned === null || entry.folderKept) && (
         <Button
           type="button"
@@ -265,12 +268,13 @@ export function PlaceButtons({ entry }: { entry: PastWorker }) {
 }
 
 /**
- * Drops a past entry from the list.
+ * Drops a past entry from the list; nothing once it is cleaned up, as its line offers that then.
  *
  * @param name - Its name, with invisible characters shown.
  */
 export function ForgetButton({ entry, name }: { entry: PastWorker; name: string }) {
   const forget = useWorkerHistoryStore((s) => s.forget);
+  if (entry.cleaned !== null) return null;
   return (
     <Button
       type="button"

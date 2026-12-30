@@ -449,36 +449,41 @@ describe("agent teams", () => {
       expect(start).not.toHaveBeenCalled();
     });
 
-    it("refuses with the folder named when the team, its teams, the project or the program goes during git", async () => {
+    it("refuses and lists the folder left when the team, its teams or the program goes during git", async () => {
+      const listed = "Its folder is listed on the project's page.";
       const left = `Its folder was left at ${LEAD_FOLDER.folder}, on branch ${LEAD_FOLDER.branch}.`;
-      const cases: [() => void, string][] = [
+      const cases: [() => void, string, string?][] = [
         [
           () => useProjectsStore.getState().setTeams("relay", { on: true, teams: [DEVOPS] }),
           "This team is gone.",
         ],
         [() => setTeam({ on: false }), "Agent teams are off in this project."],
-        [() => useProjectsStore.setState({ projects: [] }), "The project is gone."],
+        [() => useProjectsStore.setState({ projects: [] }), "The project is gone.", left],
         [
           () => useAgentProgramsStore.setState({ profiles: [CODEX] }),
           "That agent program was removed from Settings > Agents.",
         ],
       ];
-      for (const [change, sentence] of cases) {
+      for (const [change, sentence, where = listed] of cases) {
         setTeam();
+        useWorkerHistoryStore.setState({ workers: [] });
         useAgentProgramsStore.setState({ profiles: [CLAUDE, CODEX, GEMINI] });
         const { deps, start, made } = leadFakes();
         made.mockImplementationOnce(() => {
           change();
           return Promise.resolve(LEAD_FOLDER);
         });
-        expect(await startLeadSession(CLAUDE, START, deps)).toEqual(refused(`${sentence} ${left}`));
+        expect(await startLeadSession(CLAUDE, START, deps)).toEqual(
+          refused(`${sentence} ${where}`),
+        );
         expect(start).not.toHaveBeenCalled();
+        const { workers } = useWorkerHistoryStore.getState();
+        expect(workers).toHaveLength(where === listed ? 1 : 0);
       }
-      expect(useWorkerHistoryStore.getState().workers).toEqual([]);
     });
 
     describe("while its folder is being made", () => {
-      const LEFT = `This start was cancelled. Its folder was left at ${LEAD_FOLDER.folder}, on branch ${LEAD_FOLDER.branch}.`;
+      const LEFT = "This start was cancelled. Its folder is listed on the project's page.";
 
       /** Starts a lead whose folder the test makes or refuses later. */
       function pendingLead(input: Partial<LeadStartInput> = {}) {
@@ -521,7 +526,7 @@ describe("agent teams", () => {
         off();
       });
 
-      it("opens no session and keeps no entry once the person cancels, naming the folder", async () => {
+      it("opens no session once the person cancels, and lists the folder left to be cleaned up", async () => {
         const cancel = new AbortController();
         const { result, start, make } = pendingLead({ signal: cancel.signal });
         cancel.abort();
@@ -529,7 +534,19 @@ describe("agent teams", () => {
         make();
         expect(await result).toEqual(refused(LEFT));
         expect(start).not.toHaveBeenCalled();
-        expect(useWorkerHistoryStore.getState().workers).toEqual([]);
+        const { workers } = useWorkerHistoryStore.getState();
+        expect(workers).toHaveLength(1);
+        expect(workers[0]).toMatchObject({
+          role: "lead",
+          projectId: "relay",
+          teamId: "t-front",
+          end: "stopped",
+          branch: LEAD_FOLDER.branch,
+          worktree: LEAD_FOLDER.worktree,
+          bases: LEAD_FOLDER.bases,
+          cleaned: null,
+        });
+        expect(workers[0].endedAt).not.toBeNull();
       });
 
       it("names no folder when git made none, nor asks git once cancelled", async () => {
@@ -1144,13 +1161,16 @@ describe("agent teams", () => {
       expect(await pending).toEqual(refused(CANCELLED));
     });
 
-    it("cancels a start waiting for git when the team stops, and names the folder left", async () => {
+    it("cancels a start waiting for git when the team stops, and names and lists the folder left", async () => {
       const use = fakes();
       const { folder, pending } = startWaitingForGit(use);
       await vi.waitFor(() => expect(use.made).toHaveBeenCalled());
       await stopTeam("relay", "t-front", use.deps);
       folder.resolve(FOLDER);
       expect(await pending).toEqual(refused(LEFT));
+      const [entry] = useWorkerHistoryStore.getState().workers;
+      expect(entry).toMatchObject({ role: "worker", branch: FOLDER.branch, cleaned: null });
+      expect(entry.end).not.toBe("running");
       expect(use.start).not.toHaveBeenCalled();
     });
 
@@ -1163,6 +1183,17 @@ describe("agent teams", () => {
       folder.resolve(FOLDER);
       expect(await pending).toEqual(refused(LEFT));
       expect(use.start).not.toHaveBeenCalled();
+      expect(useWorkerHistoryStore.getState().workers).toEqual([
+        expect.objectContaining({
+          role: "worker",
+          leadId: "lead-front",
+          end: "ended_with_lead",
+          result: null,
+          branch: FOLDER.branch,
+          worktree: FOLDER.worktree,
+          cleaned: null,
+        }),
+      ]);
     });
 
     it("refuses at once when the lead isn't live, though another lead of its team is", async () => {

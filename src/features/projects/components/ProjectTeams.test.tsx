@@ -755,7 +755,11 @@ describe("the project's agent teams", () => {
       await openEnded(user);
       expect(screen.queryByRole("button", { name: /^Reopen/ })).toBeNull();
       expect(screen.getByRole("button", { name: "Clean up Lead folder" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Show changes of Lead folder" }),
+      ).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Clean up Lead all" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Show changes of Lead all" })).toBeNull();
     });
 
     it("opens the details: its folder and the rest it offers, with no task or result", async () => {
@@ -1012,13 +1016,15 @@ describe("the project's agent teams", () => {
       await user.click(within(all).getByRole("button", { name: "Open Worker all" }));
       expect(within(all).queryByRole("button", { name: "Open folder" })).toBeNull();
       expect(within(all).queryByRole("button", { name: "Clean up…" })).toBeNull();
+      expect(within(all).queryByRole("button", { name: "Show changes" })).toBeNull();
+      expect(within(all).queryByRole("button", { name: "Copy branch name" })).toBeNull();
       const folder = screen.getByRole("listitem", { name: "Worker folder" });
       expect(within(folder).getByText("Folder removed")).toBeInTheDocument();
       expect(within(folder).getByText(/Folder removed; the branch stays\./)).toBeInTheDocument();
       await user.click(within(folder).getByRole("button", { name: "Open Worker folder" }));
       expect(within(folder).queryByRole("button", { name: "Open folder" })).toBeNull();
       expect(within(folder).getByRole("button", { name: "Clean up…" })).toBeInTheDocument();
-      await user.click(within(all).getAllByRole("button", { name: "Forget Worker all" })[0]);
+      await user.click(within(all).getByRole("button", { name: "Forget Worker all" }));
       expect(useWorkerHistoryStore.getState().workers.map((entry) => entry.id)).toEqual(["folder"]);
     });
 
@@ -1312,7 +1318,7 @@ describe("the project's agent teams", () => {
       const dialog = screen.getByRole("alertdialog");
       const go = within(dialog).getByRole("button", { name: "Clean up" });
       await within(dialog).findByText(
-        "rim/frontend-w1 has 1 commit that aren't merged into the commit checked out.",
+        "rim/frontend-w1 has 1 commit that isn't merged into the commit checked out.",
       );
       expect(go).toBeDisabled();
       await user.click(

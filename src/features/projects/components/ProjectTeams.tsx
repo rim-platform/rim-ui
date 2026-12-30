@@ -516,8 +516,8 @@ function StopButton({
 }
 
 /**
- * One running lead: its title, program, model, how many of its workers run, status, Open and Stop,
- * and under it where it works and the workers it started.
+ * One running lead: its title, status, Open and Stop, and under it its program, model, how many of
+ * its workers run, where it works and the workers it started.
  *
  * @param maxWorkers - How many workers it may run at once without asking.
  */
@@ -525,12 +525,9 @@ function LeadBlock({ lead, maxWorkers }: { lead: LeadView; maxWorkers: number })
   const name = showInvisibleCharacters(lead.name);
   return (
     <li aria-label={`${name}, lead`} className="py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
+      <div className="flex items-center gap-x-3 py-1">
         <StatusDot status={lead.status} />
-        <span className="min-w-0 truncate text-sm text-rim-text">{name}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-rim-text-muted">
-          {`Lead · ${showInvisibleCharacters(lead.program)} · ${modelText(lead.model)} · ${lead.runningWorkers} of ${counted(maxWorkers, "worker")}`}
-        </span>
+        <MemberName name={name} />
         <StatusWord text={statusWord(lead, false)} status={lead.status} />
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -545,6 +542,9 @@ function LeadBlock({ lead, maxWorkers }: { lead: LeadView; maxWorkers: number })
           <StopButton member={lead} name={name} lead />
         </div>
       </div>
+      <p className="break-words pl-5 text-xs text-rim-text-muted">
+        {`Lead · ${showInvisibleCharacters(lead.program)} · ${modelText(lead.model)} · ${lead.runningWorkers} of ${counted(maxWorkers, "worker")}`}
+      </p>
       <LeadPlace lead={lead} />
       {lead.workers.length > 0 ? (
         <ul aria-label={`${name}'s workers`} className="mt-1 space-y-1">
@@ -575,52 +575,66 @@ function LeadPlace({ lead }: { lead: LeadView }) {
   );
 }
 
+/** A member's name on one line, cut when it is long, with the whole of it on hover. */
+function MemberName({ name }: { name: string }) {
+  return (
+    <span title={name} className="min-w-0 flex-1 truncate text-sm text-rim-text">
+      {name}
+    </span>
+  );
+}
+
 /** A worker's branch after its model; nothing when it has none. */
 function BranchText({ branch }: { branch: string | null }) {
   if (branch === null) return null;
   return (
     <>
       {" · "}
-      <span className="font-mono">{showInvisibleCharacters(branch)}</span>
+      <span className="break-all font-mono">{showInvisibleCharacters(branch)}</span>
     </>
   );
 }
 
-/** One worker, indented: its name, program, model and branch, status, and Answer or Open, Stop. */
+/**
+ * One worker, indented: its name, status, Answer or Open, and Stop, and under it its program, model
+ * and branch.
+ */
 function WorkerRow({ worker }: { worker: TeamMemberView }) {
   const name = showInvisibleCharacters(worker.name);
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-5">
-      <StatusDot status={worker.status} />
-      <span className="min-w-0 truncate text-sm text-rim-text">{name}</span>
-      <span className="min-w-0 flex-1 truncate text-xs text-rim-text-muted">
+    <li className="py-1 pl-5">
+      <div className="flex items-center gap-x-3">
+        <StatusDot status={worker.status} />
+        <MemberName name={name} />
+        <StatusWord text={statusWord(worker, true)} status={worker.status} />
+        <div className="flex shrink-0 items-center gap-2">
+          {worker.status === "waiting_for_person" ? (
+            <Button
+              type="button"
+              size="sm"
+              aria-label={`Answer ${name}`}
+              onClick={() => openAgentSession(worker.key)}
+            >
+              Answer
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-label={`Open ${name}`}
+              onClick={() => openAgentSession(worker.key)}
+            >
+              Open
+            </Button>
+          )}
+          {isLive(worker) && <StopButton member={worker} name={name} lead={false} />}
+        </div>
+      </div>
+      <p className="pl-5 text-xs text-rim-text-muted">
         {`${showInvisibleCharacters(worker.program)} · ${modelText(worker.model)}`}
         <BranchText branch={worker.branch} />
-      </span>
-      <StatusWord text={statusWord(worker, true)} status={worker.status} />
-      <div className="flex shrink-0 items-center gap-2">
-        {worker.status === "waiting_for_person" ? (
-          <Button
-            type="button"
-            size="sm"
-            aria-label={`Answer ${name}`}
-            onClick={() => openAgentSession(worker.key)}
-          >
-            Answer
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            aria-label={`Open ${name}`}
-            onClick={() => openAgentSession(worker.key)}
-          >
-            Open
-          </Button>
-        )}
-        {isLive(worker) && <StopButton member={worker} name={name} lead={false} />}
-      </div>
+      </p>
     </li>
   );
 }

@@ -260,7 +260,8 @@ project. When git can't read the folder, it says why and offers **Check again**;
 until it can. When the folder holds more than 20 repositories, tick the 1 to 20 the lead gets.
 
 RIM then makes the lead's worktree and opens its session. **Cancel**, or closing the dialog, while
-the worktree is being made cancels the start; a folder already made stays, and a message says where.
+the worktree is being made cancels the start; a folder already made stays, listed under **Ended
+leads**, where you can clean it up.
 Each lead has an identity of its own in RIM, disconnected when its session ends; a lead you reopen
 goes on in its folder with a new one. A lead you started before leads had worktrees goes on in the
 project's folder when you reopen it.
@@ -297,7 +298,7 @@ not its folder or branch.
 
 **Ended leads** under each team lists the team's leads that ended in the same way, apart from its
 workers, with the last 50 of each project kept. **Reopen** starts a lead again in its folder, while
-it is one of your recent sessions and its agent can reopen sessions. **Show changes** and **Clean
+it is one of your recent sessions, you sent it a prompt and its agent can reopen sessions. **Show changes** and **Clean
 up…** do what they do for a worker, and the arrow opens the rest: its folder, **Open** for its
 session, **Copy branch name**, **Open folder** and **Forget**. A lead that runs can't be cleaned up,
 and one cleaned up can't be reopened, also when you kept its branch. A lead from before leads had
@@ -325,7 +326,8 @@ branch it starts from and the whole task; it expires after 60 seconds.
 **Stop…** on a lead, on the project's page or on its own page, stops it and its workers after you
 confirm; the question says how many workers stop with it and which leads go on. **Stop team…** stops
 a team's leads and workers at once. Starts still waiting for you or for git are cancelled too, of
-leads as of workers; a folder already made stays, and you or the lead are told where. **Stop an
+leads as of workers; a folder already made stays, listed under **Ended leads** or **Past
+workers**. **Stop an
 agent team…** (`agents.stop_team`) on a lead's or worker's session stops its whole team, and on a
 project's page stops the one team that is running there, after a confirmation. Turning agent teams
 off stops every team; removing a team stops its leads and workers. Like every command that manages

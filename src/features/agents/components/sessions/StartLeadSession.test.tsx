@@ -290,7 +290,7 @@ describe("starting a lead from the start dialog", () => {
     ["Escape", (user) => user.keyboard("{Escape}")],
     ["Close", (user) => user.click(screen.getByRole("button", { name: "Close" }))],
   ] satisfies [string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>][])(
-    "cancels a start that waits for git with %s, and says where the folder was left",
+    "cancels a start that waits for git with %s, and says where the folder is listed",
     async (_way, leave) => {
       setProject(true, [BACKEND]);
       let made: (result: unknown) => void = () => {};
@@ -302,7 +302,7 @@ describe("starting a lead from the start dialog", () => {
       await leave(user);
       expect(signal.aborted).toBe(true);
       expect(screen.queryByRole("dialog")).toBeNull();
-      const message = "This start was cancelled. Its folder was left at /x, on branch rim/x.";
+      const message = "This start was cancelled. Its folder is listed on the project's page.";
       await act(async () => made({ ok: false, message }));
       expect(toast.error).toHaveBeenCalledWith(message);
     },

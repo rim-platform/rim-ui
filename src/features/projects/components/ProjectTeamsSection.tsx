@@ -174,9 +174,10 @@ export function ProjectTeamsSection({ project }: { project: Project }) {
         {teams.on && (
           <>
             <p className="rounded-lg border border-rim-warm/40 bg-rim-warm/10 px-3 py-2 text-sm text-rim-warm">
-              Workers run as you, with their own tools and permission settings, each in a git
-              worktree RIM makes next to the project's folder. RIM doesn't sandbox them and never
-              deletes their folders or branches. Only you answer what they ask.
+              Leads and workers run as you, with their own tools and permission settings, each in a
+              git worktree RIM makes next to the project's folder. RIM doesn't sandbox them, and
+              deletes their folders and branches only when you clean them up. Only you answer what
+              they ask.
             </p>
             <div className="space-y-2">
               <div className="flex items-baseline justify-between gap-3">
@@ -242,7 +243,7 @@ export function ProjectTeamsSection({ project }: { project: Project }) {
           </>
         )}
         <p className="text-xs text-rim-text-muted">
-          Turning agent teams off stops every team. Removing a team stops its lead and workers;
+          Turning agent teams off stops every team. Removing a team stops its leads and workers;
           their folders and branches stay.
         </p>
       </div>

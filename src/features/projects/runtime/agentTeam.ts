@@ -233,6 +233,7 @@ const EMPTY_MESSAGE = "Give the worker a message.";
 const START_CANCELLED =
   "The start was cancelled: the team stopped, its lead ended or its settings changed. No worker started.";
 const LEAD_START_CANCELLED = "This start was cancelled.";
+const LEAD_FOLDER_LISTED = "Its folder is listed on the project's page.";
 const WORKERS_ENDED =
   "Those workers ended with their lead and are gone. Their folders and branches stay.";
 
@@ -641,7 +642,7 @@ function leadNameOf(lead: ConnectedAgent, leadKey: string): string {
   return leadTitle(leadKey) ?? lead.name;
 }
 
-/** What a running lead's past entry says of its team and program. */
+/** What a lead's past entry says of its team and program. */
 interface LeadEntrySource {
   projectId: string;
   teamId: string;
@@ -804,7 +805,7 @@ function teamToLead(
  * with the team's lead instructions in its composer for the person to edit and send. A team can
  * have any number of leads at once. Until its folder is made the start is pending, and `signal` or
  * {@link stopTeam} cancels it. A folder made for a lead that then can't start, or whose start was
- * cancelled, is left and named.
+ * cancelled, is left, and gets a past entry that lists it.
  *
  * @returns The session's key, or why it was not started.
  */
@@ -838,9 +839,30 @@ export async function startLeadSession(
     pendingLeadStarts.delete(pending);
     leadStartsChanged();
   }
-  if (cancelled.aborted) return refuse(`${LEAD_START_CANCELLED} ${folderLeft(made)}`);
-  const still = teamToLead(profile, projectId, teamId);
-  if (!still.ok) return refuse(`${still.message} ${folderLeft(made)}`);
+  const still = cancelled.aborted
+    ? refuse<{ project: Project; team: AgentTeam }>(LEAD_START_CANCELLED)
+    : teamToLead(profile, projectId, teamId);
+  if (!still.ok) {
+    const project = projectOf(projectId);
+    if (!project) return refuse(`${still.message} ${folderLeft(made)}`);
+    const { name: teamName } = found.value.team;
+    const at = new Date(use.now()).toISOString();
+    useWorkerHistoryStore.getState().add({
+      ...runningLeadEntry(crypto.randomUUID(), {
+        projectId,
+        teamId,
+        teamName,
+        program: profile.name,
+        model: firstModel(project, profile),
+        folder: made,
+        startedAt: at,
+      }),
+      name: name.trim() || untitledLead(teamName),
+      endedAt: at,
+      end: "stopped",
+    });
+    return refuse(`${still.message} ${LEAD_FOLDER_LISTED}`);
+  }
   const { project, team } = still.value;
   const key = use.startAgentSession(profile, made.folder, projectId, name, {
     team: { role: "lead", teamId, folder: made },
@@ -993,7 +1015,7 @@ function sendTaskWhenReady(session: AgentSession, task: string, leadName: string
  * its program is ready, without waiting for the turn. A start outside the team's allowance waits
  * for the person. Until its session starts, the start counts against the lead's allowance, and it
  * is refused once it is cancelled, the lead's team is no longer there or the lead ended; a folder
- * already made is left and named. It answers within
+ * already made is left and named, and gets a past entry that lists it. It answers within
  * {@link WORKER_START_BUDGET_MS}: a worker whose program is still starting by then is answered as
  * starting, and gets its task once ready.
  *
@@ -1049,6 +1071,30 @@ export async function startWorker(
     const now = leadTeam(lead);
     return now.ok ? null : now.message;
   };
+  /** The past entry of the worker `id` in the folder `made`, while it runs. */
+  const entryOf = (id: string, made: WorkerFolder, startedAt: string): PastWorker => ({
+    id,
+    role: "worker",
+    leadId: leadKey,
+    leadName,
+    projectId: project.id,
+    teamId: team.id,
+    teamName: team.name,
+    name,
+    program: profile.name,
+    model,
+    task: cutText(task, PAST_WORKER_TASK_LENGTH),
+    result: null,
+    startedAt,
+    endedAt: null,
+    end: "running",
+    branch: made.branch,
+    worktree: made.worktree,
+    repos: [...made.repos],
+    bases: [...made.bases],
+    cleaned: null,
+    folderKept: false,
+  });
   let key: string;
   try {
     const unwanted = stillWanted();
@@ -1086,6 +1132,14 @@ export async function startWorker(
       return refuse(error instanceof Error ? error.message : String(error));
     }
     if (stillWanted() !== null) {
+      if (projectOf(project.id)) {
+        const at = new Date(use.now()).toISOString();
+        useWorkerHistoryStore.getState().add({
+          ...entryOf(crypto.randomUUID(), made, at),
+          endedAt: at,
+          end: leadLive(leadKey) ? "stopped" : "ended_with_lead",
+        });
+      }
       return refuse(`${START_CANCELLED} ${folderLeft(made)}`);
     }
     const preferred: PreferredModel | null =
@@ -1102,29 +1156,7 @@ export async function startWorker(
       },
       model: preferred,
     });
-    useWorkerHistoryStore.getState().add({
-      id: key,
-      role: "worker",
-      leadId: leadKey,
-      leadName,
-      projectId: project.id,
-      teamId: team.id,
-      teamName: team.name,
-      name,
-      program: profile.name,
-      model,
-      task: cutText(task, PAST_WORKER_TASK_LENGTH),
-      result: null,
-      startedAt: new Date(use.now()).toISOString(),
-      endedAt: null,
-      end: "running",
-      branch: made.branch,
-      worktree: made.worktree,
-      repos: [...made.repos],
-      bases: [...made.bases],
-      cleaned: null,
-      folderKept: false,
-    });
+    useWorkerHistoryStore.getState().add(entryOf(key, made, new Date(use.now()).toISOString()));
   } finally {
     stopWatching();
     pendingStarts.delete(pending);

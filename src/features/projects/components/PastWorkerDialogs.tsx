@@ -381,7 +381,7 @@ export function CleanUpWorkerDialog({
         )}
         {unmerged > 0 && (
           <p className="text-rim-warm">
-            {`${branch} has ${counted(unmerged, "commit")} that aren't merged into ${unmergedInto}.`}
+            {`${branch} has ${counted(unmerged, "commit")} that ${unmerged === 1 ? "isn't" : "aren't"} merged into ${unmergedInto}.`}
           </p>
         )}
         {load.kind === "loaded" && (
