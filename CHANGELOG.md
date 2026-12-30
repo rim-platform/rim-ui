@@ -43,6 +43,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Desktop app: an agent session still stopping while you sign out no longer appears in the recent
   sessions of the account that signs in next, and the start dialog closes at sign-out.
 
+### Security
+
+- The desktop app's `zbus` and `zvariant` libraries are updated to 5.19.2 and 5.15.2, past
+  RUSTSEC-2026-0740 and RUSTSEC-2026-0741: another program on the same Linux computer could cut the
+  app off from D-Bus, which notifications use, or use up its memory.
+
 ## [0.0.19] - 2026-12-29
 
 ### Changed
