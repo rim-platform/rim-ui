@@ -22,6 +22,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Security
+
+- Encrypted conversations use newer versions of the encryption libraries, OpenMLS 0.10 and libcrux,
+  past RUSTSEC-2026-0329, RUSTSEC-2026-0330 and RUSTSEC-2026-0331. None of these could be triggered
+  in RIM. Existing conversations go on as they are, also with people on an earlier version.
+
 ## [0.0.20] - 2026-12-31
 
 ### Added
@@ -72,9 +78,6 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - The desktop app's `zbus` and `zvariant` libraries are updated to 5.19.2 and 5.15.2, past
   RUSTSEC-2026-0740 and RUSTSEC-2026-0741: another program on the same Linux computer could cut the
   app off from D-Bus, which notifications use, or use up its memory.
-- Encrypted conversations use newer versions of the encryption libraries, OpenMLS 0.10 and libcrux,
-  past RUSTSEC-2026-0329, RUSTSEC-2026-0330 and RUSTSEC-2026-0331. None of these could be triggered
-  in RIM. Existing conversations go on as they are, also with people on an earlier version.
 
 ## [0.0.19] - 2026-12-29
 
