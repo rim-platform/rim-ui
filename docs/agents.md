@@ -723,8 +723,9 @@ On a server whose operator switched off AI commands, posting is refused before y
 You can let an agent post without confirming each message. It is off until you turn it on, and only
 you can: no command, macro, plugin or agent changes it.
 
-- For an agent of its own, choose its name in **Settings > Agents**, then **Choose where it posts…**
-  under **Posts without asking**.
+- For an agent of its own, right-click it in **Settings > Agents**, or open its **⋯** menu, and
+  choose **Choose where it posts…**. The same button is in its detail, under **Posts without
+  asking**. When it can't read anything yet, RIM asks you to choose that first.
 - For the agents of a project, use **Posting without asking** in the project's settings
   ([Projects](projects.md#posting-without-asking)).
 

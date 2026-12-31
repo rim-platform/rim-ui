@@ -63,3 +63,6 @@ export function postingInWords(
   if (posting.kind === "all") return "Posts without asking in every channel it can read";
   return `Posts without asking in ${channelsInWords(names)}`;
 }
+
+/** Why an agent that can read nothing can't be let post anywhere yet. */
+export const READS_NOTHING = "Let it read a channel first. It can only post where it can read.";

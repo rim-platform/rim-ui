@@ -36,6 +36,7 @@ import { usePendingPairingStore } from "../state/usePendingPairingStore";
 import { AddAgentWizard } from "./AddAgentWizard";
 import { AgentGrantsDialog } from "./AgentGrantsDialog";
 import { AgentPluginsDialog } from "./AgentPluginsDialog";
+import { AgentPostingDialog } from "./AgentPostingDialog";
 import { AgentProgramDialog } from "./AgentProgramDialog";
 import { AgentProgramsSection, FORGET_FAILED } from "./AgentProgramsSection";
 import { AgentRecordDialog } from "./AgentRecordDialog";
@@ -276,6 +277,8 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
   const claudeEntry = claudeEntryOf !== null && removing?.tokenHash === claudeEntryOf;
   const [renaming, setRenaming] = useState<AgentRowData | null>(null);
   const [choosing, setChoosing] = useState<ConnectedAgent | null>(null);
+  const [choosingPostingOf, setChoosingPostingOf] = useState<string | null>(null);
+  const choosingPosting = allAgents.find((agent) => agent.id === choosingPostingOf);
   const [choosingPlugins, setChoosingPlugins] = useState<ConnectedAgent | null>(null);
   const [viewing, setViewing] = useState<ConnectedAgent | null>(null);
   const [viewingAll, setViewingAll] = useState(false);
@@ -390,6 +393,7 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
 
   const actions: AgentRowActions = {
     chooseReads: setChoosing,
+    choosePosting: (agent) => setChoosingPostingOf(agent.id),
     openRecord: setViewing,
     openRuns: setRunsOf,
     signIn: setSigningIn,
@@ -541,6 +545,16 @@ function AgentsPage({ facts }: { facts: ProgramFacts | null }) {
         />
       )}
       {choosing && <AgentGrantsDialog agent={choosing} onClose={() => setChoosing(null)} />}
+      {choosingPosting && (
+        <AgentPostingDialog
+          agent={choosingPosting}
+          onChooseReads={() => {
+            setChoosingPostingOf(null);
+            setChoosing(choosingPosting);
+          }}
+          onClose={() => setChoosingPostingOf(null)}
+        />
+      )}
       {choosingPlugins && (
         <AgentPluginsDialog agent={choosingPlugins} onClose={() => setChoosingPlugins(null)} />
       )}
