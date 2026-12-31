@@ -160,6 +160,8 @@ export function StatusDropdown({ position, onClose }: StatusDropdownProps) {
   return createPortal(
     <div
       ref={menuRef}
+      role="dialog"
+      aria-label="Set status"
       className="fixed min-w-[240px] rounded-lg border border-rim-line bg-rim-panel shadow-lg outline-none"
       style={{ top: position.y, left: position.x, zIndex: Z.DROPDOWN }}
     >

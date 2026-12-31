@@ -34,6 +34,11 @@ describe("StatusDropdown", () => {
     usePresenceStore.setState({ presenceMap: {}, selfId: null });
   });
 
+  it("is a dialog, so an Escape is its own", () => {
+    open();
+    expect(screen.getByRole("dialog", { name: "Set status" })).toBeInTheDocument();
+  });
+
   it("marks Do not disturb when that preset is chosen", () => {
     saveAnswers(true);
     open();

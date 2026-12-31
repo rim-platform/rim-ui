@@ -39,4 +39,11 @@ describe("UserHoverCardPortal", () => {
     fireEvent.mouseLeave(card);
     expect(onMouseLeave).toHaveBeenCalled();
   });
+
+  it("is a dialog only when Escape closes it", () => {
+    const { rerender } = render(<UserHoverCardPortal {...defaultProps} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<UserHoverCardPortal {...defaultProps} onDismiss={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "Portal User" })).toBeInTheDocument();
+  });
 });
