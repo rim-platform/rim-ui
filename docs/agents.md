@@ -426,11 +426,12 @@ keep a message for the end of the turn: with Enter for an agent that takes no me
 with Ctrl+Enter or **Send when it finishes** otherwise. It goes to a **Queued** list above the box,
 with the "About:" chip you attached. When the turn ends, RIM sends everything queued as one prompt,
 the messages in order with a blank line between them. With Claude Code and Codex, **Send now** on a
-queued message sends that one into the running turn instead. After **Cancel turn**, or a turn that
-ended with an error or a request to sign in, the queue is held instead, and **Send** sends it;
-pressing Enter then sends the queue with your new message at its end. **Edit** puts a queued
-message, and its chip, back in the box, once the box is empty; **Remove** drops it. The queue lives
-only while the session runs: stopping the session drops it, and the Stop dialog says so.
+queued message sends that one into the running turn instead. After **Cancel turn** (or Escape), or
+a turn that ended with an error or a request to sign in, the queue is held instead, and **Send**
+sends it; pressing Enter then sends the queue with your new message at its end. **Edit** puts a
+queued message, and its chip, back in the box, once the box is empty; **Remove** drops it. The
+queue lives only while the session runs: stopping the session drops it, and the Stop dialog says
+so.
 
 **Follow it.** The agent's answer appears as it writes it. Its thinking is folded under
 **Thinking**. Each tool call is a card with its kind, title and status (pending, running, done,
@@ -449,10 +450,14 @@ card, and later the tool call's card, also says which one it is, such as "In RIM
 Team", above what the agent sent.
 
 **Cancel or stop.** **Cancel turn** stops what the agent is doing now and refuses its waiting
-requests; the session stays open for your next prompt. **Stop** ends the agent program, after
-asking while a turn is running; **Stop agent session** does the same for the session that's open.
-Quitting RIM stops every session. Closing the window to the tray keeps them running, and signing
-out stops them.
+requests; the session stays open for your next prompt. <kbd>Escape</kbd> on the session's page does
+the same while the agent works or waits for you, and leaves the page only when nothing runs. A held
+key, or a second press within a second, does nothing more. A menu, a panel or a field that answers
+Escape itself takes it first, and in Vim mode the first Escape leaves the prompt field. The command
+is **Cancel the agent's turn** (`agents.cancel_turn`), which you can bind to other keys. **Stop**
+ends the agent program, after asking while a turn is running; **Stop agent session** does the same
+for the session that's open. Quitting RIM stops every session. Closing the window to the tray keeps
+them running, and signing out stops them.
 
 **Name it.** A session is listed by the title its agent gives it, or by your first prompt until
 it does. To give it a name of your own, write it in **Name (optional)** when you start the

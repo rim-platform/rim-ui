@@ -1,3 +1,4 @@
+import { CANCEL_AGENT_TURN } from "./appCommands/agentCommandIds";
 import { RESTART_TO_UPDATE_COMMAND_ID, updateReady } from "./appCommands/generalAvailability";
 
 /** Commands the server refuses in the direct space, so the palette does not offer them there. */
@@ -16,6 +17,8 @@ export interface PaletteSituation {
   hasDirectOrigin: boolean;
   /** Whether the Unreads page is the main surface. */
   unreadsOpen: boolean;
+  /** Whether the agent session shown is working or waits for an answer. */
+  agentTurnRunning: boolean;
 }
 
 /** The commands that act on the Unreads page, so the palette offers them only there. */
@@ -36,6 +39,7 @@ export const UNREADS_PAGE_COMMANDS: ReadonlySet<string> = new Set([
 export function offeredInSituation(commandId: string, situation: PaletteSituation): boolean {
   if (situation.inDirectSpace && DIRECT_SPACE_HIDDEN_COMMANDS.has(commandId)) return false;
   if (UNREADS_PAGE_COMMANDS.has(commandId)) return situation.unreadsOpen;
+  if (commandId === CANCEL_AGENT_TURN) return situation.agentTurnRunning;
   if (commandId === "workspace.close_panel") return situation.panelOpen;
   if (commandId === "workspace.back_to_workspace") return situation.hasDirectOrigin;
   if (commandId === RESTART_TO_UPDATE_COMMAND_ID) return updateReady();

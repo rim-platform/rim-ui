@@ -6,6 +6,10 @@ import { goUpTo } from "../../../../shell/navigation/history";
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
+import { CANCEL_AGENT_TURN } from "../../../commands/runtime/appCommands/agentCommandIds";
+import { keystrokeLabel } from "../../../commands/runtime/keystrokeLabel";
+import { runCommandFromClick } from "../../../commands/runtime/runFromClick";
+import { useKeybindProfileStore } from "../../../commands/state/useKeybindProfileStore";
 import { ConfirmActionDialog } from "../../../conversations/components/ConfirmActionDialog";
 import { CodeName, LeadBranch } from "../../../projects/components/LeadBranch";
 import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
@@ -562,7 +566,8 @@ function LiveSession({
               type="button"
               size="sm"
               variant="secondary"
-              onClick={() => void session.cancel()}
+              title={`Cancel turn (${keystrokeLabel("Esc")})`}
+              onClick={() => void runCommandFromClick(CANCEL_AGENT_TURN)}
             >
               Cancel turn
             </Button>
@@ -967,8 +972,14 @@ function Approvals({
 }
 
 /** What Enter does while a turn runs, why the composer is off, or `null` when it sends. */
-function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string | null {
+function composerHint(
+  snapshot: AgentSessionSnapshot,
+  agentName: string,
+  vimMode: boolean,
+): string | null {
   const steering = snapshot.agent?.steering === true;
+  // In Vim mode, Escape first leaves the prompt field.
+  const escape = vimMode ? "" : " Esc cancels the turn.";
   const sendNow = `Enter sends your message now, ${confirmShortcutLabel()} when it finishes.`;
   switch (snapshot.status) {
     case "ready":
@@ -977,12 +988,12 @@ function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string
       return `${agentName} is starting…`;
     case "working":
       return steering
-        ? `${agentName} is working. ${sendNow}`
-        : `${agentName} is working. Enter queues your message for when it finishes.`;
+        ? `${agentName} is working. ${sendNow}${escape}`
+        : `${agentName} is working. Enter queues your message for when it finishes.${escape}`;
     case "waiting":
       return steering
-        ? `Waiting for your answer above. ${sendNow}`
-        : "Waiting for your answer above. Enter queues your message.";
+        ? `Waiting for your answer above. ${sendNow}${escape}`
+        : `Waiting for your answer above. Enter queues your message.${escape}`;
     case "ended":
     case "failed":
       return "Session ended";
@@ -1008,7 +1019,8 @@ function Composer({
   const text = useSessionPageStore((s) => s.pages[sessionKey]?.text ?? "");
   const setText = (value: string) => keepSessionPage(sessionKey, { text: value });
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const hint = composerHint(snapshot, agentName);
+  const vimMode = useKeybindProfileStore((s) => s.profile.vimMode);
+  const hint = composerHint(snapshot, agentName, vimMode);
   const { status, queued } = snapshot;
   const turnRunning = status === "working" || status === "waiting";
   const open = status === "ready" || turnRunning;

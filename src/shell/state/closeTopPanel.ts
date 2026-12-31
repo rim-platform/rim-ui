@@ -1,11 +1,18 @@
 import { useAgentSessionsMenuStore } from "../../features/agents/state/useAgentSessionsMenuStore";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
+import { showWrapUp, useWrapUpStore } from "../../features/projects/state/useWrapUpStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useShellStore } from "./useShellStore";
 
-/** The close action of the panel in front, or `null` when no panel is open. */
+/** Leaves the page shown in place of the conversation. */
+const leavePage = () => useShellStore.getState().setMainSurface({ kind: "conversation" });
+
+/**
+ * The close action of the panel in front, {@link leavePage} when that is the page itself, or
+ * `null` when no panel is open.
+ */
 function topPanelClose(): (() => void) | null {
   const shell = useShellStore.getState();
   const { workspaceId } = useWorkspaceStore.getState();
@@ -23,7 +30,17 @@ function topPanelClose(): (() => void) | null {
   // A main-area plugin panel takes the page's place, and covers the thread beside it.
   if (shell.activePluginPanel?.slot === "main_area" && !shell.activePluginPanel.besidePage)
     return shell.closePluginPanel;
-  if (shell.isThreadOpen) return shell.closeThread;
+  // Over a session's page in a narrower window, its handoff note panel closes first.
+  const sessionKey = shell.mainSurface.kind === "agent-session" ? shell.mainSurface.key : null;
+  if (
+    sessionKey !== null &&
+    shell.shellWidth !== "wide" &&
+    useWrapUpStore.getState().wrapUps[sessionKey]?.shown
+  ) {
+    return () => showWrapUp(sessionKey, false);
+  }
+  // A thread is not drawn over an agent session's page.
+  if (shell.isThreadOpen && sessionKey === null) return shell.closeThread;
   // Beside the conversation the pinned panel has no Escape; over it, it closes like the thread.
   if (onConversation && shell.shellWidth !== "wide" && shell.pinnedPanelOpen) {
     return () => shell.setPinnedPanelOpen(false);
@@ -31,7 +48,7 @@ function topPanelClose(): (() => void) | null {
   if (onConversation && shell.shellWidth !== "wide" && shell.botsPanelOpen) {
     return () => shell.setBotsPanelOpen(false);
   }
-  if (!onConversation) return () => shell.setMainSurface({ kind: "conversation" });
+  if (!onConversation) return leavePage;
   if (shell.activePluginPanel) return shell.closePluginPanel;
   const members = useMembersPanelStore.getState();
   if (members.open && workspaceId && shell.selectedConversationId) {
@@ -40,6 +57,11 @@ function topPanelClose(): (() => void) | null {
   const directory = useMemberDirectoryStore.getState();
   if (directory.open && workspaceId) return () => directory.setOpen(false);
   return null;
+}
+
+/** Whether closing would leave the page itself, with nothing in front of it. */
+export function pageInFront(): boolean {
+  return topPanelClose() === leavePage;
 }
 
 /**

@@ -60,6 +60,7 @@ export function SessionRenameField({
       defaultValue={value}
       maxLength={AGENT_TITLE_LENGTH}
       aria-label={label}
+      data-owns-escape=""
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();

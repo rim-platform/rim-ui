@@ -24,6 +24,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.cancel_turn`.
 - Desktop app: <kbd>Ctrl+J</kbd> switches between chat and your last agent session, and
   <kbd>Ctrl+Shift+J</kbd> opens the menu of agent sessions, which now lists every running one. A
   session's page keeps your unsent prompt, cursor and scroll position while the app runs.
@@ -35,6 +36,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Desktop app: <kbd>Escape</kbd> on an agent session's page cancels the turn while the agent works
+  or waits for you, as **Cancel turn** does. It used to leave the page, and still does when nothing
+  runs. The command `agents.cancel_turn` can be bound to other keys.
 - Agent sessions: while Claude Code or Codex works, <kbd>Enter</kbd> sends your message right away
   and the agent reads it at its next step, instead of queueing it. <kbd>Ctrl+Enter</kbd> or
   **Send when it finishes** queues it, and a queued message has **Send now**. Other agents queue as

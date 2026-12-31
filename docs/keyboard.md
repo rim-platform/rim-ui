@@ -26,7 +26,9 @@ Any other keydown passes through, in order:
    it with ArrowLeft or Escape. The ContextMenu key or Shift+F10 opens the context menu of the
    focused item, as a right click does (`ui-shell.md`, Context Menus). While a dialog is open,
    a confirmation included, no keybind runs and typed keys do not go to the composer; a dialog
-   that opens over the command palette closes the palette.
+   that opens over the command palette closes the palette. On an agent session's page, while the
+   agent works or waits for an answer, the Escape that would leave the page cancels the turn
+   instead; a menu, a panel or a field that answers Escape comes first.
 
 The keyboard shortcuts panel (`?` or `Ctrl+/`, or Settings, Keyboard & shortcuts) lists the bindings
 this resolution produces, so it always matches what the keys do.

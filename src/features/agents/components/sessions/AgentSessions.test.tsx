@@ -50,7 +50,10 @@ vi.mock("../AgentSignInDialog", () => ({
 }));
 
 import { goBack, useNavigationHistory } from "../../../../shell/navigation/history";
+import { RuntimeProvider } from "../../../../core/runtime/RuntimeProvider";
 import { useShellStore } from "../../../../shell/state/useShellStore";
+import { renderWithProviders } from "../../../../test/utils";
+import { KeybindProvider } from "../../../commands/runtime/KeybindProvider";
 import { makeProject } from "../../../projects/__fixtures__/projects";
 import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
@@ -512,7 +515,9 @@ describe("agent session screens", () => {
         ).toEqual(["Allow once", "Always allow", "Reject"]);
         expect(composer).toBeEnabled();
         expect(
-          screen.getByText("Waiting for your answer above. Enter queues your message."),
+          screen.getByText(
+            "Waiting for your answer above. Enter queues your message. Esc cancels the turn.",
+          ),
         ).toBeInTheDocument();
         await user.click(within(card).getByRole("button", { name: "Allow once" }));
         await waitFor(() =>
@@ -542,8 +547,51 @@ describe("agent session screens", () => {
       });
     });
 
+    it("holds the queue and answers the request cancelled on Escape, as Cancel turn does", async () => {
+      const held = { id: -1 };
+      holdPrompt(held);
+      const user = userEvent.setup();
+      const composer = await startFromDialog(user);
+      await user.type(composer, "First{Enter}");
+      await screen.findByRole("button", { name: "Cancel turn" });
+      await user.type(composer, "a{Enter}");
+      act(() =>
+        agent.ask(9, "session/request_permission", {
+          sessionId: "sess_1",
+          toolCall: { toolCallId: "c2", title: "Run npm test", kind: "execute" },
+          options: [{ optionId: "allow", name: "Allow once", kind: "allow_once" }],
+        }),
+      );
+      const card = await screen.findByRole("group", { name: "Fake Agent wants to: Run npm test" });
+      await waitFor(() => expect(card).toHaveFocus());
+      renderWithProviders(
+        <RuntimeProvider>
+          <KeybindProvider>
+            <div />
+          </KeybindProvider>
+        </RuntimeProvider>,
+      );
+      expect(screen.getByRole("button", { name: "Cancel turn" })).toHaveAttribute(
+        "title",
+        "Cancel turn (Esc)",
+      );
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(agent.received.find((message) => message.id === 9)?.result).toEqual({
+          outcome: { outcome: "cancelled" },
+        }),
+      );
+      await waitFor(() => expect(composer).toHaveFocus());
+      act(() => agent.respond(held.id, { stopReason: "cancelled" }));
+      expect(await screen.findByText("Stopped.")).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Queued messages" })).toBeInTheDocument();
+      expect(prompts()).toHaveLength(1);
+      expect(useShellStore.getState().mainSurface.kind).toBe("agent-session");
+    });
+
     describe("messages while it works", () => {
-      const HINT = "Fake Agent is working. Enter sends your message now, Ctrl+↵ when it finishes.";
+      const HINT =
+        "Fake Agent is working. Enter sends your message now, Ctrl+↵ when it finishes. Esc cancels the turn.";
 
       /** A session of an agent that takes messages mid-turn, its first prompt still running. */
       async function steeringSession(user: ReturnType<typeof userEvent.setup>) {
@@ -607,7 +655,7 @@ describe("agent session screens", () => {
         );
         expect(
           await screen.findByText(
-            "Waiting for your answer above. Enter sends your message now, Ctrl+↵ when it finishes.",
+            "Waiting for your answer above. Enter sends your message now, Ctrl+↵ when it finishes. Esc cancels the turn.",
           ),
         ).toBeInTheDocument();
       });
@@ -650,7 +698,7 @@ describe("agent session screens", () => {
         expect(screen.queryByRole("button", { name: "Send queued message now" })).toBeNull();
         expect(
           screen.getByText(
-            "Fake Agent is working. Enter queues your message for when it finishes.",
+            "Fake Agent is working. Enter queues your message for when it finishes. Esc cancels the turn.",
           ),
         ).toBeInTheDocument();
       });
@@ -682,7 +730,7 @@ describe("agent session screens", () => {
         expect(composer).toBeEnabled();
         expect(
           screen.getByText(
-            "Fake Agent is working. Enter queues your message for when it finishes.",
+            "Fake Agent is working. Enter queues your message for when it finishes. Esc cancels the turn.",
           ),
         ).toBeInTheDocument();
         await user.type(composer, "Then this{Enter}");

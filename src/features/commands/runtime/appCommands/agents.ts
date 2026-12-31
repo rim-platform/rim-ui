@@ -1,7 +1,7 @@
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
 import { detectPlatform } from "../../../../core/runtime/runtime";
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import { shownSessionKey, useShellStore } from "../../../../shell/state/useShellStore";
 import { toast } from "../../../../shared/toast";
 import { AGENT_DESKTOP_ONLY_MESSAGE } from "../../../agent/agentAvailability";
 import {
@@ -16,6 +16,7 @@ import { currentSwitchTarget, goToSwitchTarget } from "../../../agents/runtime/s
 import { useNotificationsPanelStore } from "../../../notifications/state/useNotificationsPanelStore";
 import { useSearchOverlayStore } from "../../../messages/state/useSearchOverlayStore";
 import { focusPageSoon } from "../../../../shell/navigation/focusPage";
+import { shownRunningTurn } from "../../../agents/runtime/sessionTurn";
 import {
   useAgentsSettingsRequestStore,
   type AgentsSettingsRequest,
@@ -52,6 +53,7 @@ import {
   APPROVE_AGENT_PAIRING,
   APPROVE_AGENT_REQUEST,
   BRIEF_PROJECT,
+  CANCEL_AGENT_TURN,
   CONNECT_AGENT,
   NEW_CLOUD_TASK,
   OPEN_AGENT_SESSIONS,
@@ -84,6 +86,9 @@ export const CONNECT_DESKTOP_ONLY_MESSAGE = "Connecting agents needs the desktop
 
 /** What stopping a session says when none is open. */
 export const NO_SESSION_OPEN = "No agent session is open";
+
+/** What cancelling a turn says when the open session has none running. */
+export const NO_TURN_RUNNING = "The agent isn't working on anything.";
 
 /** What Wrap up says off a running session in a project. */
 export const NO_PROJECT_SESSION_OPEN = "Open a session in a project to wrap it up";
@@ -404,6 +409,12 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "End the agent program of the session that is open",
   ),
   localCommand(
+    CANCEL_AGENT_TURN,
+    "Agents",
+    "Cancel the agent's turn",
+    "Stop what the open session's agent is doing and keep the session",
+  ),
+  localCommand(
     RENAME_AGENT_SESSION,
     "Agents",
     "Rename agent session…",
@@ -560,6 +571,27 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       return;
     }
     requestStopAgentSession(surface.key);
+  },
+  [CANCEL_AGENT_TURN]: () => {
+    if (!canStartAgents()) return;
+    const key = shownSessionKey(useShellStore.getState());
+    const session = key === null ? undefined : agentSessionOf(key);
+    if (!session || !isLiveStatus(session.status)) {
+      toast.info(NO_SESSION_OPEN);
+      return;
+    }
+    if (shownRunningTurn() === null) {
+      toast.info(NO_TURN_RUNNING);
+      return;
+    }
+    const held = document.activeElement;
+    void session.cancel();
+    // Focus that went away with an approval card goes to the prompt field.
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      const lost = now === null || now === document.body;
+      if (lost && held !== null && held !== document.body && !held.isConnected) focusPageSoon();
+    });
   },
   [RENAME_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;

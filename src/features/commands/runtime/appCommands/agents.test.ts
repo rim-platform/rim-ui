@@ -58,6 +58,7 @@ import {
   NO_PROJECT_SESSION_OPEN,
   NO_SESSION_OPEN,
   NO_TEAM_RUNNING,
+  NO_TURN_RUNNING,
   NO_PROJECT_WITH_TEAMS,
   OPEN_A_PROJECT_FIRST,
   PROJECT_READS,
@@ -85,6 +86,7 @@ const IDS = [
   "workspace.open_agent_sessions_menu",
   "agents.start_session",
   "agents.stop_session",
+  "agents.cancel_turn",
   "agents.rename_session",
   "agents.wrap_up_project",
   "agents.start_lead_session",
@@ -207,6 +209,7 @@ describe("agent commands", () => {
       "workspace.open_agent_sessions_menu",
       "agents.start_session",
       "agents.stop_session",
+      "agents.cancel_turn",
       "agents.rename_session",
       "agents.wrap_up_project",
       "agents.start_lead_session",
@@ -380,6 +383,51 @@ describe("agent commands", () => {
       await run("agents.stop_session");
       expect(toast.info).toHaveBeenCalledTimes(3);
       expect(stop).not.toHaveBeenCalled();
+    });
+
+    describe("cancel_turn", () => {
+      const onPage = () =>
+        useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+
+      it("cancels the running turn of the session that is open", async () => {
+        const { session, stop } = heldSession("s1", "working");
+        const cancel = vi.spyOn(session, "cancel").mockResolvedValue();
+        onPage();
+        await run("agents.cancel_turn");
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(stop).not.toHaveBeenCalled();
+      });
+
+      it("says so when the agent isn't working", async () => {
+        const { session } = heldSession("s1", "ready");
+        const cancel = vi.spyOn(session, "cancel").mockResolvedValue();
+        onPage();
+        await run("agents.cancel_turn");
+        expect(toast.info).toHaveBeenLastCalledWith(NO_TURN_RUNNING);
+        expect(cancel).not.toHaveBeenCalled();
+      });
+
+      it.each(["ended", "working"] as const)(
+        "refuses without a live session on the page (%s)",
+        async (status) => {
+          const { session } = heldSession("s1", status);
+          const cancel = vi.spyOn(session, "cancel").mockResolvedValue();
+          if (status === "ended") onPage();
+          await run("agents.cancel_turn");
+          expect(toast.info).toHaveBeenLastCalledWith(NO_SESSION_OPEN);
+          expect(cancel).not.toHaveBeenCalled();
+        },
+      );
+
+      it("does nothing outside the desktop app", async () => {
+        const { session } = heldSession("s1", "working");
+        const cancel = vi.spyOn(session, "cancel").mockResolvedValue();
+        onPage();
+        vi.mocked(detectPlatform).mockReturnValue("web");
+        await run("agents.cancel_turn");
+        vi.mocked(detectPlatform).mockReturnValue("desktop");
+        expect(cancel).not.toHaveBeenCalled();
+      });
     });
 
     describe("rename_session", () => {
