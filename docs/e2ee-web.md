@@ -40,15 +40,15 @@ unit; the desktop's `release` is unchanged. No `wasm-opt` pass (binaryen is not 
 
 | | Bytes |
 |---|---|
-| `rim_mls_wasm_bg.wasm` | 2,456,866 |
-| gzip -9 (`source.json`) | 703,263 |
-| gzip -6 (as the Docker image's nginx serves it) | 710,195 |
-| brotli -q 11 | 519,291 |
+| `rim_mls_wasm_bg.wasm` | 3,112,052 |
+| gzip -9 (`source.json`) | 844,510 |
+| gzip -6 (as the Docker image's nginx serves it) | 851,605 |
+| brotli -q 11 | 604,871 |
 
 **The build is committed**, because `npm run build` must work without a Rust toolchain: CI's
 build job and the Docker image build the web app with Node only, and Vitest loads the module.
-`src/features/e2ee/web/wasmArtifact.test.ts` fails when `rim_mls` or `rim_mls_wasm` changed
-since the committed build (and likewise for the password module's two crates) (it hashes their `Cargo.toml` and `src/`): run `npm run build:wasm`
+`src/features/e2ee/web/wasmArtifact.test.ts` fails when `rim_mls`, `rim_mls_wasm` or the vendored
+`openmls_traits` changed since the committed build (and likewise for the password module's two crates) (it hashes their `Cargo.toml` and `src/`): run `npm run build:wasm`
 and commit the result. `rim_mls` runs in the browser with `openmls`'s `js` feature (the clock
 through `web-time`), getrandom 0.2's `js` and 0.3's `wasm_js` features, and its `sqlite` feature
 off; libcrux runs its portable (non-SIMD) code.
