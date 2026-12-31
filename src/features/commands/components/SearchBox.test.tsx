@@ -29,6 +29,13 @@ function command(id: string, title: string): CommandDefinition {
   };
 }
 
+// The desktop app's agent sessions; the other commands stay as the web app offers them.
+const desktop = vi.hoisted(() => ({ agent: false }));
+vi.mock("../../agent/agentAvailability", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../agent/agentAvailability")>();
+  return { ...original, agentAvailable: () => desktop.agent || original.agentAvailable() };
+});
+
 const mutateAsync = vi.fn();
 vi.mock("../api/useCommands", () => ({
   useCommands: vi.fn(() => ({
@@ -114,6 +121,8 @@ vi.mock("../../messages/api/useSearchMessages", async (importOriginal) => ({
 }));
 
 import { CommandPalette } from "./CommandPalette";
+import type { AgentSession, AgentSessionStatus } from "../../agents/acp/agentSession";
+import { useRunningAgentSessionsStore } from "../../agents/state/useAgentSessionsStore";
 import { useCommandStore } from "../state/useCommandStore";
 import { runDesktopLocalCommand } from "../runtime/commandDispatcher";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -395,5 +404,62 @@ describe("the search box", () => {
     openBox();
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(useCommandStore.getState().isCommandPaletteOpen).toBe(false);
+  });
+});
+
+describe("agent sessions in the search box", () => {
+  function running(name: string, status: AgentSessionStatus, title: string): AgentSession {
+    return {
+      status,
+      getSnapshot: () => ({ name, title }),
+      subscribe: () => () => {},
+    } as unknown as AgentSession;
+  }
+
+  beforeEach(() => {
+    desktop.agent = true;
+    useRunningAgentSessionsStore.setState({
+      sessions: { a: running("Claude", "waiting", "Cut the release") },
+    });
+  });
+
+  afterEach(() => {
+    desktop.agent = false;
+    useRunningAgentSessionsStore.setState({ sessions: {} });
+  });
+
+  it("shows the group for a match, with the agent and status, and not without one", () => {
+    openBox();
+    type("relea");
+    const option = within(group("Agent sessions")).getByRole("option");
+    expect(option).toHaveTextContent("Cut the release");
+    expect(option).toHaveTextContent("Claude");
+    expect(option).toHaveTextContent("Needs you");
+    expect(within(group("Commands")).queryByText("Cut the release")).toBeNull();
+    type("zzzz");
+    expect(screen.queryByRole("group", { name: "Agent sessions" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Commands" })).toBeInTheDocument();
+  });
+
+  it("walks places, sessions, messages and commands, and Enter opens the session", () => {
+    openBox();
+    type("relea");
+    expect(screen.getAllByRole("group").map((g) => g.firstElementChild?.textContent)).toEqual([
+      "Channels and people",
+      "Agent sessions",
+      "Messages",
+      "Commands",
+    ]);
+    const options = screen.getAllByRole("option");
+    expect(options[1]).toHaveTextContent("Cut the release");
+    for (let i = 1; i < 4; i++) {
+      fireEvent.keyDown(field(), { key: "ArrowDown" });
+      expect(field()).toHaveAttribute("aria-activedescendant", options[i].id);
+    }
+    fireEvent.keyDown(field(), { key: "ArrowUp" });
+    fireEvent.keyDown(field(), { key: "ArrowUp" });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(useShellStore.getState().mainSurface).toEqual({ kind: "agent-session", key: "a" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

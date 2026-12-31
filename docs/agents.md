@@ -452,6 +452,11 @@ lists, the page, notifications and the chooser of **Ask agent**. Saving an empty
 the agent's title. It is kept on this device with the session's entry in the recent list, and the
 agent never sees it.
 
+**Find one.** <kbd>Ctrl+K</kbd> and the search field in the top bar find running sessions by
+title, agent or project, and <kbd>Enter</kbd> opens one. With an empty <kbd>Ctrl+K</kbd> field, up
+to three head the list, the ones waiting for you first. Sessions that don't run aren't listed there
+([Search UI](search-ui.md#the-search-box)).
+
 **Projects in the lists.** In the short lists, Home's **Agent sessions** box and the top bar's
 menu, a session of a project shows the project's name beside the agent's. A project's own page
 leaves it out, since every session there belongs to it.
