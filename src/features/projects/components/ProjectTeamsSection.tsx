@@ -373,7 +373,7 @@ function TeamCard({
           />
           <InstructionsField
             label="Instructions for its leads"
-            help="Put in each lead's first prompt when you start it. You read and change them before sending."
+            help="Added by RIM to the first message you send each lead. You can read and change them there, for that lead only."
             value={team.leadInstructions}
             onSave={(leadInstructions) => onChange({ leadInstructions })}
           />

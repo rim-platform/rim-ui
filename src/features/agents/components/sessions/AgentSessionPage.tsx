@@ -16,6 +16,7 @@ import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
 import { useProjectTeamViews } from "../../../projects/hooks/useProjectTeamViews";
 import { stopLeadText } from "../../../projects/runtime/agentTeam";
 import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
+import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useWorkerHistoryStore } from "../../../projects/state/useWorkerHistoryStore";
 import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
@@ -26,11 +27,13 @@ import {
   type AgentSessionSnapshot,
   type QueuedPrompt,
 } from "../../acp/agentSession";
+import { isAgentCommand, leadPrompt } from "../../runtime/addedByRim";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import {
+  agentSessionOf,
   askToStopAgentSession,
   dismissAgentSession,
   endedWithLead,
@@ -43,6 +46,7 @@ import {
   requestRenameAgentSession,
   requestStopAgentSession,
   retryAgentSession,
+  setLeadInstructions,
   shownTitle,
   stopAgentSession,
   useAgentSessionsStore,
@@ -59,6 +63,7 @@ import { PageBar } from "./AgentSessionsPage";
 import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
 import { ContextUsage } from "./ContextUsage";
+import { LeadInstructions } from "./LeadInstructions";
 import { PlanLimits } from "./PlanLimits";
 import { QueuedList } from "./QueuedList";
 import { SessionStatusChip } from "./sessionParts";
@@ -92,13 +97,15 @@ function backToList(): void {
 /** A session's place in its project's agent team, with the team's name. */
 interface SessionTeamPlace {
   place: SessionTeam;
+  /** The team, or `null` when it is gone. */
+  team: AgentTeam | null;
   /** The team's name, or `null` when the team is gone. */
   teamName: string | null;
 }
 
 /**
  * The team place of the session with `key`, the one in memory first, then its recent entry, with
- * the team's name from its project.
+ * the team from its project.
  *
  * @returns The place, or `null` when the session has none.
  */
@@ -107,14 +114,14 @@ function useSessionTeam(key: string): SessionTeamPlace | null {
   const stored = useAgentSessionsStore((s) => s.recent.find((item) => item.key === key)?.team);
   const project = useSessionProject(key);
   const place = running ?? stored ?? null;
-  const teamName = useProjectsStore((s) =>
+  const team = useProjectsStore((s) =>
     place === null || project === null
       ? null
       : (s.projects
           .find((item) => item.id === project.id)
-          ?.local.teams.teams.find((team) => team.id === place.teamId)?.name ?? null),
+          ?.local.teams.teams.find((item) => item.id === place.teamId) ?? null),
   );
-  return place === null ? null : { place, teamName };
+  return place === null ? null : { place, team, teamName: team?.name ?? null };
 }
 
 /** One agent session's page, by its key. */
@@ -1002,7 +1009,8 @@ function composerHint(
 
 /**
  * Where the person writes the next prompt: only what is typed here is sent, with the link and
- * hint of what the chip above says it is about. While a turn runs, Enter sends the message into
+ * hint of what the chip above says it is about and, on a lead's first task, the instructions the
+ * line above the box says go with it. While a turn runs, Enter sends the message into
  * it when the agent can take it and queues it otherwise; Ctrl+Enter or Cmd+Enter queues it.
  */
 function Composer({
@@ -1067,6 +1075,15 @@ function Composer({
   }, [open, focusWanted]);
 
   const about = useAskAgentStore((s) => s.about[sessionKey]);
+  const instructions = useRunningAgentSessionsStore((s) => s.leadInstructions[sessionKey]);
+  const team = useSessionTeam(sessionKey)?.team ?? null;
+  const goes = turnRunning
+    ? "with the first message you send once it finishes"
+    : queued.length > 0
+      ? "with the first message you send after the queued ones"
+      : isAgentCommand(text)
+        ? "with the message after this command"
+        : "with your next message";
 
   const send = (later = false) => {
     if (!open || text.trim() === "") return;
@@ -1107,8 +1124,15 @@ function Composer({
       return;
     }
     if (current.queued.length === 0) {
-      session.prompt(prompt, context).catch((error: unknown) => {
+      const changed = useRunningAgentSessionsStore.getState().leadInstructions[sessionKey];
+      const lead = changed !== undefined && !isAgentCommand(prompt) ? team : null;
+      const sent = lead ? leadPrompt(prompt, lead.name, changed ?? lead.leadInstructions) : prompt;
+      if (lead) setLeadInstructions(sessionKey, undefined);
+      session.prompt(sent, context).catch((error: unknown) => {
         putBack();
+        if (lead && agentSessionOf(sessionKey) === session) {
+          setLeadInstructions(sessionKey, changed);
+        }
         showSendError(error);
       });
       return;
@@ -1153,6 +1177,15 @@ function Composer({
           />
         )}
         <AboutChip sessionKey={sessionKey} />
+        {instructions !== undefined && team && (open || status === "starting") && (
+          <LeadInstructions
+            teamName={team.name}
+            instructions={team.leadInstructions}
+            changed={instructions}
+            goes={goes}
+            onChange={(changed) => setLeadInstructions(sessionKey, changed)}
+          />
+        )}
         <textarea
           ref={inputRef}
           data-session-composer

@@ -122,7 +122,12 @@ afterEach(() => {
     useLeadStartStore.setState({ starts: {} });
     useDraftStore.setState({ drafts: {} });
     useStartAgentSessionStore.getState().close();
-    useRunningAgentSessionsStore.setState({ sessions: {}, projectIds: {}, fillComposer: {} });
+    useRunningAgentSessionsStore.setState({
+      sessions: {},
+      projectIds: {},
+      fillComposer: {},
+      leadInstructions: {},
+    });
     useProjectsStore.setState({ projects: [] });
     useShellStore.getState().reset();
     resetAskAgent();
@@ -356,12 +361,13 @@ describe("the lead box", () => {
       });
       expect(box()?.text).toBe("fix the build");
       act(() => {
-        useRunningAgentSessionsStore.setState({ fillComposer: { "lead-1": "Small steps." } });
+        useRunningAgentSessionsStore.setState({ leadInstructions: { "lead-1": null } });
         onStarted?.("lead-1");
       });
       expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({
-        "lead-1": "Small steps.\n\nfix the build",
+        "lead-1": "fix the build",
       });
+      expect(useRunningAgentSessionsStore.getState().leadInstructions).toEqual({ "lead-1": null });
       expect(box()).toBeUndefined();
       expect(useDraftStore.getState().drafts).toEqual({});
     });
@@ -394,10 +400,11 @@ describe("the lead box", () => {
     expect(screen.getByText("1 agent already runs in this project.")).toBeInTheDocument();
   });
 
-  it("shows the team's instructions folded, to change for this start only", async () => {
+  it("shows the team's instructions folded, to change for this lead only", async () => {
     setProject({ leadInstructions: "Small steps." });
     const { user } = show();
-    expect(screen.getByText("The team's instructions go first.")).toBeInTheDocument();
+    const unchanged = "Backend's instructions go with the task.";
+    expect(screen.getByText(unchanged)).toBeInTheDocument();
     const fold = screen.getByRole("button", { name: "Read or change" });
     expect(fold).toHaveAttribute("aria-expanded", "false");
     await user.click(fold);
@@ -410,12 +417,25 @@ describe("the lead box", () => {
     expect(useProjectsStore.getState().projects[0].local.teams.teams[0].leadInstructions).toBe(
       "Small steps.",
     );
-    expect(screen.queryByText("The team's instructions go first.")).toBeNull();
+    expect(screen.queryByText(unchanged)).toBeNull();
+    expect(
+      screen.getByText("Your changed instructions go with the task, for this lead only."),
+    ).toBeInTheDocument();
     await user.clear(field);
-    expect(screen.getByText("The lead gets no instructions this time.")).toBeInTheDocument();
+    expect(screen.getByText("This lead gets no instructions.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use the team's" }));
     expect(box()?.instructions).toBeNull();
     expect(field).toHaveValue("Small steps.");
+  });
+
+  it("says the instructions go after a command of the agent", async () => {
+    setProject({ leadInstructions: "Small steps." });
+    const { user } = show("/compact");
+    expect(
+      screen.getByText("Backend's instructions go with the message after this command."),
+    ).toBeInTheDocument();
+    await user.type(task(), "{Backspace>8/}fix it");
+    expect(screen.getByText("Backend's instructions go with the task.")).toBeInTheDocument();
   });
 
   it("starts nothing for a team that is gone, and gives the text back", async () => {

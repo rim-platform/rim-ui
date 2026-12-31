@@ -15,14 +15,15 @@ import { useConversation } from "../../conversations/api/useConversation";
 import { useDraftStore } from "../../messages/state/useDraftStore";
 import { BaseBranch } from "../../projects/components/LeadBranch";
 import { useProjectRepos, type ReposCheck } from "../../projects/hooks/useProjectRepos";
-import { TEAM_INSTRUCTIONS_LENGTH, type AgentTeam } from "../../projects/state/projectTeam";
 import { useProjectsStore, type Project } from "../../projects/state/useProjectsStore";
 import { useMyServers } from "../../workspaces/api/useMyServers";
 import type { ProjectRepo } from "../acp/workerFolder";
 import { UncommittedWarning } from "../components/sessions/LeadFolderInfo";
+import { LeadInstructions } from "../components/sessions/LeadInstructions";
 import { needsChoice } from "../components/sessions/leadRepos";
 import { unavailable, useFoundPrograms } from "../components/sessions/profileChoice";
 import {
+  FIELD_CLASS,
   LEAD_SANDBOX,
   noProgramText,
   openAgentSession,
@@ -30,6 +31,7 @@ import {
   runningInProjectSentence,
 } from "../components/sessions/sessionText";
 import { useRunningInProject } from "../components/sessions/useSessionStatuses";
+import { isAgentCommand } from "../runtime/addedByRim";
 import type { AskSubject } from "../runtime/askContext";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
@@ -38,9 +40,6 @@ import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { useStartAgentSessionStore } from "../state/useStartAgentSessionStore";
 import { cancelBoxStart, fillLeadFromBox, projectMayRead, startFromBox } from "./startFromBox";
 import { useLeadBoxStore, useLeadStartStore, type LeadBox as Box } from "./useLeadBoxStore";
-
-const FIELD_CLASS =
-  "rounded-lg border border-rim-line bg-rim-void text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40";
 
 interface LeadBoxProps {
   workspaceId: string;
@@ -285,7 +284,18 @@ function OpenLeadBox({
           </p>
         )}
         <RunningCount projectId={project?.id ?? null} />
-        {team && <Instructions textKey={textKey} box={box} team={team} disabled={starting} />}
+        {team && (
+          <LeadInstructions
+            teamName={team.name}
+            instructions={team.leadInstructions}
+            changed={box.instructions}
+            goes={
+              isAgentCommand(box.text) ? "with the message after this command" : "with the task"
+            }
+            disabled={starting}
+            onChange={(instructions) => update(textKey, { instructions })}
+          />
+        )}
         <p className="text-xs text-rim-text-muted">{LEAD_SANDBOX}</p>
         {!team ? (
           <Problem>This team is no longer there.</Problem>
@@ -447,72 +457,4 @@ function RunningCount({ projectId }: { projectId: string | null }) {
   const count = useRunningInProject(projectId);
   if (count === 0) return null;
   return <p className="text-xs text-rim-text-muted">{runningInProjectSentence(count)}</p>;
-}
-
-/** What the line above the instructions says of them. */
-function instructionsSentence(changed: string | null): string {
-  if (changed === null) return "The team's instructions go first.";
-  if (changed.trim() === "") return "The lead gets no instructions this time.";
-  return "Your changed instructions go first, for this start only.";
-}
-
-/**
- * The lead instructions sent before the task, folded, to read or change for this start only;
- * nothing for a team without any.
- */
-function Instructions({
-  textKey,
-  box,
-  team,
-  disabled,
-}: {
-  textKey: string;
-  box: Box;
-  team: AgentTeam;
-  disabled: boolean;
-}) {
-  const id = useId();
-  const [shown, setShown] = useState(false);
-  const update = useLeadBoxStore((s) => s.update);
-  if (team.leadInstructions === "" && box.instructions === null) return null;
-  return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-xs text-rim-text-muted">{instructionsSentence(box.instructions)}</p>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-expanded={shown}
-          aria-controls={shown ? id : undefined}
-          onClick={() => setShown((before) => !before)}
-        >
-          Read or change
-        </Button>
-        {box.instructions !== null && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => update(textKey, { instructions: null })}
-          >
-            Use the team&apos;s
-          </Button>
-        )}
-      </div>
-      {shown && (
-        <textarea
-          id={id}
-          rows={4}
-          value={box.instructions ?? team.leadInstructions}
-          maxLength={TEAM_INSTRUCTIONS_LENGTH}
-          disabled={disabled}
-          aria-label="Instructions for this lead"
-          onChange={(event) => update(textKey, { instructions: event.target.value })}
-          className={`${FIELD_CLASS} w-full resize-y px-3 py-2`}
-        />
-      )}
-    </div>
-  );
 }

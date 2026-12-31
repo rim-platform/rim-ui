@@ -31,6 +31,7 @@ import {
   type ToolKind,
 } from "../../acp/acpClient";
 import type { AgentSessionStatus, TranscriptItem } from "../../acp/agentSession";
+import { splitAddedByRim } from "../../runtime/addedByRim";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { useTranscriptFold } from "../../state/useTranscriptFoldStore";
 import { lineDiff, type DiffLine } from "./lineDiff";
@@ -209,24 +210,6 @@ function ActionGroup({
   );
 }
 
-/** Where the part RIM adds to a lead's prompt to a worker starts. */
-const ADDED_BY_RIM = "\n\nFrom RIM, for the ";
-
-/**
- * A lead's prompt split into the lead's own words and the part RIM added after them, which starts
- * at the last {@link ADDED_BY_RIM}, so a lead can't pass its own words off as RIM's.
- *
- * @returns The lead's words and the added lines after the first, or `null` added lines when RIM
- *   added nothing.
- */
-function splitLeadPrompt(text: string): { own: string; added: string | null } {
-  const at = text.lastIndexOf(ADDED_BY_RIM);
-  if (at === -1) return { own: text, added: null };
-  const rest = text.slice(at + 2);
-  const lineEnd = rest.indexOf("\n");
-  return { own: text.slice(0, at), added: lineEnd === -1 ? "" : rest.slice(lineEnd + 1) };
-}
-
 /** A prompt a team's lead sent: its words, then what RIM added for the team, set apart. */
 function LeadPrompt({
   text,
@@ -237,7 +220,7 @@ function LeadPrompt({
   fromLead: string;
   teamName: string | null;
 }) {
-  const { own, added } = splitLeadPrompt(text);
+  const { own, added } = splitAddedByRim(text);
   const team = teamName !== null ? showInvisibleCharacters(teamName) : null;
   return (
     <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
@@ -253,6 +236,72 @@ function LeadPrompt({
           </p>
           <p className="whitespace-pre-wrap break-words text-xs text-rim-text-muted">{added}</p>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A prompt the person sent. In a team's session, what RIM added for the team is folded away under
+ * the person's words.
+ */
+function OwnPrompt({
+  item,
+  teamName,
+  sessionKey,
+}: {
+  item: Extract<TranscriptItem, { kind: "user" }>;
+  teamName: string | null;
+  sessionKey?: string;
+}) {
+  const { own, added } =
+    teamName === null ? { own: item.text, added: null } : splitAddedByRim(item.text);
+  return (
+    <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
+      <p className="text-xs font-medium text-rim-text-faint">
+        {item.midTurn ? "You, while it worked" : "You"}
+      </p>
+      {item.about !== undefined && <AboutChip about={item.about} reference={item.aboutReference} />}
+      {own !== "" && <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{own}</p>}
+      {teamName !== null && added !== null && (
+        <AddedPart
+          teamName={teamName}
+          added={added}
+          foldKey={sessionKey === undefined ? undefined : `${sessionKey}:added:${item.id}`}
+        />
+      )}
+    </div>
+  );
+}
+
+/** What RIM added to the person's prompt for a team, folded until opened. */
+function AddedPart({
+  teamName,
+  added,
+  foldKey,
+}: {
+  teamName: string;
+  added: string;
+  foldKey?: string;
+}) {
+  const [open, toggle] = useTranscriptFold(foldKey);
+  const bodyId = useId();
+  return (
+    <div className="mt-2 border-t border-dashed border-rim-line pt-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={toggle}
+        className="flex items-center gap-1 rounded text-xs font-medium text-rim-text-faint hover:text-rim-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+      >
+        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+        Added by RIM for the {showInvisibleCharacters(teamName)} team
+      </button>
+      {open && (
+        <p id={bodyId} className="whitespace-pre-wrap break-words text-xs text-rim-text-muted">
+          {added}
+        </p>
       )}
     </div>
   );
@@ -274,19 +323,7 @@ function TranscriptEntry({
       if (item.fromLead !== undefined) {
         return <LeadPrompt text={item.text} fromLead={item.fromLead} teamName={teamName} />;
       }
-      return (
-        <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
-          <p className="text-xs font-medium text-rim-text-faint">
-            {item.midTurn ? "You, while it worked" : "You"}
-          </p>
-          {item.about !== undefined && (
-            <AboutChip about={item.about} reference={item.aboutReference} />
-          )}
-          {item.text !== "" && (
-            <p className="whitespace-pre-wrap break-words text-sm text-rim-text">{item.text}</p>
-          )}
-        </div>
-      );
+      return <OwnPrompt item={item} teamName={teamName} sessionKey={sessionKey} />;
     case "agent_message":
       return (
         <div className="px-1">

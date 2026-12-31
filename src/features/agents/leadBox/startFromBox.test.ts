@@ -171,7 +171,10 @@ describe("startFromBox", () => {
     expect(prompts()).toEqual([[{ type: "text", text: "fix the build" }]]);
   });
 
-  it("puts the team's instructions first, or the ones changed for this start", async () => {
+  const waiting = () => useRunningAgentSessionsStore.getState().leadInstructions;
+  const added = (text: string) => `\n\nFrom RIM, for the Backend team:\n${text}`;
+
+  it("adds the team's instructions after the task, or the ones changed for this lead", async () => {
     setTeam({ leadInstructions: "Work in small steps." }, { agentsRead: false });
     await start();
     openBox("and the tests");
@@ -181,14 +184,50 @@ describe("startFromBox", () => {
     useLeadBoxStore.getState().update("conv-1", { instructions: "  " });
     await start();
     expect(prompts().map(([first]) => first.text)).toEqual([
-      "Work in small steps.\n\nfix the build",
-      "Only read.\n\nand the tests",
+      `fix the build${added("Work in small steps.")}`,
+      `and the tests${added("Only read.")}`,
       "and the docs",
     ]);
+    expect(waiting()).toEqual({});
     expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
     expect(useProjectsStore.getState().projects[0].local.teams.teams[0].leadInstructions).toBe(
       "Work in small steps.",
     );
+  });
+
+  it.each([
+    ["the team's", null],
+    ["the changed ones", "Only read."],
+  ])("sends a command alone and keeps %s for the next prompt", async (_which, instructions) => {
+    setTeam({ leadInstructions: "Work in small steps." }, { agentsRead: false });
+    openBox("/compact");
+    useLeadBoxStore.getState().update("conv-1", { instructions });
+    await start();
+    const [key] = Object.keys(useRunningAgentSessionsStore.getState().sessions);
+    expect(prompts()).toEqual([[{ type: "text", text: "/compact" }]]);
+    expect(waiting()).toEqual({ [key]: instructions });
+  });
+
+  it("keeps the instructions waiting when the running lead refuses the prompt", async () => {
+    setTeam({ leadInstructions: "Work in small steps." });
+    useLeadBoxStore.getState().update("conv-1", { instructions: "Only read." });
+    const { AgentSession } = await import("../acp/agentSession");
+    const refuse = vi.spyOn(AgentSession.prototype, "prompt").mockRejectedValue(new Error("no"));
+    await start();
+    refuse.mockRestore();
+    const [key] = Object.keys(useRunningAgentSessionsStore.getState().sessions);
+    expect(waiting()).toEqual({ [key]: "Only read." });
+  });
+
+  it("keeps the instructions waiting when the lead can't be given the task", async () => {
+    setTeam({ leadInstructions: "Work in small steps." });
+    agent.on("session/new", () => {
+      queueMicrotask(() => agent.exit({ code: 1 }));
+      return undefined;
+    });
+    await start();
+    const [key] = Object.keys(useRunningAgentSessionsStore.getState().sessions);
+    expect(waiting()).toEqual({ [key]: null });
   });
 
   it("starts one lead for two calls, and none for a blank box", async () => {
@@ -397,18 +436,29 @@ describe("startFromBox", () => {
 });
 
 describe("fillLeadFromBox", () => {
-  it("puts the instructions and the task in the lead's composer and sends nothing", () => {
+  it("puts the task alone in the lead's composer and sends nothing", () => {
     useRunningAgentSessionsStore.setState({
       projectIds: { "lead-1": "relay" },
-      fillComposer: { "lead-1": "Work in small steps." },
+      leadInstructions: { "lead-1": null },
     });
+    openBox("  fix the build \n");
     fillLeadFromBox("conv-1", "lead-1", SUBJECT);
     expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({
-      "lead-1": "Work in small steps.\n\nfix the build",
+      "lead-1": "fix the build",
     });
+    expect(useRunningAgentSessionsStore.getState().leadInstructions).toEqual({ "lead-1": null });
     expect(useAskAgentStore.getState().about).toEqual({ "lead-1": SUBJECT });
     expect(box()).toBeUndefined();
     expect(prompts()).toEqual([]);
+  });
+
+  it("keeps the instructions changed in the box for that lead", () => {
+    useRunningAgentSessionsStore.setState({ leadInstructions: { "lead-1": null } });
+    useLeadBoxStore.getState().update("conv-1", { instructions: "Only read." });
+    fillLeadFromBox("conv-1", "lead-1", SUBJECT);
+    expect(useRunningAgentSessionsStore.getState().leadInstructions).toEqual({
+      "lead-1": "Only read.",
+    });
   });
 
   it("attaches no channel the lead's project may not read", () => {

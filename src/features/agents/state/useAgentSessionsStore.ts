@@ -18,6 +18,7 @@ import {
   isViewingAgentSession,
   notifyAgentSession,
 } from "../runtime/agentSessionNotifications";
+import { splitAddedByRim } from "../runtime/addedByRim";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import {
@@ -293,6 +294,11 @@ interface RunningSessionsState {
   /** Text to put in a session's composer, by key, taken once by the composer; never stored. */
   fillComposer: Record<string, string>;
   /**
+   * The leads, by session key, whose team's instructions have not been sent: the text changed for
+   * that lead, or `null` for the team's own; never stored.
+   */
+  leadInstructions: Record<string, string | null>;
+  /**
    * The sessions that finished a turn or started waiting since the person last had their page
    * open, by key; never stored.
    */
@@ -311,11 +317,25 @@ export const useRunningAgentSessionsStore = create<RunningSessionsState>(() => (
   stopConfirmKey: null,
   focusComposerKey: null,
   fillComposer: {},
+  leadInstructions: {},
   unseen: {},
   projectIds: {},
   teams: {},
   renameKey: null,
 }));
+
+/**
+ * Notes that the lead with `key` has its team's instructions still to be sent.
+ *
+ * @param changed - The text changed for this lead, `null` for the team's own, or `undefined` when
+ *   nothing waits to be sent.
+ */
+export function setLeadInstructions(key: string, changed: string | null | undefined): void {
+  useRunningAgentSessionsStore.setState((state) => {
+    const { [key]: _before, ...others } = state.leadInstructions;
+    return { leadInstructions: changed === undefined ? others : { ...others, [key]: changed } };
+  });
+}
 
 /**
  * Keeps what the page of the session with `key` shows, while that session is in memory: a write
@@ -372,12 +392,17 @@ function newSession(): AgentSession {
   return new AgentSession({ modelsOffered: keepModels, ...sessionDeps });
 }
 
-/** The title a session has now: the agent's, else the person's first prompt shortened. */
+/**
+ * The title a session has now: the agent's, else the sender's own words of the first prompt,
+ * shortened.
+ */
 function titleOf(snapshot: AgentSessionSnapshot, before: string | null): string | null {
   if (snapshot.title !== null) return shortenTitle(snapshot.title, AGENT_TITLE_LENGTH);
   if (before !== null) return before;
   const first = snapshot.transcript.find((item) => item.kind === "user");
-  return first?.kind === "user" && first.text.trim() !== "" ? shortenTitle(first.text) : null;
+  if (first?.kind !== "user") return null;
+  const { own } = splitAddedByRim(first.text);
+  return own.trim() !== "" ? shortenTitle(own) : null;
 }
 
 /** Whether the change from `before` to `after` is activity the recent list records. */
@@ -851,7 +876,8 @@ export function dismissAgentSession(key: string): void {
     const { [key]: _seen, ...unseen } = state.unseen;
     const { [key]: _project, ...projectIds } = state.projectIds;
     const { [key]: _team, ...teams } = state.teams;
-    return { sessions, unseen, projectIds, teams };
+    const { [key]: _waiting, ...leadInstructions } = state.leadInstructions;
+    return { sessions, unseen, projectIds, teams, leadInstructions };
   });
   useSessionPageStore.getState().forget([key]);
   useShellStore.getState().forgetSessionVisits([key]);
@@ -925,6 +951,7 @@ export async function endLeadWorkers(leadKey: string): Promise<void> {
     sessions: without(state.sessions),
     projectIds: without(state.projectIds),
     teams: without(state.teams),
+    leadInstructions: without(state.leadInstructions),
     unseen: without(state.unseen),
     focusComposerKey: clear(state.focusComposerKey),
     stopConfirmKey: clear(state.stopConfirmKey),
@@ -954,6 +981,7 @@ export async function stopAllAgentSessions(): Promise<void> {
     stopConfirmKey: null,
     focusComposerKey: null,
     fillComposer: {},
+    leadInstructions: {},
     unseen: {},
     projectIds: {},
     teams: {},

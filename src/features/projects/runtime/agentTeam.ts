@@ -12,6 +12,7 @@ import {
   type AgentSessionStatus,
 } from "../../agents/acp/agentSession";
 import { makeWorkerFolder, workerSlug, type WorkerFolder } from "../../agents/acp/workerFolder";
+import { addedByRim } from "../../agents/runtime/addedByRim";
 import { onLeadHeld } from "../../agents/state/leadSessions";
 import {
   useAgentProgramsStore,
@@ -26,6 +27,7 @@ import {
   onWorkersEnding,
   onWorkersForgotten,
   projectOfSession,
+  setLeadInstructions,
   shortenTitle,
   shownTitle,
   startAgentSession,
@@ -788,8 +790,6 @@ export interface LeadStartInput {
   repos?: string[];
   /** Aborts when the person cancels the start. */
   signal?: AbortSignal;
-  /** Whether the lead's composer is filled with the team's instructions; it is by default. */
-  fillInstructions?: boolean;
 }
 
 /**
@@ -832,16 +832,16 @@ export function leadStartRefusal(
 
 /**
  * Starts a lead of one of a project's agent teams in a new git worktree of the project's folder,
- * with the team's lead instructions in its composer for the person to edit and send, unless
- * `fillInstructions` is false. A team can have any number of leads at once. Until its folder is made
- * the start is pending, and `signal` or {@link stopTeam} cancels it. A folder made for a lead that
- * then can't start, or whose start was cancelled, is left, and gets a past entry that lists it.
+ * with the team's lead instructions, when it has any, waiting to go with the person's first prompt.
+ * A team can have any number of leads at once. Until its folder is made the start is pending, and
+ * `signal` or {@link stopTeam} cancels it. A folder made for a lead that then can't start, or whose
+ * start was cancelled, is left, and gets a past entry that lists it.
  *
  * @returns The session's key, or why it was not started.
  */
 export async function startLeadSession(
   profile: AgentProgramProfile,
-  { projectId, teamId, name = "", slug, repos, signal, fillInstructions = true }: LeadStartInput,
+  { projectId, teamId, name = "", slug, repos, signal }: LeadStartInput,
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<string>> {
   const use = withDefaults(deps);
@@ -908,12 +908,7 @@ export async function startLeadSession(
       startedAt: new Date(use.now()).toISOString(),
     }),
   );
-  const { leadInstructions } = team;
-  if (fillInstructions && leadInstructions !== "") {
-    useRunningAgentSessionsStore.setState((state) => ({
-      fillComposer: { ...state.fillComposer, [key]: leadInstructions },
-    }));
-  }
+  if (team.leadInstructions !== "") setLeadInstructions(key, null);
   return { ok: true, value: key };
 }
 
@@ -1015,10 +1010,9 @@ function untilReady(session: AgentSession, deps: TeamDeps, ms: number): Promise<
  *   any, and {@link WORKER_REPORT_LINE}.
  */
 export function workerPrompt(text: string, team: AgentTeam): string {
-  const lines = [`From RIM, for the ${team.name} team:`];
-  if (team.workerInstructions !== "") lines.push(team.workerInstructions);
+  const lines = team.workerInstructions === "" ? [] : [team.workerInstructions];
   lines.push(WORKER_REPORT_LINE);
-  return `${text}\n\n${lines.join("\n")}`;
+  return addedByRim(text, team.name, lines.join("\n"));
 }
 
 /** Sends a worker its task as the lead's prompt. */
