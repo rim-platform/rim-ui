@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Send, SmilePlus, Paperclip, Loader2 } from "lucide-react";
+import { Send, SmilePlus, SquareTerminal, Paperclip, Loader2 } from "lucide-react";
 
 import { EmojiPicker } from "../../../shared/ui/EmojiPicker";
 import { Z } from "../../../shared/ui/zIndex";
@@ -13,6 +13,8 @@ import {
 } from "../utils/emojiSearch";
 import { getSlashCommandSuggestions } from "../utils/slashCommands";
 import type { SlashCommand } from "../utils/slashCommands";
+import { readLeadLine, type OfferedTeam } from "../../agents/leadBox/leadTeams";
+import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { cn } from "../../../shared/ui/cn";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { useExecuteCommandMutation } from "../../commands/api/useCommands";
@@ -79,7 +81,16 @@ const MENTION_QUERY = /(?:^|\s)@([a-zA-Z0-9_-]*(?::[a-zA-Z0-9.-]*)?)$/;
 
 /** Discriminated union for the unified slash/command suggestion list */
 type SlashItem =
-  { kind: "builtin"; value: SlashCommand } | { kind: "command"; value: CommandSuggestion };
+  | { kind: "builtin"; value: SlashCommand }
+  | { kind: "command"; value: CommandSuggestion }
+  | { kind: "lead"; value: { team: OfferedTeam; task: string } };
+
+/** Offered beside the slash commands; sending the line it starts addresses the box to a team. */
+const LEAD_COMMAND: SlashCommand = {
+  command: "/lead",
+  label: "Start a lead",
+  description: "Start a lead in one of your agent teams",
+};
 
 interface ComposerInputProps {
   text: string;
@@ -102,6 +113,10 @@ interface ComposerInputProps {
   onEscape?: () => boolean;
   /** Set while Esc has closed the command list for the line, which is then sent as text. */
   commandListClosedRef: React.RefObject<boolean>;
+  /** The agent teams `/lead` offers here; empty where no lead can start. */
+  leadTeams: OfferedTeam[];
+  /** Called with the team picked after `/lead` and the task written after its name. */
+  onLead: (team: OfferedTeam, task: string) => void;
 }
 
 export function ComposerInput({
@@ -120,6 +135,8 @@ export function ComposerInput({
   variant = "conversation",
   onEscape,
   commandListClosedRef,
+  leadTeams,
+  onLead,
 }: ComposerInputProps) {
   const inThread = variant === "thread";
   const emojiButtonRef = useRef<HTMLButtonElement>(null);
@@ -255,16 +272,25 @@ export function ComposerInput({
   /**
    * Lists the commands the words typed after `/` name, and highlights the first. The list stays
    * open across spaces and arguments; it is empty, so Enter sends the text, for a line no
-   * command matches, a pipe, or one Esc closed.
+   * command matches, a pipe, or one Esc closed. After `/lead` it lists the agent teams the line can
+   * mean, and nothing else.
    */
   function showSlashList(value: string) {
     const items: SlashItem[] = [];
-    if (!commandListClosedRef.current && !value.includes("|")) {
+    const lead = leadTeams.length > 0 ? readLeadLine(value, leadTeams) : null;
+    if (lead) {
+      if (!commandListClosedRef.current) {
+        for (const match of lead.matches) items.push({ kind: "lead", value: match });
+      }
+    } else if (!commandListClosedRef.current && !value.includes("|")) {
       // Built-in slash commands (/agent, /macro) take their text after the name.
       if (!inThread && !value.includes(" ")) {
         for (const cmd of getSlashCommandSuggestions(value)) {
           items.push({ kind: "builtin", value: cmd });
         }
+      }
+      if (leadTeams.length > 0 && LEAD_COMMAND.command.startsWith(value.toLowerCase())) {
+        items.push({ kind: "builtin", value: LEAD_COMMAND });
       }
       const { head } = splitCommandLine(value);
       const offered = (allCommands ?? [])
@@ -351,14 +377,18 @@ export function ComposerInput({
   }
 
   function applySlashSuggestion(command: SlashCommand) {
-    onTextChange(command.command + " ");
-    setSlashItems([]);
+    const line = `${command.command} `;
+    onTextChange(line);
+    if (command === LEAD_COMMAND) showSlashList(line);
+    else setSlashItems([]);
     textareaRef.current?.focus();
   }
 
   function applySlashItem(item: SlashItem) {
     if (item.kind === "builtin") {
       applySlashSuggestion(item.value);
+    } else if (item.kind === "lead") {
+      onLead(item.value.team, item.value.task);
     } else {
       applyCommandSuggestion(item.value);
     }
@@ -633,6 +663,35 @@ export function ComposerInput({
               const showSeparator =
                 item.kind === "command" && i > 0 && slashItems[i - 1].kind === "builtin";
 
+              if (item.kind === "lead") {
+                const { team } = item.value;
+                return (
+                  <button
+                    key={`lead-${team.projectId}-${team.teamId}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => applySlashItem(item)}
+                    className={cn(
+                      "flex w-full items-start gap-2 px-3 py-1.5 text-left",
+                      isSelected ? "bg-rim-accent/10" : "hover:bg-rim-void/50",
+                    )}
+                  >
+                    <SquareTerminal
+                      aria-hidden
+                      className="mt-0.5 h-4 w-4 shrink-0 text-rim-accent"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-rim-text">
+                        {showInvisibleCharacters(team.teamName)}
+                      </span>
+                      <span className="block truncate text-xs text-rim-text-muted">
+                        Start a lead in {showInvisibleCharacters(team.projectName)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              }
               return item.kind === "builtin" ? (
                 <button
                   key={`builtin-${item.value.command}`}
@@ -694,7 +753,9 @@ export function ComposerInput({
               );
             })}
             <div className="sticky bottom-0 border-t border-rim-line bg-rim-panel px-3 py-1 text-[11px] text-rim-text-muted">
-              Enter runs the highlighted command. Esc closes the list and sends the text.
+              {slashItems[0].kind === "lead"
+                ? "Enter picks the team. Nothing is posted."
+                : "Enter runs the highlighted command. Esc closes the list and sends the text."}
             </div>
           </div>,
           document.body,

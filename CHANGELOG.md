@@ -29,6 +29,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   session's page keeps your unsent prompt, cursor and scroll position while the app runs.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `workspace.toggle_agent_session` and
   `workspace.open_agent_sessions_menu`.
+- Desktop app: <kbd>/lead</kbd> in a channel or a thread starts a lead of one of your agent teams
+  without leaving the conversation. Pick the team, write the task and press <kbd>Enter</kbd>: it
+  goes only to the lead, and nothing is posted.
 
 ### Changed
 

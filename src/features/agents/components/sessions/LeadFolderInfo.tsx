@@ -86,7 +86,7 @@ function WorksIn({ repos, branch }: { repos: readonly ProjectRepo[]; branch: str
 }
 
 /** What isn't committed in the repositories the lead gets, which it won't have; or nothing. */
-function UncommittedWarning({ repos }: { repos: readonly ProjectRepo[] }) {
+export function UncommittedWarning({ repos }: { repos: readonly ProjectRepo[] }) {
   const changed = repos.filter((repo) => repo.uncommitted > 0);
   const files = changed.reduce((sum, repo) => sum + repo.uncommitted, 0);
   if (files === 0) return null;
