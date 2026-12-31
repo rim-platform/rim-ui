@@ -224,6 +224,33 @@ describe("team sessions' pages", () => {
     expect(screen.queryByText(/^Reads RIM as/)).toBeNull();
   });
 
+  it("says what a worker reads RIM as, and never that it posts without asking", async () => {
+    agent.separateRuns = true;
+    act(() => {
+      const { about, local } = useProjectsStore.getState().projects[0];
+      useProjectsStore.setState({
+        projects: [
+          { id: "relay", createdAt: about.editedAt, about, local: { ...local, agentsRead: true } },
+        ],
+      });
+      useProjectsStore.getState().setPosting("relay", { kind: "all" });
+    });
+    const key = await startedWorker();
+    useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+    render(<Shell />);
+    expect(screen.getByText(/^Reads RIM as/)).toHaveTextContent(
+      "Reads RIM as Fake Agent, Frontend worker: Fix build",
+    );
+    expect(screen.queryByText(/without asking/)).toBeNull();
+    const lead = await startedLead("Message search");
+    act(() => useShellStore.getState().setMainSurface({ kind: "agent-session", key: lead }));
+    expect(
+      screen.getByText("Posts without asking in every channel it can read"),
+    ).toBeInTheDocument();
+    act(() => useProjectsStore.getState().setPosting("relay", { kind: "ask" }));
+    expect(screen.queryByText(/without asking/)).toBeNull();
+  });
+
   it("says when a lead works in several repositories, or in the project's folder", async () => {
     agent.separateRuns = true;
     await shownLead(leadFolder("rim/frontend-search-aaaaaa", ["web", "server"]));

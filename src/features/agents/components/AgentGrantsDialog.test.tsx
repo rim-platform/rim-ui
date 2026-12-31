@@ -25,7 +25,7 @@ const CLOSED =
   "Direct messages, groups and encrypted channels aren't listed: agents can't read them.";
 const PROVIDER = "What it reads is sent to its model provider.";
 const POSTING =
-  "Posting isn't granted here: the agent can ask to post in a channel it reads, and you see the whole message and choose Send or Discard.";
+  "Posting isn't granted here: the agent can ask to post in a channel it reads, and you see the whole message and choose Send or Discard, unless you let it post without asking.";
 
 function agent(grants: ConnectedAgent["grants"] = {}): ConnectedAgent {
   return {

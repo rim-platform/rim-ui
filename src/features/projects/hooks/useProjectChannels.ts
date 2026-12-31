@@ -19,6 +19,10 @@ export interface WorkspaceChannels {
   joined: ReadonlySet<string>;
   /** Each known channel's title, as it is shown. */
   titles: ReadonlyMap<string, string>;
+  /** The known channels that are encrypted, which agents can't read. */
+  encrypted: ReadonlySet<string>;
+  /** The known channels that are private. */
+  isPrivate: ReadonlySet<string>;
   /** Whether every channel the person can see is in `titles`. */
   complete: boolean;
 }
@@ -34,6 +38,41 @@ export interface ProjectChannels {
   labelOf: (workspaceId: string) => string;
   /** A channel's title as it is shown, or `null` when it is not known. */
   titleOf: (workspaceId: string, channelId: string) => string | null;
+}
+
+/** One channel of a project, as a list to choose from shows it. */
+export interface ProjectChannelChoice {
+  workspaceId: string;
+  /** The workspace's name as it is shown. */
+  workspaceName: string;
+  channelId: string;
+  /** The channel's title as it is shown, or `null` when it is not known. */
+  title: string | null;
+  isPrivate: boolean;
+  encrypted: boolean;
+}
+
+/**
+ * The channels of a project to choose from: each listed channel, and the joined channels of each
+ * whole workspace it covers.
+ */
+export function projectChannelChoices(
+  project: Project,
+  places: ProjectChannels,
+): ProjectChannelChoice[] {
+  return workspaceIdsOf(project.about.places).flatMap((workspaceId) => {
+    const place = project.about.places[workspaceId];
+    const known = places.channels[workspaceId];
+    const ids = place.all ? [...(known?.joined ?? [])] : place.channelIds;
+    return ids.map((channelId) => ({
+      workspaceId,
+      workspaceName: places.labelOf(workspaceId),
+      channelId,
+      title: places.titleOf(workspaceId, channelId),
+      isPrivate: known?.isPrivate.has(channelId) ?? false,
+      encrypted: known?.encrypted.has(channelId) ?? false,
+    }));
+  });
 }
 
 /** What stands for a workspace the person is no longer in. */
@@ -81,6 +120,8 @@ export function useProjectChannels(projects: readonly Project[]): ProjectChannel
       titles: new Map(
         items.map((channel) => [channel.id, showInvisibleCharacters(channel.title ?? "channel")]),
       ),
+      encrypted: new Set(items.filter((item) => item.encryptedAt).map((item) => item.id)),
+      isPrivate: new Set(items.filter((item) => item.isPrivate).map((item) => item.id)),
       complete: all.data?.pageInfo.hasNext === false && mine.data?.pageInfo.hasNext === false,
     };
     if (mine.isError || all.isError) {

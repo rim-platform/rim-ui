@@ -268,7 +268,7 @@ export function AgentRow({
 
       {expanded && agent && (
         <div id={detailId}>
-          <AgentDetail agent={agent} />
+          <AgentDetail agent={agent} channelName={channelName} />
         </div>
       )}
 

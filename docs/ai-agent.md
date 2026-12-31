@@ -271,7 +271,8 @@ which is off by default. It is optional, and RIM works the same without it. The 
   program reaching RIM. It takes nothing back: what the program has already read stays with it.
 
 A connected program can read only what you grant it, and it can change nothing without you
-confirming that one change, unless a plugin says a command you approved only reads:
+confirming that one change, unless you let it post in a channel without asking, or a plugin says a
+command you approved only reads:
 
 - **Grants.** Everything starts off. **Choose what it reads** on a program's row gives that
   program one or more channels, or **All channels you can see** in a workspace. That includes private
@@ -297,8 +298,8 @@ confirming that one change, unless a plugin says a command you approved only rea
   is closed, not granted, or does not exist.
 - **Sending.** A program can ask to send a message to a channel its grant covers, and nowhere else:
   encrypted conversations, direct messages and groups are refused the same way, and nothing is sent.
-  The app comes forward with a dialog showing the program's name, the workspace, the channel and the
-  whole text with its length, with invisible and direction-changing characters shown by name. The
+  Unless you let it post there without asking, the app comes forward with a dialog showing the
+  program's name, the workspace, the channel and the whole text with its length, with invisible and direction-changing characters shown by name. The
   text is what you are confirming, and the program may have read something meant to steer it, so
   read it. What you discard never leaves this device: the text goes to the server only after you confirm, and
   the app then answers the server's own confirmation for you. **Send** stays disabled for the first second, so a click or key press meant for something else
@@ -308,11 +309,20 @@ confirming that one change, unless a plugin says a command you approved only rea
   request is refused and can be retried; your own commands replace a program's dialog, which ends as
   discarded. Locking the account or turning the switch off also ends it as discarded. The message
   goes out under your name. On a server that lists `message_posted_via` (`Message.postedVia`), the
-  others in the channel see a small mark next to its time, "Sent by an agent, approved by" and your
-  name, which stays when the message is edited; it is what the app shows, so a modified app could
-  leave it out. The audit log records that an agent started it, which an Owner or Moderator can
-  read. The server's AI command switch applies: on a server that has it off, sending is refused
+  others in the channel see a small mark next to its time that says whose agent sent it, such as
+  "Sent by Ada's agent.", which stays when the message is edited; it is what the app shows, so a
+  modified app could leave it out. The audit log records that an agent started it, which an Owner
+  or Moderator can read. The server's AI command switch applies: on a server that has it off, sending is refused
   before you're asked.
+- **Posting without asking.** Off to start with, and turned on only by you: on the program's detail in
+  the tab, or in a project's settings for the project's agents. It covers the channels you choose, or
+  every channel the program can read, with private channels and channels added later. A message there
+  goes out with no dialog, also while another dialog is open, and the app answers the server's
+  confirmation for you, so the audit log can't tell it from one you confirmed; the record on this
+  device can. RIM still asks for a text with `@channel` or `@here`, once the program has posted 10
+  messages in 10 minutes this way, and for every message of an agent team's worker. It tells you of
+  each message, with a way to open it and to have RIM ask again
+  ([Posting without asking](agents.md#posting-without-asking)).
 - **RIM commands.** Nothing is approved to start with, and what you approved for the assistant
   doesn't carry over. The **RIM commands** section of **Choose its commands** lists, by category,
   the commands the server lists for agents in the workspaces the program has a grant in, that the

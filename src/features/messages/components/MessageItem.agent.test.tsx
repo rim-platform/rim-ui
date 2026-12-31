@@ -18,7 +18,7 @@ const handlers: MessageItemHandlers = {
   onContextMenu: vi.fn(),
 };
 
-const LABEL = "Sent by an agent, approved by Ada.";
+const LABEL = "Sent by Ada's agent.";
 
 function row(
   postedVia: MessagePostedVia | null | undefined,

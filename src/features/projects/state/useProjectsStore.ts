@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
 import { withChannelGrant, type AgentGrants } from "../../agents/runtime/grants";
+import { ASK, postingWithin, readPosting, type AgentPosting } from "../../agents/runtime/posting";
 import type { PreferredModel } from "../../agents/state/useAgentProgramsStore";
 import { cleanNoteFields, isEmptyNote, type HandoffNoteFields } from "./handoffNote";
 import { samePlaces } from "./projectPlaces";
@@ -106,6 +107,8 @@ export interface Project {
     model: PreferredModel | null;
     /** Whether the project's agents may read its channels. */
     agentsRead: boolean;
+    /** Where the project's agents post without asking the person: only where they may read. */
+    posting: AgentPosting;
     /** The handoff notes, the newest first. */
     notes: HandoffNote[];
     /** The identity each agent program reads RIM with in this project, by profile id. */
@@ -223,11 +226,16 @@ interface ProjectsState {
   editNote: (projectId: string, noteId: string, fields: HandoffNoteFields) => boolean;
   /** Keeps the identity a program reads with in the project, or with `null` forgets it. */
   setIdentity: (projectId: string, profileId: string, identity: ProjectIdentity | null) => void;
+  /**
+   * Sets where the project's agents post without asking, kept to what they may read; nothing of
+   * it is synced.
+   */
+  setPosting: (projectId: string, posting: AgentPosting) => void;
   /** Keeps the project's agent team settings, cleaned; nothing of it is synced. */
   setTeams: (projectId: string, teams: ProjectTeams) => void;
   /**
    * Adds one channel to the project's places, unless its whole workspace is already there, and
-   * lets the project's agents read.
+   * lets the project's agents read. Where they post without asking gets no channel by it.
    *
    * @returns Whether there is such a project.
    */
@@ -469,6 +477,16 @@ function cleanBriefPrompt(value: unknown): string | null {
 }
 
 /**
+ * `project` with where its agents post without asking kept to what they may read: nowhere while
+ * they may not read.
+ */
+function withinReading(project: Project): Project {
+  const { agentsRead, posting } = project.local;
+  const kept = postingWithin(posting, agentsRead ? project.about.places : {});
+  return kept === posting ? project : { ...project, local: { ...project.local, posting: kept } };
+}
+
+/**
  * Brings stored projects up to the current shape, leaving out any without an id, a time made or a
  * name.
  *
@@ -486,7 +504,7 @@ export function migrateProjects(
     const local = fieldsOf(storedLocal);
     if (!isString(id) || !isString(createdAt)) continue;
     if (!isString(about.name) || about.name.trim() === "") continue;
-    projects.push({
+    const project: Project = {
       id,
       createdAt,
       about: {
@@ -500,6 +518,7 @@ export function migrateProjects(
         profileId: textOrNull(local.profileId),
         model: readModel(local.model),
         agentsRead: local.agentsRead === true,
+        posting: readPosting(local.posting),
         notes: readNotes(local.notes),
         identities: readIdentities(local.identities),
         ownRimConnections: readOwnRimConnections(local.ownRimConnections),
@@ -508,15 +527,23 @@ export function migrateProjects(
         lastSeenBriefAt: textOrNull(local.lastSeenBriefAt),
         teams: readTeams(local.teams ?? local.team),
       },
-    });
+    };
+    projects.push(withinReading(project));
   }
   const lastOpenedId = projects.find((project) => project.id === state.lastOpenedId)?.id ?? null;
   return { projects, lastOpenedId, sync: readSync(state.sync) };
 }
 
-/** `projects` with the one named `id` replaced by what `change` makes of it. */
+/**
+ * `projects` with the one named `id` replaced by what `change` makes of it, its agents posting
+ * without asking only where they may still read.
+ */
 function changed(projects: Project[], id: string, change: (project: Project) => Project) {
-  return { projects: projects.map((project) => (project.id === id ? change(project) : project)) };
+  return {
+    projects: projects.map((project) =>
+      project.id === id ? withinReading(change(project)) : project,
+    ),
+  };
 }
 
 /** `sync` with `change` kept for project `id` and its earlier refusal forgotten. */
@@ -541,6 +568,7 @@ function emptyLocal(): Project["local"] {
     profileId: null,
     model: null,
     agentsRead: false,
+    posting: ASK,
     notes: [],
     identities: {},
     ownRimConnections: {},
@@ -654,6 +682,13 @@ export const useProjectsStore = create<ProjectsState>()(
               },
             };
           }),
+        ),
+      setPosting: (projectId, posting) =>
+        set((state) =>
+          changed(state.projects, projectId, (project) => ({
+            ...project,
+            local: { ...project.local, posting: readPosting(posting) },
+          })),
         ),
       setTeams: (projectId, teams) =>
         set((state) =>

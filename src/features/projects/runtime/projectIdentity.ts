@@ -3,7 +3,8 @@
  * with its own token and the grants the project allows, made when the program's first session in
  * the project starts and disconnected with the project or the program. Each lead of one of the
  * project's agent teams has another one, made when it starts and disconnected when it ends, which
- * alone gets the lead's tools.
+ * alone gets the lead's tools, and so has each worker, whose own marks it as one that always asks
+ * before it posts.
  */
 
 import { logger } from "../../../core/logger";
@@ -15,7 +16,7 @@ import {
   useAgentProgramsStore,
   type AgentProgramProfile,
 } from "../../agents/state/useAgentProgramsStore";
-import { agentSessionOf } from "../../agents/state/useAgentSessionsStore";
+import { agentSessionOf, teamOfSession } from "../../agents/state/useAgentSessionsStore";
 import {
   useConnectedAgentsStore,
   type ConnectedAgent,
@@ -85,15 +86,72 @@ export function ensureProjectIdentity(
   return next;
 }
 
-/** A lead's identity being made. */
-interface LeadMaking {
-  leadKey: string;
-  /** Whether the lead ended meanwhile, so that no identity is connected for it. */
+/** A session's place in a team that has an identity of its own. */
+type TeamRole = "lead" | "worker";
+
+/** A lead's or a worker's identity being made. */
+interface TeamIdentityMaking {
+  role: TeamRole;
+  sessionKey: string;
+  /** Whether the session ended meanwhile, so that no identity is connected for it. */
   cancelled: boolean;
 }
 
-/** The lead identities being made. */
-const leadsMaking = new Set<LeadMaking>();
+/** The leads' and workers' identities being made. */
+const teamMaking = new Set<TeamIdentityMaking>();
+
+/** Disconnects the identity of one lead or worker; one still being made is not connected. */
+function revokeTeamIdentity(role: TeamRole, sessionKey: string): void {
+  for (const making of teamMaking) {
+    if (making.role === role && making.sessionKey === sessionKey) making.cancelled = true;
+  }
+  revokeMatching((agent) => (role === "lead" ? agent.leadKey : agent.workerKey) === sessionKey);
+}
+
+/**
+ * Makes the identity one lead or worker session reads RIM with, replacing any other of the same
+ * session.
+ *
+ * @param teamIdNow - The id of the session's team as it is now, or `null` when it has none.
+ * @param marks - What marks the connected agent as that session's.
+ * @returns The identity, or `null` when the project, the team or the program is gone, or the
+ *   session ended while it was made.
+ */
+async function makeTeamIdentity(
+  role: TeamRole,
+  sessionKey: string,
+  projectId: string,
+  teamIdNow: () => string | null,
+  marks: Partial<ConnectedAgent>,
+  profile: Pick<AgentProgramProfile, "id" | "name">,
+  title: string | null,
+): Promise<ProjectIdentity | null> {
+  const teamNameNow = (): string | null => {
+    const teamId = teamIdNow();
+    return teamId === null ? null : teamNameOf(projectId, teamId);
+  };
+  const project = projectOf(projectId);
+  const teamName = teamNameNow();
+  if (!project || teamName === null) return null;
+  revokeTeamIdentity(role, sessionKey);
+  const making: TeamIdentityMaking = { role, sessionKey, cancelled: false };
+  teamMaking.add(making);
+  try {
+    const as = `${profile.name}, ${teamName} ${role}`;
+    const minted = await mintAgent(
+      title === null ? `${as} in ${project.about.name}` : `${as}: ${title}`,
+    );
+    const current = projectOf(projectId);
+    if (minted === null || making.cancelled || !current || !programThere(profile.id)) return null;
+    if (teamNameNow() === null) return null;
+    useConnectedAgentsStore
+      .getState()
+      .add({ ...minted.agent, projectId, grants: projectGrants(current), ...marks });
+    return { agentId: minted.agent.id, token: minted.token };
+  } finally {
+    teamMaking.delete(making);
+  }
+}
 
 /**
  * Makes the identity one run of a lead reads RIM with: a connected agent of its own with the
@@ -106,38 +164,42 @@ const leadsMaking = new Set<LeadMaking>();
  * @returns The identity, or `null` when the project, the team or the program is gone, or the lead
  *   ended while it was made.
  */
-export async function makeLeadIdentity(
+export function makeLeadIdentity(
   projectId: string,
   teamId: string,
   leadKey: string,
   profile: Pick<AgentProgramProfile, "id" | "name">,
   title: string | null,
 ): Promise<ProjectIdentity | null> {
-  const project = projectOf(projectId);
-  const teamName = teamNameOf(projectId, teamId);
-  if (!project || teamName === null) return null;
-  revokeLeadIdentity(leadKey);
-  const lead: LeadMaking = { leadKey, cancelled: false };
-  leadsMaking.add(lead);
-  try {
-    const role = `${profile.name}, ${teamName} lead`;
-    const minted = await mintAgent(
-      title === null ? `${role} in ${project.about.name}` : `${role}: ${title}`,
-    );
-    const current = projectOf(projectId);
-    if (minted === null || lead.cancelled || !current || !programThere(profile.id)) return null;
-    if (teamNameOf(projectId, teamId) === null) return null;
-    useConnectedAgentsStore.getState().add({
-      ...minted.agent,
-      projectId,
-      grants: projectGrants(current),
-      leadOf: teamId,
-      leadKey,
-    });
-    return { agentId: minted.agent.id, token: minted.token };
-  } finally {
-    leadsMaking.delete(lead);
-  }
+  const marks = { leadOf: teamId, leadKey };
+  return makeTeamIdentity("lead", leadKey, projectId, () => teamId, marks, profile, title);
+}
+
+/**
+ * Makes the identity a team's worker reads RIM with: a connected agent of its own with the grants
+ * the project allows, marked as that worker's, which has none of a lead's tools and always asks
+ * the person before it posts. It is never kept in the project, and lasts until
+ * {@link revokeWorkerIdentity}.
+ *
+ * @param workerKey - The worker's session key, whose team names the identity.
+ * @param title - What the worker is named, or `null` to name its identity after the project.
+ * @returns The identity, or `null` when the project, the team or the program is gone, the session
+ *   is no worker's, or the worker ended while it was made.
+ */
+export function makeWorkerIdentity(
+  projectId: string,
+  workerKey: string,
+  profile: Pick<AgentProgramProfile, "id" | "name">,
+  title: string | null,
+): Promise<ProjectIdentity | null> {
+  const teamId = () => workerTeamOf(workerKey);
+  return makeTeamIdentity("worker", workerKey, projectId, teamId, { workerKey }, profile, title);
+}
+
+/** The id of the team the worker with session key `workerKey` is in, or `null` when it is none. */
+function workerTeamOf(workerKey: string): string | null {
+  const place = teamOfSession(workerKey);
+  return place?.role === "worker" ? place.teamId : null;
 }
 
 /** Disconnects every connected agent that `matches` picks. */
@@ -151,21 +213,30 @@ function revokeMatching(matches: (agent: ConnectedAgent) => boolean): void {
  * being made is not connected.
  */
 export function revokeLeadIdentity(leadKey: string): void {
-  for (const lead of leadsMaking) if (lead.leadKey === leadKey) lead.cancelled = true;
-  revokeMatching((agent) => agent.leadKey === leadKey);
+  revokeTeamIdentity("lead", leadKey);
 }
 
-/** The program a connected agent's lead session runs, or `null` when there is none in memory. */
-function leadProgramOf(agent: ConnectedAgent): string | null {
-  return agent.leadKey === undefined
-    ? null
-    : (agentSessionOf(agent.leadKey)?.getSnapshot().profileId ?? null);
+/**
+ * Disconnects the identity of the worker with session key `workerKey`, and no other worker's; one
+ * still being made is not connected.
+ */
+export function revokeWorkerIdentity(workerKey: string): void {
+  revokeTeamIdentity("worker", workerKey);
+}
+
+/**
+ * The program that runs in a connected agent's lead or worker session, or `null` when there is
+ * none in memory.
+ */
+function sessionProgramOf(agent: ConnectedAgent): string | null {
+  const key = agent.leadKey ?? agent.workerKey;
+  return key === undefined ? null : (agentSessionOf(key)?.getSnapshot().profileId ?? null);
 }
 
 /**
  * Disconnects the identities of a project and forgets them: those of every program, or with
- * `profileId` that program's alone, those of its leads included. Connected agents made for the
- * project that belong to no program are disconnected as well.
+ * `profileId` that program's alone, those of its leads and workers included. Connected agents made
+ * for the project that belong to no program are disconnected as well.
  */
 export function revokeProjectIdentities(projectId: string, profileId?: string): void {
   const identities = projectOf(projectId)?.local.identities ?? {};
@@ -174,7 +245,7 @@ export function revokeProjectIdentities(projectId: string, profileId?: string): 
   );
   revokeMatching((agent) => {
     if (agent.projectId !== projectId) return false;
-    const program = programs.get(agent.id) ?? leadProgramOf(agent);
+    const program = programs.get(agent.id) ?? sessionProgramOf(agent);
     return profileId === undefined || program === null || program === profileId;
   });
   const store = useProjectsStore.getState();
@@ -184,12 +255,17 @@ export function revokeProjectIdentities(projectId: string, profileId?: string): 
 }
 
 /**
- * Disconnects the identity of every lead of one of a project's teams.
+ * Disconnects the identity of every lead and worker of one of a project's teams.
  *
  * @param teamId - The id of the team.
  */
 export function revokeTeamIdentities(projectId: string, teamId: string): void {
-  revokeMatching((agent) => agent.projectId === projectId && agent.leadOf === teamId);
+  revokeMatching(
+    (agent) =>
+      agent.projectId === projectId &&
+      (agent.leadOf === teamId ||
+        (agent.workerKey !== undefined && workerTeamOf(agent.workerKey) === teamId)),
+  );
 }
 
 /** Disconnects the identities of `profileId`'s program in every project. */
@@ -201,7 +277,7 @@ export function revokeProgramIdentities(profileId: string): void {
 
 /**
  * Disconnects one project identity and forgets it in its project, so the program's next session
- * there makes a new one. A lead whose identity it is goes on without RIM.
+ * there makes a new one. A lead or worker whose identity it is goes on without RIM.
  *
  * @returns Whether `agentId` was a project identity.
  */

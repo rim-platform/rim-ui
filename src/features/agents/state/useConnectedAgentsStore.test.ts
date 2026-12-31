@@ -203,6 +203,69 @@ describe("useConnectedAgentsStore", () => {
     }
   });
 
+  it("keeps workerKey only when it is a non-empty string", () => {
+    const read = (workerKey: unknown) =>
+      migrateConnectedAgents({ agents: [{ ...STORED, workerKey }] }).agents[0];
+    expect(read("k1").workerKey).toBe("k1");
+    for (const other of ["", 7, null, undefined]) {
+      expect("workerKey" in read(other)).toBe(false);
+    }
+  });
+
+  describe("where an agent posts without asking", () => {
+    const GRANTS = { w1: { all: false, channelIds: ["c1", "c2"] } };
+    const CHOSEN = { kind: "chosen" as const, channels: { w1: ["c1", "c2"] } };
+    const store = () => useConnectedAgentsStore.getState();
+    const setUp = (fields = {}) =>
+      useConnectedAgentsStore.setState(
+        migrateConnectedAgents({ agents: [{ ...STORED, grants: GRANTS, ...fields }] }),
+      );
+
+    it("is kept from storage only when well formed, for what an agent of its own can read", () => {
+      const read = (posting: unknown, fields = {}) =>
+        migrateConnectedAgents({ agents: [{ ...STORED, grants: GRANTS, posting, ...fields }] })
+          .agents[0];
+      expect(read(CHOSEN).posting).toEqual(CHOSEN);
+      expect(read({ kind: "chosen", channels: { w1: ["c1", "c9"] } }).posting).toEqual({
+        kind: "chosen",
+        channels: { w1: ["c1"] },
+      });
+      for (const other of [{ kind: "ask" }, "all", null, { kind: "chosen", channels: [] }]) {
+        expect("posting" in read(other)).toBe(false);
+      }
+      expect("posting" in read(CHOSEN, { grants: {} })).toBe(false);
+      expect("posting" in read(CHOSEN, { projectId: "relay" })).toBe(false);
+    });
+
+    it("is set within what it can read, and starts a new run", () => {
+      setUp();
+      store().setPosting("agent-1", { kind: "chosen", channels: { w1: ["c1"], w2: ["c1"] } });
+      expect(store().agents[0].posting).toEqual({ kind: "chosen", channels: { w1: ["c1"] } });
+      expect(store().agents[0].scopeChangedAt).toBeDefined();
+      store().setPosting("agent-1", { kind: "ask" });
+      expect("posting" in store().agents[0]).toBe(false);
+    });
+
+    it("is never set on a project's agent", () => {
+      setUp({ projectId: "relay" });
+      const before = store().agents[0];
+      store().setPosting("agent-1", CHOSEN);
+      expect(store().agents[0]).toEqual(before);
+    });
+
+    it("loses a channel it can no longer read, which doesn't come back with the grant", () => {
+      setUp({ posting: CHOSEN });
+      store().setGrants("agent-1", { w1: { all: false, channelIds: ["c2"] } });
+      expect(store().agents[0].posting).toEqual({ kind: "chosen", channels: { w1: ["c2"] } });
+      store().setGrants("agent-1", GRANTS);
+      expect(store().agents[0].posting).toEqual({ kind: "chosen", channels: { w1: ["c2"] } });
+      store().setPosting("agent-1", { kind: "all" });
+      store().setGrants("agent-1", {});
+      store().setGrants("agent-1", GRANTS);
+      expect("posting" in store().agents[0]).toBe(false);
+    });
+  });
+
   it("keeps leadOf only when it is a non-empty string", () => {
     const read = (leadOf: unknown) =>
       migrateConnectedAgents({ agents: [{ ...STORED, leadOf }] }).agents[0];

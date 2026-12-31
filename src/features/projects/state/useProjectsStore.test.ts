@@ -65,6 +65,7 @@ describe("useProjectsStore", () => {
         folder: "/home/me/relay",
         profileId: "p1",
         agentsRead: false,
+        posting: { kind: "ask" },
         notes: [],
         identities: {},
         ownRimConnections: {},
@@ -87,6 +88,74 @@ describe("useProjectsStore", () => {
     expect(store().projects[0].local.notes).toHaveLength(1);
     store().setIdentity(id, "p1", null);
     expect(store().projects[0].local.identities).toEqual({});
+  });
+
+  describe("where agents post without asking", () => {
+    const READING: ProjectInput = {
+      ...INPUT,
+      places: { w1: { all: false, channelIds: ["c1", "c2"] } },
+      agentsRead: true,
+    };
+    const CHOSEN = { kind: "chosen" as const, channels: { w1: ["c1", "c2"] } };
+    const posting = () => store().projects[0].local.posting;
+
+    it("starts as asking, keeps to what they may read, and is not sent", () => {
+      const id = store().add(READING);
+      useProjectsStore.setState({ sync: EMPTY_SYNC });
+      expect(posting()).toEqual({ kind: "ask" });
+      store().setPosting(id, { kind: "chosen", channels: { w1: ["c1", "c9"], w2: ["c1"] } });
+      expect(posting()).toEqual({ kind: "chosen", channels: { w1: ["c1"] } });
+      expect(store().sync).toEqual(EMPTY_SYNC);
+    });
+
+    it("can't be turned on while they may not read", () => {
+      const id = store().add({ ...READING, agentsRead: false });
+      store().setPosting(id, { kind: "all" });
+      expect(posting()).toEqual({ kind: "ask" });
+    });
+
+    it("loses a channel that leaves the project, which doesn't come back with it", () => {
+      const id = store().add(READING);
+      store().setPosting(id, CHOSEN);
+      store().change(id, { ...READING, places: { w1: { all: false, channelIds: ["c1"] } } });
+      expect(posting()).toEqual({ kind: "chosen", channels: { w1: ["c1"] } });
+      store().change(id, READING);
+      expect(posting()).toEqual({ kind: "chosen", channels: { w1: ["c1"] } });
+    });
+
+    it.each([CHOSEN, { kind: "all" as const }])("ends with reading, for good: %o", (setting) => {
+      const id = store().add(READING);
+      store().setPosting(id, setting);
+      store().change(id, { ...READING, agentsRead: false });
+      expect(posting()).toEqual({ kind: "ask" });
+      store().change(id, READING);
+      expect(posting()).toEqual({ kind: "ask" });
+    });
+
+    it("gets no channel when one is added for the agents to read", () => {
+      const id = store().add(READING);
+      store().setPosting(id, { kind: "chosen", channels: { w1: ["c1"] } });
+      store().addChannelForAgents(id, "w1", "c3");
+      expect(posting()).toEqual({ kind: "chosen", channels: { w1: ["c1"] } });
+      const off = store().add({ ...READING, agentsRead: false });
+      store().addChannelForAgents(off, "w1", "c3");
+      expect(store().projects[1].local.posting).toEqual({ kind: "ask" });
+    });
+
+    it("follows the places another device left the project with", () => {
+      const id = store().add(READING);
+      store().setPosting(id, CHOSEN);
+      const about = {
+        ...store().projects[0].about,
+        places: { w1: { all: false, channelIds: ["c2"] } },
+      };
+      store().takeRemote(id, about);
+      expect(posting()).toEqual({ kind: "chosen", channels: { w1: ["c2"] } });
+      store().takeRemote(id, { ...about, places: {} });
+      expect(posting()).toEqual({ kind: "ask" });
+      store().takeRemote("new", about);
+      expect(store().projects[1].local.posting).toEqual({ kind: "ask" });
+    });
   });
 
   it("keeps the team settings cleaned, without a change to send", () => {
@@ -498,6 +567,7 @@ describe("migrateProjects", () => {
       profileId: null,
       model: null,
       agentsRead: false,
+      posting: { kind: "ask" },
       notes: [],
       identities: {},
       ownRimConnections: {},
@@ -768,6 +838,24 @@ describe("migrateProjects", () => {
     const { notes: _none, ...local } = makeProject("a", "A", {}).local;
     const stored = { ...makeProject("a", "A", {}), local };
     expect(migrateProjects({ projects: [stored] }).projects[0].local.notes).toEqual([]);
+  });
+
+  it("reads where agents post without asking strictly, within what they may read", () => {
+    const places = { w1: { all: false, channelIds: ["c1", "c2"] } };
+    const read = (posting: unknown, agentsRead = true) => {
+      const project = makeProject("a", "A", places, { agentsRead });
+      const stored = { ...project, local: { ...project.local, posting } };
+      return migrateProjects({ projects: [stored] }).projects[0].local.posting;
+    };
+    const chosen = { kind: "chosen", channels: { w1: ["c1"] } };
+    expect(read(chosen)).toEqual(chosen);
+    expect(read({ kind: "all" })).toEqual({ kind: "all" });
+    expect(read({ kind: "chosen", channels: { w1: ["c1", "c9"], w2: ["c1"] } })).toEqual(chosen);
+    expect(read(chosen, false)).toEqual({ kind: "ask" });
+    expect(read({ kind: "all" }, false)).toEqual({ kind: "ask" });
+    for (const other of [undefined, null, true, "all", { kind: "every" }, { kind: "chosen" }]) {
+      expect(read(other)).toEqual({ kind: "ask" });
+    }
   });
 
   it("lets agents read only where that is exactly true", () => {

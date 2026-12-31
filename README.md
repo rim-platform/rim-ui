@@ -10,7 +10,8 @@ In RIM Desktop, you can hand a channel to your coding agent, such as Claude Code
 In the demo, Codex uses the Kubernetes Pods plugin to find the startup error.
 
 The agent reads only the channels you allow and works in your project. RIM asks you to
-approve before it posts a reply. See [Connect an agent](docs/agents.md). Agents are optional.
+approve before it posts a reply, unless you let it post in that channel without asking. See
+[Connect an agent](docs/agents.md). Agents are optional.
 
 The workspace is programmable, with a command palette, keybinds, macros that chain commands,
 pipelines that react to events, and plugins that add panels and commands. Each person has a key

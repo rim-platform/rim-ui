@@ -26,6 +26,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Added
 
+- Desktop app: you can let a project's agents, or one agent of its own, post in channels you
+  choose, or in every channel they can read, without confirming each message. It is off until you
+  turn it on, and RIM tells you of each message, with a way to open it and to be asked again.
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.cancel_turn`.
 - Desktop app: <kbd>Ctrl+K</kbd> and the search field find running agent sessions by title,
   agent or project and open them. The ones waiting for you come first.
@@ -43,6 +46,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- The ✦ mark on a message an agent sent says whose agent it was, such as "Sent by Ada's agent."
 - The Owner of a server's default workspace can give it a public link in Settings → Workspace →
   **Public link**, so people whose account is on another server can join it. Needs a server that
   allows it.

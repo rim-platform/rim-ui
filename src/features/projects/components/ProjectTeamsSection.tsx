@@ -4,14 +4,18 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { logger } from "../../../core/logger";
 import { Button } from "../../../shared/ui/Button";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
+import { postingCovers, type AgentPosting } from "../../agents/runtime/posting";
 import {
   useAgentProgramsStore,
   type AgentProgramProfile,
 } from "../../agents/state/useAgentProgramsStore";
 import { ConfirmActionDialog } from "../../conversations/components/ConfirmActionDialog";
-import { useProjectChannels, type ProjectChannels } from "../hooks/useProjectChannels";
+import {
+  projectChannelChoices,
+  useProjectChannels,
+  type ProjectChannels,
+} from "../hooks/useProjectChannels";
 import { applyTeamSettings } from "../runtime/agentTeam";
-import { workspaceIdsOf } from "../state/projectPlaces";
 import {
   MAX_TEAMS,
   MAX_WORKERS_LIMIT,
@@ -50,20 +54,14 @@ interface ChannelChoice {
   label: string;
 }
 
-/**
- * The channels of the project a team's reports can go to: each listed channel, and the joined
- * channels of each whole workspace it covers.
- */
+/** The channels of the project a team's reports can go to. */
 function reportChoices(project: Project, places: ProjectChannels): ChannelChoice[] {
-  return workspaceIdsOf(project.about.places).flatMap((workspaceId) => {
-    const place = project.about.places[workspaceId];
-    const ids = place.all ? [...(places.channels[workspaceId]?.joined ?? [])] : place.channelIds;
-    const workspace = places.labelOf(workspaceId);
-    return ids.map((channelId) => ({
+  return projectChannelChoices(project, places).map(
+    ({ workspaceId, workspaceName, channelId, title }) => ({
       channel: { workspaceId, channelId },
-      label: `#${places.titleOf(workspaceId, channelId) ?? "channel"} in ${workspace}`,
-    }));
-  });
+      label: `#${title ?? "channel"} in ${workspaceName}`,
+    }),
+  );
 }
 
 function sameChannel(a: ReportChannel, b: ReportChannel): boolean {
@@ -197,6 +195,7 @@ export function ProjectTeamsSection({ project }: { project: Project }) {
                       choices={choices}
                       places={places}
                       agentsRead={project.local.agentsRead}
+                      posting={project.local.posting}
                       open={openIds.has(team.id)}
                       onToggle={() => toggleOpen(team.id)}
                       onChange={(change) => saveTeam(team.id, change)}
@@ -260,6 +259,7 @@ interface TeamCardProps {
   places: ProjectChannels;
   /** Whether the project's agents may read its places. */
   agentsRead: boolean;
+  posting: AgentPosting;
   open: boolean;
   onToggle: () => void;
   onChange: (change: Partial<AgentTeam>) => void;
@@ -274,6 +274,7 @@ function TeamCard({
   choices,
   places,
   agentsRead,
+  posting,
   open,
   onToggle,
   onChange,
@@ -369,6 +370,7 @@ function TeamCard({
             choices={choices}
             places={places}
             agentsRead={agentsRead}
+            posting={posting}
             onChange={onChange}
           />
           <InstructionsField
@@ -578,12 +580,14 @@ function TeamReports({
   choices,
   places,
   agentsRead,
+  posting,
   onChange,
 }: {
   team: AgentTeam;
   choices: ChannelChoice[];
   places: ProjectChannels;
   agentsRead: boolean;
+  posting: AgentPosting;
   onChange: (change: Partial<AgentTeam>) => void;
 }) {
   const baseId = useId();
@@ -644,9 +648,20 @@ function TeamReports({
           ))}
         </select>
       </div>
-      <p className={HELP_CLASS}>
-        Your teammates see a report only after you confirm it, as every agent post.
-      </p>
+      {reportChannel === null ? (
+        <p className={HELP_CLASS}>
+          Your teammates see a report only after you confirm it, unless you let agents post in its
+          channel without asking.
+        </p>
+      ) : (
+        agentsRead && (
+          <p className={HELP_CLASS}>
+            {postingCovers(posting, reportChannel.workspaceId, reportChannel.channelId)
+              ? "Reports are posted there without asking."
+              : "RIM asks you before each report."}
+          </p>
+        )
+      )}
       {reportChannel !== null && !agentsRead && (
         <p className="text-sm text-rim-warm">{REPORTS_NEED_READING}</p>
       )}

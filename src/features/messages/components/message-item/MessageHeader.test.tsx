@@ -57,7 +57,7 @@ describe("MessageHeader role badge", () => {
 });
 
 describe("MessageHeader agent mark", () => {
-  const label = "Sent by an agent, approved by Ada.";
+  const label = "Sent by Ada's agent.";
 
   it("shows the mark for a message an agent posted", () => {
     renderWithProviders(header({}, true));

@@ -97,10 +97,16 @@ export function ToastItem({ toast: t }: ToastItemProps) {
     }
   }, [t.duration]);
 
-  const handleAction = () => {
-    t.action?.onClick();
-    dismiss(t.id);
-  };
+  const actions = [t.action, t.secondAction]
+    .filter((action) => action !== undefined)
+    .map(({ label, ariaLabel, onClick }) => ({
+      label,
+      ariaLabel,
+      onClick: () => {
+        onClick();
+        dismiss(t.id);
+      },
+    }));
 
   return (
     <div
@@ -141,11 +147,7 @@ export function ToastItem({ toast: t }: ToastItemProps) {
                 </span>
               ) : undefined
             }
-            actions={
-              t.action
-                ? [{ label: t.action.label, onClick: handleAction, ariaLabel: t.action.ariaLabel }]
-                : undefined
-            }
+            actions={actions.length > 0 ? actions : undefined}
           />
           <button
             type="button"
@@ -177,19 +179,20 @@ export function ToastItem({ toast: t }: ToastItemProps) {
                 {codeAware ? <InlineCodeText text={t.description} /> : t.description}
               </p>
             )}
-            {t.action && (
+            {actions.map(({ label, ariaLabel, onClick }) => (
               <button
+                key={label}
                 type="button"
                 className={cn(
-                  "mt-1.5 text-xs font-medium transition hover:underline",
+                  "mr-3 mt-1.5 text-xs font-medium transition last:mr-0 hover:underline",
                   style.action,
                 )}
-                onClick={handleAction}
-                aria-label={t.action.ariaLabel ?? t.action.label}
+                onClick={onClick}
+                aria-label={ariaLabel ?? label}
               >
-                {t.action.label}
+                {label}
               </button>
-            )}
+            ))}
           </div>
 
           {/* Close button */}

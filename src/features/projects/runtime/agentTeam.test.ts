@@ -1042,7 +1042,7 @@ describe("agent teams", () => {
       expect(use.session.listeners.size).toBe(0);
     });
 
-    it("runs a real worker session that reads with the project's identity and shows the lead's prompt", async () => {
+    it("runs a real worker session that reads with an identity of its own and shows the lead's prompt", async () => {
       agent.reset();
       agent
         .on("initialize", () => helloAnswer())
@@ -1066,8 +1066,12 @@ describe("agent teams", () => {
           }),
         );
         expect(agent.requests("session/new")[0].params).toMatchObject({ cwd: FOLDER.folder });
-        const identity = useProjectsStore.getState().projects[0].local.identities[CLAUDE.id];
-        expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.agentId);
+        const identity = useConnectedAgentsStore
+          .getState()
+          .agents.find((item) => item.workerKey === key);
+        expect(identity).toBeDefined();
+        expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity?.id);
+        expect(useProjectsStore.getState().projects[0].local.identities).toEqual({});
         expect(listWorkers(LEAD)).toMatchObject({
           ok: true,
           value: [{ id: key, name: "Fix build", folder: FOLDER.folder }],

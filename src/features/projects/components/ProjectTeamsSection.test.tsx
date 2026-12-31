@@ -361,6 +361,24 @@ describe("ProjectTeamsSection", () => {
       expect(within(settings).queryByText(REPORTS_NEED_READING)).not.toBeInTheDocument();
     });
 
+    it("says whether RIM asks before a report", async () => {
+      const reportChannel = { workspaceId: "w1", channelId: "c1" };
+      const teams = { on: true, teams: [makeTeam("t1", "Backend", { reportChannel })] };
+      setProject({ agentsRead: true, teams });
+      const user = show();
+      await user.click(screen.getByRole("button", { name: /^Backend/ }));
+      const settings = settingsOf("Backend");
+      expect(within(settings).getByText("RIM asks you before each report.")).toBeInTheDocument();
+      setProject({
+        agentsRead: true,
+        teams,
+        posting: { kind: "chosen", channels: { w1: ["c1"] } },
+      });
+      expect(
+        await within(settings).findByText("Reports are posted there without asking."),
+      ).toBeInTheDocument();
+    });
+
     it("says nothing about reading when the project's agents may read", async () => {
       setProject({
         agentsRead: true,

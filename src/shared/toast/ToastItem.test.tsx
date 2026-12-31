@@ -56,6 +56,23 @@ describe("ToastItem", () => {
     expect(screen.getByText("use ` carefully")).toBeInTheDocument();
   });
 
+  it("offers a second action after the first, and either one dismisses it", () => {
+    const open = vi.fn();
+    const undo = vi.fn();
+    const shown = makeToast({
+      action: { label: "Open", onClick: open },
+      secondAction: { label: "Undo", onClick: undo },
+    });
+    useToastStore.setState({ toasts: [shown] });
+    render(<ToastItem toast={shown} />);
+    const names = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(names.slice(0, 2)).toEqual(["Open", "Undo"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(undo).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toasts[0].dismissing).toBe(true);
+  });
+
   it("renders dismiss button", () => {
     render(<ToastItem toast={makeToast()} />);
     expect(screen.getByLabelText("Dismiss notification")).toBeInTheDocument();

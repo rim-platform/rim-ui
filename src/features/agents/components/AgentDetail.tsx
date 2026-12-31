@@ -1,15 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
 import { Button } from "../../../shared/ui/Button";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useInstalledPlugins } from "../../plugins/api/usePluginList";
 import type { PluginInfo } from "../../plugins/types";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { useMyServers } from "../../workspaces/api/useMyServers";
+import { postingFrom } from "../runtime/appPosting";
 import { hasGrantIn } from "../runtime/grants";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
+import { chosenChannels, postingWithin, readPosting } from "../runtime/posting";
+import { postingInWords } from "../runtime/postingWords";
 import { plural } from "../runtime/runs";
 import { useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordStore";
-import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
+import { AgentPostingDialog } from "./AgentPostingDialog";
 import { channelLabel } from "./AgentRecordDialog";
 import { formatDateTime } from "../../../shared/utils/formatTime";
 
@@ -133,11 +139,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /**
- * One connected agent on one page: what it can read, what asks the person first, what stays
- * closed, which plugin commands are approved and what it has been given. Its buttons run the
- * agent commands (disconnect, choose reads, choose commands, record, runs) on this agent.
+ * One connected agent on one page: what it can read, where it posts without asking, what asks the
+ * person first, what stays closed, which plugin commands are approved and what it has been given.
+ * Its buttons run the agent commands (disconnect, choose reads, choose commands, record, runs) on
+ * this agent, but for where it posts, which no command changes.
+ *
+ * @param channelName - A channel's name, when its workspace's channels have loaded.
  */
-export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
+export function AgentDetail({
+  agent,
+  channelName,
+}: {
+  agent: ConnectedAgent;
+  channelName?: ChannelName;
+}) {
   const qc = useQueryClient();
   const { data: servers } = useMyServers();
   const { data: plugins } = useInstalledPlugins();
@@ -154,6 +169,27 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
   );
   const { current, stale } = approvedCommands(agent, plugins);
   const rimCommands = (agent.commandApprovals ?? []).length;
+  const [choosingPosting, setChoosingPosting] = useState(false);
+  const agents = useConnectedAgentsStore((s) => s.agents);
+  const projects = useProjectsStore((s) => s.projects);
+  // A project's agents follow their project's setting, which is changed there.
+  const ofItsOwn = agent.projectId === null;
+  const posting = useMemo(
+    () =>
+      ofItsOwn
+        ? postingWithin(readPosting(agent.posting), agent.grants ?? {})
+        : postingFrom(agent.id, agents, projects),
+    [ofItsOwn, agent, agents, projects],
+  );
+  const postingWords = postingInWords(
+    posting,
+    chosenChannels(posting).map(({ workspaceId, channelId }) => {
+      const known = channelName?.(workspaceId, channelId);
+      if (known) return known;
+      const label = channelLabel(qc, workspaceId, channelId);
+      return label === channelId ? null : label;
+    }),
+  );
   const places = placesGiven(entries, agent.id);
   const shown = places.slice(0, MAX_PLACES);
 
@@ -226,9 +262,40 @@ export function AgentDetail({ agent }: { agent: ConnectedAgent }) {
         </Button>
       </Section>
 
+      {ofItsOwn && (
+        <Section title="Posts without asking">
+          {granted.length === 0 ? (
+            <p className="text-sm text-rim-text-muted">
+              Let it read a channel first. It can only post where it can read.
+            </p>
+          ) : (
+            <>
+              <p className="break-words text-sm text-rim-text">
+                {postingWords === null
+                  ? "Nowhere: it asks you before every message."
+                  : `${postingWords}.`}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setChoosingPosting(true)}
+              >
+                Choose where it posts…
+              </Button>
+            </>
+          )}
+        </Section>
+      )}
+      {choosingPosting && (
+        <AgentPostingDialog agent={agent} onClose={() => setChoosingPosting(false)} />
+      )}
+
       <Section title="Asks you first">
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-rim-text">
-          <li>Sending a message</li>
+          <li>
+            {posting.kind === "ask" ? "Sending a message" : "Sending a message anywhere else"}
+          </li>
           <li>A plugin command that its plugin doesn&apos;t mark as read-only</li>
           <li>Every RIM command you approved for it</li>
         </ul>

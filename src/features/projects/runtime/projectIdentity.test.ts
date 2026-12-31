@@ -19,7 +19,10 @@ import {
   useAgentProgramsStore,
   type AgentProgramProfile,
 } from "../../agents/state/useAgentProgramsStore";
-import { useRunningAgentSessionsStore } from "../../agents/state/useAgentSessionsStore";
+import {
+  useRunningAgentSessionsStore,
+  type SessionTeam,
+} from "../../agents/state/useAgentSessionsStore";
 import {
   useConnectedAgentsStore,
   type ConnectedAgent,
@@ -28,7 +31,7 @@ import { makeProject } from "../__fixtures__/projects";
 import { useProjectsStore, type Project } from "../state/useProjectsStore";
 import {
   applyProjectGrants,
-  dropEndedLeadIdentities,
+  dropEndedTeamIdentities,
   dropOrphanIdentities,
   projectGrants,
 } from "./projectGrants";
@@ -38,9 +41,11 @@ import {
   dropDeletedProject,
   ensureProjectIdentity,
   makeLeadIdentity,
+  makeWorkerIdentity,
   revokeLeadIdentity,
   revokeProjectIdentities,
   revokeTeamIdentities,
+  revokeWorkerIdentity,
 } from "./projectIdentity";
 
 function profile(id: string, name: string): AgentProgramProfile {
@@ -183,6 +188,130 @@ describe("project identities", () => {
     const second = await ensureProjectIdentity("relay", CLAUDE);
     expect(second?.agentId).not.toBe(first?.agentId);
     expect(projectOf("relay").local.identities["p-claude"]).toEqual(second);
+  });
+
+  describe("worker identities", () => {
+    /** Puts a stand-in session of the worker `key` of team `teamId` in memory. */
+    function workerSession(key: string, profileId: string, teamId = "t1", status = "working") {
+      const session = { status, getSnapshot: () => ({ profileId }) };
+      const place: SessionTeam = {
+        role: "worker",
+        teamId,
+        leadKey: "lead",
+        branch: "rim/w-abc123",
+        worktree: "/home/a/w",
+        leadName: "Lead",
+      };
+      useRunningAgentSessionsStore.setState((state) => ({
+        sessions: { ...state.sessions, [key]: session as unknown as AgentSession },
+        teams: { ...state.teams, [key]: place },
+      }));
+    }
+
+    const make = (key: string, title: string | null = null, program = CLAUDE) =>
+      makeWorkerIdentity("relay", key, program, title);
+
+    afterEach(() => useRunningAgentSessionsStore.setState({ sessions: {}, teams: {} }));
+
+    it("makes one apart from the program's, marked as the worker's and as no lead's", async () => {
+      setReads("relay", true);
+      workerSession("w1", CLAUDE.id);
+      const member = await ensureProjectIdentity("relay", CLAUDE);
+      const worker = await make("w1");
+      expect(worker?.agentId).not.toBe(member?.agentId);
+      expect(worker?.token).not.toBe(member?.token);
+      const agent = agentOf(worker!.agentId)!;
+      expect(agent).toMatchObject({
+        name: "Claude Code, Frontend worker in Relay",
+        projectId: "relay",
+        workerKey: "w1",
+        grants: { w1: { all: false, channelIds: ["c1"] } },
+      });
+      expect("leadOf" in agent || "leadKey" in agent).toBe(false);
+      expect(projectOf("relay").local.identities).toEqual({ "p-claude": member });
+      const named = await make("w1", "Fix build");
+      expect(agentOf(named!.agentId)?.name).toBe("Claude Code, Frontend worker: Fix build");
+      expect(agentOf(worker!.agentId)).toBeUndefined();
+    });
+
+    it("makes none for a session that is no worker's, or whose team is gone", async () => {
+      expect(await make("nobody")).toBeNull();
+      workerSession("w1", CLAUDE.id, "t9");
+      expect(await make("w1")).toBeNull();
+      workerSession("w2", CLAUDE.id);
+      const making = make("w2");
+      useProjectsStore.getState().setTeams("relay", { on: true, teams: [team("t2", "DevOps")] });
+      expect(await making).toBeNull();
+      expect(agents().filter((agent) => agent.projectId !== null)).toEqual([]);
+    });
+
+    it("leaves none when the worker ends while it is made, and ends one worker's alone", async () => {
+      workerSession("w1", CLAUDE.id);
+      workerSession("w2", CLAUDE.id);
+      const other = await make("w2");
+      const ending = make("w1");
+      revokeWorkerIdentity("w1");
+      expect(await ending).toBeNull();
+      expect(agents().filter((agent) => agent.workerKey !== undefined)).toEqual([
+        agentOf(other!.agentId),
+      ]);
+      revokeWorkerIdentity("w2");
+      expect(agentOf(other!.agentId)).toBeUndefined();
+    });
+
+    it("go with their program, their team and their project", async () => {
+      workerSession("w1", CLAUDE.id);
+      workerSession("w2", CODEX.id);
+      workerSession("w3", CLAUDE.id, "t2");
+      const claude = await make("w1");
+      const codex = await make("w2", null, CODEX);
+      const devops = await make("w3");
+      revokeTeamIdentities("relay", "t2");
+      expect(agentOf(devops!.agentId)).toBeUndefined();
+      expect(agentOf(claude!.agentId)).toBeDefined();
+      revokeProjectIdentities("relay", CLAUDE.id);
+      expect(agentOf(claude!.agentId)).toBeUndefined();
+      expect(agentOf(codex!.agentId)).toBeDefined();
+      deleteProject("relay");
+      expect(agentOf(codex!.agentId)).toBeUndefined();
+    });
+
+    it("on load, are disconnected unless their session is live", async () => {
+      workerSession("live", CLAUDE.id);
+      workerSession("ended", CLAUDE.id, "t1", "ended");
+      const live = await make("live");
+      const ended = await make("ended");
+      dropEndedTeamIdentities();
+      expect(agentOf(live!.agentId)).toBeDefined();
+      expect(agentOf(ended!.agentId)).toBeUndefined();
+    });
+  });
+
+  describe("where a project's agents post without asking", () => {
+    const CHOSEN = { kind: "chosen" as const, channels: { w1: ["c1"] } };
+
+    it("starts a new run for the project's identities when it changes, and for no other", async () => {
+      setReads("relay", true);
+      const member = await ensureProjectIdentity("relay", CLAUDE);
+      const lead = await makeLeadIdentity("relay", "t1", "k1", CLAUDE, null);
+      const site = await ensureProjectIdentity("site", CLAUDE);
+      const changedAt = (id: string) => agentOf(id)?.scopeChangedAt;
+      expect(changedAt(member!.agentId)).toBeUndefined();
+      useProjectsStore.getState().setPosting("relay", CHOSEN);
+      expect(changedAt(member!.agentId)).toBeDefined();
+      expect(changedAt(lead!.agentId)).toBeDefined();
+      expect(changedAt(site!.agentId)).toBeUndefined();
+      expect(changedAt("paired")).toBeUndefined();
+    });
+
+    it("starts none when it is set to what it was", async () => {
+      setReads("relay", true);
+      useProjectsStore.getState().setPosting("relay", CHOSEN);
+      const member = await ensureProjectIdentity("relay", CLAUDE);
+      useProjectsStore.getState().setPosting("relay", { ...CHOSEN });
+      useProjectsStore.getState().opened("relay");
+      expect(agentOf(member!.agentId)?.scopeChangedAt).toBeUndefined();
+    });
   });
 
   describe("lead identities", () => {
@@ -353,7 +482,7 @@ describe("project identities", () => {
       useConnectedAgentsStore
         .getState()
         .add({ ...ownAgent("without-session"), projectId: "relay", leadOf: "t1" });
-      dropEndedLeadIdentities();
+      dropEndedTeamIdentities();
       expect(agentOf(live!.agentId)).toBeDefined();
       expect(agentOf(member!.agentId)).toBeDefined();
       expect(agentOf("paired")).toBeDefined();

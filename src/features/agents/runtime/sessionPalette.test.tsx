@@ -9,7 +9,8 @@ vi.mock("../../agent/agentAvailability", () => ({
 
 import type { PaletteMatch } from "../../commands/runtime/paletteSearch";
 import type { CommandDefinition } from "../../commands/types";
-import { useProjectsStore, type Project } from "../../projects/state/useProjectsStore";
+import { makeProject } from "../../projects/__fixtures__/projects";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import type { AgentSession, AgentSessionStatus } from "../acp/agentSession";
 import {
   useAgentSessionsStore,
@@ -87,7 +88,7 @@ describe("the palette's agent sessions", () => {
 
   it("names a session without a title, and its project when it has one", () => {
     useProjectsStore.setState({
-      projects: [{ id: "pr1", about: { name: "Website" } } as unknown as Project],
+      projects: [makeProject("pr1", "Website", {})],
     });
     useRunningAgentSessionsStore.setState({
       sessions: { a: running("Claude", "ready"), b: running("Goose", "ready") },

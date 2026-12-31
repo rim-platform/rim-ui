@@ -54,6 +54,19 @@ describe("groupTranscript", () => {
     expect(row.calls.map((call) => call.toolCallId)).toEqual(["a", "b"]);
   });
 
+  it("keeps a message posted in RIM out of the folded actions", () => {
+    const post: TranscriptItem = {
+      kind: "rim_post",
+      id: "p",
+      workspaceId: "w1",
+      channelId: "c1",
+      messageId: "m1",
+    };
+    const rows = groupTranscript([tool("a"), tool("b"), post, tool("c"), tool("d")]);
+    expect(rows.map((row) => row.kind)).toEqual(["actions", "item", "actions"]);
+    expect(rows[1]).toEqual({ kind: "item", item: post });
+  });
+
   it("leaves a single call and a lone thought as items", () => {
     expect(groupTranscript([tool("a")]).map((row) => row.kind)).toEqual(["item"]);
     expect(groupTranscript([thought("t")]).map((row) => row.kind)).toEqual(["item"]);

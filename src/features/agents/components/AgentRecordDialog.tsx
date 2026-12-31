@@ -51,6 +51,16 @@ export const CHANGE_LABELS: Record<NonNullable<RecordEntry["change"]>, string> =
   refused: "Refused",
 };
 
+/** What a line of the record says about a message, telling those the person wasn't asked about. */
+function messageChangeLabel(
+  entry: RecordEntry,
+  change: NonNullable<RecordEntry["change"]>,
+): string {
+  if (entry.unasked && change === "asked") return "Posting without asking";
+  if (entry.unasked && change === "sent") return "Posted without asking";
+  return CHANGE_LABELS[change];
+}
+
 /** What a line of the record says about a plugin command or a RIM command. */
 function pluginChangeLabel({ change }: RecordEntry): string {
   if (change === "asked") return "Asked to run";
@@ -84,7 +94,7 @@ function entryLine(
     const channel = entry.channelId
       ? `#${channelLabel(qc, entry.workspaceId, entry.channelId)}`
       : "an unknown channel";
-    return `${time} · ${CHANGE_LABELS[entry.change]} · ${channel}`;
+    return `${time} · ${messageChangeLabel(entry, entry.change)} · ${channel}`;
   }
   const line = `${time} · ${entry.query ? "Searched" : "Read"} · ${target(entry, qc, workspaceName)}`;
   if (entry.refused) return `${line} · refused`;
