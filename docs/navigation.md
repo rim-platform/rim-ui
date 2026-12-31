@@ -51,6 +51,15 @@ beside an agent's name in a session goes to Agent sessions; when the list came j
 session, it steps back to it, so **Back** then goes on to the place before the list and not to the
 session just left.
 
+New things show on the rail as round buttons under **Direct messages**, or under Projects on a relay
+without them, only while there is something new. First come up to four direct messages and groups
+with unread messages, in the order of the conversation list, each with the person's picture or the
+group's initial and the number of unread messages. Muted conversations, ones you are only invited to
+and the one you have open show none. In the desktop app up to four agent sessions follow: those that
+need you, marked **!**, then those that finished or ended since you last had them open, marked with
+a dot. Choosing a button opens the conversation or the session, and reading it takes the button
+away. The arrow keys that move along the rail reach them too.
+
 In the desktop app, <kbd>Ctrl+J</kbd> (`workspace.toggle_agent_session`) switches between chat
 and your agent session. From any other page, the Agent sessions list included, it opens the
 session you had open last; after a restart, or once you closed or removed that one, the session
@@ -75,6 +84,7 @@ gestures and no bottom bar.
 | Place | Control | Command |
 |---|---|---|
 | A conversation | Conversation list | `workspace.navigate_to_channel`, `workspace.next_channel`, `workspace.previous_channel`, `workspace.next_unread_channel`, `workspace.previous_unread_channel` |
+| Something new: a direct message, or an agent session in the desktop app | Its round button on the workspace rail, under Direct messages | none |
 | Settings and its tabs | Settings at the foot of the workspace rail; the account menu; in a narrow window the sections menu | `workspace.open_settings`; Browse Plugins opens Settings > Plugins: `workspace.open_marketplace` |
 | Plugin panels | Plugins in the top bar | `workspace.open_plugin_panel.<plugin>/<panel>` for each panel |
 | Home | Home at the top of the workspace rail | `workspace.open_home` |

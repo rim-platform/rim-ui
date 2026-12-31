@@ -32,6 +32,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Desktop app: <kbd>/lead</kbd> in a channel or a thread starts a lead of one of your agent teams
   without leaving the conversation. Pick the team, write the task and press <kbd>Enter</kbd>: it
   goes only to the lead, and nothing is posted.
+- New direct messages show as round bubbles on the workspace rail, under **Direct messages**, with
+  the person's picture and the number of unread messages. In the desktop app an agent session that
+  finished or needs you shows there too. Click one to open it. Muted conversations show none.
 
 ### Changed
 

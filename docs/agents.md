@@ -508,6 +508,10 @@ that session, the same words show as a notice in the app with **Open** instead, 
 the session itself nothing shows. They follow your notification settings, and the open
 workspace's pause and quiet hours. Choosing one opens the session.
 
+The same sessions show on the workspace rail as round buttons under **Direct messages**: up to four
+that wait for your answer or finished or ended since you last had them open, without the one whose
+page is shown ([Navigation](navigation.md)). Choosing one opens the session.
+
 **Running and recent.** **Agent sessions** lists the sessions running now, as Working, Needs
 you, Ready or Failed, and the recent ones (up to 20 for each project and 20 outside projects, so
 a busy project doesn't push out the rest), with the agent, the title, the folder and when
