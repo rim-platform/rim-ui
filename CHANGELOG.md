@@ -22,6 +22,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop app: a new lead's prompt box is empty, so you write only the task. RIM adds the team's
+  instructions to that message; a line above the box says so and lets you read or change them for
+  that lead.
+
 ## [0.0.20] - 2026-12-31
 
 ### Added

@@ -16,12 +16,14 @@ import {
 import { placeCovers } from "../../projects/state/projectPlaces";
 import { useProjectsStore, type Project } from "../../projects/state/useProjectsStore";
 import { openAgentSession } from "../components/sessions/sessionText";
+import { isAgentCommand, leadPrompt } from "../runtime/addedByRim";
 import { askContext, type AskSubject } from "../runtime/askContext";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import type { AgentProgramProfile } from "../state/useAgentProgramsStore";
 import {
   agentSessionOf,
   projectOfSession,
+  setLeadInstructions,
   stopAgentSession,
   useRunningAgentSessionsStore,
 } from "../state/useAgentSessionsStore";
@@ -66,12 +68,6 @@ export function projectMayRead(project: Project | undefined, subject: AskSubject
     project.local.agentsRead &&
     placeCovers(project.about.places, subject.workspaceId, subject.conversationId)
   );
-}
-
-/** The lead's first prompt: its instructions, a blank line and the task, or the task alone. */
-function leadPrompt(instructions: string, task: string): string {
-  const first = instructions.trim();
-  return first === "" ? task.trim() : `${first}\n\n${task.trim()}`;
 }
 
 /** Resolves once `signal` aborts. */
@@ -129,7 +125,6 @@ export async function startFromBox(
       slug: leadSlug(teamName, ""),
       repos,
       signal,
-      fillInstructions: false,
     });
     if (locked()) return;
     if (signal.aborted) {
@@ -142,6 +137,10 @@ export async function startFromBox(
       return;
     }
     sessionKey = result.value;
+    // The lead's page shows the line until a task takes the instructions.
+    if (team && (team.leadInstructions !== "" || box.instructions !== null)) {
+      setLeadInstructions(sessionKey, box.instructions);
+    }
     const session = agentSessionOf(sessionKey);
     const open = session
       ? await Promise.race([untilOpen(session), aborted(signal).then(() => false)])
@@ -163,11 +162,22 @@ export async function startFromBox(
     const context = projectMayRead(projectWithId(projectId), subject)
       ? askContext(subject)
       : undefined;
-    const free = session.getSnapshot().status === "ready";
-    const turn = session.prompt(leadPrompt(instructions, text), context);
-    // The session's page shows how the turn ends; here it only matters that it began.
-    if (free && session.getSnapshot().status === "working") turn.catch(() => {});
-    else await turn;
+    const taken = isAgentCommand(text)
+      ? undefined
+      : useRunningAgentSessionsStore.getState().leadInstructions[sessionKey];
+    if (taken !== undefined) setLeadInstructions(sessionKey, undefined);
+    try {
+      const free = session.getSnapshot().status === "ready";
+      const turn = session.prompt(leadPrompt(text.trim(), teamName, instructions), context);
+      // The session's page shows how the turn ends; here it only matters that it began.
+      if (free && session.getSnapshot().status === "working") turn.catch(() => {});
+      else await turn;
+    } catch (error) {
+      if (taken !== undefined && agentSessionOf(sessionKey) === session) {
+        setLeadInstructions(sessionKey, taken);
+      }
+      throw error;
+    }
   } catch (error) {
     if (!locked() && !signal.aborted) fail(messageOf(error), sessionKey);
     return;
@@ -194,20 +204,17 @@ export function cancelBoxStart(key: string): void {
 }
 
 /**
- * Puts the box's text in the composer of a lead the start dialog started for it, after the
- * instructions, with the channel attached when the lead's project may read it, and closes the box.
- * Nothing is sent.
+ * Puts the box's text in the composer of a lead the start dialog started for it, with the channel
+ * attached when the lead's project may read it, keeps the instructions changed in the box for that
+ * lead, and closes the box. Nothing is sent.
  */
 export function fillLeadFromBox(key: string, sessionKey: string, subject: AskSubject): void {
   const box = useLeadBoxStore.getState().boxes[key];
   if (!box) return;
   useRunningAgentSessionsStore.setState((state) => ({
-    fillComposer: {
-      ...state.fillComposer,
-      // The start put the instructions of the team chosen in the dialog there.
-      [sessionKey]: leadPrompt(box.instructions ?? state.fillComposer[sessionKey] ?? "", box.text),
-    },
+    fillComposer: { ...state.fillComposer, [sessionKey]: box.text.trim() },
   }));
+  if (box.instructions !== null) setLeadInstructions(sessionKey, box.instructions);
   if (projectMayRead(projectWithId(projectOfSession(sessionKey)), subject)) {
     setAbout(sessionKey, subject);
   }

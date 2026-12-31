@@ -63,7 +63,10 @@ import type { AgentBridgeStatus } from "../../api/agentBridge";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
 import {
   agentSessionOf,
+  reopenAgentSession,
   setAgentSessionDepsForTests,
+  setLeadInstructions,
+  startAgentSession,
   stopAgentSession,
   stopAllAgentSessions,
   useAgentSessionsStore,
@@ -1441,6 +1444,200 @@ describe("agent session screens", () => {
       expect(screen.getByText("No agent sessions yet.")).toBeInTheDocument();
       expect(agent.startAgentRun).not.toHaveBeenCalled();
       expect(useRunningAgentSessionsStore.getState().sessions).toEqual({});
+    });
+  });
+
+  describe("a lead's first prompt", () => {
+    const TEAM = {
+      id: "t-back",
+      name: "Backend",
+      programs: {},
+      maxWorkers: 3,
+      reportChannel: null,
+      leadInstructions: "Plan first.",
+      workerInstructions: "",
+    };
+    const ADDED = "\n\nFrom RIM, for the Backend team:\n";
+    const NEXT = "Backend's instructions go with your next message.";
+
+    beforeEach(() => {
+      agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+      useProjectsStore.setState({
+        projects: [
+          makeProject(
+            "relay",
+            "Relay",
+            {},
+            { folder: "/home/a/relay", teams: { on: true, teams: [TEAM] } },
+          ),
+        ],
+      });
+    });
+
+    /** Shows a lead that has had no prompt, and returns its session's key and prompt box. */
+    async function lead() {
+      const key = startAgentSession(PROFILE, "/home/a/relay", "relay", "", {
+        team: { role: "lead", teamId: "t-back", folder: null },
+      });
+      setLeadInstructions(key, null);
+      useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+      render(<Shell />);
+      const composer = await screen.findByRole("textbox", { name: "Prompt for Fake Agent" });
+      await waitFor(() => expect(composer).toBeEnabled());
+      return { key, composer, user: userEvent.setup() };
+    }
+
+    const texts = () => prompts().map((blocks) => (blocks as { text: string }[])[0].text);
+    const waiting = () => useRunningAgentSessionsStore.getState().leadInstructions;
+    const addedButton = () =>
+      screen.getByRole("button", { name: "Added by RIM for the Backend team" });
+
+    it("sends the task then the instructions on Enter, and nothing before it", async () => {
+      const { key, composer, user } = await lead();
+      expect(composer).toHaveValue("");
+      expect(screen.getByText(NEXT)).toBeInTheDocument();
+      await user.type(composer, "Fix the build");
+      expect(prompts()).toEqual([]);
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(prompts()).toHaveLength(1));
+      expect(texts()).toEqual([`Fix the build${ADDED}Plan first.`]);
+      expect(screen.queryByText(NEXT)).toBeNull();
+      expect(waiting()).toEqual({});
+      expect(useAgentSessionsStore.getState().recent[0]).toMatchObject({
+        key,
+        title: "Fix the build",
+      });
+
+      const transcript = screen.getByRole("list", { name: "Transcript" });
+      expect(within(transcript).getByText("Fix the build")).toBeInTheDocument();
+      expect(within(transcript).queryByText("Plan first.")).toBeNull();
+      expect(addedButton()).toHaveAttribute("aria-expanded", "false");
+      await user.click(addedButton());
+      expect(addedButton()).toHaveAttribute("aria-expanded", "true");
+      expect(within(transcript).getByText("Plan first.")).toBeInTheDocument();
+
+      await user.type(composer, "And the docs{Enter}");
+      await waitFor(() => expect(prompts()).toHaveLength(2));
+      expect(texts()[1]).toBe("And the docs");
+    });
+
+    it("sends instructions changed for the lead, and keeps the team's", async () => {
+      const { composer, user } = await lead();
+      await user.click(screen.getByRole("button", { name: "Read or change" }));
+      await user.type(
+        screen.getByRole("textbox", { name: "Instructions for this lead" }),
+        " Only read.",
+      );
+      expect(
+        screen.getByText(
+          "Your changed instructions go with your next message, for this lead only.",
+        ),
+      ).toBeInTheDocument();
+      expect(prompts()).toEqual([]);
+      await user.type(composer, "Fix it{Enter}");
+      await waitFor(() => expect(texts()).toEqual([`Fix it${ADDED}Plan first. Only read.`]));
+      expect(useProjectsStore.getState().projects[0].local.teams.teams[0].leadInstructions).toBe(
+        "Plan first.",
+      );
+    });
+
+    it("sends the task alone when the instructions were cleared", async () => {
+      const { composer, user } = await lead();
+      await user.click(screen.getByRole("button", { name: "Read or change" }));
+      await user.clear(screen.getByRole("textbox", { name: "Instructions for this lead" }));
+      expect(screen.getByText("This lead gets no instructions.")).toBeInTheDocument();
+      await user.type(composer, "Fix it{Enter}");
+      await waitFor(() => expect(texts()).toEqual(["Fix it"]));
+      expect(waiting()).toEqual({});
+    });
+
+    it("sends a command alone, and the instructions with the message after it", async () => {
+      const { key, composer, user } = await lead();
+      await user.type(composer, "/compact");
+      expect(
+        screen.getByText("Backend's instructions go with the message after this command."),
+      ).toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(texts()).toEqual(["/compact"]));
+      await waitFor(() => expect(screen.getByText(NEXT)).toBeInTheDocument());
+      expect(waiting()).toEqual({ [key]: null });
+      await user.type(composer, "Fix it{Enter}");
+      await waitFor(() => expect(texts()[1]).toBe(`Fix it${ADDED}Plan first.`));
+    });
+
+    it("puts a refused task and its line back, and sends the instructions once", async () => {
+      const { key, composer, user } = await lead();
+      setLeadInstructions(key, "Only read.");
+      const refuse = vi
+        .spyOn(agentSessionOf(key)!, "prompt")
+        .mockRejectedValueOnce(new Error("no"));
+      await user.type(composer, "Fix it{Enter}");
+      await waitFor(() => expect(composer).toHaveValue("Fix it"));
+      expect(waiting()).toEqual({ [key]: "Only read." });
+      expect(
+        screen.getByText(
+          "Your changed instructions go with your next message, for this lead only.",
+        ),
+      ).toBeInTheDocument();
+      refuse.mockRestore();
+      await user.type(composer, "{Enter}");
+      await waitFor(() => expect(texts()).toEqual([`Fix it${ADDED}Only read.`]));
+      expect(waiting()).toEqual({});
+    });
+
+    it("queues a message as typed while a turn runs, and keeps the instructions", async () => {
+      const held = { id: -1 };
+      holdPrompt(held);
+      const { key, composer, user } = await lead();
+      await user.type(composer, "/compact{Enter}");
+      await screen.findByRole("button", { name: "Cancel turn" });
+      expect(
+        screen.getByText(
+          "Backend's instructions go with the first message you send once it finishes.",
+        ),
+      ).toBeInTheDocument();
+      await user.type(composer, "Then the docs{Enter}");
+      agent.on("session/prompt", () => ({ stopReason: "end_turn" }));
+      await act(async () => agent.respond(held.id, { stopReason: "end_turn" }));
+      await waitFor(() => expect(texts()).toEqual(["/compact", "Then the docs"]));
+      await waitFor(() => expect(screen.getByText(NEXT)).toBeInTheDocument());
+      expect(waiting()).toEqual({ [key]: null });
+    });
+
+    it("folds what RIM added in a replayed conversation too", async () => {
+      agent.on("session/load", (_params, id) => {
+        queueMicrotask(() => {
+          agent.update("acp-old", {
+            sessionUpdate: "user_message_chunk",
+            content: { type: "text", text: `What broke?${ADDED}Plan first.` },
+          });
+          agent.respond(id, {});
+        });
+        return undefined;
+      });
+      useAgentSessionsStore.getState().upsert({
+        key: "old",
+        profileId: PROFILE.id,
+        agentName: "Fake Agent",
+        cwd: "/home/a/relay",
+        acpSessionId: "acp-old",
+        title: "What broke?",
+        customTitle: null,
+        startedAt: "2026-12-09T10:00:00.000Z",
+        lastActivityAt: "2026-12-09T11:00:00.000Z",
+        canReopen: true,
+        projectId: "relay",
+        team: { role: "lead", teamId: "t-back", folder: null },
+      });
+      expect(reopenAgentSession("old")).toBeNull();
+      useShellStore.getState().setMainSurface({ kind: "agent-session", key: "old" });
+      const user = userEvent.setup();
+      render(<Shell />);
+      expect(await screen.findByText("What broke?", { selector: "p" })).toBeInTheDocument();
+      expect(screen.queryByText("Plan first.")).toBeNull();
+      expect(screen.queryByText(NEXT)).toBeNull();
+      await user.click(addedButton());
+      expect(screen.getByText("Plan first.")).toBeInTheDocument();
     });
   });
 });

@@ -610,23 +610,24 @@ describe("agent teams", () => {
       expect(leadSlug("Frontend", "")).toMatch(/^frontend-lead-[a-z0-9]{6}$/u);
     });
 
-    it("fills the composer with the lead's instructions, for the person to send", async () => {
+    it("keeps the lead's instructions for the person's first prompt, and fills no composer", async () => {
       const { deps } = leadFakes();
       await startLeadSession(CLAUDE, START, deps);
-      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      expect(useRunningAgentSessionsStore.getState().leadInstructions).toEqual({});
       setTeam({ leadInstructions: "Plan the work, then start workers." });
       await startLeadSession(CLAUDE, START, deps);
-      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({
-        "lead-new": "Plan the work, then start workers.",
+      expect(useRunningAgentSessionsStore.getState().leadInstructions).toEqual({
+        "lead-new": null,
       });
+      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
     });
 
-    it("fills nothing when the lead is refused", async () => {
+    it("keeps nothing when the lead is refused", async () => {
       setTeam({ leadInstructions: "Plan first." });
       const { deps, made } = leadFakes();
       made.mockRejectedValueOnce(new Error("No."));
       expect(await startLeadSession(CODEX, START, deps)).toMatchObject({ ok: false });
-      expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
+      expect(useRunningAgentSessionsStore.getState().leadInstructions).toEqual({});
     });
   });
 

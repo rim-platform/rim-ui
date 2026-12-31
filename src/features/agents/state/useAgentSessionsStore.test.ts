@@ -30,6 +30,7 @@ import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import { useNotificationSettingsStore } from "../../notifications/state/useNotificationSettingsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { ADD_AGAIN, sessionGoneSentence, type AgentSession } from "../acp/agentSession";
+import { leadPrompt } from "../runtime/addedByRim";
 import { inQuietHours } from "../runtime/agentSessionNotifications";
 import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
 import {
@@ -55,6 +56,7 @@ import {
   stopAllAgentSessions,
   teamOfSession,
   dismissAgentSession,
+  setLeadInstructions,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
   type LeadFolder,
@@ -169,6 +171,30 @@ describe("agent sessions store", () => {
     expect(title.endsWith("…")).toBe(true);
     agent.update("sess_1", { sessionUpdate: "session_info_update", title: "Incident summary" });
     expect(useAgentSessionsStore.getState().recent[0].title).toBe("Incident summary");
+  });
+
+  it("names a lead after its task, not what RIM added for the team", async () => {
+    answersWith("Done");
+    const key = await started();
+    await agentSessionOf(key)!.prompt(leadPrompt("Fix the build", "Frontend", "Plan first."));
+    expect(useAgentSessionsStore.getState().recent[0].title).toBe("Fix the build");
+  });
+
+  it("forgets a lead's waiting instructions with its session and at sign-out", async () => {
+    const waiting = () => useRunningAgentSessionsStore.getState().leadInstructions;
+    agent.separateRuns = true;
+    const closed = await started();
+    const kept = await started();
+    setLeadInstructions(closed, null);
+    setLeadInstructions(kept, "Only read.");
+    await agentSessionOf(closed)!.stop();
+    dismissAgentSession(closed);
+    expect(waiting()).toEqual({ [kept]: "Only read." });
+    setLeadInstructions(kept, undefined);
+    expect(waiting()).toEqual({});
+    setLeadInstructions(kept, null);
+    await stopAllAgentSessions();
+    expect(waiting()).toEqual({});
   });
 
   it("offers no reopening of a session nothing was sent in, nor of one the agent lost", async () => {

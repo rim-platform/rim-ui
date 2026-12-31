@@ -243,11 +243,14 @@ open it to change:
 - **Reports**: keep them in RIM, on the project's page, or let the lead ask to post them to one of
   the project's channels. A report is posted only after you confirm it, as every agent post, and
   only while the project's agents may read its channels.
-- **Instructions for its leads**, put in each lead's first prompt when you start it, for you to read
-  and change before sending; and **Instructions for its workers**, which RIM adds to every task and
-  message the lead sends a worker, with a request to end with a short report, so the lead reads a
-  short result and spends fewer tokens. Each is up to 4,000 characters, kept when you leave the
-  field.
+- **Instructions for its leads**, which RIM adds after the first message you send each lead. A line
+  above the lead's prompt box says so, and **Read or change** there lets you read them or change them
+  for that lead only. They are never sent on their own, and the conversation shows them folded, as
+  added by RIM. A command of the agent goes alone; the instructions then go with your next message.
+- **Instructions for its workers**, which RIM adds to every task and message the lead sends a
+  worker, with a request to end with a short report, so the lead reads a short result and spends
+  fewer tokens.
+- Each of the two instructions is up to 4,000 characters, kept when you leave the field.
 - **Remove team…**, after a confirmation.
 
 To start a lead, press **Start a lead…** on the project's page, or tick **Lead a team** in the start
@@ -259,9 +262,10 @@ folder have uncommitted changes, which the lead won't have, and how many agents 
 project. When git can't read the folder, it says why and offers **Check again**; a lead can't start
 until it can. When the folder holds more than 20 repositories, tick the 1 to 20 the lead gets.
 
-RIM then makes the lead's worktree and opens its session. **Cancel**, or closing the dialog, while
-the worktree is being made cancels the start; a folder already made stays, listed under **Ended
-leads**, where you can clean it up.
+RIM then makes the lead's worktree and opens its session, where the lead waits for your first
+message: write the task and press **Enter**. **Cancel**, or closing the dialog, while the worktree
+is being made cancels the start; a folder already made stays, listed under **Ended leads**, where
+you can clean it up.
 Each lead has an identity of its own in RIM, disconnected when its session ends; a lead you reopen
 goes on in its folder with a new one. A lead you started before leads had worktrees goes on in the
 project's folder when you reopen it.
@@ -277,15 +281,16 @@ channel. Pick one of your teams from the list, or write its name, and the messag
 for a new lead of that team. What you write there goes only to the lead: nothing is posted, nobody is
 notified, and it is not kept as a message's draft. The box says which team and project it is for,
 which agent starts and from which branch, whether the lead gets a link to the channel, and what the
-start dialog would warn about; the team's instructions are folded, to read or change for this start.
+start dialog would warn about; the team's instructions are folded, to read or change for that lead.
 A lead started in a thread gets a link to the thread's first message, and can't read the replies yet.
-**Enter** starts the lead and sends it the task; a message then offers to open its session. When the
+**Enter** starts the lead and sends it the task, with the team's instructions after it; a task that
+is a command of the agent goes alone. A message then offers to open the lead's session. When the
 start fails, the box keeps your text and says why. **Escape** cancels a start that is running;
 otherwise it, or the box's **X**, puts the text back in the message box, unsent. When the project's
 folder holds more than 20 repositories, the start dialog opens to choose them, and the text waits in
-the lead's session for you to send. Leads can't start from direct messages, groups or encrypted
-conversations, and `/lead` there, or in a browser, sends nothing and says so. With the list open,
-**Escape** closes it and makes the line ordinary text, as for any `/` command.
+the lead's prompt box for you to send, the instructions going with it. Leads can't start from direct
+messages, groups or encrypted conversations, and `/lead` there, or in a browser, sends nothing and
+says so. With the list open, **Escape** closes it and makes the line ordinary text, as for any `/` command.
 
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
 sessions and can't be reopened. When a lead's session ends, its own workers stop, and those of the

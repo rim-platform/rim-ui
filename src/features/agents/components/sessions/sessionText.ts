@@ -140,3 +140,7 @@ export function rawInputPreview(value: JsonValue | undefined): string | null {
 
 /** What the dialog says of a folder that is not a full path. */
 export const FOLDER_NEEDED = "Write the folder's full path.";
+
+/** The classes of a text field in a lead's forms. */
+export const FIELD_CLASS =
+  "rounded-lg border border-rim-line bg-rim-void text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40";
