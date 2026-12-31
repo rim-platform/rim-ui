@@ -32,6 +32,8 @@ import { toast } from "../../../shared/toast";
 import {
   ALLOW_REMOTE_NOTE,
   PUBLIC_LINK_PAUSE_NOTE,
+  DEFAULT_WORKSPACE_NOTE,
+  DEFAULT_WORKSPACE_REFUSED_NOTE,
   PUBLIC_LINK_WARNING,
   PublicLinkSettings,
   REISSUE_WARNING,
@@ -155,12 +157,18 @@ describe("PublicLinkSettings", () => {
       expect(callsTo(requestMock, "query PublicJoinLink")).toHaveLength(0);
     });
 
-    it("hides it in the server's default workspace", async () => {
+    it("shows it in the server's default workspace, saying whom the link is for", async () => {
       serve(link());
       renderSettings("ws-default");
-      await waitFor(() => expect(callsTo(requestMock, "query Server(")).toHaveLength(1));
-      expect(screen.queryByRole("heading", { name: "Public link" })).not.toBeInTheDocument();
-      expect(callsTo(requestMock, "query PublicJoinLink")).toHaveLength(0);
+      expect(await screen.findByText(DEFAULT_WORKSPACE_NOTE)).toBeInTheDocument();
+      expect(screen.getByRole("switch", { name: "Public link" })).toBeEnabled();
+    });
+
+    it("says nothing about other servers' people in another workspace", async () => {
+      serve(link());
+      renderSettings();
+      await screen.findByRole("switch", { name: "Public link" });
+      expect(screen.queryByText(DEFAULT_WORKSPACE_NOTE)).not.toBeInTheDocument();
     });
 
     it("hides it on a server without public links", async () => {
@@ -179,7 +187,7 @@ describe("PublicLinkSettings", () => {
     });
   });
 
-  it("says a default workspace needs no link, as a note rather than an error", async () => {
+  it("says an older server gives its default workspace no link, as a note rather than an error", async () => {
     serve(link(), ServerMemberRoleGql.OWNER, {
       "query PublicJoinLink": () => {
         throw graphqlError(
@@ -189,11 +197,7 @@ describe("PublicLinkSettings", () => {
       },
     });
     renderSettings();
-    expect(
-      await screen.findByText(
-        "Everyone who signs up on this server joins this workspace, so it needs no public link.",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(DEFAULT_WORKSPACE_REFUSED_NOTE)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

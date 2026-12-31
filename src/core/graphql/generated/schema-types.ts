@@ -839,6 +839,17 @@ export enum DigestFrequency {
   OFF = 'OFF'
 }
 
+/** How far the two members of a direct conversation have told each other they have read. */
+export type DirectReadReceipt = {
+  /** The viewer's own receipt; null when they sent none. */
+  myReadUpTo?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * The other member has read the messages sent up to this time; null when they sent no
+   * receipt.
+   */
+  peerReadUpTo?: Maybe<Scalars['DateTime']['output']>;
+};
+
 /** Where the floor that refuses DMs from outside comes from. */
 export type DmFloorSource = {
   kind: DmFloorSourceKind;
@@ -2100,8 +2111,9 @@ export type Mutation = {
    *
    * - `UNAUTHENTICATED`: no session.
    * - `FORBIDDEN`: the caller is not a member.
-   * - `VALIDATION`: the direct space, the server's default workspace, or the caller is the
-   * owner, who transfers ownership or deletes the workspace instead.
+   * - `VALIDATION`: the direct space; the server's default workspace, for an account of this
+   * server; or the caller is the owner, who transfers ownership or deletes the workspace
+   * instead.
    */
   leaveWorkspace: Scalars['Boolean']['output'];
   /**
@@ -2349,6 +2361,16 @@ export type Mutation = {
   sendEncryptedMessage: Message;
   sendMessage: Message;
   /**
+   * Tells the other member of a direct conversation that the viewer has read the messages sent
+   * up to `readUpTo`. The receipt stops at the other member's newest top-level message in that
+   * range and never moves back; the read marker stays as it is. Answers whether it moved: not
+   * while the viewer has not accepted the message request, or while either member blocks the
+   * other. The server does not check `MyDmSettings.readReceipts`, which is kept on the
+   * viewer's own server: a client sends a receipt only when it is true. `VALIDATION` for a
+   * channel or group. Listed in `serverInfo.capabilities` as `read_receipts`.
+   */
+  sendReadReceipt: Scalars['Boolean']['output'];
+  /**
    * Set who may post in a channel: `EVERYONE`, or `MODERATORS` (the workspace's Owner and
    * Moderators). Under `MODERATORS`, `allowsThreads` says whether everyone else may still add
    * reactions and reply in threads. Owner/Moderator; channels only (`VALIDATION` otherwise);
@@ -2377,6 +2399,11 @@ export type Mutation = {
    * `NONE`. `REQUESTS` under a floor that refuses such DMs is `VALIDATION`, naming it.
    */
   setMyDmSettings: MyDmSettings;
+  /**
+   * Set whether the caller sends and sees read receipts in direct conversations. Listed in
+   * `serverInfo.capabilities` as `read_receipts`.
+   */
+  setMyReadReceipts: MyDmSettings;
   /**
    * Set how a DM from the members of one of the caller's workspaces arrives, whatever the
    * workspace's default. `NOT_FOUND` unless the caller is a member.
@@ -2534,8 +2561,7 @@ export type Mutation = {
    * Change the workspace's public link: on or off, `mode`, `role` (`MEMBER` or `GUEST`) and
    * `allowRemote`. Turning it on for the first time issues its token; turning it off makes
    * every lookup of it answer `NOT_FOUND` until it is turned on again. Owner only
-   * (`FORBIDDEN`); `VALIDATION` for the direct space, the server's default workspace and any
-   * other role.
+   * (`FORBIDDEN`); `VALIDATION` for the direct space and any other role.
    */
   updatePublicJoinLink: PublicJoinLink;
   updateUserCommand: Command;
@@ -3156,6 +3182,11 @@ export type MutationSendMessageArgs = {
 };
 
 
+export type MutationSendReadReceiptArgs = {
+  input: SendReadReceiptInput;
+};
+
+
 export type MutationSetChannelPostingArgs = {
   allowsThreads: Scalars['Boolean']['input'];
   conversationId: Scalars['ID']['input'];
@@ -3194,6 +3225,11 @@ export type MutationSetMemberRoleArgs = {
 
 export type MutationSetMyDmSettingsArgs = {
   outside: DmOutside;
+};
+
+
+export type MutationSetMyReadReceiptsArgs = {
+  on: Scalars['Boolean']['input'];
 };
 
 
@@ -3372,7 +3408,10 @@ export type MutedConversation = {
   mutedUntil?: Maybe<Scalars['DateTime']['output']>;
 };
 
-/** Who may start a DM with the caller, as they chose and as it applies. */
+/**
+ * Who may start a DM with the caller, as they chose and as it applies, and whether they use read
+ * receipts.
+ */
 export type MyDmSettings = {
   /**
    * What applies to DMs from outside: their choice, or `NONE` under a floor that refuses
@@ -3383,6 +3422,11 @@ export type MyDmSettings = {
   outside: DmOutside;
   /** The floor that refuses DMs from outside; null when none does. */
   outsideFloorFrom?: Maybe<DmFloorSource>;
+  /**
+   * Whether they send and see read receipts in direct conversations; null until they answered.
+   * While it is not true a client sends no receipt and shows none.
+   */
+  readReceipts?: Maybe<Scalars['Boolean']['output']>;
   /** Their choice for each of their workspaces' members. */
   workspaces: Array<WorkspaceDmSetting>;
 };
@@ -3944,6 +3988,13 @@ export type Query = {
   deviceLinkAnswer?: Maybe<SealedMessage>;
   /** Where the revocation of one of the caller's devices stands at each host holding them. */
   deviceRevocationStatus: Array<RevocationFanout>;
+  /**
+   * Both members' read receipts in a direct conversation; both null while it stays out of the
+   * viewer's list, as a message request they have not accepted or because they blocked the
+   * other member. `VALIDATION` for a channel or group; other errors as for `conversation`.
+   * Listed in `serverInfo.capabilities` as `read_receipts`.
+   */
+  directReadReceipt: DirectReadReceipt;
   /** The caller's DM requests, newest first. */
   dmRequests: Array<DmRequest>;
   /**
@@ -4098,8 +4149,8 @@ export type Query = {
   projects: ProjectsAnswer;
   /**
    * The workspace's public link, its settings and how it is used, for its Owner (`FORBIDDEN`
-   * for anyone else; `VALIDATION` for the direct space and the server's default workspace).
-   * A workspace that never had a link answers with `enabled` false and a null `token`.
+   * for anyone else; `VALIDATION` for the direct space). A workspace that never had a link
+   * answers with `enabled` false and a null `token`.
    */
   publicJoinLink: PublicJoinLink;
   /**
@@ -4286,6 +4337,12 @@ export type QueryDeviceLinkAnswerArgs = {
 
 export type QueryDeviceRevocationStatusArgs = {
   deviceId: Scalars['ID']['input'];
+};
+
+
+export type QueryDirectReadReceiptArgs = {
+  conversationId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4894,6 +4951,13 @@ export type SendMessageInput = {
   text: Scalars['String']['input'];
 };
 
+export type SendReadReceiptInput = {
+  conversationId: Scalars['ID']['input'];
+  /** `sentAt` of the newest message the viewer has read. A later time than now counts as now. */
+  readUpTo: Scalars['DateTime']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
 export type Server = {
   /**
    * How a DM from a fellow member arrives unless the recipient chose; null in the direct
@@ -4987,7 +5051,9 @@ export type ServerInfo = {
    * `read_marker` (`UnreadCount.unreadAfter`, `markAsUnread`, the `ReadMarkerRewound` event),
    * `bot_events` (`Bot.seesMemberJoins`, the same field of `CreateBotInput` and `UpdateBotInput`,
    * and `/api/bot/v1/events`), `pipeline_post_as_bot` (`PipelineActionGql.postAsBot`,
-   * `PipelineActionInput.postAsBot`), `message_posted_via` (`Message.postedVia`).
+   * `PipelineActionInput.postAsBot`), `message_posted_via` (`Message.postedVia`),
+   * `read_receipts` (`directReadReceipt`, `sendReadReceipt`, `setMyReadReceipts`,
+   * `MyDmSettings.readReceipts`, the `ReadReceiptAdvanced` event).
    * A client ignores names it does not know.
    */
   capabilities: Array<Scalars['String']['output']>;

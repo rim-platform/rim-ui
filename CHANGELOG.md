@@ -41,6 +41,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- The Owner of a server's default workspace can give it a public link in Settings → Workspace →
+  **Public link**, so people whose account is on another server can join it. Needs a server that
+  allows it.
 - Desktop app: <kbd>Escape</kbd> on an agent session's page cancels the turn while the agent works
   or waits for you, as **Cancel turn** does. It used to leave the page, and still does when nothing
   runs. The command `agents.cancel_turn` can be bound to other keys.

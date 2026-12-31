@@ -727,11 +727,11 @@ describe("SettingsPage", () => {
       expect(moderationEntry()).toHaveAccessibleName("Moderation");
     });
 
-    it("leaves the server's default workspace without a badge", () => {
+    it("counts them in the server's default workspace too", () => {
       mockGate.canModerate = true;
       mockRequests.count = { count: 3, more: false };
       renderSettings({}, { defaultWorkspace: "ws-1" });
-      expect(moderationEntry()).toHaveAccessibleName("Moderation");
+      expect(moderationEntry()).toHaveAccessibleName("Moderation, 3 join requests");
     });
 
     it("opens the moderation tab from the public link's open requests", async () => {

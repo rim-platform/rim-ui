@@ -46,7 +46,7 @@ export function useWorkspaceMenuItems({
 }: UseWorkspaceMenuItemsOptions): () => DropdownMenuItem[] {
   const role = useMyServerRole(enabled ? workspaceId : undefined);
   const { data: settings } = useNotificationSettings(enabled ? workspaceId : null);
-  const canHaveLink = useCanHavePublicLink(workspaceId, enabled);
+  const canHaveLink = useCanHavePublicLink(workspaceId);
   const inDefault = useIsDefaultWorkspace(workspaceId);
   const { info } = useServerInfo();
   const inDirectSpace = useIsDirectSpace(workspaceId);

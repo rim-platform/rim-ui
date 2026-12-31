@@ -120,6 +120,8 @@ function serve(extra: Record<string, (vars: Record<string, unknown>) => unknown>
 function renderSettings(capabilities?: string[]) {
   const qc = createTestQueryClient();
   if (capabilities) {
+    // Kept until the bans list, which renders after the first requests, reads it.
+    qc.setQueryDefaults(queryKeys.serverInfo, { gcTime: Infinity });
     qc.setQueryData(queryKeys.serverInfo, fakeServerInfo({}, { capabilities }));
   }
   render(
