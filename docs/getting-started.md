@@ -242,7 +242,7 @@ More: [Home](home.md).
 **Leave workspace…** in a workspace's menu on the rail (right-click it) or in the command palette
 takes you out of it, after a confirmation: you leave its channels and conversations, and what you
 wrote stays. The Owner hands the workspace over or deletes it instead (Settings → Workspace), and
-nobody leaves the server's default workspace. The Owner renames a workspace with **Rename
+no account of a server leaves its default workspace. The Owner renames a workspace with **Rename
 workspace…** in the same menu, the palette or Settings → Workspace → **Name**; everyone sees the
 new name. Both need a server that supports them; on an older one they are not offered.
 
@@ -266,9 +266,10 @@ Active, Expired, Used up or Revoked. **Revoke** on an active invite, after its c
 stops the link admitting anyone; people who already joined with it stay. **Create invite** there
 opens the same dialog.
 
-Settings → Workspace → **Public link**, for the Owner only and not in the server's default
-workspace, sets up the workspace's permanent link. It lets people who already have an account
-join or ask to join, and never creates an account. **Accounts from other servers can join**, on
+Settings → Workspace → **Public link**, for the Owner only, sets up the workspace's permanent
+link. It lets people who already have an account join or ask to join, and never creates an
+account. In the server's default workspace, which every account of the server is in already, the
+link is for people from other servers. **Accounts from other servers can join**, on
 by default, lets people whose account is on another server use the link from their own app;
 off, the link is for accounts of this server only. The first time the switch turns it
 on, the app asks again: "Anyone with this link can join. Post it only where you want it public."
