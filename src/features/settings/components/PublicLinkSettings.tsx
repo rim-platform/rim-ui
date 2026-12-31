@@ -28,6 +28,7 @@ import {
   type PublicJoinLinkSettings,
 } from "../../workspaces/api/publicJoinLink";
 import { useCanHavePublicLink } from "../../workspaces/hooks/useCanHavePublicLink";
+import { useIsDefaultWorkspace } from "../../workspaces/hooks/useIsDefaultWorkspace";
 
 interface PublicLinkSettingsProps {
   serverId: string | null;
@@ -38,11 +39,15 @@ interface PublicLinkSettingsProps {
 const ERROR_BOX =
   "rounded-lg border border-rim-danger/20 bg-rim-danger/10 px-3 py-2 text-sm text-rim-danger";
 
-/** What the Owner reads where the server says its default workspace has no public link. */
+/** What the link is for in the server's default workspace. */
 export const DEFAULT_WORKSPACE_NOTE =
-  "Everyone who signs up on this server joins this workspace, so it needs no public link.";
+  "Everyone with an account on this server is already here. The link is for people from other servers.";
 
-/** Whether `err` is the server's refusal to give its default workspace a public link. */
+/** What the Owner reads where an older server gives its default workspace no public link. */
+export const DEFAULT_WORKSPACE_REFUSED_NOTE =
+  "This server is too old to give its default workspace a public link. Update the server first.";
+
+/** Whether `err` is an older server's refusal to give its default workspace a public link. */
 function isDefaultWorkspaceRefusal(err: unknown): boolean {
   return (
     graphqlErrorCode(err) === VALIDATION &&
@@ -99,8 +104,8 @@ const ROLES: DmChoice<ServerMemberRoleGql>[] = [
  * ask to join), the role a joiner gets, whether accounts from other servers can join through
  * it, the link with Copy while it is on, "Issue a new link"
  * behind a confirmation, and the joins of the last 24 hours and 7 days with the requests
- * waiting. Hidden for everyone else, in the direct space, in the server's default workspace and
- * on a server without public links.
+ * waiting. In the server's default workspace it says whom the link is for. Hidden for everyone
+ * else, in the direct space and on a server without public links.
  */
 export function PublicLinkSettings({ serverId, onOpenRequests }: PublicLinkSettingsProps) {
   const isOwner = useIsOwner(serverId ?? undefined);
@@ -117,6 +122,7 @@ function PublicLinkSection({
   onOpenRequests?: () => void;
 }) {
   const { data: link, isPending, isError, error } = usePublicJoinLink(serverId);
+  const isDefault = useIsDefaultWorkspace(serverId);
   const update = useUpdatePublicJoinLink();
   const reissue = useReissuePublicJoinLink();
   const [confirmingOn, setConfirmingOn] = useState(false);
@@ -168,7 +174,7 @@ function PublicLinkSection({
       <div className="space-y-5 rounded-lg border border-rim-line bg-rim-panel p-4">
         {isPending && <p className="text-sm text-rim-text-muted">Loading the public link…</p>}
         {isError && isDefaultWorkspaceRefusal(error) && (
-          <p className="text-sm text-rim-text-muted">{DEFAULT_WORKSPACE_NOTE}</p>
+          <p className="text-sm text-rim-text-muted">{DEFAULT_WORKSPACE_REFUSED_NOTE}</p>
         )}
         {isError && !isDefaultWorkspaceRefusal(error) && (
           <p role="alert" className={ERROR_BOX}>
@@ -177,6 +183,7 @@ function PublicLinkSection({
         )}
         {link && (
           <>
+            {isDefault && <p className="text-sm text-rim-text-muted">{DEFAULT_WORKSPACE_NOTE}</p>}
             {!link.token && (
               <p
                 role="note"
