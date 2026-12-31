@@ -104,7 +104,11 @@ function CommandPaletteDialog() {
   const pluginCommands = usePluginCommands();
   const runnableHere = useRunnableHere();
   const registryItems = useRegistryPaletteItems();
-  const sessionItems = useSessionPaletteItems();
+  const runningSessions = useSessionPaletteItems();
+  // The sessions are the ones running when the palette opens: one that ends or starts to wait
+  // meanwhile moves no row under the selection.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sessionItems = useMemo(() => runningSessions, [isOpen]);
   const keybinds = useEffectiveKeybinds();
   const executeCommandMutation = useExecuteCommandMutation();
 

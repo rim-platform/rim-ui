@@ -245,9 +245,9 @@ interface SearchBoxProps {
 
 /**
  * The search box with search first: what matches the text in groups, channels and people,
- * running agent sessions when any match, messages, then commands, with the scope as a chip that Tab widens to every workspace.
- * The arrow keys move through every row, Enter opens one, and Search all messages opens the
- * full search with the text.
+ * running agent sessions when any match, messages, then commands, with the scope as a chip that
+ * Tab widens to every workspace. The arrow keys move through every row, Enter opens one, and
+ * Search all messages opens the full search with the text.
  */
 export function SearchBox({
   inputRef,
@@ -543,7 +543,7 @@ function RowContent({ row, nameOf }: { row: Row; nameOf: (id: string) => string 
           <Highlight text={item.title} ranges={titleRanges} />
         </span>
         <span className="min-w-0 max-w-[45%] truncate text-[11px] text-rim-text-faint">
-          {item.agentSession.detail}
+          {item.description}
         </span>
         <SessionStatusChip status={item.agentSession.status} />
       </>

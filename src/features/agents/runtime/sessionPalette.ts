@@ -6,7 +6,7 @@ import type { PaletteMatch } from "../../commands/runtime/paletteSearch";
 import type { CommandDefinition } from "../../commands/types";
 import { useProjectsStore, type Project } from "../../projects/state/useProjectsStore";
 import type { AgentSessionStatus } from "../acp/agentSession";
-import { STATUS_LABELS, UNTITLED_SESSION } from "../components/sessions/sessionText";
+import { UNTITLED_SESSION } from "../components/sessions/sessionText";
 import { useAgentSessionRows } from "../components/sessions/useAgentSessionRows";
 import {
   useAgentSessionsStore,
@@ -17,14 +17,12 @@ import { showInvisibleCharacters } from "./invisibleCharacters";
 
 export const AGENT_SESSIONS_CATEGORY = "Agent sessions";
 
-/** A palette entry that opens a running agent session. */
+/**
+ * A palette entry that opens a running agent session: its title, and as the description the
+ * agent's name with the project's after it when the session has one.
+ */
 export interface SessionPaletteItem extends CommandDefinition {
-  agentSession: {
-    key: string;
-    status: AgentSessionStatus;
-    /** The agent's name, and the project's after it when the session has one. */
-    detail: string;
-  };
+  agentSession: { key: string; status: AgentSessionStatus };
 }
 
 export function isSessionPaletteItem(command: CommandDefinition): command is SessionPaletteItem {
@@ -70,13 +68,13 @@ export function useSessionPaletteItems(): SessionPaletteItem[] {
     );
     return running.map((row): SessionPaletteItem => {
       const project = names.get(row.key);
-      const detail = [row.agentName, ...(project === undefined ? [] : [project])]
+      const description = [row.agentName, ...(project === undefined ? [] : [project])]
         .map(showInvisibleCharacters)
         .join(" · ");
       return {
         id: `agent-session.${row.key}`,
         title: row.title ? showInvisibleCharacters(row.title) : UNTITLED_SESSION,
-        description: `${detail} · ${STATUS_LABELS[row.status]}`,
+        description,
         category: AGENT_SESSIONS_CATEGORY,
         sourceKind: "BUILT_IN",
         executionTarget: "DESKTOP_LOCAL",
@@ -86,7 +84,7 @@ export function useSessionPaletteItems(): SessionPaletteItem[] {
         visibleInContextMenus: false,
         keybindCapable: false,
         dangerous: false,
-        agentSession: { key: row.key, status: row.status, detail },
+        agentSession: { key: row.key, status: row.status },
       };
     });
   }, [rows, projectIds, recent, projects]);

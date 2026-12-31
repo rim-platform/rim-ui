@@ -117,6 +117,18 @@ describe("agent sessions in the command palette", () => {
     expect(dialog()).toBeNull();
   });
 
+  it("keeps the rows in place when a session ends while the palette is open", () => {
+    openPalette();
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    const before = rows().map((row) => row.textContent);
+    act(() => setSessions({ a: running("Claude", "working", "Tidy the changelog") }));
+    expect(rows().map((row) => row.textContent)).toEqual(before);
+    act(() => useCommandStore.getState().closeCommandPalette());
+    act(() => useCommandStore.getState().toggleCommandPalette());
+    expect(screen.queryByText("Fix the login bug")).toBeNull();
+  });
+
   it("has no header without a session", () => {
     setSessions({});
     openPalette();

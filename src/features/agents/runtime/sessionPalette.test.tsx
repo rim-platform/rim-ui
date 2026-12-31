@@ -96,10 +96,9 @@ describe("the palette's agent sessions", () => {
     const byKey = new Map(items().map((item) => [item.agentSession.key, item]));
     expect(byKey.get("a")).toMatchObject({
       title: "New session",
-      description: "Claude · Website · Ready",
-      agentSession: { detail: "Claude · Website" },
+      description: "Claude · Website",
     });
-    expect(byKey.get("b")?.description).toBe("Goose · Ready");
+    expect(byKey.get("b")?.description).toBe("Goose");
   });
 
   it("shows invisible characters in the title and the agent's name", () => {
