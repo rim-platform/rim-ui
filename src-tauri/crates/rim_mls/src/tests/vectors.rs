@@ -16,6 +16,8 @@ use openmls_traits::types::{
 };
 use serde::Deserialize;
 
+use crate::provider::SuiteCrypto;
+
 fn h(text: &str) -> Vec<u8> {
     hex::decode(text.split_whitespace().collect::<String>()).unwrap()
 }
@@ -154,9 +156,12 @@ fn copy(config: &HpkeConfig) -> HpkeConfig {
 fn each_provider(mut test: impl FnMut(&str, &dyn Crypto)) {
     test(
         "libcrux",
-        &openmls_libcrux_crypto::CryptoProvider::new().unwrap(),
+        &SuiteCrypto(openmls_libcrux_crypto::CryptoProvider::new().unwrap()),
     );
-    test("rust-crypto", &openmls_rust_crypto::RustCrypto::default());
+    test(
+        "rust-crypto",
+        &SuiteCrypto(openmls_rust_crypto::RustCrypto::default()),
+    );
 }
 
 #[test]
@@ -210,8 +215,8 @@ fn x25519_backends() -> [X25519Backend; 2] {
     [
         (
             "libcrux",
-            |pk, sk| HpkeLibcrux::dh(KemAlgorithm::DhKem25519, pk, sk).unwrap(),
-            |sk| HpkeLibcrux::secret_to_public(KemAlgorithm::DhKem25519, sk).unwrap(),
+            |pk, sk| <HpkeLibcrux>::dh(KemAlgorithm::DhKem25519, pk, sk).unwrap(),
+            |sk| <HpkeLibcrux>::secret_to_public(KemAlgorithm::DhKem25519, sk).unwrap(),
         ),
         (
             "rust-crypto",
@@ -512,8 +517,8 @@ fn kem_backends() -> [KemBackend; 2] {
     [
         (
             "libcrux",
-            |alg, seed| HpkeLibcrux::kem_key_gen_derand(alg, seed).unwrap(),
-            |alg, ct, sk| HpkeLibcrux::kem_decaps(alg, ct, sk).unwrap(),
+            |alg, seed| <HpkeLibcrux>::kem_key_gen_derand(alg, seed).unwrap(),
+            |alg, ct, sk| <HpkeLibcrux>::kem_decaps(alg, ct, sk).unwrap(),
         ),
         (
             "rust-crypto",

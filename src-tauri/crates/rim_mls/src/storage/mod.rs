@@ -760,6 +760,21 @@ impl StorageProvider<CURRENT_VERSION> for KvStorage<'_> {
         )
     }
 
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        // An entry's key starts with the JSON object of its group id, which no other group id's
+        // JSON starts with.
+        let prefix = key(group_id)?;
+        for (entry, _) in self.backend.list(label::EPOCH_KEY_PAIRS)? {
+            if entry.starts_with(&prefix) {
+                self.delete(label::EPOCH_KEY_PAIRS, &entry)?;
+            }
+        }
+        Ok(())
+    }
+
     fn delete_key_package<KeyPackageRef: traits::HashReference<CURRENT_VERSION>>(
         &self,
         hash_ref: &KeyPackageRef,
@@ -772,5 +787,48 @@ impl StorageProvider<CURRENT_VERSION> for KvStorage<'_> {
         psk_id: &PskKey,
     ) -> Result<(), Self::Error> {
         self.delete(label::PSK, &key(psk_id)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    use openmls::prelude::{GroupEpoch, GroupId};
+
+    use super::sealed::Sealed as _;
+    use super::*;
+
+    #[test]
+    fn deleting_a_group_s_epoch_key_pairs_keeps_the_ones_of_other_groups() {
+        let store = MemoryStore::new();
+        let backend = store.backend();
+        let (group, longer, shorter) = (
+            GroupId::from_slice(&[1, 2]),
+            GroupId::from_slice(&[1, 2, 3]),
+            GroupId::from_slice(&[1]),
+        );
+        for id in [&group, &longer, &shorter] {
+            for (epoch, leaf_index) in [(1, 0), (2, 0), (12, 0), (2, 1)] {
+                let entry = epoch_key_pairs_key(id, &GroupEpoch::from(epoch), leaf_index).unwrap();
+                backend.put(label::EPOCH_KEY_PAIRS, &entry, b"[]").unwrap();
+            }
+        }
+        let other_label = key(&group).unwrap();
+        backend.put(label::TREE, &other_label, b"{}").unwrap();
+
+        KvStorage::new(backend)
+            .delete_all_encryption_epoch_key_pairs(&group)
+            .unwrap();
+
+        let kept = backend.list(label::EPOCH_KEY_PAIRS).unwrap();
+        assert_eq!(kept.len(), 8);
+        for id in [&longer, &shorter] {
+            let prefix = key(id).unwrap();
+            let of_group = kept.iter().filter(|(entry, _)| entry.starts_with(&prefix));
+            assert_eq!(of_group.count(), 4);
+        }
+        assert!(backend.get(label::TREE, &other_label).unwrap().is_some());
     }
 }

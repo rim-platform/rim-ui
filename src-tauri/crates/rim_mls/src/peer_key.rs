@@ -1,6 +1,6 @@
-//! Length checks on the HPKE public keys of other devices. The libcrux X-Wing decoder panics on a
-//! public key shorter than its type, and neither OpenMLS nor the server checks the length, so
-//! every key this device could encrypt to is checked before OpenMLS uses it.
+//! Length checks on the HPKE public keys of other devices. Neither OpenMLS nor the server checks
+//! the length, and a group with a key of the wrong length in its tree could make no Commit that
+//! encrypts to it, so every key this device could encrypt to is checked before OpenMLS uses it.
 
 use openmls::prelude::tls_codec::{DeserializeBytes as _, Serialize, VLBytes};
 use openmls::prelude::{KeyPackage, LeafNode, LeafNodeIndex, MlsGroup, Node, ParentNode};

@@ -70,7 +70,7 @@ pub use storage::{Change, MemoryStore, Store};
 #[cfg(feature = "sqlite")]
 pub use storage::{SqliteStore, SCHEMA};
 
-use provider::{with_crypto, Backend};
+use provider::{with_crypto, Backend, SuiteCrypto};
 
 /// The cipher suite of every group: `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519`.
 pub(crate) const CIPHER_SUITE: Ciphersuite =
@@ -90,7 +90,7 @@ impl Mls {
         let crypto = openmls_libcrux_crypto::CryptoProvider::new()
             .map_err(|e| Error::Crypto(format!("libcrux provider: {e:?}")))?;
         Ok(Self {
-            backend: Backend::Libcrux(crypto),
+            backend: Backend::Libcrux(SuiteCrypto(crypto)),
         })
     }
 
