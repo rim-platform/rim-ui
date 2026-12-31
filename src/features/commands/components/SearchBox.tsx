@@ -1,11 +1,13 @@
 import { useId, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { Hash, MessageSquare, Search, Terminal } from "lucide-react";
+import { Hash, MessageSquare, Search, SquareTerminal, Terminal } from "lucide-react";
 import { Highlight } from "@nozbe/microfuzz/react";
 
 import { cn } from "../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../shared/utils/formatTime";
+import { SessionStatusChip } from "../../agents/components/sessions/sessionParts";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
+import { isSessionPaletteItem, type SessionPaletteItem } from "../../agents/runtime/sessionPalette";
 import { joinedChannelsQueryOptions } from "../../conversations/api/useChannels";
 import { useOpenConversation } from "../../conversations/hooks/useOpenConversation";
 import { currentCacheAccount } from "../../messages/api/messageCache";
@@ -52,11 +54,13 @@ interface PlaceRow extends PickerTarget {
 /** One row of the box, in the order the arrow keys walk them. */
 type Row =
   | { group: "places"; key: string; place: PlaceRow }
+  | { group: "sessions"; key: string; match: PaletteMatch<SessionPaletteItem> }
   | { group: "messages"; key: string; message: SearchMessageItem }
   | { group: "commands"; key: string; match: PaletteMatch<CommandDefinition> };
 
 const GROUP_TITLES: Record<Row["group"], string> = {
   places: "Channels and people",
+  sessions: "Agent sessions",
   messages: "Messages",
   commands: "Commands",
 };
@@ -233,17 +237,17 @@ interface SearchBoxProps {
   query: string;
   /** Called with the text as typed; a leading `>` switches the box to commands. */
   onQueryChange: (value: string) => void;
-  /** The palette's commands matching the text, best first. */
+  /** The palette's commands and agent sessions matching the text, best first. */
   commands: PaletteMatch<CommandDefinition>[];
   onRunCommand: (command: CommandDefinition) => void;
   onClose: () => void;
 }
 
 /**
- * The search box with search first: what matches the text in three groups, channels and
- * people, messages, then commands, with the scope as a chip that Tab widens to every workspace.
- * The arrow keys move through every row, Enter opens one, and Search all messages opens the
- * full search with the text.
+ * The search box with search first: what matches the text in groups, channels and people,
+ * running agent sessions when any match, messages, then commands, with the scope as a chip that
+ * Tab widens to every workspace. The arrow keys move through every row, Enter opens one, and
+ * Search all messages opens the full search with the text.
  */
 export function SearchBox({
   inputRef,
@@ -266,6 +270,17 @@ export function SearchBox({
   const messages = useMessageRows(query, scope);
   const hasQuery = query.trim().length > 0;
 
+  const [sessionMatches, commandMatches] = useMemo(() => {
+    const sessions: PaletteMatch<SessionPaletteItem>[] = [];
+    const others: PaletteMatch<CommandDefinition>[] = [];
+    for (const match of commands) {
+      const { item } = match;
+      if (isSessionPaletteItem(item)) sessions.push({ ...match, item });
+      else others.push(match);
+    }
+    return [sessions, others];
+  }, [commands]);
+
   const rows = useMemo<Row[]>(
     () => [
       ...places.map((place): Row => ({
@@ -273,18 +288,23 @@ export function SearchBox({
         key: `p:${place.kind}:${place.serverId}:${place.id}`,
         place,
       })),
+      ...(hasQuery ? sessionMatches.slice(0, GROUP_LIMIT) : []).map((match): Row => ({
+        group: "sessions",
+        key: `s:${match.item.id}`,
+        match,
+      })),
       ...messages.items.map((message): Row => ({
         group: "messages",
         key: `m:${message.id}`,
         message,
       })),
-      ...(hasQuery ? commands.slice(0, GROUP_LIMIT) : []).map((match): Row => ({
+      ...(hasQuery ? commandMatches.slice(0, GROUP_LIMIT) : []).map((match): Row => ({
         group: "commands",
         key: `c:${match.item.id}`,
         match,
       })),
     ],
-    [places, messages.items, commands, hasQuery],
+    [places, sessionMatches, messages.items, commandMatches, hasQuery],
   );
 
   const [selected, setSelected] = useState(0);
@@ -306,7 +326,7 @@ export function SearchBox({
   const toggleScope = () => setScope(scope === "everything" ? "workspace" : "everything");
 
   function open(row: Row) {
-    if (row.group === "commands") {
+    if (row.group === "commands" || row.group === "sessions") {
       onRunCommand(row.match.item);
       return;
     }
@@ -350,10 +370,13 @@ export function SearchBox({
     event.stopPropagation();
   }
 
-  const groups = (["places", "messages", "commands"] as const).map((group) => ({
-    group,
-    rows: rows.map((row, index) => ({ row, index })).filter(({ row }) => row.group === group),
-  }));
+  const groups = (["places", "sessions", "messages", "commands"] as const)
+    .map((group) => ({
+      group,
+      rows: rows.map((row, index) => ({ row, index })).filter(({ row }) => row.group === group),
+    }))
+    // The sessions group is drawn only when one matches; the others say what they lack.
+    .filter(({ group, rows: groupRows }) => group !== "sessions" || groupRows.length > 0);
 
   return (
     <div onKeyDown={handleKeyDown}>
@@ -492,7 +515,10 @@ function Group({
   );
 }
 
-/** What one row shows: a place with where it is, a message with its snippet, or a command. */
+/**
+ * What one row shows: a place with where it is, an agent session with its status, a message
+ * with its snippet, or a command.
+ */
 function RowContent({ row, nameOf }: { row: Row; nameOf: (id: string) => string | undefined }) {
   if (row.group === "places") {
     const Icon = row.place.label.startsWith("#") ? Hash : MessageSquare;
@@ -505,6 +531,21 @@ function RowContent({ row, nameOf }: { row: Row; nameOf: (id: string) => string 
             {row.place.detail}
           </span>
         )}
+      </>
+    );
+  }
+  if (row.group === "sessions") {
+    const { item, titleRanges } = row.match;
+    return (
+      <>
+        <SquareTerminal aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">
+          <Highlight text={item.title} ranges={titleRanges} />
+        </span>
+        <span className="min-w-0 max-w-[45%] truncate text-[11px] text-rim-text-faint">
+          {item.description}
+        </span>
+        <SessionStatusChip status={item.agentSession.status} />
       </>
     );
   }
