@@ -276,7 +276,9 @@ function TranscriptEntry({
       }
       return (
         <div className="rounded-lg border border-rim-line bg-rim-panel-soft px-3 py-2">
-          <p className="text-xs font-medium text-rim-text-faint">You</p>
+          <p className="text-xs font-medium text-rim-text-faint">
+            {item.midTurn ? "You, while it worked" : "You"}
+          </p>
           {item.about !== undefined && (
             <AboutChip about={item.about} reference={item.aboutReference} />
           )}

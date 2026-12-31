@@ -1401,6 +1401,27 @@ describe("agent teams", () => {
       expect(readWorker(LEAD, "gone")).toEqual(refused("That worker isn't one of yours."));
     });
 
+    it("finds the latest result past a message sent while the turn ran", () => {
+      put(
+        "w1",
+        new FakeSession("working", [
+          ...TRANSCRIPT,
+          {
+            kind: "agent_message",
+            id: "i7",
+            messageId: null,
+            content: [{ type: "text", text: "Done." }],
+          },
+          { kind: "user", id: "i8", text: "And the tests.", midTurn: true },
+        ]),
+        workerTeam(),
+      );
+      expect(readWorker(LEAD, "w1")).toMatchObject({
+        ok: true,
+        value: { items: [{ at: 7, kind: "message", text: "Done." }] },
+      });
+    });
+
     it("reads all its prompts, messages, tool calls, plan and notices, without its thoughts", () => {
       put("w1", new FakeSession("ready", TRANSCRIPT), workerTeam());
       expect(readWorker(LEAD, "w1", 0, "all")).toEqual({

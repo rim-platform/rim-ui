@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
 
-import { detectPlatform } from "../../../../core/runtime/runtime";
+import { confirmShortcutLabel, detectPlatform } from "../../../../core/runtime/runtime";
 import { goUpTo } from "../../../../shell/navigation/history";
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
@@ -968,15 +968,21 @@ function Approvals({
 
 /** What Enter does while a turn runs, why the composer is off, or `null` when it sends. */
 function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string | null {
+  const steering = snapshot.agent?.steering === true;
+  const sendNow = `Enter sends your message now, ${confirmShortcutLabel()} when it finishes.`;
   switch (snapshot.status) {
     case "ready":
       return null;
     case "starting":
       return `${agentName} is starting…`;
     case "working":
-      return `${agentName} is working. Enter queues your message for when it finishes.`;
+      return steering
+        ? `${agentName} is working. ${sendNow}`
+        : `${agentName} is working. Enter queues your message for when it finishes.`;
     case "waiting":
-      return "Waiting for your answer above. Enter queues your message.";
+      return steering
+        ? `Waiting for your answer above. ${sendNow}`
+        : "Waiting for your answer above. Enter queues your message.";
     case "ended":
     case "failed":
       return "Session ended";
@@ -985,7 +991,8 @@ function composerHint(snapshot: AgentSessionSnapshot, agentName: string): string
 
 /**
  * Where the person writes the next prompt: only what is typed here is sent, with the link and
- * hint of what the chip above says it is about. While a turn runs, Enter queues the message.
+ * hint of what the chip above says it is about. While a turn runs, Enter sends the message into
+ * it when the agent can take it and queues it otherwise; Ctrl+Enter or Cmd+Enter queues it.
  */
 function Composer({
   sessionKey,
@@ -1049,7 +1056,7 @@ function Composer({
 
   const about = useAskAgentStore((s) => s.about[sessionKey]);
 
-  const send = () => {
+  const send = (later = false) => {
     if (!open || text.trim() === "") return;
     const prompt = text;
     const context = about ? askContext(about) : undefined;
@@ -1062,7 +1069,16 @@ function Composer({
       if (about) setAbout(sessionKey, about);
     };
     const current = session.getSnapshot();
+    // The Wrap up request sent unchanged in a project session is a wrap-up, as the button's is.
+    const wrapUp = project && !about && isWrapUpPrompt(prompt) ? project : null;
     if (current.status === "working" || current.status === "waiting") {
+      if (!later && !wrapUp && session.canSteer(prompt)) {
+        session.steer(prompt, context).catch((error: unknown) => {
+          putBack();
+          showSendError(error);
+        });
+        return;
+      }
       try {
         session.enqueue(prompt, context);
       } catch (error) {
@@ -1071,9 +1087,8 @@ function Composer({
       }
       return;
     }
-    // The Wrap up request sent unchanged in a project session is a wrap-up, as the button's is.
-    if (current.queued.length === 0 && !about && project && isWrapUpPrompt(prompt)) {
-      sendWrapUp(sessionKey, session, project.id, prompt).catch((error: unknown) => {
+    if (current.queued.length === 0 && wrapUp) {
+      sendWrapUp(sessionKey, session, wrapUp.id, prompt).catch((error: unknown) => {
         putBack();
         showSendError(error);
       });
@@ -1097,6 +1112,10 @@ function Composer({
     session.sendQueued().catch(showSendError);
   };
 
+  const sendNow = (entry: QueuedPrompt) => {
+    session.steerQueued(entry.id).catch(showSendError);
+  };
+
   const canEdit = text === "" && !about;
   const edit = (entry: QueuedPrompt) => {
     if (!canEdit || session.removeQueued(entry.id) === null) return;
@@ -1117,6 +1136,8 @@ function Composer({
             onEdit={edit}
             onRemove={(entry) => session.removeQueued(entry.id)}
             onSend={sendQueued}
+            canSendNow={(entry) => session.canSteer(entry.text)}
+            onSendNow={sendNow}
           />
         )}
         <AboutChip sessionKey={sessionKey} />
@@ -1133,13 +1154,29 @@ function Composer({
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            send();
+            send(event.ctrlKey || event.metaKey);
           }}
           className="w-full resize-y rounded-lg border border-rim-line bg-rim-void px-3 py-2 text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40 disabled:opacity-60"
         />
-        <p id={`${sessionKey}-composer-hint`} className="min-h-4 text-xs text-rim-text-muted">
-          {hint ?? "Enter sends, Shift+Enter adds a line."}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p id={`${sessionKey}-composer-hint`} className="min-h-4 text-xs text-rim-text-muted">
+            {hint ?? "Enter sends, Shift+Enter adds a line."}
+          </p>
+          {turnRunning && snapshot.agent?.steering === true && text.trim() !== "" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={confirmShortcutLabel()}
+              onClick={() => {
+                send(true);
+                inputRef.current?.focus();
+              }}
+            >
+              Send when it finishes
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

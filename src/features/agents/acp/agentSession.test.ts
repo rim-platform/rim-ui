@@ -788,6 +788,213 @@ describe("AgentSession", () => {
     expect(subject.currentModeId).toBe("ask");
   });
 
+  describe("sending into a running turn", () => {
+    const STEERING = { _meta: { steering: { supported: true } } };
+
+    /** Lets the microtasks queued so far run. */
+    async function settle() {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    }
+
+    /**
+     * A session of an agent that takes messages mid-turn, its first prompt "First" running.
+     * Prompts and steering requests stay open, their ids in `prompts` and `steers`.
+     */
+    async function running(supported = true) {
+      const prompts: number[] = [];
+      const steers: number[] = [];
+      scriptAgent();
+      agent
+        .on("initialize", () => ({ ...helloAnswer(), ...(supported ? STEERING : {}) }))
+        .on("session/prompt", (_params, id) => void prompts.push(id))
+        .on("_session/steering", (_params, id) => void steers.push(id));
+      const subject = session();
+      await subject.start({ profile: PROFILE, cwd: "/p" });
+      const turn = subject.prompt("First");
+      await vi.waitFor(() => expect(prompts).toHaveLength(1));
+      return { subject, turn, prompts, steers };
+    }
+
+    function userTexts(subject: AgentSession) {
+      return subject.transcript.flatMap((item) => (item.kind === "user" ? [item.text] : []));
+    }
+
+    function sentPrompts() {
+      return agent.requests("session/prompt").map((r) => (r.params as never)["prompt"]);
+    }
+
+    it("sends the message and marks it, with the turn still running", async () => {
+      const { subject, steers } = await running();
+      const sent = subject.steer("Also this", {
+        label: "About: #ops",
+        blocks: [{ type: "text", text: "context" }],
+      });
+      expect(subject.status).toBe("working");
+      expect(subject.transcript[1]).toMatchObject({
+        kind: "user",
+        text: "Also this",
+        midTurn: true,
+        about: "About: #ops",
+      });
+      agent.respond(steers[0], { outcome: "injected" });
+      await expect(sent).resolves.toBe("sent");
+      expect(agent.requests("_session/steering")[0].params).toMatchObject({
+        sessionId: "sess_1",
+        prompt: [
+          { type: "text", text: "Also this" },
+          { type: "text", text: "context" },
+        ],
+      });
+      expect(subject.status).toBe("working");
+      expect(subject.getSnapshot().queued).toEqual([]);
+    });
+
+    it("refuses when ready, unsupported, blank or for one of the agent's commands", async () => {
+      const refused = "The agent can't take a message right now.";
+      const { subject, turn, prompts } = await running();
+      agent.update("sess_1", {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [{ name: "compact", description: "Compacts" }],
+      });
+      await expect(subject.steer("   ")).rejects.toThrow("Write something for the agent first.");
+      await expect(subject.steer(" /compact now")).rejects.toThrow(refused);
+      expect(subject.canSteer("/nothing here")).toBe(true);
+      agent.respond(prompts[0], { stopReason: "end_turn" });
+      await turn;
+      await expect(subject.steer("late")).rejects.toThrow(refused);
+      expect(agent.requests("_session/steering")).toHaveLength(0);
+
+      agent.reset();
+      const other = await running(false);
+      await expect(other.subject.steer("no")).rejects.toThrow(refused);
+      expect(userTexts(other.subject)).toEqual(["First"]);
+    });
+
+    it("queues a message no turn took, and sends the queue when the turn ends", async () => {
+      const { subject, turn, prompts, steers } = await running();
+      const sent = subject.steer("Too late");
+      agent.respond(steers[0], { outcome: "promptRequired", reason: "noRunningTurn" });
+      await expect(sent).resolves.toBe("queued");
+      expect(userTexts(subject)).toEqual(["First"]);
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["Too late"]);
+      agent.respond(prompts[0], { stopReason: "end_turn" });
+      await turn;
+      await vi.waitFor(() => expect(sentPrompts()).toHaveLength(2));
+      expect(sentPrompts()[1]).toEqual([{ type: "text", text: "Too late" }]);
+    });
+
+    it("sends it as the next prompt when the turn has already ended", async () => {
+      const { subject, turn, prompts, steers } = await running();
+      const sent = subject.steer("Too late");
+      agent.respond(prompts[0], { stopReason: "end_turn" });
+      await turn;
+      agent.respond(steers[0], { outcome: "promptRequired" });
+      await expect(sent).resolves.toBe("queued");
+      await vi.waitFor(() => expect(sentPrompts()).toHaveLength(2));
+      expect(userTexts(subject)).toEqual(["First", "Too late"]);
+      expect(subject.transcript.at(-1)).not.toHaveProperty("midTurn");
+      expect(subject.getSnapshot().queued).toEqual([]);
+    });
+
+    it("holds it in the queue after a cancelled turn", async () => {
+      const { subject, turn, prompts, steers } = await running();
+      const sent = subject.steer("Too late");
+      await subject.cancel();
+      agent.respond(prompts[0], { stopReason: "cancelled" });
+      await turn;
+      agent.respond(steers[0], { outcome: "promptRequired" });
+      await sent;
+      await settle();
+      expect(subject.status).toBe("ready");
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["Too late"]);
+      expect(sentPrompts()).toHaveLength(1);
+    });
+
+    it("waits for the end of a newer turn, whose unfinished calls are still its own", async () => {
+      const { subject, turn, prompts, steers } = await running();
+      const first = subject.steer("Sent");
+      const second = subject.steer("Not sent");
+      await vi.waitFor(() => expect(steers).toHaveLength(2));
+      agent.respond(prompts[0], { stopReason: "end_turn" });
+      await turn;
+      const next = subject.prompt("Second");
+      agent.update("sess_1", { sessionUpdate: "tool_call", toolCallId: "c1", title: "Run" });
+      await vi.waitFor(() => expect(subject.transcript.at(-1)?.kind).toBe("tool_call"));
+      agent.respond(steers[1], { outcome: "promptRequired" });
+      await expect(second).resolves.toBe("queued");
+      agent.respond(steers[0], { outcome: "injected" });
+      await expect(first).resolves.toBe("sent");
+      expect(userTexts(subject)).toEqual(["First", "Sent", "Second"]);
+      expect(sentPrompts()).toHaveLength(2);
+      await subject.cancel();
+      agent.respond(prompts[1], { stopReason: "cancelled" });
+      await next;
+      expect(subject.transcript.find((item) => item.kind === "tool_call")).toMatchObject({
+        call: { status: "cancelled" },
+      });
+    });
+
+    it("queues the message when the agent answers with an error", async () => {
+      const { subject, steers } = await running();
+      const sent = subject.steer("Refused");
+      agent.fail(steers[0], -32603, "No");
+      await expect(sent).resolves.toBe("queued");
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["Refused"]);
+    });
+
+    it("does not throw when the run ends before the answer", async () => {
+      const { subject } = await running();
+      const sent = subject.steer("Gone");
+      agent.exit();
+      await expect(sent).resolves.toBe("sent");
+      expect(subject.getSnapshot().queued).toEqual([]);
+    });
+
+    it.each([
+      ["m1", ["agent_message", "user"], ["Hello"]],
+      [undefined, ["agent_message", "user", "agent_message"], ["Hel", "lo"]],
+    ])(
+      "keeps an agent message with id %s around a message sent mid-stream",
+      async (messageId, kinds, texts) => {
+        const { subject, steers } = await running();
+        const chunk = (text: string) => ({
+          ...agentChunk(text),
+          ...(messageId ? { messageId } : {}),
+        });
+        agent.update("sess_1", chunk("Hel"));
+        await vi.waitFor(() => expect(subject.transcript).toHaveLength(2));
+        void subject.steer("Hey");
+        await vi.waitFor(() => expect(steers).toHaveLength(1));
+        agent.update("sess_1", chunk("lo"));
+        await vi.waitFor(() => expect(JSON.stringify(subject.transcript)).toContain("lo"));
+        expect(subject.transcript.slice(1).map((item) => item.kind)).toEqual(kinds);
+        expect(
+          subject.transcript.flatMap((item) =>
+            item.kind === "agent_message"
+              ? item.content.map((block) => (block.type === "text" ? block.text : ""))
+              : [],
+          ),
+        ).toEqual(texts);
+      },
+    );
+
+    it("sends one queued message and leaves the rest", async () => {
+      const { subject, steers } = await running();
+      subject.enqueue("a");
+      subject.enqueue("b");
+      const own = subject.steer("typed");
+      agent.respond(steers[0], { outcome: "injected" });
+      await own;
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["a", "b"]);
+      const sent = subject.steerQueued(subject.getSnapshot().queued[1].id);
+      await vi.waitFor(() => expect(steers).toHaveLength(2));
+      agent.respond(steers[1], { outcome: "injected" });
+      await sent;
+      expect(subject.getSnapshot().queued.map((entry) => entry.text)).toEqual(["a"]);
+      expect(userTexts(subject)).toEqual(["First", "typed", "b"]);
+    });
+  });
+
   describe("the agent's settings", () => {
     /** A select config option as an agent sends it. */
     function wireOption(id: string, category: string | null, current: string, values: string[]) {

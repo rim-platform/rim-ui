@@ -35,6 +35,7 @@ import {
   type SessionModels,
   type SessionSettings,
   type SessionUpdate,
+  type SteerOutcome,
   type StopReason,
   type ToolCall,
 } from "./acpClient";
@@ -110,6 +111,8 @@ export type TranscriptItem =
       messageId?: string;
       /** The name of the team's lead that sent this prompt; absent for the person's own. */
       fromLead?: string;
+      /** Set when it was sent while a turn ran. */
+      midTurn?: true;
     }
   | {
       kind: "agent_message" | "thought";
@@ -125,6 +128,11 @@ export type TranscriptItem =
 
 /** A prompt of the person's in the transcript. */
 type UserItem = Extract<TranscriptItem, { kind: "user" }>;
+
+/** Whether an entry is a message sent while a turn ran. */
+function isMidTurn(item: TranscriptItem | undefined): boolean {
+  return item?.kind === "user" && item.midTurn === true;
+}
 
 /** A permission request waiting for the person. */
 export interface PendingPermission {
@@ -523,6 +531,8 @@ export class AgentSession {
   private nextQueued = 0;
   /** Where the current turn starts in the transcript. */
   private turnStart = 0;
+  /** Whether the last turn ended without being cancelled or failing. */
+  private lastTurnEndedWell = false;
   private readonly waiting = new Map<string, Waiting>();
 
   constructor(deps: Partial<AgentSessionDeps> = {}) {
@@ -695,6 +705,7 @@ export class AgentSession {
     }
     checkPrompt(text, context);
     const extra = context?.blocks ?? [];
+    this.lastTurnEndedWell = false;
     this.turnStart = this.snapshot.transcript.length;
     const item: TranscriptItem = {
       kind: "user",
@@ -713,6 +724,7 @@ export class AgentSession {
       if (reason === "cancelled") this.cancelUnfinishedCalls();
       const notice = STOP_NOTICES[reason];
       if (notice) this.notice("info", notice);
+      this.lastTurnEndedWell = reason !== "cancelled";
       this.change({ status: "ready", needsSignIn: false, retryPrompt: null });
       if (reason !== "cancelled" && this.snapshot.queued.length > 0) this.sendQueuedNow();
       return reason;
@@ -746,6 +758,80 @@ export class AgentSession {
       throw new Error("The agent can't take a message right now.");
     }
     this.addQueued(text, context);
+  }
+
+  /**
+   * Whether `text` can be sent into the running turn now: the agent takes such messages and
+   * `text` is not one of its commands, which need a turn of their own.
+   */
+  canSteer(text: string): boolean {
+    const { status, agent, commands } = this.snapshot;
+    if ((status !== "working" && status !== "waiting") || agent?.steering !== true) return false;
+    const trimmed = text.trim();
+    if (!trimmed.startsWith("/")) return true;
+    const name = trimmed.slice(1).split(/\s/u)[0];
+    return !commands.some((command) => command.name === name);
+  }
+
+  /**
+   * Sends what the person wrote into the running turn. When the agent does not take it, the
+   * message goes to the end of the queue instead, which is sent at once if the turn has since
+   * ended without being cancelled or failing.
+   *
+   * @param text - The person's words.
+   * @param context - What the person attached to it, sent after their words.
+   * @returns `queued` when it went to the queue, else `sent`.
+   * @throws When {@link AgentSession.canSteer} refuses it, or {@link AgentSession.prompt} would
+   *   refuse its content.
+   */
+  async steer(text: string, context?: PromptContext): Promise<"sent" | "queued"> {
+    const { sessionId } = this.snapshot;
+    const client = this.client;
+    if (!this.canSteer(text) || sessionId === null || client === null) {
+      throw new Error("The agent can't take a message right now.");
+    }
+    checkPrompt(text, context);
+    const item: TranscriptItem = {
+      kind: "user",
+      id: this.itemId(),
+      text,
+      midTurn: true,
+      ...(context ? { about: context.label } : {}),
+    };
+    this.change({ transcript: [...this.snapshot.transcript, item] });
+    let outcome: SteerOutcome;
+    try {
+      outcome = await client.steer(sessionId, [{ type: "text", text }, ...(context?.blocks ?? [])]);
+    } catch (error) {
+      logger.warn(
+        "[RIM:agents] a message was not sent into the turn",
+        error instanceof AcpRemoteError ? error.code : "no answer",
+      );
+      outcome = "not_sent";
+    }
+    if (outcome === "sent" || this.isOver()) return "sent";
+    const index = this.snapshot.transcript.findIndex((entry) => entry.id === item.id);
+    if (index >= 0) {
+      if (index < this.turnStart) this.turnStart -= 1;
+      this.change({ transcript: this.snapshot.transcript.filter((entry) => entry.id !== item.id) });
+    }
+    this.addQueued(text, context);
+    if (this.snapshot.status === "ready" && this.lastTurnEndedWell) this.sendQueuedNow();
+    return "queued";
+  }
+
+  /**
+   * Sends one queued message into the running turn, leaving the others queued.
+   *
+   * @param id - The queued message's id; nothing happens when it is no longer queued.
+   * @throws When {@link AgentSession.canSteer} refuses it; it then stays queued.
+   */
+  async steerQueued(id: string): Promise<void> {
+    const entry = this.snapshot.queued.find((item) => item.id === id);
+    if (!entry) return;
+    if (!this.canSteer(entry.text)) throw new Error("The agent can't take a message right now.");
+    this.removeQueued(id);
+    await this.steer(entry.text, entry.context);
   }
 
   /**
@@ -1075,7 +1161,10 @@ export class AgentSession {
     }
   }
 
-  /** Adds a chunk to the last message of the same kind and id, or starts a new message. */
+  /**
+   * Adds a chunk to the last message of the same kind and id, or starts a new message. Messages
+   * sent while the turn ran don't split an agent's message that has an id.
+   */
   private appendChunk(
     kind: "user" | "agent_message" | "thought",
     content: ContentBlock,
@@ -1083,9 +1172,12 @@ export class AgentSession {
   ): void {
     if (kind === "user") return this.appendPromptBlock(content, messageId);
     const transcript = [...this.snapshot.transcript];
-    const last = transcript[transcript.length - 1];
-    if (last && last.kind === kind && last.messageId === messageId) {
-      transcript[transcript.length - 1] = { ...last, content: joinContent(last.content, content) };
+    let at = transcript.length - 1;
+    while (isMidTurn(transcript[at])) at -= 1;
+    const last = transcript[at];
+    const passed = at < transcript.length - 1;
+    if (last && last.kind === kind && last.messageId === messageId && !(passed && !messageId)) {
+      transcript[at] = { ...last, content: joinContent(last.content, content) };
     } else {
       transcript.push({ kind, id: this.itemId(), messageId, content: [content] });
     }

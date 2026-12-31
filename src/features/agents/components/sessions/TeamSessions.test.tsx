@@ -455,6 +455,18 @@ describe("team sessions' pages", () => {
   });
 });
 
+describe("a message sent while the agent worked", () => {
+  it("says so in its heading", () => {
+    render(
+      <AgentTranscript
+        items={[{ kind: "user", id: "1", text: "And this.", midTurn: true }]}
+        agentName="Fake Agent"
+      />,
+    );
+    expect(screen.getByText("You, while it worked")).toBeInTheDocument();
+  });
+});
+
 describe("a lead's prompt in a transcript", () => {
   const prompt = (text: string): TranscriptItem[] => [
     { kind: "user", id: "1", text, fromLead: "Some lead" },

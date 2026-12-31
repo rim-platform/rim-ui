@@ -4,6 +4,7 @@ vi.mock("./agentRunner", async () =>
   (await import("../../../test/fakeAcpAgent")).fakeAcpAgent.module(),
 );
 
+import { logger } from "../../../core/logger";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import {
   AcpClient,
@@ -145,6 +146,45 @@ describe("AcpClient", () => {
     await expect(acp.authenticate("tty")).rejects.toThrow("runs in a terminal");
     await expect(acp.authenticate("other")).rejects.toThrow("did not offer");
     expect(agent.requests("authenticate")).toHaveLength(1);
+  });
+
+  it.each([
+    ["says it takes a message mid-turn", { _meta: { steering: { supported: true } } }, true],
+    ["says nothing of it", {}, false],
+    ["says it in another shape", { _meta: { steering: { supported: "yes" } } }, false],
+    ["has a malformed _meta", { _meta: "steering" }, false],
+    [
+      "says it inside its capabilities only",
+      { agentCapabilities: { _meta: { steering: { supported: true } } } },
+      false,
+    ],
+  ])("reads steering from an agent that %s", async (_case, extra, steering) => {
+    agent.on("initialize", () => ({ ...helloAnswer(), ...extra }));
+    const { acp } = await client();
+    expect((await acp.initialize()).steering).toBe(steering);
+  });
+
+  it.each([
+    ["injected", "sent", false],
+    ["promptRequired", "not_sent", false],
+    ["failed", "not_sent", false],
+    ["startedNewTurn", "sent", true],
+  ])("sends into a turn and maps the outcome %s", async (outcome, result, warned) => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    agent.on("initialize", () => helloAnswer()).on("_session/steering", () => ({ outcome }));
+    const { acp } = await client();
+    await acp.initialize();
+    await expect(acp.steer("sess_1", [{ type: "text", text: "secret words" }])).resolves.toBe(
+      result,
+    );
+    expect(agent.requests("_session/steering")[0].params).toEqual({
+      sessionId: "sess_1",
+      prompt: [{ type: "text", text: "secret words" }],
+      _meta: { steering: { idleBehavior: "promptRequired" } },
+    });
+    expect(warn).toHaveBeenCalledTimes(warned ? 1 : 0);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret words");
+    warn.mockRestore();
   });
 
   it("refuses an agent that speaks another protocol version", async () => {

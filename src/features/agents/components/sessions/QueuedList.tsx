@@ -6,11 +6,13 @@ import { Button } from "../../../../shared/ui/Button";
 const EMPTY_THE_BOX_FIRST = "Empty the text box first.";
 
 /**
- * The messages waiting for the agent's turn to end, each with Edit and Remove; while no turn
- * runs, a Send button sends them all as one prompt. Shows nothing when none is queued.
+ * The messages waiting for the agent's turn to end, each with Edit and Remove; while a turn
+ * runs, an entry the agent can take now also has Send now, and while none runs a Send button
+ * sends them all as one prompt. Shows nothing when none is queued.
  *
  * @param turnRunning - Whether the agent is working or waiting for an answer.
  * @param canEdit - Whether the text box is empty and has no chip, so an entry can go back in it.
+ * @param canSendNow - Whether an entry can be sent into the running turn.
  */
 export function QueuedList({
   entries,
@@ -20,6 +22,8 @@ export function QueuedList({
   onEdit,
   onRemove,
   onSend,
+  canSendNow,
+  onSendNow,
 }: {
   entries: readonly QueuedPrompt[];
   agentName: string;
@@ -28,6 +32,8 @@ export function QueuedList({
   onEdit: (entry: QueuedPrompt) => void;
   onRemove: (entry: QueuedPrompt) => void;
   onSend: () => void;
+  canSendNow: (entry: QueuedPrompt) => boolean;
+  onSendNow: (entry: QueuedPrompt) => void;
 }) {
   if (entries.length === 0) return null;
   return (
@@ -64,6 +70,17 @@ export function QueuedList({
                 {showInvisibleCharacters(entry.text)}
               </p>
             </div>
+            {turnRunning && canSendNow(entry) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label="Send queued message now"
+                onClick={() => onSendNow(entry)}
+              >
+                Send now
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"

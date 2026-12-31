@@ -9,6 +9,7 @@
  * default.
  */
 
+import { logger } from "../../../core/logger";
 import type { AcpConnection, JsonValue } from "./acpConnection";
 
 /** The protocol version RIM speaks. */
@@ -279,6 +280,8 @@ export interface AgentHello {
   protocolVersion: number;
   /** The agent's capabilities, as it sent them. */
   agentCapabilities: AgentCapabilities;
+  /** Whether the agent takes a message into a running turn. */
+  steering: boolean;
   agentInfo: { name: string; title: string | null; version: string | null } | null;
   authMethods: AuthMethod[];
 }
@@ -301,6 +304,9 @@ export interface AcpHttpMcpServer {
   url: string;
   headers: { name: string; value: string }[];
 }
+
+/** Whether a message reached the running turn. */
+export type SteerOutcome = "sent" | "not_sent";
 
 /** What opening or resuming a session needs. */
 export interface SessionSetup {
@@ -868,6 +874,12 @@ function parseCapabilities(value: JsonValue | undefined): AgentCapabilities {
   };
 }
 
+/** Whether the `_meta` of an `initialize` answer says the agent takes `_session/steering`. */
+function parseSteering(meta: JsonValue | undefined): boolean {
+  const steering = isObject(meta) ? field(meta, "steering") : undefined;
+  return isObject(steering) && field(steering, "supported") === true;
+}
+
 function parseAgentInfo(value: JsonValue | undefined): AgentHello["agentInfo"] {
   if (!isObject(value)) return null;
   const name = text(value, "name");
@@ -946,6 +958,7 @@ export class AcpClient {
     this.hello = {
       protocolVersion: version,
       agentCapabilities: parseCapabilities(field(answer, "agentCapabilities")),
+      steering: parseSteering(field(answer, "_meta")),
       agentInfo: parseAgentInfo(field(answer, "agentInfo")),
       authMethods: list(field(answer, "authMethods"), parseAuthMethod) ?? [],
     };
@@ -1046,6 +1059,27 @@ export class AcpClient {
     });
     const reason = isObject(result) ? oneOf(field(result, "stopReason"), STOP_REASONS) : null;
     return reason ?? "end_turn";
+  }
+
+  /**
+   * Sends a message into the session's running turn. Only for an agent that offers it. It has no
+   * time limit, so a late answer never leads to the message being sent twice.
+   *
+   * @param blocks - What the person wrote.
+   * @returns `not_sent` when no turn ran or the agent says it failed, else `sent`.
+   */
+  async steer(sessionId: string, blocks: ContentBlock[]): Promise<SteerOutcome> {
+    const result = await this.connection.request("_session/steering", {
+      sessionId,
+      prompt: blocks.map(promptBlock),
+      _meta: { steering: { idleBehavior: "promptRequired" } },
+    });
+    const outcome = isObject(result) ? text(result, "outcome") : null;
+    if (outcome === "promptRequired" || outcome === "failed") return "not_sent";
+    if (outcome !== "injected") {
+      logger.warn("[RIM:agents] unexpected outcome of a message sent into a turn", outcome);
+    }
+    return "sent";
   }
 
   /**

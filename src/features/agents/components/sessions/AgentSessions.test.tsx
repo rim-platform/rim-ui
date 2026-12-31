@@ -51,6 +51,9 @@ vi.mock("../AgentSignInDialog", () => ({
 
 import { goBack, useNavigationHistory } from "../../../../shell/navigation/history";
 import { useShellStore } from "../../../../shell/state/useShellStore";
+import { makeProject } from "../../../projects/__fixtures__/projects";
+import { WRAP_UP_PROMPT } from "../../../projects/state/handoffNote";
+import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useWorkspaceStore } from "../../../workspaces/state/useWorkspaceStore";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../../test/fakeAcpAgent";
 import type { AgentBridgeStatus } from "../../api/agentBridge";
@@ -168,6 +171,7 @@ describe("agent session screens", () => {
     useAgentSessionsStore.setState({ recent: [] });
     useAgentProgramsStore.setState({ profiles: [] });
     useConnectedAgentsStore.setState({ agents: [] });
+    useProjectsStore.setState({ projects: [] });
     useStartAgentSessionStore.getState().close();
     act(() => resetAskAgent());
     useShellStore.getState().reset();
@@ -535,6 +539,120 @@ describe("agent session screens", () => {
         expect(screen.queryByRole("group", { name: /wants to/u })).toBeNull();
         act(() => agent.respond(held.id, { stopReason: "cancelled" }));
         expect(await screen.findByText("Stopped.")).toBeInTheDocument();
+      });
+    });
+
+    describe("messages while it works", () => {
+      const HINT = "Fake Agent is working. Enter sends your message now, Ctrl+↵ when it finishes.";
+
+      /** A session of an agent that takes messages mid-turn, its first prompt still running. */
+      async function steeringSession(user: ReturnType<typeof userEvent.setup>) {
+        agent
+          .on("initialize", () => ({
+            ...helloAnswer(),
+            _meta: { steering: { supported: true } },
+          }))
+          .on("_session/steering", () => ({ outcome: "injected" }));
+        const held = { id: -1 };
+        holdPrompt(held);
+        const composer = await startFromDialog(user);
+        await user.type(composer, "First{Enter}");
+        await screen.findByRole("button", { name: "Cancel turn" });
+        return { composer, held };
+      }
+
+      function steered() {
+        return agent
+          .requests("_session/steering")
+          .map((request) => (request.params as never)["prompt"]);
+      }
+
+      const queuedList = () => screen.queryByRole("region", { name: "Queued messages" });
+      const later = { name: "Send when it finishes" };
+
+      it("sends on Enter, and queues on Ctrl+Enter, Cmd+Enter and the button", async () => {
+        const user = userEvent.setup();
+        const { composer } = await steeringSession(user);
+        expect(screen.getByText(HINT)).toBeInTheDocument();
+        expect(screen.queryByRole("button", later)).toBeNull();
+        await user.type(composer, "Now{Enter}");
+        await waitFor(() => expect(steered()).toEqual([[{ type: "text", text: "Now" }]]));
+        expect(composer).toHaveValue("");
+        expect(screen.getByText("You, while it worked")).toBeInTheDocument();
+        expect(queuedList()).toBeNull();
+
+        await user.type(composer, "One{Control>}{Enter}{/Control}");
+        await user.type(composer, "Two{Meta>}{Enter}{/Meta}");
+        await user.type(composer, "Three");
+        expect(screen.getByRole("button", later)).toHaveAttribute("title", "Ctrl+↵");
+        await user.click(screen.getByRole("button", later));
+        expect(composer).toHaveValue("");
+        expect(composer).toHaveFocus();
+        expect(
+          within(queuedList()!).getByRole("heading", { name: "Queued (3)" }),
+        ).toBeInTheDocument();
+        expect(steered()).toHaveLength(1);
+        expect(prompts()).toHaveLength(1);
+      });
+
+      it("says Enter sends now while the agent waits for an answer", async () => {
+        const user = userEvent.setup();
+        await steeringSession(user);
+        act(() =>
+          agent.ask(9, "session/request_permission", {
+            sessionId: "sess_1",
+            toolCall: { toolCallId: "c2", title: "Run npm test", kind: "execute" },
+            options: [{ optionId: "allow", name: "Allow once", kind: "allow_once" }],
+          }),
+        );
+        expect(
+          await screen.findByText(
+            "Waiting for your answer above. Enter sends your message now, Ctrl+↵ when it finishes.",
+          ),
+        ).toBeInTheDocument();
+      });
+
+      it("sends a queued message with Send now", async () => {
+        const user = userEvent.setup();
+        const { composer } = await steeringSession(user);
+        await user.type(composer, "Later{Control>}{Enter}{/Control}");
+        await user.click(screen.getByRole("button", { name: "Send queued message now" }));
+        await waitFor(() => expect(steered()).toEqual([[{ type: "text", text: "Later" }]]));
+        expect(queuedList()).toBeNull();
+      });
+
+      it("queues the unchanged Wrap up request of a project session", async () => {
+        const user = userEvent.setup();
+        const { composer } = await steeringSession(user);
+        const surface = useShellStore.getState().mainSurface;
+        if (surface.kind !== "agent-session") throw new Error("No session page is open.");
+        act(() => {
+          useProjectsStore.setState({ projects: [makeProject("a", "Relay")] });
+          useRunningAgentSessionsStore.setState({ projectIds: { [surface.key]: "a" } });
+        });
+        await user.click(composer);
+        await user.paste(WRAP_UP_PROMPT);
+        await user.keyboard("{Enter}");
+        expect(queuedList()).not.toBeNull();
+        expect(steered()).toHaveLength(0);
+      });
+
+      it("shows no new controls for an agent that takes no message mid-turn", async () => {
+        const user = userEvent.setup();
+        const held = { id: -1 };
+        holdPrompt(held);
+        const composer = await startFromDialog(user);
+        await user.type(composer, "First{Enter}");
+        await screen.findByRole("button", { name: "Cancel turn" });
+        await user.type(composer, "a{Enter}");
+        await user.type(composer, "draft");
+        expect(screen.queryByRole("button", later)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Send queued message now" })).toBeNull();
+        expect(
+          screen.getByText(
+            "Fake Agent is working. Enter queues your message for when it finishes.",
+          ),
+        ).toBeInTheDocument();
       });
     });
 

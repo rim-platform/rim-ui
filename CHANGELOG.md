@@ -35,6 +35,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Changed
 
+- Agent sessions: while Claude Code or Codex works, <kbd>Enter</kbd> sends your message right away
+  and the agent reads it at its next step, instead of queueing it. <kbd>Ctrl+Enter</kbd> or
+  **Send when it finishes** queues it, and a queued message has **Send now**. Other agents queue as
+  before.
 - Desktop app: a team in a project can have several leads at once, for example one per feature.
   Each lead works in its own git worktree and branch, and stopping it stops only its own workers.
   The worker limit now counts for each lead. The start dialog says which branch a lead gets and
