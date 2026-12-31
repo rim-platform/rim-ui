@@ -20,19 +20,9 @@ import { chooseWorkspace } from "../navigation/chooseWorkspace";
 import { spansWorkspaces } from "../navigation/spansWorkspaces";
 import { useShellStore } from "../state/useShellStore";
 import { firstLetter } from "../../shared/utils/initials";
+import { RailBubbles } from "./RailBubbles";
 import { RailFooter } from "./RailFooter";
-
-/** The unread count over a rail button. */
-function UnreadBadge({ count }: { count: number }) {
-  return (
-    <span
-      aria-hidden
-      className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rim-danger-solid px-1 text-[10px] font-bold leading-none text-white"
-    >
-      {count > 99 ? "99+" : count}
-    </span>
-  );
-}
+import { UnreadBadge } from "./UnreadBadge";
 
 /**
  * The rail of Home, Projects, Direct messages and the workspaces down the window's left edge.
@@ -145,6 +135,8 @@ export function WorkspaceRail({ windowButtonsAbove = false }: { windowButtonsAbo
           {directUnread > 0 && <UnreadBadge count={directUnread} />}
         </button>
       )}
+
+      <RailBubbles />
 
       {directSpaceId && <div aria-hidden className="h-px w-6 shrink-0 bg-rim-line" />}
 

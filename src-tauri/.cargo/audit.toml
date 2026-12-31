@@ -2,11 +2,11 @@
 #
 # The three advisories below are in the libcrux crates that `openmls_libcrux_crypto` 0.4.0, the
 # MLS provider of `crates/rim_mls`, links. Unlike on the server they are compiled into the
-# desktop app and the web MLS module. No fix is reachable: 0.4.0 is the newest
-# `openmls_libcrux_crypto`, it requires `libcrux-hmac-drbg` 0.0.1 and `hpke-rs-libcrux` 0.7,
-# and `hpke-rs-libcrux` 0.7 pins `libcrux-kem` `=0.0.9`. All three go once an
-# `openmls_libcrux_crypto` release moves to `hpke-rs` 0.8 and `libcrux-hmac-drbg` 0.0.2;
-# `rim_mls` pins it exactly, so that upgrade is its own change.
+# desktop app and the web MLS module. No fix is reachable on 0.4.0: it requires
+# `libcrux-hmac-drbg` 0.0.1 and `hpke-rs-libcrux` 0.7, and `hpke-rs-libcrux` 0.7 pins
+# `libcrux-kem` `=0.0.9`. `openmls_libcrux_crypto` 0.5.0 moves to `hpke-rs` 0.8 and
+# `libcrux-hmac-drbg` 0.0.4, together with OpenMLS 0.10; `rim_mls` pins the OpenMLS crates
+# exactly, so that upgrade is its own change.
 #
 # RUSTSEC-2026-0329 — `HmacDrbgRng::fill_bytes` in `libcrux-hmac-drbg` 0.0.1 panics on an
 # output length that is a non-zero multiple of 65,536. Compiled, but the affected function is
