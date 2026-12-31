@@ -11,7 +11,7 @@ import { postingFrom } from "../runtime/appPosting";
 import { hasGrantIn } from "../runtime/grants";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { chosenChannels, postingWithin, readPosting } from "../runtime/posting";
-import { postingInWords } from "../runtime/postingWords";
+import { postingInWords, READS_NOTHING } from "../runtime/postingWords";
 import { plural } from "../runtime/runs";
 import { useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordStore";
 import { useConnectedAgentsStore, type ConnectedAgent } from "../state/useConnectedAgentsStore";
@@ -265,9 +265,7 @@ export function AgentDetail({
       {ofItsOwn && (
         <Section title="Posts without asking">
           {granted.length === 0 ? (
-            <p className="text-sm text-rim-text-muted">
-              Let it read a channel first. It can only post where it can read.
-            </p>
+            <p className="text-sm text-rim-text-muted">{READS_NOTHING}</p>
           ) : (
             <>
               <p className="break-words text-sm text-rim-text">
@@ -288,7 +286,14 @@ export function AgentDetail({
         </Section>
       )}
       {choosingPosting && (
-        <AgentPostingDialog agent={agent} onClose={() => setChoosingPosting(false)} />
+        <AgentPostingDialog
+          agent={agent}
+          onChooseReads={() => {
+            setChoosingPosting(false);
+            run("agents.choose_reads");
+          }}
+          onClose={() => setChoosingPosting(false)}
+        />
       )}
 
       <Section title="Asks you first">

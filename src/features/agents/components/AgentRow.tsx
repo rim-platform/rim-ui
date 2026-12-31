@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { Button } from "../../../shared/ui/Button";
+import { useContextMenu } from "../../../shared/ui/contextMenu/useContextMenu";
 import { DropdownMenu, type DropdownMenuItem } from "../../../shared/ui/DropdownMenu";
 import { formatRelativeTime } from "../../../shared/utils/formatTime";
 import type { AgentRow as AgentRowData } from "../runtime/agentRows";
@@ -14,6 +15,8 @@ import { AgentDetail, grantSummary, type ChannelName } from "./AgentDetail";
 /** What a row's buttons and menu ask of the page. */
 export interface AgentRowActions {
   chooseReads: (agent: ConnectedAgent) => void;
+  /** Opens the dialog that chooses where the agent posts without asking. */
+  choosePosting: (agent: ConnectedAgent) => void;
   openRecord: (agent: ConnectedAgent) => void;
   openRuns: (agent: ConnectedAgent) => void;
   signIn: (profile: AgentProgramProfile) => void;
@@ -52,7 +55,8 @@ function agentStatusLine(row: AgentRowData, channelName?: ChannelName): string {
 
 /**
  * One agent in Settings › Agents: its name, who starts it, its status, the projects it reads
- * for, and its actions. Its name toggles its detail, shown under it.
+ * for, and its actions, which a right click on it opens too. Its name toggles its detail, shown
+ * under it.
  *
  * @param row - The agent and the program RIM starts for it.
  * @param expanded - Whether its detail is open.
@@ -84,12 +88,23 @@ export function AgentRow({
   const detailId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const contextMenu = useContextMenu();
   const pending = agent?.setupPending === true;
   const paused = agent?.paused === true;
 
   const items: DropdownMenuItem[] = [
     ...(agent && !pending
       ? [
+          {
+            id: "reads",
+            label: "Choose what it reads",
+            onSelect: () => actions.chooseReads(agent),
+          },
+          {
+            id: "posting",
+            label: "Choose where it posts…",
+            onSelect: () => actions.choosePosting(agent),
+          },
           { id: "record", label: "What it was given", onSelect: () => actions.openRecord(agent) },
           { id: "runs", label: "Its runs", onSelect: () => actions.openRuns(agent) },
         ]
@@ -127,9 +142,12 @@ export function AgentRow({
     },
   ];
 
+  const menuLabel = `Actions for ${name}`;
+
   return (
     <li className="space-y-2">
       <div
+        {...contextMenu.bind(() => items, { label: menuLabel })}
         className={`rounded-lg border px-4 py-3 ${
           pending
             ? "border-rim-card-failed-line bg-rim-card-failed"
@@ -274,7 +292,7 @@ export function AgentRow({
 
       {menuAt && (
         <DropdownMenu
-          label={`Actions for ${name}`}
+          label={menuLabel}
           position={menuAt}
           anchorRef={menuRef}
           closeOnSelect
@@ -282,6 +300,7 @@ export function AgentRow({
           items={items}
         />
       )}
+      {contextMenu.menu}
     </li>
   );
 }

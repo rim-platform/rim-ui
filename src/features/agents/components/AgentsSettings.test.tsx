@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -808,6 +808,8 @@ describe("AgentsSettings", () => {
       await waitFor(async () => {
         const items = await menuOf("Claude Code");
         expect(items).toEqual([
+          "Choose what it reads",
+          "Choose where it posts…",
           "What it was given",
           "Its runs",
           "Sign in",
@@ -826,6 +828,8 @@ describe("AgentsSettings", () => {
       useAgentProgramsStore.setState({ profiles: [PROFILE] });
       await renderedSwitch();
       expect(await menuOf("Claude Code")).toEqual([
+        "Choose what it reads",
+        "Choose where it posts…",
         "What it was given",
         "Its runs",
         "Pause",
@@ -839,6 +843,8 @@ describe("AgentsSettings", () => {
       useConnectedAgentsStore.setState({ agents: [AGENT] });
       await renderedSwitch();
       expect(await menuOf("Claude Code")).toEqual([
+        "Choose what it reads",
+        "Choose where it posts…",
         "What it was given",
         "Its runs",
         "Pause",
@@ -864,6 +870,69 @@ describe("AgentsSettings", () => {
       await menuOf("Codex");
       await user.click(screen.getByRole("menuitem", { name: "What it was given" }));
       expect(await screen.findByRole("dialog", { name: /Codex/ })).toBeInTheDocument();
+    });
+
+    it("chooses where a folded agent posts from its menu", async () => {
+      const user = userEvent.setup();
+      useConnectedAgentsStore.setState({
+        agents: [
+          AGENT,
+          {
+            ...AGENT,
+            id: "agent-2",
+            name: "Codex",
+            grants: { w1: { all: true, channelIds: [], confirmedPrivate: [] } },
+          },
+        ],
+      });
+      await renderedSwitch();
+      expect(screen.getByRole("button", { name: /^Codex/ })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await menuOf("Codex");
+      await user.click(screen.getByRole("menuitem", { name: "Choose where it posts…" }));
+      const dialog = await screen.findByRole("dialog", {
+        name: "Where can Codex post without asking?",
+      });
+      expect(
+        within(dialog).getByRole("radio", { name: "Ask me before every message" }),
+      ).toBeChecked();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("offers an agent that reads nothing to choose that before where it posts", async () => {
+      const user = userEvent.setup();
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      await renderedSwitch();
+      await menuOf("Claude Code");
+      await user.click(screen.getByRole("menuitem", { name: "Choose where it posts…" }));
+      const dialog = await screen.findByRole("dialog", {
+        name: "Where can Claude Code post without asking?",
+      });
+      expect(dialog).toHaveTextContent("Let it read a channel first.");
+      expect(within(dialog).queryByRole("radio")).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Choose what it reads" }));
+      expect(
+        screen.queryByRole("dialog", { name: "Where can Claude Code post without asking?" }),
+      ).not.toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: /Claude Code/ })).toBeInTheDocument();
+    });
+
+    it("opens the same menu with a right click on the row", async () => {
+      useConnectedAgentsStore.setState({ agents: [AGENT] });
+      await renderedSwitch();
+      const items = await menuOf("Claude Code");
+      await userEvent.setup().keyboard("{Escape}");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      fireEvent.contextMenu(within(rows()[0]).getByRole("button", { name: /^Claude Code/ }));
+      const menu = screen.getByRole("menu", { name: "Actions for Claude Code" });
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(items);
     });
 
     it("edits a program's name without asking the runner again", async () => {
@@ -959,6 +1028,8 @@ describe("AgentsSettings", () => {
       expect(status).toHaveClass("text-rim-warm");
       expect(rows()[0]).not.toHaveTextContent("Last used");
       expect(await menuOf("Claude Code")).toEqual([
+        "Choose what it reads",
+        "Choose where it posts…",
         "What it was given",
         "Its runs",
         "Resume",
