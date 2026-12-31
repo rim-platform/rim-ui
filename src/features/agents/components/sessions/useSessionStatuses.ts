@@ -41,6 +41,15 @@ export function useStatuses(
   }, [joined]);
 }
 
+/** How many agents run in the project, or 0 without one; re-renders whenever that changes. */
+export function useRunningInProject(projectId: string | null): number {
+  const projectIds = useRunningAgentSessionsStore((s) => s.projectIds);
+  const statuses = useStatuses(useRunningAgentSessionsStore((s) => s.sessions));
+  return Object.entries(statuses).filter(
+    ([key, status]) => projectId !== null && projectIds[key] === projectId && isLiveStatus(status),
+  ).length;
+}
+
 /**
  * Every session's share of its context window in use, kept current: re-renders whenever one
  * changes.

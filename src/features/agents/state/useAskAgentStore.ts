@@ -15,7 +15,7 @@ import { listenForMissingGrants, type MissingGrant } from "../runtime/grantRefus
 import { grantMayCover, withChannelGrant } from "../runtime/grants";
 import { toast } from "../../../shared/toast";
 import { placeCovers } from "../../projects/state/projectPlaces";
-import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import { useProjectsStore, type Project } from "../../projects/state/useProjectsStore";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import {
   agentSessionOf,
@@ -132,7 +132,7 @@ export function removeAbout(key: string): void {
  *
  * @returns `false` when it ended or failed first.
  */
-function untilOpen(session: AgentSession): Promise<boolean> {
+export function untilOpen(session: AgentSession): Promise<boolean> {
   return new Promise((resolve) => {
     let stop: () => void = () => {};
     const check = () => {
@@ -188,12 +188,17 @@ function sessionAgent(
   return {
     agentId: agent.id,
     agentName: snapshot.name,
-    project: {
-      id: project.id,
-      name: project.about.name,
-      readsOn: project.local.agentsRead,
-      holdsChannel: placeCovers(project.about.places, channel.workspaceId, channel.conversationId),
-    },
+    project: offerProject(project, channel),
+  };
+}
+
+/** `project` as a grant offer names it for the channel. */
+function offerProject(project: Project, channel: RefusedChannel): OfferProject {
+  return {
+    id: project.id,
+    name: project.about.name,
+    readsOn: project.local.agentsRead,
+    holdsChannel: placeCovers(project.about.places, channel.workspaceId, channel.conversationId),
   };
 }
 
@@ -213,6 +218,27 @@ function offerGrant(offer: GrantOffer): Promise<boolean> {
   return new Promise((resolve) => {
     answerOffer = resolve;
     useAskAgentStore.setState({ offer });
+  });
+}
+
+/**
+ * Offers a channel to a project's agents before the lead that would read it has an identity:
+ * accepting adds the channel to the project and lets its agents read, and grants no agent anything
+ * by itself.
+ *
+ * @param channel - The channel, with its name as RIM knows it, without the "#".
+ */
+export function offerProjectChannel(
+  project: Project,
+  { workspaceId, conversationId, channelName }: RefusedChannel & { channelName: string },
+): void {
+  void offerGrant({
+    agentId: "",
+    agentName: "The lead",
+    project: offerProject(project, { workspaceId, conversationId }),
+    workspaceId,
+    conversationId,
+    channelName,
   });
 }
 

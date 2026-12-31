@@ -5,27 +5,21 @@ import { Button } from "../../../../shared/ui/Button";
 import { cn } from "../../../../shared/ui/cn";
 import { Dialog } from "../../../../shared/ui/Dialog";
 import { commandLine } from "../../acp/acpPresets";
-import { isFullPath, resolveStoredPrograms } from "../../acp/agentPrograms";
-import { ADD_AGAIN } from "../../acp/agentSession";
+import { isFullPath } from "../../acp/agentPrograms";
 import { randomSuffix } from "../../acp/workerFolder";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
-import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
-import {
-  AGENT_TITLE_LENGTH,
-  isLiveStatus,
-  startAgentSession,
-  useRunningAgentSessionsStore,
-} from "../../state/useAgentSessionsStore";
-import { useConnectedAgentsStore, type ConnectedAgent } from "../../state/useConnectedAgentsStore";
+import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
+import { AGENT_TITLE_LENGTH, startAgentSession } from "../../state/useAgentSessionsStore";
+import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import { useProjectRepos } from "../../../projects/hooks/useProjectRepos";
 import { leadSlug, startLeadSession } from "../../../projects/runtime/agentTeam";
 import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore, type Project } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentFolderField } from "../AgentFolderField";
-import { isBareName, programState, useFound } from "../programLookup";
 import { LeadFolderInfo } from "./LeadFolderInfo";
 import { leadStartRepos } from "./leadRepos";
+import { unavailable, useFoundPrograms } from "./profileChoice";
 import {
   FOLDER_NEEDED,
   LABEL_CLASS,
@@ -33,9 +27,12 @@ import {
   noProgramText,
   openAgentSession,
   openAgentsSettings,
+  runningInProjectSentence,
   sandboxSentence,
 } from "./sessionText";
-import { useStatuses } from "./useSessionStatuses";
+import { useRunningInProject } from "./useSessionStatuses";
+
+export { PROGRAM_PAUSED } from "./profileChoice";
 
 /** No repositories ticked. */
 const NONE_CHOSEN: ReadonlySet<string> = new Set();
@@ -46,24 +43,6 @@ export function StartAgentSessionDialogHost() {
   const close = useStartAgentSessionStore((s) => s.close);
   if (!open) return null;
   return <StartAgentSessionDialog onClose={close} />;
-}
-
-/** Why the program of a paused agent can't start a session. */
-export const PROGRAM_PAUSED = "Paused. Resume it in Settings › Agents.";
-
-/** Why a profile can't start, or `null` when it can as far as RIM knows. */
-function unavailable(
-  profile: AgentProgramProfile,
-  found: Map<string, string | null>,
-  agents: readonly ConnectedAgent[],
-): string | null {
-  if (agents.some((agent) => agent.id === profile.agentId && agent.paused === true)) {
-    return PROGRAM_PAUSED;
-  }
-  const state = programState(profile, found);
-  if (state === "add_again") return ADD_AGAIN;
-  if (state === "not_found") return `${profile.program} is not found on this computer.`;
-  return null;
 }
 
 /** `names` joined with commas and a final "and". */
@@ -78,15 +57,6 @@ function teamsToLead(project: Project | null) {
   return project !== null && project.local.teams.on ? project.local.teams.teams : [];
 }
 
-/** How many agents run in the project, or 0 without one; re-renders whenever that changes. */
-function useRunningInProject(projectId: string | null): number {
-  const projectIds = useRunningAgentSessionsStore((s) => s.projectIds);
-  const statuses = useStatuses(useRunningAgentSessionsStore((s) => s.sessions));
-  return Object.entries(statuses).filter(
-    ([key, status]) => projectId !== null && projectIds[key] === projectId && isLiveStatus(status),
-  ).length;
-}
-
 /**
  * Picks an agent program and a folder, and starts a session there; in a project with agent teams
  * on, it can start the session as the lead of one of its teams instead, in a folder RIM makes.
@@ -95,15 +65,7 @@ function useRunningInProject(projectId: string | null): number {
 export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
   const profiles = useAgentProgramsStore((s) => s.profiles);
   const agents = useConnectedAgentsStore((s) => s.agents);
-  const names = useMemo(
-    () => [...new Set(profiles.map((profile) => profile.program).filter(isBareName))].sort(),
-    [profiles],
-  );
-  const found = useFound(names);
-  const unresolved = profiles.some((profile) => profile.resolvedProgram === null);
-  useEffect(() => {
-    if (unresolved) void resolveStoredPrograms();
-  }, [unresolved]);
+  const found = useFoundPrograms(profiles);
   const from = useStartAgentSessionStore((s) => s.start);
   const projects = useProjectsStore((s) => s.projects);
   const sortedProjects = useMemo(
@@ -367,10 +329,7 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
                 />
               )}
               {running > 0 && (
-                <p className="text-xs text-rim-text-muted">
-                  {running === 1 ? "1 agent already runs" : `${running} agents already run`} in this
-                  project.
-                </p>
+                <p className="text-xs text-rim-text-muted">{runningInProjectSentence(running)}</p>
               )}
               <p className="text-xs text-rim-text-muted">{LEAD_SANDBOX}</p>
             </>

@@ -232,8 +232,10 @@ const BUSY = "The worker is busy. Wait for it with rim_wait_for_workers, then se
 const EMPTY_MESSAGE = "Give the worker a message.";
 const START_CANCELLED =
   "The start was cancelled: the team stopped, its lead ended or its settings changed. No worker started.";
-const LEAD_START_CANCELLED = "This start was cancelled.";
-const LEAD_FOLDER_LISTED = "Its folder is listed on the project's page.";
+/** What a cancelled lead start says when it left nothing. */
+export const LEAD_START_CANCELLED = "This start was cancelled.";
+/** What a lead start that ended early says of the folder it left. */
+export const LEAD_FOLDER_LISTED = "Its folder is listed on the project's page.";
 const WORKERS_ENDED =
   "Those workers ended with their lead and are gone. Their folders and branches stay.";
 
@@ -786,6 +788,8 @@ export interface LeadStartInput {
   repos?: string[];
   /** Aborts when the person cancels the start. */
   signal?: AbortSignal;
+  /** Whether the lead's composer is filled with the team's instructions; it is by default. */
+  fillInstructions?: boolean;
 }
 
 /**
@@ -814,17 +818,30 @@ function teamToLead(
 }
 
 /**
+ * Why a lead of `profile`'s program can't start in the project's team, such as a team that is gone,
+ * or `null` when it can as far as RIM's settings say.
+ */
+export function leadStartRefusal(
+  profile: AgentProgramProfile,
+  projectId: string,
+  teamId: string,
+): string | null {
+  const found = teamToLead(profile, projectId, teamId);
+  return found.ok ? null : found.message;
+}
+
+/**
  * Starts a lead of one of a project's agent teams in a new git worktree of the project's folder,
- * with the team's lead instructions in its composer for the person to edit and send. A team can
- * have any number of leads at once. Until its folder is made the start is pending, and `signal` or
- * {@link stopTeam} cancels it. A folder made for a lead that then can't start, or whose start was
- * cancelled, is left, and gets a past entry that lists it.
+ * with the team's lead instructions in its composer for the person to edit and send, unless
+ * `fillInstructions` is false. A team can have any number of leads at once. Until its folder is made
+ * the start is pending, and `signal` or {@link stopTeam} cancels it. A folder made for a lead that
+ * then can't start, or whose start was cancelled, is left, and gets a past entry that lists it.
  *
  * @returns The session's key, or why it was not started.
  */
 export async function startLeadSession(
   profile: AgentProgramProfile,
-  { projectId, teamId, name = "", slug, repos, signal }: LeadStartInput,
+  { projectId, teamId, name = "", slug, repos, signal, fillInstructions = true }: LeadStartInput,
   deps: Partial<TeamDeps> = {},
 ): Promise<TeamResult<string>> {
   const use = withDefaults(deps);
@@ -892,7 +909,7 @@ export async function startLeadSession(
     }),
   );
   const { leadInstructions } = team;
-  if (leadInstructions !== "") {
+  if (fillInstructions && leadInstructions !== "") {
     useRunningAgentSessionsStore.setState((state) => ({
       fillComposer: { ...state.fillComposer, [key]: leadInstructions },
     }));

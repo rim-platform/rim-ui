@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, type RefObject } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useSendMessageMutation } from "../api/useMessages";
@@ -75,6 +75,17 @@ import { composerShown, directDraftKey, directOpening } from "../../conversation
 import { EncryptedConversationError, PinnedEncryptedError } from "../../e2ee/runtime/pins";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useShellStore, type DirectDraft } from "../../../shell/state/useShellStore";
+import { detectPlatform } from "../../../core/runtime/runtime";
+import { LeadBox } from "../../agents/leadBox/LeadBox";
+import {
+  leadBoxRefusal,
+  offeredTeams,
+  readLeadLine,
+  type OfferedTeam,
+} from "../../agents/leadBox/leadTeams";
+import { useLeadBoxStore } from "../../agents/leadBox/useLeadBoxStore";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
+import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 
 interface PendingFile {
   file: File;
@@ -95,6 +106,13 @@ export interface ComposerThread {
   threadId: string | null;
 }
 
+const NO_TEAMS: OfferedTeam[] = [];
+
+/** Whether `text` is a `/lead` line or the start of one, which announces no typing. */
+function isLeadTyped(text: string): boolean {
+  return text !== "" && ("/lead".startsWith(text.toLowerCase()) || readLeadLine(text, []) !== null);
+}
+
 type ComposerProps = {
   workspaceId: string;
   /** Set in an end-to-end encrypted conversation: messages go through the encrypted path. */
@@ -103,6 +121,52 @@ type ComposerProps = {
   | { conversationId: string; draft?: undefined; thread?: ComposerThread }
   | { conversationId?: undefined; draft: ComposerDraft; thread?: undefined }
 );
+
+/** The box a lead was started from or left, whose place the composer takes. */
+interface LeadBoxLeft {
+  /** Whether the box had the focus, which the composer then takes. */
+  focused: boolean;
+}
+
+/** The props of a composer in a conversation or a thread, where a lead can be started. */
+type AddressableProps = Extract<ComposerProps, { conversationId: string }>;
+
+/**
+ * The composer of a conversation or a thread, or the lead box in its place while the person has
+ * addressed it to an agent team. In an encrypted conversation it is always the composer.
+ */
+function AddressableComposer(props: AddressableProps) {
+  const { workspaceId, conversationId, thread, encryption } = props;
+  const textKey = thread ? threadDraftKey(conversationId, thread.rootMessageId) : conversationId;
+  const addressed = useLeadBoxStore((s) => s.boxes[textKey] !== undefined) && !encryption;
+  const leftRef = useRef<LeadBoxLeft | null>(null);
+  // Another conversation's composer starts afresh.
+  useEffect(
+    () => () => {
+      leftRef.current = null;
+    },
+    [textKey],
+  );
+  useEffect(() => {
+    if (addressed) leftRef.current = { focused: false };
+  }, [addressed, textKey]);
+
+  if (addressed) {
+    return (
+      <LeadBox
+        key={textKey}
+        workspaceId={workspaceId}
+        conversationId={conversationId}
+        textKey={textKey}
+        rootMessageId={thread?.rootMessageId ?? null}
+        onHandBack={() => {
+          leftRef.current = { focused: true };
+        }}
+      />
+    );
+  }
+  return <MessageComposer {...props} leadBoxLeft={leftRef} />;
+}
 
 /**
  * The composer, or the bar that replaces it: an archived conversation is read-only, a public
@@ -136,7 +200,7 @@ export function Composer(props: ComposerProps) {
   return (
     <>
       <SuccessorOffer workspaceId={workspaceId} conversationId={conversationId} />
-      <MessageComposer
+      <AddressableComposer
         workspaceId={workspaceId}
         conversationId={conversationId}
         encryption={encryption}
@@ -155,11 +219,16 @@ export function ThreadComposer(props: {
   thread: ComposerThread;
   encryption?: { sendBlock: SendBlock };
 }) {
-  return <MessageComposer {...props} />;
+  return <AddressableComposer {...props} />;
 }
 
-function MessageComposer(props: ComposerProps) {
-  const { workspaceId, conversationId, encryption, draft, thread } = props;
+function MessageComposer(
+  props: ComposerProps & {
+    /** The lead box this composer took the place of, if it did. */
+    leadBoxLeft?: RefObject<LeadBoxLeft | null>;
+  },
+) {
+  const { workspaceId, conversationId, encryption, draft, thread, leadBoxLeft } = props;
   // Where the unsent text is kept: the conversation, the thread, or a key of the draft's own.
   const textKey = props.draft
     ? directDraftKey(props.draft.target)
@@ -169,6 +238,8 @@ function MessageComposer(props: ComposerProps) {
   const [text, setText] = useState("");
   const textKeyRef = useRef(textKey);
   textKeyRef.current = textKey;
+  const encryptedRef = useRef(false);
+  encryptedRef.current = Boolean(encryption);
   const submitting = useRef(false);
   const [isSending, setIsSending] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
@@ -229,6 +300,12 @@ function MessageComposer(props: ComposerProps) {
     for (const [name, userId] of mentionMapRef.current) mentions.set(name, userId);
     return mentions;
   }
+  const projects = useProjectsStore((s) => s.projects);
+  const inDirectSpace = useIsDirectSpace(workspaceId);
+  const teams = useMemo(
+    () => (conversationId ? offeredTeams(projects, workspaceId, conversationId) : NO_TEAMS),
+    [projects, workspaceId, conversationId],
+  );
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const sendBlocked = Boolean(encryption?.sendBlock);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -266,19 +343,28 @@ function MessageComposer(props: ComposerProps) {
     const input = textareaRef.current;
     // The composer of a direct message just opened takes the focus, with what was typed meanwhile.
     if (!thread && composerShown(textKey)) input?.focus();
+    if (leadBoxLeft?.current?.focused) input?.focus();
+    // Another box's line, which Esc made text, does not make this one text.
+    commandListClosedRef.current = false;
     return () => {
       // Flush any pending debounced save when switching away
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      draftStore.getState().setDraft(textKey, input?.value ?? saved);
+      // A box addressed to a lead holds the text now, which is no message's draft.
+      if (useLeadBoxStore.getState().boxes[textKey] && !encryptedRef.current) {
+        draftStore.getState().clearDraft(textKey);
+      } else {
+        draftStore.getState().setDraft(textKey, input?.value ?? saved);
+      }
     };
     // draftStore is a stable module-level reference and does not need to be a dependency.
   }, [textKey]);
 
-  // The thread's reply box takes focus when the thread opens
+  // The thread's reply box takes focus when the thread opens, not when it takes a lead box's place:
+  // the person may be writing elsewhere by then.
   const threadRoot = thread?.rootMessageId;
   useEffect(() => {
-    if (threadRoot) textareaRef.current?.focus();
-  }, [threadRoot]);
+    if (threadRoot && !leadBoxLeft?.current) textareaRef.current?.focus();
+  }, [threadRoot, leadBoxLeft]);
 
   // Debounced draft save
   const saveDraftDebounced = useMemo(
@@ -367,6 +453,52 @@ function MessageComposer(props: ComposerProps) {
     );
   }
 
+  /** Why no lead starts from this box, or `null` when one can. */
+  const leadRefusal = leadBoxRefusal({
+    desktop: detectPlatform() === "desktop",
+    conversation: conversation && {
+      conversationType: conversation.conversationType,
+      encryptedAt: encryption ? "encrypted" : conversation.encryptedAt,
+    },
+    inDirectSpace,
+    hasTeams: teams.length > 0,
+  });
+
+  /** Says that a lead gets no files when some are attached, and returns whether it did. */
+  function refuseFilesForLead(): boolean {
+    if (pendingFiles.length === 0) return false;
+    toast.info("Leads can't get files yet. Remove the files first.");
+    return true;
+  }
+
+  /** Addresses the box to a team: its text becomes the task of a new lead and no message's draft. */
+  function openLeadBox(team: OfferedTeam, task: string) {
+    if (refuseFilesForLead()) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    draftStore.getState().clearDraft(textKey);
+    setText("");
+    // The draft saved when this composer goes is read from the field.
+    if (textareaRef.current) textareaRef.current.value = "";
+    useLeadBoxStore.getState().open(textKey, team, task);
+  }
+
+  /**
+   * Takes a `/lead` line, which is never sent: it addresses the box to the team it names, or says
+   * why it can't and keeps the text.
+   *
+   * @returns Whether the text is such a line; one whose list Esc closed is text like any other.
+   */
+  function takeLeadLine(line: string): boolean {
+    const lead = commandListClosedRef.current ? null : readLeadLine(line, teams);
+    if (!lead) return false;
+    const [only, ...others] = lead.matches;
+    if (leadRefusal !== null) toast.info(leadRefusal);
+    else if (refuseFilesForLead()) return true;
+    else if (only && others.length === 0) openLeadBox(only.team, only.task);
+    else toast.info("Pick one of your teams from the list.");
+    return true;
+  }
+
   async function handleSubmit() {
     if (submitting.current) return;
     submitting.current = true;
@@ -387,6 +519,7 @@ function MessageComposer(props: ComposerProps) {
   }
 
   async function submit() {
+    if (takeLeadLine(text.trim())) return;
     const replyTo = replyTarget;
     if (timedOutUntil || offline) return;
     for (const { file } of pendingFiles) {
@@ -760,7 +893,9 @@ function MessageComposer(props: ComposerProps) {
           text={text}
           onTextChange={setText}
           onSubmit={() => void handleSubmit()}
-          onKeystroke={handleKeystroke}
+          onKeystroke={(value) => {
+            if (!isLeadTyped(value)) handleKeystroke(value);
+          }}
           saveDraftDebounced={saveDraftDebounced}
           isSubmitting={isSending || isStarting}
           isUploading={isUploading}
@@ -771,6 +906,8 @@ function MessageComposer(props: ComposerProps) {
           onFilePickerOpen={attachments ? () => fileInputRef.current?.click() : undefined}
           variant={thread ? "thread" : "conversation"}
           commandListClosedRef={commandListClosedRef}
+          leadTeams={leadRefusal === null ? teams : NO_TEAMS}
+          onLead={openLeadBox}
           onEscape={() => {
             if (!replyTarget || !conversationId) return false;
             useReplyTargetStore.getState().clear(conversationId);
