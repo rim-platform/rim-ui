@@ -290,7 +290,8 @@ otherwise it, or the box's **X**, puts the text back in the message box, unsent.
 folder holds more than 20 repositories, the start dialog opens to choose them, and the text waits in
 the lead's prompt box for you to send, the instructions going with it. Leads can't start from direct
 messages, groups or encrypted conversations, and `/lead` there, or in a browser, sends nothing and
-says so. With the list open, **Escape** closes it and makes the line ordinary text, as for any `/` command.
+says so. With the list open, **Escape** closes it and makes the line ordinary text, as for any `/`
+command.
 
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
 sessions and can't be reopened. When a lead's session ends, its own workers stop, and those of the

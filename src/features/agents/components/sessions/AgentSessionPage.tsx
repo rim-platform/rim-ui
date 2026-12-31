@@ -1077,9 +1077,10 @@ function Composer({
   const about = useAskAgentStore((s) => s.about[sessionKey]);
   const instructions = useRunningAgentSessionsStore((s) => s.leadInstructions[sessionKey]);
   const team = useSessionTeam(sessionKey)?.team ?? null;
-  const goes =
-    turnRunning || queued.length > 0
-      ? "with the first message you send once it finishes"
+  const goes = turnRunning
+    ? "with the first message you send once it finishes"
+    : queued.length > 0
+      ? "with the first message you send after the queued ones"
       : isAgentCommand(text)
         ? "with the message after this command"
         : "with your next message";

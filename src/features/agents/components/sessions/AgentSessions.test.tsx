@@ -1604,6 +1604,22 @@ describe("agent session screens", () => {
       expect(waiting()).toEqual({ [key]: null });
     });
 
+    it("says the instructions follow the queued messages once a turn was cancelled", async () => {
+      const held = { id: -1 };
+      holdPrompt(held);
+      const { composer, user } = await lead();
+      await user.type(composer, "/compact{Enter}");
+      await screen.findByRole("button", { name: "Cancel turn" });
+      await user.type(composer, "Then the docs{Enter}");
+      await act(async () => agent.respond(held.id, { stopReason: "cancelled" }));
+      expect(
+        await screen.findByText(
+          "Backend's instructions go with the first message you send after the queued ones.",
+        ),
+      ).toBeInTheDocument();
+      expect(texts()).toEqual(["/compact"]);
+    });
+
     it("folds what RIM added in a replayed conversation too", async () => {
       agent.on("session/load", (_params, id) => {
         queueMicrotask(() => {
