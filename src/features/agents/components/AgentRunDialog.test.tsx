@@ -103,6 +103,37 @@ describe("AgentRunDialog", () => {
     expect(screen.queryByText(/No answer recorded/)).not.toBeInTheDocument();
   });
 
+  it("says which messages were posted without asking, and how each ended", () => {
+    const unasked = { ...SEND, unasked: true } as const;
+    show([
+      entry(0, { ...unasked, change: "asked" }),
+      entry(1, { ...unasked, change: "sent" }),
+      entry(2, { ...unasked, change: "asked" }),
+      entry(3, { ...unasked, change: "refused", refused: true }),
+      entry(4, { ...unasked, change: "asked" }),
+    ]);
+    expect(screen.getByText("Posted in #releases without asking")).toBeInTheDocument();
+    expect(screen.getByText("Posting in #releases without asking → Refused")).toBeInTheDocument();
+    expect(
+      screen.getByText("Posting in #releases without asking → No answer recorded"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Asked to send/)).not.toBeInTheDocument();
+  });
+
+  it("joins each request with its own kind of ending when they overlap", () => {
+    const unasked = { ...SEND, unasked: true } as const;
+    show([
+      entry(0, { ...SEND, change: "asked" }),
+      entry(1, { ...unasked, change: "asked" }),
+      entry(2, { ...unasked, change: "asked" }),
+      entry(3, { ...unasked, change: "sent" }),
+      entry(4, { ...unasked, change: "sent" }),
+      entry(5, { ...SEND, change: "discarded" }),
+    ]);
+    expect(screen.getAllByText("Posted in #releases without asking")).toHaveLength(2);
+    expect(screen.getByText("Asked to send to #releases → You discarded it")).toBeInTheDocument();
+  });
+
   it("says when an ask has no recorded answer", () => {
     show([entry(0, { ...SEND, change: "asked" })]);
     expect(screen.getByText("Asked to send to #releases → No answer recorded")).toBeInTheDocument();

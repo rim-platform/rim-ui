@@ -37,6 +37,7 @@ import { useTranscriptFold } from "../../state/useTranscriptFoldStore";
 import { lineDiff, type DiffLine } from "./lineDiff";
 import { AboutChip, RimPlacesLine } from "./RimPlacesLine";
 import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
+import { RimPostRow } from "./UnaskedPosting";
 import {
   actionCount,
   failedCount,
@@ -363,6 +364,8 @@ function TranscriptEntry({
           {item.text}
         </p>
       );
+    case "rim_post":
+      return <RimPostRow item={item} sessionKey={sessionKey} />;
   }
 }
 

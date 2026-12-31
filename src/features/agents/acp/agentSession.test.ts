@@ -256,6 +256,43 @@ describe("AgentSession", () => {
     expect(subject.getSnapshot().error).toBe("fake-agent was not found.");
   });
 
+  it("notes a message posted in RIM between a turn's updates, which go on after it", async () => {
+    scriptAgent();
+    const subject = session();
+    const post = { workspaceId: "w1", channelId: "c1", messageId: "m1" };
+    agent.on("session/prompt", (_params, id) => {
+      queueMicrotask(() => {
+        const call = { toolCallId: "t1", title: "Send", kind: "other" };
+        agent.update("sess_1", agentChunk("Hel"));
+        agent.update("sess_1", { sessionUpdate: "tool_call", ...call, status: "in_progress" });
+        subject.notePosted(post);
+        agent.update("sess_1", {
+          sessionUpdate: "tool_call_update",
+          toolCallId: "t1",
+          status: "completed",
+        });
+        agent.update("sess_1", agentChunk("Do"));
+        agent.update("sess_1", agentChunk("ne"));
+        agent.respond(id, { stopReason: "end_turn" });
+      });
+      return undefined;
+    });
+    await subject.start({ profile: PROFILE, cwd: "/p" });
+    await subject.prompt("Go");
+    expect(subject.status).toBe("ready");
+    const { transcript } = subject.getSnapshot();
+    expect(transcript.map((item) => item.kind)).toEqual([
+      "user",
+      "agent_message",
+      "tool_call",
+      "rim_post",
+      "agent_message",
+    ]);
+    expect(transcript[2]).toMatchObject({ call: { status: "completed" } });
+    expect(transcript[3]).toEqual({ kind: "rim_post", id: expect.any(String), ...post });
+    expect(transcript[4]).toMatchObject({ content: [{ type: "text", text: "Done" }] });
+  });
+
   it("merges a turn's chunks into messages and its updates into tool calls and one plan", async () => {
     scriptAgent();
     agent.on("session/prompt", (_params, id) => {

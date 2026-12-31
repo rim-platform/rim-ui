@@ -1242,6 +1242,8 @@ function readItem(
       };
     case "notice":
       return { kind: "notice", text: item.text };
+    case "rim_post":
+      return null;
   }
 }
 

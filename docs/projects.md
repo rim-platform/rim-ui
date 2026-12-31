@@ -81,11 +81,12 @@ other session. What it can read in RIM is the project's, below.
 Each agent program has an identity of its own in each project: its own connection to RIM, with its
 own token, its own grants and its own entries in what agents were given. RIM makes it when the
 program's first session in the project starts, and every session of that program in the project
-reads with it, also when you reopen the session or start it again after signing in. A session in a
-project never reads with the program's own identity from Settings > Agents, or with its identity in
-another project. RIM's tools are called `rim-project` in a project session, so they never share a
-name with a RIM server in the agent's own settings. When the project is deleted while a session
-starts, the session has no RIM tools at all.
+reads with it, but for an agent team's leads and workers, which have their own, also when you reopen
+the session or start it again after signing in. A session in a project never reads with the
+program's own identity from Settings > Agents, or with its identity in another project. RIM's tools
+are called `rim-project` in a project session, so they never share a name with a RIM server in the
+agent's own settings. When the project is deleted while a session starts, the session has no RIM
+tools at all.
 
 **Let this project's agents read these channels**, in New project and in the project's settings
 under **What agents can read**, is off at first. While it is on, the project's identities can read
@@ -121,6 +122,21 @@ other agents' settings are not read.
 **Other agents' own connections.** An agent connected to RIM by its own settings, as in Connect an
 agent, keeps the grants you gave it there in every session, and a project does not limit it. When
 Settings > Agents has one, the project's settings say so, with **See that connection**.
+
+## Posting without asking
+
+RIM asks you before every message an agent sends. **Posting without asking** in the project's
+settings lets the project's agents post without that, in the channels you choose or in every channel
+they can read. It is off at first, belongs to this project only, and needs **What agents can read**
+to be on: agents can only post where they can read. Turning reading off turns this off too, and a
+channel you take out of the project leaves the choice; neither comes back on its own.
+
+Before you save a choice that lets them post in more places, RIM shows where and asks once more. You
+won't see these messages before your team does, they carry your name, and anything the agents read
+can end up in them. The choice covers the sessions you start in the project and its teams' leads,
+with the leads' reports. Workers always ask, and so does any message with `@channel` or `@here`, and
+each one after 10 messages in 10 minutes. What else to know is in [Connect an
+agent](agents.md#posting-without-asking).
 
 ## Handoff notes
 
@@ -241,8 +257,9 @@ open it to change:
   it, for that start only. A start still waiting for you or for git counts as a running worker.
   There is no limit on leads, since only you can start one.
 - **Reports**: keep them in RIM, on the project's page, or let the lead ask to post them to one of
-  the project's channels. A report is posted only after you confirm it, as every agent post, and
-  only while the project's agents may read its channels.
+  the project's channels. A report is posted only after you confirm it, unless you let the project's
+  agents [post there without asking](#posting-without-asking), and only while the project's agents may
+  read its channels. The team's settings say which of the two it is.
 - **Instructions for its leads**, which RIM adds after the first message you send each lead. A line
   above the lead's prompt box says so, and **Read or change** there lets you read them or change them
   for that lead only. They are never sent on their own, and the conversation shows them folded, as
@@ -294,10 +311,12 @@ says so. With the list open, **Escape** closes it and makes the line ordinary te
 command.
 
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
-sessions and can't be reopened. When a lead's session ends, its own workers stop, and those of the
-team's other leads go on; folders and branches stay, so their work is not lost. Only you answer what
-a worker asks for permission; the lead only sees that the worker is waiting for you. You can send a
-worker a prompt of your own, or stop it, at any time.
+sessions and can't be reopened. Each has an identity of its own in RIM, which reads what the
+project's agents may read, asks you before every message, and is disconnected when the worker ends.
+When a lead's session ends, its own workers stop, and those of the team's other leads go on; folders
+and branches stay, so their work is not lost. Only you answer what a worker asks for permission; the
+lead only sees that the worker is waiting for you. You can send a worker a prompt of your own, or
+stop it, at any time.
 
 **Past workers** under each team on the project's page lists the team's workers that ended, newest
 first, folded until you open it. This device keeps them sealed with your recent sessions, the last
@@ -338,11 +357,11 @@ its sessions use. Each team folds to one line that says what each lead is doing,
 runs and how many wait for you, and this device keeps it folded or open.
 
 **On its own page**, a lead says which team it leads, how many workers it runs, where it works and
-which identity it reads RIM as. A worker's page names its team, its lead, its branch and the lead's
-branch it started from, and shows which prompts came from the lead, with what RIM added to them in a
-block of its own. A start outside the team's allowance asks you in the same dialog as an agent's
-message, showing the team, the lead and how many workers it runs, the program, model, branch, the
-branch it starts from and the whole task; it expires after 60 seconds.
+which identity it reads RIM as. A worker's page names its team, its lead, its branch, the lead's
+branch it started from and the identity it reads RIM as, and shows which prompts came from the lead,
+with what RIM added to them in a block of its own. A start outside the team's allowance asks you in
+the same dialog as an agent's message, showing the team, the lead and how many workers it runs, the
+program, model, branch, the branch it starts from and the whole task; it expires after 60 seconds.
 
 **Stop…** on a lead, on the project's page or on its own page, stops it and its workers after you
 confirm; the question says how many workers stop with it and which leads go on. **Stop team…** stops
@@ -383,11 +402,10 @@ connection to the server comes back, when you open Projects or a project's page,
 window comes to the front, at most once a minute.
 
 What stays on each device: the project's folder, its agent and model, whether its agents may read,
-its handoff notes, its last brief, what Brief me asks, its agent teams, and the identities its
-agents read with. A
-project made on another device starts on this one with none of them; set them in its settings.
-Deleting a project on any device deletes it on all of them, and each device disconnects the
-identities it made for it and takes its boxes off Home.
+where they post without asking, its handoff notes, its last brief, what Brief me asks, its agent
+teams, and the identities its agents read with. A project made on another device starts on this one
+with none of them; set them in its settings. Deleting a project on any device deletes it on all of
+them, and each device disconnects the identities it made for it and takes its boxes off Home.
 
 **Newest edit wins.** Each change carries the time you made it. A change made while the server
 could not be reached waits on the device, and is sent with that time once it can be. When two

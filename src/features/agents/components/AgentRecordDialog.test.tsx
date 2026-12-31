@@ -168,6 +168,21 @@ describe("AgentRecordDialog", () => {
     expect(lines()).toEqual([`${TIME} · Refused · an unknown channel`]);
   });
 
+  it("tells a message posted without asking from one the person sent", () => {
+    const change = { tool: "rim_send_message", messageIds: [] };
+    useAgentRecordStore.setState({
+      entries: [
+        entry({ ...change, change: "sent" }),
+        entry({ ...change, change: "asked", unasked: true }),
+        entry({ ...change, change: "sent", unasked: true }),
+      ],
+    });
+    show();
+    expect(screen.getByText(`${TIME} · Sent · #general`)).toBeInTheDocument();
+    expect(screen.getByText(`${TIME} · Posting without asking · #general`)).toBeInTheDocument();
+    expect(screen.getByText(`${TIME} · Posted without asking · #general`)).toBeInTheDocument();
+  });
+
   it("shows the refused line", () => {
     useAgentRecordStore.setState({ entries: [entry({ refused: true, messageIds: [] })] });
     show();

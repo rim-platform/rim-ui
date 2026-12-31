@@ -124,7 +124,9 @@ export type TranscriptItem =
     }
   | { kind: "tool_call"; id: string; call: ToolCall }
   | { kind: "plan"; id: string; entries: PlanEntry[] }
-  | { kind: "notice"; id: string; tone: "info" | "error"; text: string };
+  | { kind: "notice"; id: string; tone: "info" | "error"; text: string }
+  /** A message the agent posted in RIM without asking the person, by its ids. */
+  | { kind: "rim_post"; id: string; workspaceId: string; channelId: string; messageId: string };
 
 /** A prompt of the person's in the transcript. */
 type UserItem = Extract<TranscriptItem, { kind: "user" }>;
@@ -1032,6 +1034,17 @@ export class AgentSession {
     void this.sendQueued().catch((error: unknown) => {
       logger.warn("[RIM:agents] the queued messages were not sent", error);
       if (!this.isOver()) this.notice("error", "Your queued message was not sent.");
+    });
+  }
+
+  /** Adds a message the agent posted in RIM without asking the person to the transcript. */
+  notePosted(post: { workspaceId: string; channelId: string; messageId: string }): void {
+    const { workspaceId, channelId, messageId } = post;
+    this.change({
+      transcript: [
+        ...this.snapshot.transcript,
+        { kind: "rim_post", id: this.itemId(), workspaceId, channelId, messageId },
+      ],
     });
   }
 

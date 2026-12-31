@@ -1,21 +1,10 @@
 import { useEffect, useState } from "react";
 
-import { isDirectSpace } from "../../../relay/state/useRelayStore";
 import type { JsonValue } from "../../acp/acpConnection";
-import { channelName } from "../../runtime/appAgentChanges";
-import { lookup, workspaces } from "../../runtime/appAgentReads";
 import { askChipLabel, isGenericChip, type RimReference } from "../../runtime/askContext";
+import { APP_LOOKUP } from "../../runtime/channelNames";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
-import {
-  resolveRimPlaces,
-  rimPlaceIds,
-  rimPlacesLine,
-  type RimPlace,
-  type RimPlaceLookup,
-} from "./rimPlaces";
-
-/** The app's lookups for naming places, the same the send approval uses. */
-const APP_LOOKUP: RimPlaceLookup = { workspaces, isDirectSpace, lookup, channelName };
+import { resolveRimPlaces, rimPlaceIds, rimPlacesLine, type RimPlace } from "./rimPlaces";
 
 /**
  * One muted line naming the RIM workspace and channel a tool call's input gives by id, such as

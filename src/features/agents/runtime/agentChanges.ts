@@ -1,8 +1,9 @@
 /**
  * The change a connected agent can ask for: sending a message. Each call names its target, is
  * checked against that agent's grants, and is shown to the person first, so what they discard never
- * leaves this device. Only then does the text go to the server, which holds it for the proof the
- * app answers with. The text never reaches the record or a log.
+ * leaves this device, unless they let the agent post in that channel without asking. Only then
+ * does the text go to the server, which holds it for the proof the app answers with. The text never
+ * reaches the record or a log.
  */
 
 import {
@@ -16,7 +17,8 @@ import type { RecordEntry } from "../state/useAgentRecordStore";
 import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { randomToken } from "./agentCrypto";
 import { denied, errorName, failed, idOf, type ToolArgs, type ToolOutcome } from "./agentReads";
-import { grantCovers, grantMayCover, type GrantChannel } from "./grants";
+import { grantCovers, grantMayCover, type AgentGrants, type GrantChannel } from "./grants";
+import { notifiesEveryone, postingCovers, type AgentPosting, type PostLimit } from "./posting";
 
 /** What the person is asked to confirm. */
 export interface AgentConfirmation {
@@ -37,6 +39,15 @@ export interface Cooldown {
   start: (agentId: string) => void;
 }
 
+/** A message an agent posted without asking the person. */
+export interface UnaskedPost {
+  agentId: string;
+  agentName: string;
+  workspaceId: string;
+  channelId: string;
+  messageId: string;
+}
+
 /** What the changes need from the app. */
 export interface AgentChangesDeps {
   /** The conversation by id; `null` when it cannot be found or seen. */
@@ -45,6 +56,14 @@ export interface AgentChangesDeps {
   isDirectSpace: (workspaceId: string) => boolean;
   /** Whether the agent is still connected to the unlocked account. */
   connected: (agentId: string) => boolean;
+  /** What the agent may read now; nothing for one that is gone. */
+  grants: (agentId: string) => AgentGrants;
+  /** Where the agent posts without asking the person now. */
+  posting: (agentId: string) => AgentPosting;
+  /** How often each agent posts without asking. */
+  postLimit: PostLimit;
+  /** Tells the person of a message posted without asking them. */
+  posted: (post: UnaskedPost) => void;
   /** The channel's name as RIM knows it. */
   channelName: (workspaceId: string, channelId: string) => Promise<string>;
   /** The run a call from this agent made now belongs to. */
@@ -133,6 +152,8 @@ interface Call {
   agent: ConnectedAgent;
   workspaceId: string | null;
   channelId: string | null;
+  /** Whether it posts without asking the person. */
+  unasked?: true;
 }
 
 /** What the agent is told about a failed command call. The message is the server's own. */
@@ -146,6 +167,15 @@ export function refusalOf(error: unknown): ToolOutcome {
       message: refusalForAgent(error) ?? NO_ANSWER_TEXT,
     },
   };
+}
+
+/**
+ * Whether a failed call certainly posted nothing: the server refused it, other than with a failure
+ * after which the command may have run.
+ */
+function surelyNotSent(error: unknown): boolean {
+  const refusal = readRefusal(error);
+  return refusal !== null && (refusal.kind !== "FAILED" || refusal.retrySafe);
 }
 
 /** The new message's id in a `chat.post_message` result, if it has one. */
@@ -198,6 +228,7 @@ export function createAgentChanges(deps: AgentChangesDeps): AgentChanges {
       messageIds,
       refused: change === "refused",
       change,
+      ...(call.unasked ? { unasked: true } : {}),
     };
   }
 
@@ -229,6 +260,93 @@ export function createAgentChanges(deps: AgentChangesDeps): AgentChanges {
   function expired(call: Call): Promise<ToolOutcome> {
     deps.cooldown.start(call.agent.id);
     return ended(entry(call, "expired"), EXPIRED);
+  }
+
+  /** Whether the agent may post in the channel now without asking. Any doubt says no. */
+  function mayPostUnasked(agentId: string, workspaceId: string, channelId: string): boolean {
+    try {
+      return (
+        postingCovers(deps.posting(agentId), workspaceId, channelId) &&
+        grantMayCover(deps.grants(agentId), workspaceId, channelId) &&
+        deps.connected(agentId)
+      );
+    } catch (error) {
+      logger.warn("[RIM:agents] could not tell where an agent may post:", errorName(error));
+      return false;
+    }
+  }
+
+  /** Tells the person of the message, which was sent whether or not that works. */
+  function tellPosted(post: Omit<UnaskedPost, "messageId">, messageId: string | null): void {
+    if (messageId === null) {
+      logger.warn("[RIM:agents] an agent's message was posted, but the server gave no id for it");
+      return;
+    }
+    try {
+      deps.posted({ ...post, messageId });
+    } catch (error) {
+      logger.warn("[RIM:agents] could not tell of an agent's message:", errorName(error));
+    }
+  }
+
+  /**
+   * Posts a message the person let the agent post without asking them. Whether it still may is
+   * checked again right before each call to the server.
+   */
+  async function postUnasked(
+    asked: Call,
+    workspaceId: string,
+    channelId: string,
+    text: string,
+  ): Promise<ToolOutcome> {
+    const { agent } = asked;
+    const call: Call = { ...asked, unasked: true };
+    const notSent = (
+      outcome: ToolOutcome,
+      change: "refused" | "expired" = "refused",
+    ): Promise<ToolOutcome> => {
+      deps.postLimit.giveBack(agent.id);
+      return ended(entry(call, change), outcome);
+    };
+    const done = (result: CommandResult): Promise<ToolOutcome> => {
+      // First, while the call still runs, which tells the sessions of one agent apart.
+      const post = { agentId: agent.id, agentName: agent.name, workspaceId, channelId };
+      tellPosted(post, messageIdOf(result));
+      return sent(call, channelId, result);
+    };
+
+    try {
+      await keep(entry(call, "asked"));
+    } catch (error) {
+      logger.warn("[RIM:agents] could not record a request:", errorName(error));
+      deps.postLimit.giveBack(agent.id);
+      return failed(SEND_FAILED_TEXT);
+    }
+
+    try {
+      if (!mayPostUnasked(agent.id, workspaceId, channelId)) return notSent(denied());
+      const input = { workspaceId, channelId, text, runId: deps.runId(agent.id) };
+      const held = await deps.post(input);
+      if (held.status === CommandResultStatus.SUCCESS) return done(held);
+      const challenge = held.confirmationRequired;
+      if (held.status !== CommandResultStatus.CONFIRMATION_REQUIRED || !challenge) {
+        return notSent(failed(SEND_FAILED_TEXT));
+      }
+      if (!mayPostUnasked(agent.id, workspaceId, channelId)) return notSent(denied());
+      const answer = await deps.post({
+        ...input,
+        proof: { inBandToken: { token: challenge.token, argsHash: challenge.argsHash } },
+      });
+      if (answer.status === CommandResultStatus.SUCCESS) return done(answer);
+      return notSent(failed(SEND_FAILED_TEXT));
+    } catch (error) {
+      // Nobody was asked, so nobody failed to answer.
+      if (readRefusal(error)?.kind === "EXPIRED") {
+        return notSent(failed(SEND_FAILED_TEXT), "expired");
+      }
+      if (surelyNotSent(error)) return notSent(refusalOf(error));
+      return ended(entry(call, "refused"), refusalOf(error));
+    }
   }
 
   /** @returns The workspace, when the agent's grant covers the channel and it is one RIM lists. */
@@ -267,9 +385,19 @@ export function createAgentChanges(deps: AgentChangesDeps): AgentChanges {
         return ended(entry(call, "refused"), denied(agent));
       }
 
-      if (deps.busy()) return BUSY;
+      const mayPost = (): boolean =>
+        !notifiesEveryone(text) && mayPostUnasked(agent.id, workspaceId, channelId);
+      const mightPost = mayPost();
+      if (!mightPost && deps.busy()) return BUSY;
       if (await deps.commandsOff().catch(() => false)) {
         return ended(entry(call, "refused"), COMMANDS_OFF);
+      }
+
+      if (mightPost) {
+        if (mayPost() && deps.postLimit.take(agent.id)) {
+          return postUnasked(call, workspaceId, channelId, text);
+        }
+        if (deps.busy()) return BUSY;
       }
 
       try {

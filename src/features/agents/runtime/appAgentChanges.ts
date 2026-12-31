@@ -24,7 +24,10 @@ import { isDirectSpace } from "../../relay/state/useRelayStore";
 import { COMMAND_RUN_ID, serverHasCapability } from "../../updater/api/serverCapabilities";
 import { fetchServerInfo } from "../../updater/api/serverInfoApi";
 import { createAgentChanges, createCooldown, type AgentConfirmation } from "./agentChanges";
-import { connected, lookup, record, runId, workspaces } from "./appAgentReads";
+import { connected, currentGrants, lookup, record, runId, workspaces } from "./appAgentReads";
+import { postingOf } from "./appPosting";
+import { createPostLimit } from "./posting";
+import { tellUnaskedPost } from "./unaskedPosts";
 
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
@@ -154,12 +157,19 @@ export function confirmationOpen(): boolean {
 /** The wait after a discard or an expiry, shared by everything that asks the person. */
 export const agentCooldown = createCooldown(() => Date.now());
 
+/** How often each agent posts without asking the person, since the app opened. */
+const agentPostLimit = createPostLimit(() => Date.now());
+
 /** The changes this app answers agents with. */
 export const appAgentChanges = createAgentChanges({
   lookup,
   workspaces,
   isDirectSpace,
   connected,
+  grants: currentGrants,
+  posting: postingOf,
+  postLimit: agentPostLimit,
+  posted: tellUnaskedPost,
   channelName,
   busy: confirmationOpen,
   runId,

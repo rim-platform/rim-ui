@@ -10,6 +10,7 @@ import type { ConnectedAgent } from "../state/useConnectedAgentsStore";
 import { createAgentChanges, createCooldown, type AgentChangesDeps } from "./agentChanges";
 import { createAgentReads } from "./agentReads";
 import type { AgentGrants, GrantChannel } from "./grants";
+import { ASK, createPostLimit, type AgentPosting } from "./posting";
 
 const TEXT = "the words the person confirms";
 const EXPIRES_AT = 1_000_000;
@@ -112,6 +113,8 @@ function serverError(code: string, message: string, extensions: object = {}) {
 }
 
 let clock: number;
+/** Where the agent posts without asking, as the app says when it is asked. */
+let posting: AgentPosting;
 let entries: RecordEntry[];
 let deps: { [K in keyof AgentChangesDeps]: AgentChangesDeps[K] & ReturnType<typeof vi.fn> };
 let changes: ReturnType<typeof createAgentChanges>;
@@ -128,6 +131,7 @@ describe("createAgentChanges", () => {
   beforeEach(() => {
     clock = EXPIRES_AT - 30_000;
     entries = [];
+    posting = ASK;
     deps = {
       lookup: vi.fn((_workspaceId: string, channelId: string) =>
         Promise.resolve(CHANNELS[channelId] ?? null),
@@ -135,6 +139,12 @@ describe("createAgentChanges", () => {
       workspaces: vi.fn(() => Promise.resolve([{ id: "w1", name: "Acme" }])),
       isDirectSpace: vi.fn(() => false),
       connected: vi.fn(() => true),
+      grants: vi.fn((agentId: string) =>
+        agentId === "agent-1" || agentId === "agent-2" ? { w1: { all: true, channelIds: [] } } : {},
+      ),
+      posting: vi.fn(() => posting),
+      postLimit: createPostLimit(() => clock),
+      posted: vi.fn(),
       channelName: vi.fn(() => Promise.resolve("general")),
       busy: vi.fn(() => false),
       runId: vi.fn(() => "r_test"),
@@ -600,6 +610,230 @@ describe("createAgentChanges", () => {
     it("does not follow a refusal, and invalid calls during it stay invalid", async () => {
       await discardOnce();
       expect(await changes.sendMessage(ALL, { workspaceId: "w1" })).toEqual(INVALID);
+    });
+  });
+
+  describe("without asking the person", () => {
+    const CHOSEN: AgentPosting = { kind: "chosen", channels: { w1: ["c1"] } };
+    const SENT = { isError: false, payload: { outcome: "sent", channelId: "c1", messageId: "m1" } };
+
+    beforeEach(() => {
+      posting = CHOSEN;
+      // Each message is held once and posted with the proof.
+      deps.post
+        .mockReset()
+        .mockImplementation((input: { proof?: unknown }) =>
+          Promise.resolve(input.proof ? posted() : held()),
+        );
+    });
+
+    it.each([
+      ["a chosen channel", CHOSEN],
+      ["every channel", { kind: "all" } as AgentPosting],
+    ])("posts in %s with the server's proof and opens no dialog", async (_what, setting) => {
+      posting = setting;
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(SENT);
+      expect(deps.confirm).not.toHaveBeenCalled();
+      expect(deps.post.mock.calls).toEqual([
+        [{ workspaceId: "w1", channelId: "c1", text: TEXT, runId: "r_test" }],
+        [{ workspaceId: "w1", channelId: "c1", text: TEXT, runId: "r_test", proof: PROOF }],
+      ]);
+    });
+
+    it("tells the person of the message, and records both entries as unasked", async () => {
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.posted.mock.calls).toEqual([
+        [
+          {
+            agentId: "agent-1",
+            agentName: "Claude Code",
+            workspaceId: "w1",
+            channelId: "c1",
+            messageId: "m1",
+          },
+        ],
+      ]);
+      expect(entries).toEqual([
+        expect.objectContaining({ change: "asked", unasked: true, messageIds: [] }),
+        expect.objectContaining({ change: "sent", unasked: true, messageIds: ["m1"] }),
+      ]);
+    });
+
+    it("tells the person before the call ends, and never lets that fail it", async () => {
+      const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+      deps.posted.mockImplementation(() => {
+        expect(changesRecorded()).toEqual(["asked"]);
+        throw new Error(TEXT);
+      });
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(SENT);
+      expect(deps.posted).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(TEXT);
+    });
+
+    it("posts while another dialog is open", async () => {
+      deps.busy.mockReturnValue(true);
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(SENT);
+      expect(deps.confirm).not.toHaveBeenCalled();
+    });
+
+    it("leaves entries of a message the person confirms as they were", async () => {
+      posting = ASK;
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.confirm).toHaveBeenCalledOnce();
+      expect(deps.posted).not.toHaveBeenCalled();
+      expect(entries.some((entry) => "unasked" in entry)).toBe(false);
+    });
+
+    it.each(["Hi @channel", "@HERE look", "mail x@channelers.org"])(
+      "asks when the text could notify everyone: %s",
+      async (text) => {
+        await changes.sendMessage(ALL, { ...ARGS, text });
+        expect(deps.confirm).toHaveBeenCalledOnce();
+        expect(deps.posted).not.toHaveBeenCalled();
+      },
+    );
+
+    it("asks for a channel the setting does not cover", async () => {
+      posting = { kind: "chosen", channels: { w1: ["c2"], w2: ["c1"] } };
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.confirm).toHaveBeenCalledOnce();
+    });
+
+    it("asks when the setting can't be read", async () => {
+      vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+      deps.posting.mockImplementation(() => {
+        throw new Error("no store");
+      });
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.confirm).toHaveBeenCalledOnce();
+    });
+
+    it("answers busy when it has to ask while a dialog is open", async () => {
+      deps.busy.mockReturnValue(true);
+      expect(await changes.sendMessage(ALL, { ...ARGS, text: "@here" })).toEqual(BUSY);
+      for (let count = 0; count < 10; count += 1) deps.postLimit.take("agent-1");
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(BUSY);
+      expect(entries).toEqual([]);
+      expect(deps.post).not.toHaveBeenCalled();
+    });
+
+    it("asks for the eleventh message in ten minutes, and not once they passed", async () => {
+      for (let count = 0; count < 10; count += 1) {
+        expect(await changes.sendMessage(ALL, ARGS)).toEqual(SENT);
+      }
+      expect(deps.confirm).not.toHaveBeenCalled();
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.confirm).toHaveBeenCalledOnce();
+      clock += 600_000;
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.confirm).toHaveBeenCalledOnce();
+      expect(deps.posted).toHaveBeenCalledTimes(11);
+    });
+
+    it.each(["dm", "group", "secret", "unknown"])(
+      "still refuses %s, even with every channel allowed",
+      async (channelId) => {
+        posting = { kind: "all" };
+        expect(await changes.sendMessage(ALL, { ...ARGS, channelId })).toMatchObject({
+          payload: { refusal: "DENIED" },
+        });
+        expect(deps.post).not.toHaveBeenCalled();
+        expect(deps.confirm).not.toHaveBeenCalled();
+      },
+    );
+
+    it("still refuses where the server has agents' commands off", async () => {
+      deps.commandsOff.mockResolvedValue(true);
+      expect(await changes.sendMessage(ALL, ARGS)).toMatchObject({
+        payload: { refusal: "DENIED" },
+      });
+      expect(deps.post).not.toHaveBeenCalled();
+    });
+
+    it("waits out a discard as any message does", async () => {
+      deps.cooldown.start("agent-1");
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(COOLING_DOWN);
+    });
+
+    it.each<[string, () => void]>([
+      ["the setting was turned off", () => (posting = ASK)],
+      ["the channel was taken out of its grants", () => deps.grants.mockReturnValue({})],
+      ["it was disconnected", () => deps.connected.mockReturnValue(false)],
+    ])("sends nothing when %s while the request was recorded", async (_what, revoke) => {
+      vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+      const giveBack = vi.spyOn(deps.postLimit, "giveBack");
+      deps.record.mockImplementationOnce((entry: RecordEntry) => {
+        entries.push(entry);
+        revoke();
+        return Promise.resolve();
+      });
+      const outcome = await changes.sendMessage(ALL, ARGS);
+      expect(outcome).toMatchObject({ isError: true, payload: { refusal: "DENIED" } });
+      expect(deps.post).not.toHaveBeenCalled();
+      expect(deps.confirm).not.toHaveBeenCalled();
+      expect(deps.posted).not.toHaveBeenCalled();
+      expect(giveBack).toHaveBeenCalledOnce();
+    });
+
+    it("sends no proof when the setting was turned off while the server held it", async () => {
+      deps.post.mockImplementationOnce(() => {
+        posting = ASK;
+        return Promise.resolve(held());
+      });
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(DENIED);
+      expect(deps.post).toHaveBeenCalledOnce();
+      expect(entries[1]).toMatchObject({ change: "refused", unasked: true });
+    });
+
+    it("asks when the setting was turned off while the server was asked about commands", async () => {
+      deps.commandsOff.mockImplementationOnce(() => {
+        posting = ASK;
+        return Promise.resolve(false);
+      });
+      await changes.sendMessage(ALL, ARGS);
+      expect(deps.confirm).toHaveBeenCalledOnce();
+    });
+
+    it("sends nothing when the request can't be recorded, and gives the slot back", async () => {
+      vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+      const giveBack = vi.spyOn(deps.postLimit, "giveBack");
+      deps.record.mockRejectedValueOnce(new Error("no vault"));
+      expect(await changes.sendMessage(ALL, ARGS)).toMatchObject(FAILED);
+      expect(deps.post).not.toHaveBeenCalled();
+      expect(giveBack).toHaveBeenCalledWith("agent-1");
+    });
+
+    it("says nothing of the person when the server's proof ran out, and starts no wait", async () => {
+      deps.post
+        .mockResolvedValueOnce(held())
+        .mockRejectedValueOnce(serverError("CONFIRMATION_STALE", "stale"));
+      const giveBack = vi.spyOn(deps.postLimit, "giveBack");
+      expect(await changes.sendMessage(ALL, ARGS)).toMatchObject(FAILED);
+      expect(entries[1]).toMatchObject({ change: "expired", unasked: true });
+      expect(giveBack).toHaveBeenCalledOnce();
+      expect(await changes.sendMessage(ALL, ARGS)).toEqual(SENT);
+    });
+
+    it("answers a refusal in the server's words and gives the slot back", async () => {
+      const giveBack = vi.spyOn(deps.postLimit, "giveBack");
+      deps.post.mockRejectedValueOnce(
+        serverError("FORBIDDEN", "permission denied", { refusal: "DENIED" }),
+      );
+      expect(await changes.sendMessage(ALL, ARGS)).toMatchObject({
+        payload: { refusal: "DENIED", message: expect.stringContaining("permission denied") },
+      });
+      expect(giveBack).toHaveBeenCalledOnce();
+      expect(entries[1]).toMatchObject({ change: "refused", unasked: true, refused: true });
+    });
+
+    it.each([
+      ["no answer came", new Error("network")],
+      ["the server may have posted it", serverError("INTERNAL", "oops", { retrySafe: false })],
+    ])("keeps the slot when %s", async (_what, error) => {
+      const giveBack = vi.spyOn(deps.postLimit, "giveBack");
+      deps.post.mockResolvedValueOnce(held()).mockRejectedValueOnce(error);
+      expect(await changes.sendMessage(ALL, ARGS)).toMatchObject({ isError: true });
+      expect(giveBack).not.toHaveBeenCalled();
     });
   });
 

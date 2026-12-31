@@ -2,7 +2,8 @@
 
 An agent is a program on your computer that works with its own AI model, such as Claude
 Code. You can connect it to the RIM desktop app, choose which channels it may read, and approve
-each message before it posts. This page shows how. It is for the person using RIM.
+each message before it posts, or let it post in channels you choose without asking. This page shows
+how. It is for the person using RIM.
 
 ## The short way
 
@@ -689,8 +690,9 @@ for a message to steer the agent. It can't make it impossible.
 
 ## When it wants to post
 
-An agent can ask to post a message in a channel you let it read, and nowhere else. RIM then comes
-to the front with an approval card:
+An agent can ask to post a message in a channel you let it read, and nowhere else. Unless you let it
+[post there without asking](#posting-without-asking), RIM then comes to the front with an approval
+card:
 
 - the agent's name, "wants to: send a message", and an **Agent outside RIM** label;
 - a warning that the request came from a program outside RIM, which may have read text meant to
@@ -708,13 +710,55 @@ Read the text before you send it. The agent may have read something meant to ste
 
 After you throw a message away, or let it expire, the same agent can't ask again for 10 seconds.
 
-The message goes out under your name. On a server that supports it, the message shows a small ✦
-mark next to its time, and hovering or focusing the mark says "Sent by an agent, approved by" and
-your name. The mark stays when the message is edited. It is what the app shows, so a modified app
-could leave it out. The workspace's audit log records that an agent started it, and the
-workspace's Owner and Moderators can read that log.
+The message goes out under your name. On a server that supports it, the message shows a small ✦ mark
+next to its time, and hovering or focusing the mark says whose agent sent it, such as "Sent by Ada's
+agent." The mark is the same whether or not you were asked, and stays when the message is edited. It
+is what the app shows, so a modified app could leave it out. The workspace's audit log records that
+an agent started it, and the workspace's Owner and Moderators can read that log.
 
 On a server whose operator switched off AI commands, posting is refused before you're asked.
+
+### Posting without asking
+
+You can let an agent post without confirming each message. It is off until you turn it on, and only
+you can: no command, macro, plugin or agent changes it.
+
+- For an agent of its own, choose its name in **Settings > Agents**, then **Choose where it posts…**
+  under **Posts without asking**.
+- For the agents of a project, use **Posting without asking** in the project's settings
+  ([Projects](projects.md#posting-without-asking)).
+
+There are three ways:
+
+- **Ask me before every message**, as it starts.
+- **Post without asking in the channels I choose.** Only channels the agent can read are listed.
+  Letting it read another channel later doesn't let it post there.
+- **Post without asking in every channel it can read.** That includes private channels, and channels
+  added later.
+
+**You won't see these messages before your team does.** They carry your name. Anything the agent
+reads, including private channels and text meant to trick it, can end up in a channel you allow. RIM
+says so and asks once more before it saves a choice that lets the agent post in more places. A
+choice that lets it post in fewer is saved at once.
+
+RIM still asks you:
+
+- when the message contains `@channel` or `@here`;
+- for each message once the agent has posted 10 without asking in the last 10 minutes;
+- for every message of an agent team's worker.
+
+Everything else stays as it is. The agent posts only where it can read, never in direct messages,
+groups or encrypted conversations, and its RIM commands still wait for you.
+
+**You're told of each one.** In the session that sent it, a line says "Posted in #dev without
+asking", with **Open message** and **Ask me again in #dev**, which turns it off for that channel at
+once. When the agent posts for every channel, the button is **Ask me again** and turns it off
+everywhere. When no session in RIM sent it, or RIM can't tell which one did, a notice says the same
+with the same two buttons. A running session's page also says where its agent posts without asking.
+
+A change applies to the agent's next message. A channel the agent can no longer read leaves the
+choice, and doesn't come back to it when you let the agent read it again. The choice stays on this
+device, sealed with your account.
 
 ## RIM commands
 
@@ -772,7 +816,7 @@ show more:
 
 - **What it was given**: every request, with the time, the tool, the channel, the message ids,
   what it asked to post or run, RIM's or a plugin's command, and how that ended, and what RIM
-  refused. It never holds message
+  refused. A message you weren't asked about says **Posted without asking**. It never holds message
   text, search text, or a command's arguments or results.
 - **Its runs**: the same record, grouped. A run is that agent's requests with no more than 15
   minutes between them. It's a grouping by time: RIM can't see where the agent's task starts or
@@ -800,11 +844,11 @@ RIM.
 
 **Agents in projects.** An agent program has a separate identity in each project it ran in
 (`docs/projects.md`, "What agents can read in a project"). These are not rows of their own: the
-program's row says **Also reads for projects:**, with each project's name, which opens its
-settings, and **Disconnect**. Disconnecting one
-ends only that identity, at once and with a toast that says so, and the program's next session in
-the project makes a new one. An identity whose project is gone is disconnected when RIM loads your
-account's data.
+program's row says **Also reads for projects:**, with each project's name, which opens its settings,
+and **Disconnect**. Disconnecting one ends only that identity, at once and with a toast that says
+so, and the program's next session in the project makes a new one. Leads and workers of agent teams
+have identities of their own, which end with their sessions and aren't listed here. An identity
+whose project is gone is disconnected when RIM loads your account's data.
 
 Disconnecting can't take anything back. What the agent already read stays with it.
 

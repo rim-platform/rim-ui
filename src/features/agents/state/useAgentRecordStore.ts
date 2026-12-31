@@ -40,6 +40,11 @@ export interface RecordEntry {
   refused: boolean;
   /** For a request to change something: that it was asked, or how it ended. */
   change?: "asked" | "sent" | "proposed" | "done" | "discarded" | "expired" | "busy" | "refused";
+  /**
+   * Whether it was a message the person let the agent post without asking them, on every entry of
+   * that call. Left out when the person was asked.
+   */
+  unasked?: true;
   /** The plugin command it was about. An id the call gave in the wrong shape is left empty. */
   plugin?: { pluginId: string; commandId: string };
   /** The id of RIM's own command it was about, when the call gave one in the shape of an id. */

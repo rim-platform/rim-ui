@@ -16,7 +16,7 @@ import { useAgentRecordStore, type RecordEntry } from "../state/useAgentRecordSt
 import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { createAgentReads, type AgentChannel } from "./agentReads";
 import { missingGrantWanted, reportMissingGrant } from "./grantRefusals";
-import type { GrantChannel } from "./grants";
+import type { AgentGrants, GrantChannel } from "./grants";
 import { newRunId, runIdFor } from "./runs";
 
 /**
@@ -70,6 +70,12 @@ export async function workspaces(): Promise<{ id: string; name: string }[]> {
 /** Whether the agent is connected to the unlocked account. */
 export function connected(agentId: string): boolean {
   return useConnectedAgentsStore.getState().agents.some((agent) => agent.id === agentId);
+}
+
+/** What the agent may read now: nothing when it is not connected. */
+export function currentGrants(agentId: string): AgentGrants {
+  const { agents } = useConnectedAgentsStore.getState();
+  return agents.find((agent) => agent.id === agentId)?.grants ?? {};
 }
 
 /** The run a call from this agent made now belongs to. */

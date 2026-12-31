@@ -59,6 +59,7 @@ import { useSessionPageStore } from "../../state/useSessionPageStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { AgentSignInDialog } from "../AgentSignInDialog";
 import { AgentTranscript } from "./AgentTranscript";
+import { UnaskedPostingLine } from "./UnaskedPosting";
 import { PageBar } from "./AgentSessionsPage";
 import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
@@ -391,6 +392,16 @@ function NotRunning({
   );
 }
 
+/** The identity a lead or worker reads RIM with, or nothing when it has none. */
+function IdentityLine({ name }: { name: string | undefined }) {
+  if (name === undefined) return null;
+  return (
+    <p className="break-words">
+      Reads RIM as <span className="text-rim-text">{showInvisibleCharacters(name)}</span>
+    </p>
+  );
+}
+
 /** What the session's team is called: by its name, or that it was removed. */
 function teamText(teamName: string | null): string {
   return teamName !== null ? `the ${showInvisibleCharacters(teamName)} team` : "a removed team";
@@ -442,24 +453,23 @@ function LeadTeamLines({
           </>
         )}
       </p>
-      {identity !== undefined && (
-        <p className="break-words">
-          Reads RIM as <span className="text-rim-text">{showInvisibleCharacters(identity)}</span>
-        </p>
-      )}
+      <IdentityLine name={identity} />
     </div>
   );
 }
 
 /**
- * A worker's team line: its team, the lead that started it, opening that session, the lead's
- * program, the worker's branch and repositories, and the lead's branch it started from.
+ * A worker's team lines: its team, the lead that started it, opening that session, the lead's
+ * program, the worker's branch and repositories, the lead's branch it started from, and the
+ * identity it reads RIM with while it has one.
  */
 function WorkerTeamLine({
+  sessionKey,
   project,
   place,
   teamName,
 }: {
+  sessionKey: string;
   project: SessionProject;
   place: Extract<SessionTeam, { role: "worker" }>;
   teamName: string | null;
@@ -467,41 +477,47 @@ function WorkerTeamLine({
   const views = useProjectTeamViews(project.id);
   const lead =
     views.flatMap((view) => view.leads).find((item) => item.key === place.leadKey) ?? null;
+  const identity = useConnectedAgentsStore(
+    (s) => s.agents.find((agent) => agent.workerKey === sessionKey)?.name,
+  );
   return (
-    <p className="flex flex-wrap items-baseline gap-x-1 text-xs text-rim-text-muted">
-      <span>
-        {teamName !== null ? `${showInvisibleCharacters(teamName)} team` : "Its team"}, led by
-      </span>
-      {lead ? (
-        <>
-          <button
-            type="button"
-            onClick={() => openAgentSession(lead.key)}
-            className="rounded text-rim-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-          >
-            {showInvisibleCharacters(lead.name)}
-          </button>
-          <span>({showInvisibleCharacters(lead.program)})</span>
-        </>
-      ) : (
-        <span>{showInvisibleCharacters(place.leadName)}</span>
-      )}
-      <span aria-hidden>·</span>
-      <span>
-        <CodeName>{place.branch}</CodeName>
-        {place.repos && place.repos.length > 0 && (
+    <div className="space-y-1 text-xs text-rim-text-muted">
+      <p className="flex flex-wrap items-baseline gap-x-1">
+        <span>
+          {teamName !== null ? `${showInvisibleCharacters(teamName)} team` : "Its team"}, led by
+        </span>
+        {lead ? (
           <>
-            {" "}
-            in <CodeName>{place.repos.join(", ")}</CodeName>
+            <button
+              type="button"
+              onClick={() => openAgentSession(lead.key)}
+              className="rounded text-rim-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+            >
+              {showInvisibleCharacters(lead.name)}
+            </button>
+            <span>({showInvisibleCharacters(lead.program)})</span>
           </>
+        ) : (
+          <span>{showInvisibleCharacters(place.leadName)}</span>
         )}
-        {lead !== null && lead.branch !== null && (
-          <>
-            , started from <CodeName>{lead.branch}</CodeName>
-          </>
-        )}
-      </span>
-    </p>
+        <span aria-hidden>·</span>
+        <span>
+          <CodeName>{place.branch}</CodeName>
+          {place.repos && place.repos.length > 0 && (
+            <>
+              {" "}
+              in <CodeName>{place.repos.join(", ")}</CodeName>
+            </>
+          )}
+          {lead !== null && lead.branch !== null && (
+            <>
+              , started from <CodeName>{lead.branch}</CodeName>
+            </>
+          )}
+        </span>
+      </p>
+      <IdentityLine name={identity} />
+    </div>
   );
 }
 
@@ -643,8 +659,14 @@ function LiveSession({
               />
             )}
             {team?.place.role === "worker" && project && (
-              <WorkerTeamLine project={project} place={team.place} teamName={team.teamName} />
+              <WorkerTeamLine
+                sessionKey={sessionKey}
+                project={project}
+                place={team.place}
+                teamName={team.teamName}
+              />
             )}
+            {live && <UnaskedPostingLine agentId={snapshot.rimAgentId} />}
             {live && hasSettings(snapshot) && (
               <div
                 role="group"

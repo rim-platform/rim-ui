@@ -194,7 +194,7 @@ export function AgentGrantsPicker({
       </p>
       <p className="mt-1 text-[13px] text-rim-text-muted">
         Posting isn&apos;t granted here: the agent can ask to post in a channel it reads, and you
-        see the whole message and choose Send or Discard.
+        see the whole message and choose Send or Discard, unless you let it post without asking.
       </p>
     </>
   );

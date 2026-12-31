@@ -9,6 +9,7 @@ import {
   makeConversation,
   routeRequests,
 } from "../../conversations/__fixtures__/conversations";
+import { ASK } from "../../agents/runtime/posting";
 import type { ConversationSummary } from "../../conversations/types";
 import type { NotificationItem } from "../../notifications/api/useNotifications";
 import { defaultTeams } from "../state/projectTeam";
@@ -31,6 +32,7 @@ export function makeProject(
       profileId: null,
       model: null,
       agentsRead: false,
+      posting: ASK,
       notes: [],
       identities: {},
       ownRimConnections: {},

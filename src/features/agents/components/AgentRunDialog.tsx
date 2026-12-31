@@ -89,7 +89,18 @@ function stepsOf(
   /** Whether the entry is about a command, a plugin's or RIM's, rather than a message. */
   const isCommand = (entry: RecordEntry) => Boolean(entry.plugin) || entry.command !== undefined;
 
-  /** How a request ended: the next unused entry about the same target that is not another ask. */
+  /** What the step of a message posted without asking the person says, by how it ended. */
+  const unaskedText = (entry: RecordEntry, result: Change | null): string => {
+    const place = placeOf(entry, qc, workspaceName);
+    if (result === "sent") return `Posted in ${place} without asking`;
+    const answer = result === null ? "No answer recorded" : CHANGE_LABELS[result];
+    return `Posting in ${place} without asking → ${answer}`;
+  };
+
+  /**
+   * How a request ended: the next unused entry about the same target that is not another ask.
+   * Messages posted without asking can overlap, so another one's start is passed over.
+   */
   const outcomeOf = (from: number): number => {
     const asked = entries[from];
     for (let i = from + 1; i < entries.length; i++) {
@@ -99,8 +110,9 @@ function stepsOf(
         next.channelId === asked.channelId &&
         next.plugin?.pluginId === asked.plugin?.pluginId &&
         next.plugin?.commandId === asked.plugin?.commandId &&
-        next.command === asked.command;
-      if (!same) continue;
+        next.command === asked.command &&
+        next.unasked === asked.unasked;
+      if (!same || (next.unasked && next.change === "asked")) continue;
       return next.change === "asked" ? -1 : i;
     }
     return -1;
@@ -122,7 +134,7 @@ function stepsOf(
       const answer = result === null ? "No answer recorded" : CHANGE_LABELS[result];
       steps.push({
         at: entry.at,
-        text: `${verb} ${what} → ${answer}`,
+        text: entry.unasked ? unaskedText(entry, result) : `${verb} ${what} → ${answer}`,
         handed: false,
         state: result === null ? "ended" : stateOf(result),
       });
@@ -136,7 +148,7 @@ function stepsOf(
         entry.change === "done" && isCommand(entry) ? "Ran" : CHANGE_LABELS[entry.change];
       steps.push({
         at: entry.at,
-        text: `${word} ${what}`.trimEnd(),
+        text: entry.unasked ? unaskedText(entry, entry.change) : `${word} ${what}`.trimEnd(),
         handed: false,
         state: stateOf(entry.change),
       });

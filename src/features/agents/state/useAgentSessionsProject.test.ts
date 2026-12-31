@@ -14,9 +14,11 @@ import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
 import { makeProject } from "../../projects/__fixtures__/projects";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import type { ClaudeRimServers } from "../acp/agentRunner";
+import { postingOf } from "../runtime/appPosting";
 import { useAgentProgramsStore, type AgentProgramProfile } from "./useAgentProgramsStore";
 import {
   agentSessionOf,
+  endLeadWorkers,
   onWorkersEnding,
   reopenAgentSession,
   retryAgentSession,
@@ -164,8 +166,9 @@ describe("sessions in a project read with the project's identity", () => {
       const member = startAgentSession(PROFILE, "/home/a/project", "relay");
       await ready(member);
       const one = startLead();
+      await ready(one);
       const two = startLead();
-      await Promise.all([ready(one), ready(two)]);
+      await ready(two);
       await agentSessionOf(one)!.stop();
       expect(leadAgents().map((item) => item.leadKey)).toEqual([two]);
       agent.exit({ code: 1, signal: null, reason: "exited" });
@@ -195,9 +198,11 @@ describe("sessions in a project read with the project's identity", () => {
       await ready(key);
       const before = identityOf(key)!.id;
       const seen: string[][] = [];
-      const off = useConnectedAgentsStore.subscribe(() =>
-        seen.push(leadAgents().map((item) => item.id)),
-      );
+      const off = useConnectedAgentsStore.subscribe(() => {
+        const ids = leadAgents().map((item) => item.id);
+        // A worker's identity coming or going leaves the leads as they were.
+        if (seen.length === 0 || seen[seen.length - 1].join() !== ids.join()) seen.push(ids);
+      });
       const ending = vi.fn();
       const offWorkers = onWorkersEnding(() => ending(leadAgents().map((item) => item.id)));
       const worker = startAgentSession(PROFILE, "/home/a/project-w", "relay", "", {
@@ -212,11 +217,12 @@ describe("sessions in a project read with the project's identity", () => {
       });
       await ready(worker);
       seen.length = 0;
+      seen.push([before]);
       expect(await retryAgentSession(key)).toBeNull();
       await ready(key);
       const after = identityOf(key)!.id;
       expect(after).not.toBe(before);
-      expect(seen).toEqual([[], [after]]);
+      expect(seen).toEqual([[before], [], [after]]);
       expect(ending).toHaveBeenCalledTimes(1);
       await vi.waitFor(() => expect(agentSessionOf(worker)).toBeUndefined());
       expect(tokenSent("session/new", 2)).not.toBe(tokenSent("session/new", 0));
@@ -242,22 +248,100 @@ describe("sessions in a project read with the project's identity", () => {
     });
   });
 
-  it("starts a worker with the project's ordinary identity", async () => {
-    const key = startAgentSession(PROFILE, "/home/a/project-w", "relay", "", {
-      team: {
-        role: "worker",
-        teamId: "t1",
-        leadKey: "k-lead",
-        branch: "rim/w-abc123",
-        worktree: "/home/a/project-w",
-        leadName: "Fake Agent lead in Relay",
-      },
+  describe("a team's workers", () => {
+    const startWorker = (teamId = "t1", name = "") =>
+      startAgentSession(PROFILE, "/home/a/project-w", "relay", name, {
+        team: {
+          role: "worker",
+          teamId,
+          leadKey: "k-lead",
+          branch: "rim/w-abc123",
+          worktree: "/home/a/project-w",
+          leadName: "Fake Agent lead in Relay",
+        },
+      });
+    const workerOf = (key: string) =>
+      useConnectedAgentsStore.getState().agents.find((item) => item.workerKey === key);
+
+    beforeEach(() => {
+      agent.separateRuns = true;
+      const { teams } = useProjectsStore.getState().projects[0].local;
+      useProjectsStore.getState().setTeams("relay", {
+        ...teams,
+        on: true,
+        teams: [
+          {
+            id: "t1",
+            name: "Frontend",
+            programs: {},
+            maxWorkers: 3,
+            reportChannel: null,
+            leadInstructions: "",
+            workerInstructions: "",
+          },
+        ],
+      });
+      const { change, setPosting } = useProjectsStore.getState();
+      change("relay", {
+        name: "Relay",
+        places: { w1: { all: false, channelIds: ["c1"] } },
+        folder: null,
+        profileId: null,
+        model: null,
+        agentsRead: true,
+      });
+      setPosting("relay", { kind: "all" });
     });
-    await ready(key);
-    expect(tokenSent("session/new")).toBe(identityToken("relay"));
-    expect(
-      useConnectedAgentsStore.getState().agents.some((item) => item.leadOf !== undefined),
-    ).toBe(false);
+
+    it("read with an identity of their own, never the program's, which asks before it posts", async () => {
+      const member = startAgentSession(PROFILE, "/home/a/project", "relay");
+      await ready(member);
+      const key = startWorker("t1", "Fix build");
+      await ready(key);
+      const identity = workerOf(key)!;
+      expect(identity.name).toBe("Fake Agent, Frontend worker: Fix build");
+      expect(identity.leadOf).toBeUndefined();
+      expect(tokenSent("session/new", 1)).not.toBe(identityToken("relay"));
+      expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBe(identity.id);
+      expect(postingOf(identity.id)).toEqual({ kind: "ask" });
+      expect(postingOf(agentSessionOf(member)!.getSnapshot().rimAgentId!)).toEqual({ kind: "all" });
+    });
+
+    it("lose it when they end", async () => {
+      const one = startWorker();
+      const two = startWorker();
+      await Promise.all([ready(one), ready(two)]);
+      await agentSessionOf(one)!.stop();
+      expect(workerOf(one)).toBeUndefined();
+      expect(workerOf(two)).toBeDefined();
+    });
+
+    it("lose it with their lead, also when their program can't be stopped", async () => {
+      const key = startWorker();
+      await ready(key);
+      const session = agentSessionOf(key)!;
+      const stop = vi.spyOn(session, "stop").mockRejectedValue(new Error("stuck"));
+      await endLeadWorkers("k-lead");
+      expect(agentSessionOf(key)).toBeUndefined();
+      expect(workerOf(key)).toBeUndefined();
+      stop.mockRestore();
+      await session.stop();
+    });
+
+    it("leave none when they end while it is being made", async () => {
+      const key = startWorker();
+      await agentSessionOf(key)!.stop();
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+    });
+
+    it("start without RIM when none can be made, and never with the program's", async () => {
+      const key = startWorker("t9");
+      await ready(key);
+      expect(agentSessionOf(key)?.getSnapshot().rimAgentId).toBeNull();
+      expect(tokenSent("session/new")).toBeNull();
+      expect(useConnectedAgentsStore.getState().agents).toEqual([]);
+    });
   });
 
   describe("models", () => {

@@ -102,7 +102,12 @@ export function runCounts(entries: readonly RecordEntry[]): string {
   const parts: [number, string, string][] = [
     [count((e) => !e.refused && !e.change && !e.query), "read", "reads"],
     [count((e) => !e.refused && !e.change && e.query), "search", "searches"],
-    [count((e) => e.change === "sent"), "message sent", "messages sent"],
+    [count((e) => e.change === "sent" && !e.unasked), "message sent", "messages sent"],
+    [
+      count((e) => e.change === "sent" && e.unasked === true),
+      "message posted without asking",
+      "messages posted without asking",
+    ],
     [count((e) => e.change === "done"), "command run", "commands run"],
     [count((e) => e.change === "proposed"), "suggestion", "suggestions"],
     [count((e) => e.change === "discarded"), "discarded", "discarded"],

@@ -112,6 +112,14 @@ describe("runCounts and durationOf", () => {
     expect(words).toBe("2 reads, 1 message sent, 1 discarded, 2 refused");
   });
 
+  it("counts messages posted without asking apart from the ones the person sent", () => {
+    const unasked = { change: "sent", unasked: true } as const;
+    expect(runCounts([entry({ change: "sent" }), entry(unasked)])).toBe(
+      "1 message sent, 1 message posted without asking",
+    );
+    expect(runCounts([entry(unasked), entry(unasked)])).toBe("2 messages posted without asking");
+  });
+
   it("says how long a run lasted", () => {
     const [run] = groupRuns([entry({ runId: "r" }), entry({ runId: "r", offset: 90 * 60_000 })]);
     expect(durationOf(run)).toBe("1 hour 30 min");

@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { registerSealedStore, sealedStateStorage } from "../../../core/accountVault/sealedStorage";
 import type { AgentGrants } from "../runtime/grants";
 import { cleanName, mintToken, type MintedToken } from "../runtime/pairing";
+import { ASK, postingWithin, readPosting, type AgentPosting } from "../runtime/posting";
 
 /** What one agent may run from one plugin, tied to the manifest it was approved for. */
 export interface PluginApproval {
@@ -52,6 +53,16 @@ export interface ConnectedAgent {
    * out when it is no lead's.
    */
   leadKey?: string;
+  /**
+   * The session key of the team worker this identity was made for. Left out when it is no
+   * worker's.
+   */
+  workerKey?: string;
+  /**
+   * Where it posts without asking the person, for an agent of its own only: a project's agents
+   * follow their project's setting. Left out when it asks every time.
+   */
+  posting?: AgentPosting;
 }
 
 interface ConnectedAgentsState {
@@ -60,7 +71,15 @@ interface ConnectedAgentsState {
   revoke: (id: string) => void;
   /** Renames an agent, cleaned as a pairing program's name is; a name that cleans to nothing is ignored. */
   rename: (id: string, name: string) => void;
+  /** Replaces what the agent may read, and takes what it can no longer read out of where it posts. */
   setGrants: (id: string, grants: AgentGrants) => void;
+  /**
+   * Sets where an agent of its own posts without asking, kept to what it can read. Does nothing
+   * for a project's agent.
+   */
+  setPosting: (id: string, posting: AgentPosting) => void;
+  /** Notes that what the project's agents may do changed; its workers' identities are left out. */
+  noteProjectScopeChanged: (projectId: string) => void;
   /** Keeps an approval for one plugin, or with `null` takes it away. */
   setPluginApprovals: (id: string, pluginId: string, approval: PluginApproval | null) => void;
   /** Replaces the RIM commands the agent may ask to run. */
@@ -87,15 +106,26 @@ interface ConnectedAgentsState {
 /** The least time between two stored `lastSeenAt` stamps of one agent, in milliseconds. */
 const TOUCH_INTERVAL_MS = 60_000;
 
-/** The stored shape's version: 1 added `commandApprovals`, 2 marks a lead with its team's id. */
-const STORE_VERSION = 2;
+/**
+ * The stored shape's version: 1 added `commandApprovals`, 2 marks a lead with its team's id, 3
+ * added `posting` and `workerKey`.
+ */
+const STORE_VERSION = 3;
+
+/** `agent` posting without asking where `posting` says and it can read, which is left out for none. */
+function withPosting(agent: ConnectedAgent, posting: AgentPosting): ConnectedAgent {
+  const { posting: _before, ...rest } = agent;
+  const kept = agent.projectId === null ? postingWithin(posting, agent.grants ?? {}) : ASK;
+  return kept.kind === "ask" ? rest : { ...rest, posting: kept };
+}
 
 /**
  * Brings stored agents up to the current shape: an agent stored before `commandApprovals`
  * existed gets none, a missing `pluginApprovals` becomes none, a `projectId` that is not a
  * non-empty string becomes `null`, a `lastSeenAt` that is not a string is dropped,
- * `setupPending` and `paused` are kept only when they are `true`, `leadOf` and `leadKey` only when
- * they are non-empty strings, and a `lead` mark without a team is dropped.
+ * `setupPending` and `paused` are kept only when they are `true`, `leadOf`, `leadKey` and
+ * `workerKey` only when they are non-empty strings, and a `lead` mark without a team is dropped.
+ * A `posting` is kept only when it is well formed, on an agent of its own, for what it can read.
  *
  * @param persisted - What the storage held, of any version.
  * @returns The state with every agent in the current shape.
@@ -104,20 +134,24 @@ export function migrateConnectedAgents(persisted: unknown): { agents: ConnectedA
   const stored = (persisted as { agents?: unknown } | null | undefined)?.agents;
   const agents = Array.isArray(stored) ? (stored as Partial<ConnectedAgent>[]) : [];
   return {
-    agents: agents.map(({ lastSeenAt, setupPending, paused, leadOf, leadKey, ...fields }) => {
+    agents: agents.map((stored) => {
+      const { lastSeenAt, setupPending, paused, leadOf, leadKey, workerKey, posting, ...fields } =
+        stored;
       const { lead: _lead, ...agent } = fields as Partial<ConnectedAgent> & { lead?: unknown };
-      return {
+      const migrated = {
         ...agent,
         ...(typeof lastSeenAt === "string" ? { lastSeenAt } : {}),
         ...(setupPending === true ? { setupPending } : {}),
         ...(paused === true ? { paused } : {}),
         ...(typeof leadOf === "string" && leadOf !== "" ? { leadOf } : {}),
         ...(typeof leadKey === "string" && leadKey !== "" ? { leadKey } : {}),
+        ...(typeof workerKey === "string" && workerKey !== "" ? { workerKey } : {}),
         pluginApprovals: agent.pluginApprovals ?? {},
         commandApprovals: Array.isArray(agent.commandApprovals) ? agent.commandApprovals : [],
         projectId:
           typeof agent.projectId === "string" && agent.projectId !== "" ? agent.projectId : null,
       } as ConnectedAgent;
+      return withPosting(migrated, readPosting(posting));
     }),
   };
 }
@@ -142,7 +176,29 @@ export const useConnectedAgentsStore = create<ConnectedAgentsState>()(
         set((state) => ({
           agents: state.agents.map((agent) =>
             agent.id === id
-              ? { ...agent, grants, scopeChangedAt: new Date().toISOString() }
+              ? withPosting(
+                  { ...agent, grants, scopeChangedAt: new Date().toISOString() },
+                  readPosting(agent.posting),
+                )
+              : agent,
+          ),
+        })),
+      setPosting: (id, posting) =>
+        set((state) => ({
+          agents: state.agents.map((agent) =>
+            agent.id === id && agent.projectId === null
+              ? withPosting(
+                  { ...agent, scopeChangedAt: new Date().toISOString() },
+                  readPosting(posting),
+                )
+              : agent,
+          ),
+        })),
+      noteProjectScopeChanged: (projectId) =>
+        set((state) => ({
+          agents: state.agents.map((agent) =>
+            agent.projectId === projectId && agent.workerKey === undefined
+              ? { ...agent, scopeChangedAt: new Date().toISOString() }
               : agent,
           ),
         })),

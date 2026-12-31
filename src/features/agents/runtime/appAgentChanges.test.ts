@@ -36,11 +36,15 @@ vi.mock("../../desktop-shell/api/desktopShell", () => ({ desktopShowWindow: mock
 import { logger } from "../../../core/logger";
 import { queryKeys } from "../../../core/query/keys";
 import { queryClient } from "../../../core/query/queryClient";
+import { useToastStore } from "../../../shared/toast";
 import { trackOpenDialog } from "../../../shared/ui/hostDialogs";
 import { useConfirmationModalStore } from "../../agent/state/confirmationModalStore";
+import { makeProject } from "../../projects/__fixtures__/projects";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { useAgentRecordStore } from "../state/useAgentRecordStore";
 import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { appAgentChanges } from "./appAgentChanges";
+import { answerMcpMessage } from "./mcpServer";
 
 const AGENT: ConnectedAgent = {
   id: "agent-1",
@@ -223,6 +227,101 @@ describe("appAgentChanges", () => {
     expect(outcome.payload).toMatchObject({ refusal: "FAILED", retrySafe: true });
     expect(STORE.getState().request).toBeNull();
     expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  describe("without asking the person", () => {
+    const allowed = (id: string, posting: ConnectedAgent["posting"]) => {
+      const agent: ConnectedAgent = { ...AGENT, id, projectId: null, posting };
+      useConnectedAgentsStore.setState({ agents: [agent] });
+      return agent;
+    };
+
+    afterEach(() => useToastStore.setState({ toasts: [] }));
+
+    it("posts with the proof, brings no window forward, and says so in a notice", async () => {
+      mocks.request.mockResolvedValueOnce(challenge()).mockResolvedValueOnce(POSTED);
+      const agent = allowed("posts", { kind: "chosen", channels: { w1: ["c1"] } });
+      const stop = trackOpenDialog();
+      expect(await appAgentChanges.sendMessage(agent, ARGS)).toMatchObject({
+        payload: { outcome: "sent", messageId: "m1" },
+      });
+      stop();
+      expect(STORE.getState().request).toBeNull();
+      expect(mocks.showWindow).not.toHaveBeenCalled();
+      expect(inputs()[1]).toMatchObject({
+        confirmation: { inBandToken: { token: "tok", argsHash: "hash" } },
+      });
+      expect(useAgentRecordStore.getState().entries).toEqual([
+        expect.objectContaining({ change: "asked", unasked: true }),
+        expect.objectContaining({ change: "sent", unasked: true }),
+      ]);
+      await vi.waitFor(() =>
+        expect(useToastStore.getState().toasts[0]?.title).toBe(
+          "Claude Code posted in #general without asking",
+        ),
+      );
+    });
+
+    it("posts a lead's report where its project lets it, and asks for a worker's message", async () => {
+      const places = { w1: { all: false, channelIds: ["c1"] } };
+      const team = { id: "t1", name: "Frontend", programs: {}, maxWorkers: 3 };
+      useProjectsStore.setState({
+        projects: [
+          makeProject("relay", "Relay", places, {
+            agentsRead: true,
+            posting: { kind: "all" },
+            teams: {
+              on: true,
+              teams: [
+                {
+                  ...team,
+                  reportChannel: { workspaceId: "w1", channelId: "c1" },
+                  leadInstructions: "",
+                  workerInstructions: "",
+                },
+              ],
+            },
+          }),
+        ],
+      });
+      const ofProject = { ...AGENT, grants: places, projectId: "relay" };
+      const lead = { ...ofProject, id: "lead", leadOf: "t1", leadKey: "k1" };
+      const worker = { ...ofProject, id: "worker", workerKey: "k2" };
+      useConnectedAgentsStore.setState({ agents: [lead, worker] });
+      mocks.request.mockResolvedValueOnce(challenge()).mockResolvedValueOnce(POSTED);
+      const report = await answerMcpMessage(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "rim_post_report", arguments: { text: "Done." } },
+        }),
+        lead,
+        { changes: appAgentChanges } as Parameters<typeof answerMcpMessage>[2],
+      );
+      expect(report.body).toContain("sent");
+      expect(STORE.getState().request).toBeNull();
+      expect(useAgentRecordStore.getState().entries.at(-1)).toMatchObject({
+        change: "sent",
+        unasked: true,
+      });
+
+      const asked = appAgentChanges.sendMessage(worker, ARGS);
+      await requestOpen();
+      STORE.getState().reject();
+      expect(await asked).toMatchObject({ payload: { outcome: "discarded" } });
+      useProjectsStore.setState({ projects: [] });
+    });
+
+    it("follows the setting as it is now, not as it was when the call came in", async () => {
+      const agent = allowed("was-allowed", { kind: "all" });
+      useConnectedAgentsStore.getState().setPosting(agent.id, { kind: "ask" });
+      const answer = appAgentChanges.sendMessage(agent, ARGS);
+      await requestOpen();
+      STORE.getState().reject();
+      expect(await answer).toMatchObject({ payload: { outcome: "discarded" } });
+      expect(mocks.request).not.toHaveBeenCalled();
+    });
   });
 
   it("goes on when the window cannot be brought forward", async () => {

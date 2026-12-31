@@ -25,7 +25,9 @@ import {
   disconnectProjectIdentity,
   ensureProjectIdentity,
   makeLeadIdentity,
+  makeWorkerIdentity,
   revokeLeadIdentity,
+  revokeWorkerIdentity,
 } from "../../projects/runtime/projectIdentity";
 import { tellLeadHeld } from "./leadSessions";
 import {
@@ -433,8 +435,9 @@ export function teamOfSession(key: string): SessionTeam | null {
  * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
  * notification when it starts waiting for the person or a turn ends. A team's worker has no recent
  * entry, and raises no notification when a turn ends, since its lead takes that. When a team's
- * lead ends, the workers it started are stopped and forgotten, and its identity is disconnected. A
- * session no longer in memory, one closed, replaced or left at sign-out, changes nothing.
+ * lead ends, the workers it started are stopped and forgotten, and its identity is disconnected, as
+ * a worker's is when that worker ends. A session no longer in memory, one closed, replaced or left
+ * at sign-out, changes nothing.
  */
 function follow(key: string, session: AgentSession, startedAt: string): void {
   let before = session.getSnapshot();
@@ -453,6 +456,8 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
       if (teamPlace?.role === "lead") {
         void endLeadWorkers(key);
         revokeLeadIdentity(key);
+      } else if (teamPlace?.role === "worker") {
+        revokeWorkerIdentity(key);
       }
     }
     if (
@@ -559,10 +564,10 @@ function hold(
 }
 
 /**
- * The name a lead's identity is made with: the one the session was started with, else its recent
- * entry's title, or `null` before it has either.
+ * The name a lead's or a worker's identity is made with: the one the session was started with, else
+ * its recent entry's title, or `null` before it has either.
  */
-function leadTitle(key: string): string | null {
+function identityTitle(key: string): string | null {
   const entry = useAgentSessionsStore.getState().recent.find((item) => item.key === key);
   return startNames.get(key) ?? (entry ? shownTitle(entry) : null);
 }
@@ -571,10 +576,11 @@ function leadTitle(key: string): string | null {
  * Starts `session`, first finding the full path of a stored profile that has none, so a session
  * started before Settings > Agents looked it up still starts the program that was allowed. A
  * session in a project reads RIM with the program's identity in that project, and with none at
- * all when the project is gone; never with the program's own. A team's lead reads with an identity
- * made for this run alone instead, disconnected when the lead ended meanwhile. A new session of the
- * project's own program uses the project's model, if it has one, instead of the program's
- * remembered model; a model given in `options` comes before both.
+ * all when the project is gone; never with the program's own. A team's lead or worker reads with an
+ * identity made for this run alone instead, or with none at all when it can't be made, disconnected
+ * when the session ended meanwhile. A new session of the project's own program uses the project's
+ * model, if it has one, instead of the program's remembered model; a model given in `options` comes
+ * before both.
  *
  * @param key - The session's key.
  * @param projectId - The project the session belongs to, or `null`.
@@ -608,17 +614,18 @@ async function begin(
     options.model ??
     (project?.local.profileId === current.id ? (project.local.model ?? null) : null);
   const { team } = options;
-  const leads = team?.role === "lead";
   const identity = await (
-    leads
-      ? makeLeadIdentity(projectId, team.teamId, key, current, leadTitle(key))
-      : ensureProjectIdentity(projectId, current)
+    team === null
+      ? ensureProjectIdentity(projectId, current)
+      : team.role === "lead"
+        ? makeLeadIdentity(projectId, team.teamId, key, current, identityTitle(key))
+        : makeWorkerIdentity(projectId, key, current, identityTitle(key))
   ).catch(() => {
     logger.warn("[RIM:agents] could not make the program's identity in the project");
     return null;
   });
   if (session.status !== "starting") {
-    if (leads && identity !== null) disconnectProjectIdentity(identity.agentId);
+    if (team !== null && identity !== null) disconnectProjectIdentity(identity.agentId);
     return;
   }
   await session.start({
@@ -942,6 +949,8 @@ export async function endLeadWorkers(leadKey: string): Promise<void> {
       ];
     }),
   );
+  // A program that could not be stopped reports no end, and its session is forgotten all the same.
+  for (const key of keys) revokeWorkerIdentity(key);
   const gone = new Set(keys);
   const without = <T>(record: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(record).filter(([key]) => !gone.has(key)));

@@ -7,12 +7,10 @@ import { AgentMark } from "./AgentMark";
 describe("AgentMark", () => {
   it("names the approving person in its label and its tooltip", async () => {
     render(<AgentMark name="Ada" />);
-    const mark = screen.getByRole("img", { name: "Sent by an agent, approved by Ada." });
+    const mark = screen.getByRole("img", { name: "Sent by Ada's agent." });
     expect(mark).toHaveAttribute("tabindex", "0");
 
     fireEvent.focus(mark);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Sent by an agent, approved by Ada.",
-    );
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Sent by Ada's agent.");
   });
 });
