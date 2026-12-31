@@ -10,7 +10,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { init as checkNpmLicences } from "license-checker-rseidelsohn";
@@ -18,6 +18,8 @@ import { init as checkNpmLicences } from "license-checker-rseidelsohn";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TAURI_DIR = join(ROOT, "src-tauri");
 const ABOUT_CONFIG = join(TAURI_DIR, "about.toml");
+/** Crates kept in this repository with changes; still third-party. */
+const VENDOR_DIR = join(TAURI_DIR, "vendor");
 const OUTPUT = join(TAURI_DIR, "resources", "THIRD-PARTY-LICENSES.txt");
 const RULE = "=".repeat(78);
 const THIN_RULE = "-".repeat(78);
@@ -103,10 +105,10 @@ function rustLicences() {
   }
   const groups = [];
   for (const licence of JSON.parse(json).licenses) {
-    // Path crates are this workspace's own.
+    // Path crates are this workspace's own, apart from the vendored ones.
     const users = licence.used_by
       .map((u) => u.crate)
-      .filter((c) => c.source)
+      .filter((c) => c.source || c.manifest_path.startsWith(VENDOR_DIR + sep))
       .map((c) => `${c.name} ${c.version}`);
     if (users.length > 0) groups.push({ name: licence.name, text: licence.text, users });
   }

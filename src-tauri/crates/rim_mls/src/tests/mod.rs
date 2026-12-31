@@ -1,3 +1,4 @@
+mod earlier_version;
 mod formats;
 mod hardening;
 mod peer_keys;

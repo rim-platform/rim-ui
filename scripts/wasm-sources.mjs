@@ -16,7 +16,11 @@ export const WASM_MODULES = [
     crate: "rim_mls_wasm",
     outDir: "src/features/e2ee/wasm",
     outName: "rim_mls_wasm",
-    hashedCrates: ["src-tauri/crates/rim_mls", "src-tauri/crates/rim_mls_wasm"],
+    hashedCrates: [
+      "src-tauri/crates/rim_mls",
+      "src-tauri/crates/rim_mls_wasm",
+      "src-tauri/vendor/openmls_traits",
+    ],
   },
   {
     crate: "rim_opaque_wasm",

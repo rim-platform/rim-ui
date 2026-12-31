@@ -1,5 +1,5 @@
 //! X-Wing public keys of the wrong length from another device: refused before any operation would
-//! encrypt to them, never a panic.
+//! encrypt to them.
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -20,20 +20,19 @@ use super::support::{now, Provider, TestDevice};
 use crate::device::{generate_key_packages, key_package_lifetime};
 use crate::group::claimed_key_package;
 use crate::peer_key::{check_key_package, XWING_PUBLIC_KEY_LEN};
-use crate::provider::with_crypto;
+use crate::provider::{with_crypto, SuiteCrypto};
 use crate::storage::sealed::Sealed as _;
 use crate::{
     AddedDevice, ClaimedKeyPackage, CommitOutcome, CommitSummary, ConversationGroup, Error,
 };
 
-/// The length forged keys are cut to: one byte short of the ML-KEM-768 part, which makes the
-/// libcrux X-Wing decoder panic.
+/// The length forged keys are cut to: one byte short of the ML-KEM-768 part.
 const SHORT_KEY_LEN: usize = 1183;
 
-/// The libcrux provider, except that the HPKE key pairs it derives in the calls numbered in
+/// The provider clients use, except that the HPKE key pairs it derives in the calls numbered in
 /// `short` (from 0) get a public key cut to [`SHORT_KEY_LEN`]: a device publishing short keys.
 struct ShortKeys {
-    inner: openmls_libcrux_crypto::CryptoProvider,
+    inner: SuiteCrypto<openmls_libcrux_crypto::CryptoProvider>,
     calls: AtomicUsize,
     short: &'static [usize],
 }
@@ -41,7 +40,7 @@ struct ShortKeys {
 impl ShortKeys {
     fn new(short: &'static [usize]) -> Self {
         Self {
-            inner: openmls_libcrux_crypto::CryptoProvider::new().unwrap(),
+            inner: SuiteCrypto(openmls_libcrux_crypto::CryptoProvider::new().unwrap()),
             calls: AtomicUsize::new(0),
             short,
         }

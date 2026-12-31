@@ -12,17 +12,39 @@ the tests compare it with), and every group uses the cipher suite
 
 | Crate | Version | Use |
 |---|---|---|
-| `openmls` | `=0.9.1` | MLS |
-| `openmls_traits` | `=0.6.0`, feature `draft-ietf-mls-pq-ciphersuites` | the provider and storage traits |
-| `openmls_libcrux_crypto` | `=0.4.0`, feature `draft-ietf-mls-pq-ciphersuites` | the crypto provider clients use |
-| `openmls_rust_crypto` | `=0.6.0` (dev) | the named fallback; the second implementation the cross-provider tests compare |
+| `openmls` | `=0.10.0` | MLS |
+| `openmls_traits` | `=0.7.0`, feature `draft-ietf-mls-pq-ciphersuites`, vendored (below) | the provider and storage traits |
+| `openmls_libcrux_crypto` | `=0.5.0`, feature `draft-ietf-mls-pq-ciphersuites` | the crypto provider clients use |
+| `hpke-rs-crypto`, `hpke-rs-libcrux` | `=0.8.1`, `=0.8.3` | the provider's HPKE implementation, for the key derivation (below) |
+| `libcrux-sha3` | `=0.0.13` | SHAKE256, for the key derivation |
+| `openmls_rust_crypto` | `=0.7.0` (dev) | the named fallback; the second implementation the cross-provider tests compare |
 
 The post-quantum feature is enabled on `openmls_traits` and the provider rather than on `openmls`:
 `openmls`'s feature also names `openmls_sqlite_storage?/…`, and cargo then counts that crate's
-`rusqlite` 0.37 in the `links = "sqlite3"` check against the app's `rusqlite` 0.40, which fails
+`rusqlite` 0.37 in the `links = "sqlite3"` check against the app's `rusqlite` 0.44, which fails
 to resolve. In `openmls` itself the feature only changes the default capabilities, which RIM sets
 explicitly. Every group uses `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519` (0x004F): X-Wing
 (X25519 + ML-KEM-768) key agreement, AES-128-GCM, SHA-256, Ed25519.
+
+## What differs from OpenMLS
+
+Groups made with OpenMLS 0.9 go on with 0.10 and the other way round: a client on either version
+reads, commits and invites in the same group. OpenMLS 0.10 on its own could not do that. It changed
+two things about the suite, and RIM keeps both as they are in 0.9:
+
+- **The number 0x004F.** OpenMLS 0.10 numbers the suite 0x0010, after a later draft of
+  draft-ietf-mls-pq-ciphersuites. MLS signs the number into every message, so clients with
+  different numbers refuse each other. `src-tauri/vendor/openmls_traits` is the published crate
+  with the number changed back in two lines (its `RIM.md` lists them), and
+  `src-tauri/Cargo.toml` uses it through `[patch.crates-io]`.
+- **The key derivation.** Members derive the X-Wing key pairs of a Commit's path and of a Welcome
+  from shared secrets. OpenMLS 0.10 derives the X-Wing seed with the labelled SHAKE256 of
+  draft-ietf-hpke-pq; the groups use `SHAKE256(ikm, 32)`. `SuiteCrypto` in `provider.rs` wraps the
+  crypto provider and replaces this one operation for this one configuration. The wrapped
+  provider's own HPKE implementation expands the seed to the key pair.
+
+A new OpenMLS version keeps both, or every existing conversation has to start a new group.
+`earlier_version` in the tests fails when either is lost.
 
 ## API
 
@@ -120,6 +142,12 @@ cargo test -p rim_mls write_appendix_a_fixtures -- --ignored  # re-record the fi
   (`src/tests/fixtures/appendix_a.json`): one key package of the A.2 device with its
   `KeyPackageRef`, and one PrivateMessage of the A.4 application data with the receiving device's
   group state, which also shows that state written by this OpenMLS release still loads.
+- `earlier_version`: group state, messages, Commits, Welcomes and key packages recorded by a build
+  on OpenMLS 0.9.2 (`src/tests/fixtures/openmls-0.9.2/recorded.json`). This build loads the state,
+  reads the messages (also those of past epochs), merges the Commits (also one that was pending),
+  joins from the Welcomes, adds the key packages (one-time, last-resort and for a re-add) and goes
+  on in the group. It also holds the suite's number and a fixed key derivation vector. The recorded
+  key packages are valid until 2036. A build on another version must not replace the file.
 - `simulation` (against `sequencer`, an in-process server with the spec's rules, including its
   claims: never a package within 14 days of expiry, and for a re-add the newest one-time package
   uploaded after the request, so the device uploads after asking): 3 users × 3

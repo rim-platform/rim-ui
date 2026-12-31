@@ -20,7 +20,7 @@ npm run build                # TypeScript check + Vite build (primary frontend v
 npm run codegen              # Generate GraphQL types from schema.graphql (see below)
 npm run build:wasm           # Rebuild the web app's MLS and OPAQUE modules (docs/e2ee-web.md); commit the result
 #   Required after ANY change under src-tauri/crates/rim_mls, rim_mls_wasm, rim_opaque or
-#   rim_opaque_wasm (Cargo.toml or src/): each module's source.json hashes its crates' sources and
+#   rim_opaque_wasm, or src-tauri/vendor/openmls_traits (Cargo.toml or src/): each module's source.json hashes its crates' sources and
 #   wasmArtifact.test.ts fails until the module is rebuilt and committed, so such a change also
 #   needs the web gates (npm test).
 npm run test:wasm            # rim_mls, rim_opaque and their wasm facades in headless Chromium (needs chromedriver)
