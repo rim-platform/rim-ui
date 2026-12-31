@@ -31,6 +31,7 @@ import { offeredInSituation } from "../../commands/runtime/paletteAvailability";
 import { useConversation } from "../../conversations/api/useConversation";
 import { useApplicableDirectOrigin } from "../../conversations/state/directOrigin";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
+import { shownRunningTurn } from "../../agents/runtime/sessionTurn";
 import { hasPanelToClose } from "../../../shell/state/closeTopPanel";
 import { runComposerCommand } from "../../commands/runtime/composerCommand";
 import {
@@ -206,6 +207,7 @@ export function ComposerInput({
       hasDirectOrigin,
       panelOpen: hasPanelToClose(),
       unreadsOpen: useShellStore.getState().mainSurface.kind === "unreads",
+      agentTurnRunning: shownRunningTurn() !== null,
     };
   }
 

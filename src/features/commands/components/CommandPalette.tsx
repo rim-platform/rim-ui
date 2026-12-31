@@ -50,6 +50,7 @@ import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { commandOfferedHere } from "../../agent/agentAvailability";
 import { releasePaletteFocus } from "../runtime/paletteFocus";
 import { offeredInSituation } from "../runtime/paletteAvailability";
+import { shownRunningTurn } from "../../agents/runtime/sessionTurn";
 import { hasPanelToClose } from "../../../shell/state/closeTopPanel";
 import { useApplicableDirectOrigin } from "../../conversations/state/directOrigin";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
@@ -138,10 +139,12 @@ function CommandPaletteDialog() {
   // Whether a panel is open is read when the palette opens; nothing opens one behind it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const panelOpen = useMemo(() => hasPanelToClose(), [isOpen]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const agentTurnRunning = useMemo(() => shownRunningTurn() !== null, [isOpen]);
 
   const situation = useMemo(
-    () => ({ inDirectSpace, panelOpen, hasDirectOrigin, unreadsOpen }),
-    [inDirectSpace, panelOpen, hasDirectOrigin, unreadsOpen],
+    () => ({ inDirectSpace, panelOpen, hasDirectOrigin, unreadsOpen, agentTurnRunning }),
+    [inDirectSpace, panelOpen, hasDirectOrigin, unreadsOpen, agentTurnRunning],
   );
 
   // Pre-filter to palette-visible commands, merge with plugin commands

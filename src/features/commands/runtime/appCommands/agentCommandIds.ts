@@ -20,6 +20,8 @@ export const OPEN_AGENT_SESSIONS_MENU = "workspace.open_agent_sessions_menu";
 export const START_AGENT_SESSION = "agents.start_session";
 /** Stops the agent session that is open. */
 export const STOP_AGENT_SESSION = "agents.stop_session";
+/** Cancels the turn of the agent session that is open. */
+export const CANCEL_AGENT_TURN = "agents.cancel_turn";
 /** Opens the rename field of the agent session that is open. */
 export const RENAME_AGENT_SESSION = "agents.rename_session";
 /** Fills the open project session's composer with the request for a handoff note. */
@@ -66,6 +68,7 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   CONNECT_AGENT,
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
+  CANCEL_AGENT_TURN,
   RENAME_AGENT_SESSION,
   ASK_AGENT_ABOUT_MESSAGE,
   ASK_AGENT_ABOUT_CONVERSATION,
@@ -83,6 +86,7 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
 
 /** The commands a held key runs once. */
 export const ONCE_PER_PRESS_COMMAND_IDS: ReadonlySet<string> = new Set([
+  CANCEL_AGENT_TURN,
   TOGGLE_AGENT_SESSION,
   OPEN_AGENT_SESSIONS_MENU,
 ]);

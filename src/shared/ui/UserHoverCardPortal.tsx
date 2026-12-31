@@ -116,6 +116,9 @@ export function UserHoverCardPortal({
   return createPortal(
     <div
       ref={cardRef}
+      // A card that Escape closes says so to the shell, which then leaves the key to it.
+      role={onDismiss ? "dialog" : undefined}
+      aria-label={onDismiss ? (displayName ?? username) : undefined}
       style={cardStyle}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

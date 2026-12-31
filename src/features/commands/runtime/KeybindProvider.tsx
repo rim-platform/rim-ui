@@ -3,7 +3,12 @@ import { useRuntime } from "../../../core/runtime/RuntimeProvider";
 import { detectOs } from "../../../core/runtime/runtime";
 import { logger } from "../../../core/logger";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { hasPanelToClose } from "../../../shell/state/closeTopPanel";
+import { hasPanelToClose, pageInFront } from "../../../shell/state/closeTopPanel";
+import {
+  escapeJustCancelled,
+  noteEscapeCancel,
+  shownRunningTurn,
+} from "../../agents/runtime/sessionTurn";
 import { useCommands, useExecuteCommandMutation } from "../api/useCommands";
 import { useCommandsWithMacros } from "../../macros/api/useMacroCommands";
 import {
@@ -23,12 +28,13 @@ import { useAgentStore } from "../../agent/state/useAgentStore";
 import { isTextEntry } from "../../../shared/ui/focusNavigation";
 import { hostDialogOpen } from "../../../shared/ui/hostDialogs";
 import { useEffectiveKeybinds } from "./effectiveKeybinds";
+import { vimModeEnabled } from "../state/useKeybindProfileStore";
 import { toast } from "../../../shared/toast";
 import { keybindCommand, keybindCommandTitle } from "./keybindCommand";
 import { installVimLayer } from "./vimLayer";
 import { CommandInitiator } from "../../../core/graphql/generated/schema-types";
 import { keybindAnswersWaitingAgent } from "./appCommands/agents";
-import { ONCE_PER_PRESS_COMMAND_IDS } from "./appCommands/agentCommandIds";
+import { CANCEL_AGENT_TURN, ONCE_PER_PRESS_COMMAND_IDS } from "./appCommands/agentCommandIds";
 
 interface KeybindProviderProps {
   children: ReactNode;
@@ -121,6 +127,10 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
       return;
     }
 
+    // What the key runs: an Escape on an agent session's page may cancel its turn instead.
+    let commandId = match.commandId;
+    let presetArgs = (match.presetArgs ?? undefined) as Record<string, unknown> | undefined;
+
     // If an overlay/dialog is open, let it handle Escape instead of dispatching close_panel
     if (match.commandId === "workspace.close_panel") {
       // A composer's open suggestion list, or an inline prompt that answers Escape, takes it first.
@@ -148,24 +158,40 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
       if (!hasPanelToClose()) {
         return;
       }
+      if (event.key === "Escape" && pageInFront() && shell.mainSurface.kind === "agent-session") {
+        const running = shownRunningTurn() !== null;
+        // The Escape stays with an input method composing, and with Vim's leaving of a field.
+        if (running && (event.isComposing || (vimModeEnabled() && isTextInput))) return;
+        const now = Date.now();
+        // A held key, or a second press right after a cancel, must not also leave the page.
+        if (event.repeat || escapeJustCancelled(now)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (running) {
+          noteEscapeCancel(now);
+          commandId = CANCEL_AGENT_TURN;
+          presetArgs = undefined;
+        }
+      }
     }
 
-    logger.debug(`[RIM:Keybind] Matched: ${keystroke} → ${match.commandId}`);
+    logger.debug(`[RIM:Keybind] Matched: ${keystroke} → ${commandId}`);
 
     event.preventDefault();
     event.stopPropagation();
 
-    const command = keybindCommand(match.commandId, keybindCommands, paletteCommands);
+    const command = keybindCommand(commandId, keybindCommands, paletteCommands);
     if (!command) {
-      toast.error(`${keybindCommandTitle(match.commandId)}: This command isn't available here`);
+      toast.error(`${keybindCommandTitle(commandId)}: This command isn't available here`);
       return;
     }
 
     // A search with its query given opens the search overlay on that query.
-    const presetArgs = (match.presetArgs ?? undefined) as Record<string, unknown> | undefined;
     const presetQuery = presetArgs?.query;
     if (
-      match.commandId === "chat.search_messages" &&
+      commandId === "chat.search_messages" &&
       typeof presetQuery === "string" &&
       presetQuery.trim() !== ""
     ) {
@@ -193,7 +219,7 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
       })
         .then((result) => showCommandOutcome(command, result, ranWith, commandContext))
         .catch((err: unknown) => {
-          logger.warn(`[RIM:Keybind] ${match.commandId} failed`, err);
+          logger.warn(`[RIM:Keybind] ${commandId} failed`, err);
           showCommandRefusal(command.title, err, () => run(ranWith));
         });
     };

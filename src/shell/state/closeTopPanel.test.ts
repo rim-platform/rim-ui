@@ -5,7 +5,9 @@ import { useMembersPanelStore } from "../../features/conversations/state/useMemb
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
-import { closeTopPanel, hasPanelToClose } from "./closeTopPanel";
+import { useWrapUpStore } from "../../features/projects/state/useWrapUpStore";
+import { EMPTY_NOTE_FIELDS } from "../../features/projects/state/handoffNote";
+import { closeTopPanel, hasPanelToClose, pageInFront } from "./closeTopPanel";
 import { useShellStore } from "./useShellStore";
 
 describe("closeTopPanel", () => {
@@ -20,6 +22,65 @@ describe("closeTopPanel", () => {
     useNotificationsPanelStore.getState().setOpen(false);
     useMembersPanelStore.getState().setOpen(false);
     useMemberDirectoryStore.getState().setOpen(false);
+    useAgentSessionsMenuStore.getState().setOpen(false);
+    useWrapUpStore.setState({ wrapUps: {} });
+  });
+
+  describe("pageInFront", () => {
+    const shell = () => useShellStore.getState();
+    const onSession = () => shell().setMainSurface({ kind: "agent-session", key: "s1" });
+
+    it("is true on a session page with nothing in front, not in the conversation", () => {
+      expect(pageInFront()).toBe(false);
+      onSession();
+      expect(pageInFront()).toBe(true);
+    });
+
+    it.each([
+      ["the navigation drawer", () => shell().setNavDrawerOpen(true)],
+      ["the sessions menu", () => useAgentSessionsMenuStore.getState().setOpen(true)],
+      ["the notification inbox", () => useNotificationsPanelStore.getState().setOpen(true)],
+      [
+        "a plugin panel over the page",
+        () => shell().openPluginPanel("chat.rim.github-prs", "prs", "main_area"),
+      ],
+    ])("is false with %s in front", (_name, open) => {
+      onSession();
+      open();
+      expect(pageInFront()).toBe(false);
+    });
+
+    it("is true with a thread the session page doesn't draw, which stays open", () => {
+      shell().setSelectedConversationId("conv-1");
+      shell().openThreadForMessage("root-1");
+      expect(pageInFront()).toBe(false);
+      onSession();
+      useShellStore.setState({ isThreadOpen: true });
+      expect(pageInFront()).toBe(true);
+      expect(closeTopPanel()).toBe(true);
+      expect(shell().mainSurface).toEqual({ kind: "conversation" });
+    });
+
+    it("is false while the handoff note lies over the page, which closes first", () => {
+      onSession();
+      useWrapUpStore.setState({
+        wrapUps: {
+          s1: {
+            projectId: "a",
+            start: 0,
+            state: "answering",
+            draft: EMPTY_NOTE_FIELDS,
+            shown: true,
+          },
+        },
+      });
+      expect(pageInFront()).toBe(true);
+      useShellStore.setState({ shellWidth: "narrow" });
+      expect(pageInFront()).toBe(false);
+      expect(closeTopPanel()).toBe(true);
+      expect(useWrapUpStore.getState().wrapUps.s1.shown).toBe(false);
+      expect(shell().mainSurface).toEqual({ kind: "agent-session", key: "s1" });
+    });
   });
 
   it("closes the menu of agent sessions and keeps the session page", () => {
