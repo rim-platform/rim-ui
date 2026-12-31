@@ -35,24 +35,28 @@ updates:
       # The OpenMLS crates move together, in a change that reruns the storage and vector tests
       # (see crates/rim_mls/Cargo.toml).
       - dependency-name: openmls
-        versions: [">= 0.10"]
+        versions: [">= 0.11"]
+      # Vendored in src-tauri/vendor/openmls_traits with the cipher suite number changed; any other
+      # version would replace the copy.
       - dependency-name: openmls_traits
-        versions: [">= 0.7"]
+        versions: [">= 0.7.1"]
       - dependency-name: openmls_libcrux_crypto
-        versions: [">= 0.5"]
+        versions: [">= 0.6"]
       - dependency-name: openmls_rust_crypto
-        versions: [">= 0.7"]
-      # openmls_libcrux_crypto 0.4.0 requires hpke-rs 0.7 (see src-tauri/.cargo/audit.toml); the
-      # test backends follow it.
+        versions: [">= 0.8"]
+      # openmls_libcrux_crypto 0.5.0 requires hpke-rs 0.8; rim_mls's key derivation and its test
+      # backends use the version it links.
       - dependency-name: hpke-rs-crypto
-        versions: [">= 0.8"]
+        versions: [">= 0.9"]
       - dependency-name: hpke-rs-libcrux
-        versions: [">= 0.8"]
+        versions: [">= 0.9"]
       - dependency-name: hpke-rs-rust-crypto
-        versions: [">= 0.8"]
-      # The known-answer tests drive the version the provider links, 0.0.10.
+        versions: [">= 0.9"]
+      # The key derivation and the known-answer tests use the versions the provider links, 0.0.13.
+      - dependency-name: libcrux-sha3
+        versions: [">= 0.0.14"]
       - dependency-name: libcrux-ml-kem
-        versions: [">= 0.0.11"]
+        versions: [">= 0.0.14"]
       # opaque-ke 4.0 uses digest 0.10; drop with opaque-ke 4.1. rim_opaque passes
       # GenericArray to its Ksf trait and Sha512 to its TripleDh and derives with
       # Hkdf<Sha256>; the app's own SHA-256, HMAC and HKDF stay on the same generation.
