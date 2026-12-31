@@ -32,8 +32,18 @@ updates:
       cargo-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # openmls_libcrux_crypto 0.4.0, the newest, requires hpke-rs 0.7 (see
-      # src-tauri/.cargo/audit.toml); the test backends follow it.
+      # The OpenMLS crates move together, in a change that reruns the storage and vector tests
+      # (see crates/rim_mls/Cargo.toml).
+      - dependency-name: openmls
+        versions: [">= 0.10"]
+      - dependency-name: openmls_traits
+        versions: [">= 0.7"]
+      - dependency-name: openmls_libcrux_crypto
+        versions: [">= 0.5"]
+      - dependency-name: openmls_rust_crypto
+        versions: [">= 0.7"]
+      # openmls_libcrux_crypto 0.4.0 requires hpke-rs 0.7 (see src-tauri/.cargo/audit.toml); the
+      # test backends follow it.
       - dependency-name: hpke-rs-crypto
         versions: [">= 0.8"]
       - dependency-name: hpke-rs-libcrux
