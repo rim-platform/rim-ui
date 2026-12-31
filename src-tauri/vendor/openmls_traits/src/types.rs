@@ -485,7 +485,7 @@ pub enum Ciphersuite {
     ///
     /// [draft-ietf-mls-pq-ciphersuites]: https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites
     #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
-    MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519 = 0x0010,
+    MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519 = 0x004F,
 
     /// ML-KEM768 + X25519 (XWing) | AES-GCM256 | SHA2-384 | Ed25519
     ///
@@ -734,7 +734,7 @@ impl Ciphersuite {
         Some(match v {
             0x004D => Self::MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519,
             0x0906 => Self::MLS_256_MLKEM1024_AES256GCM_SHA512_MLDSA87,
-            0x0010 => Self::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519,
+            0x004F => Self::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519,
             0x0011 => Self::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519,
             0x0012 => Self::MLS_128_MLKEM768P256_AES128GCM_SHA256_P256,
             0x0013 => Self::MLS_128_MLKEM768P256_AES256GCM_SHA384_P256,
