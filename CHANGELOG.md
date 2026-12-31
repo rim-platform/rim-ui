@@ -22,12 +22,6 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
-### Changed
-
-- Desktop app: a new lead's prompt box is empty, so you write only the task. RIM adds the team's
-  instructions to that message; a line above the box says so and lets you read or change them for
-  that lead.
-
 ## [0.0.20] - 2026-12-31
 
 ### Added
@@ -64,6 +58,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   The worker limit now counts for each lead. The start dialog says which branch a lead gets and
   which uncommitted changes it won't have, and the project's page lists each lead with its workers
   and, under Ended leads, those you can reopen, see the changes of or clean up.
+- Desktop app: a new lead's prompt box is empty, so you write only the task. RIM adds the team's
+  instructions to that message; a line above the box says so and lets you read or change them for
+  that lead.
 
 ### Fixed
 
