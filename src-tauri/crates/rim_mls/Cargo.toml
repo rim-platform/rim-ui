@@ -47,7 +47,7 @@ rusqlite = { version = "0.42", features = ["bundled-sqlcipher-vendored-openssl"]
 
 [dev-dependencies]
 # The named fallback provider, and the second implementation the cross-provider tests compare.
-openmls_rust_crypto = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_rust_crypto = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 # The HPKE and KEM backends the two providers link, driven directly by the known-answer tests.
 hpke-rs-crypto = "=0.7.0"
 hpke-rs-libcrux = "=0.7.0"
