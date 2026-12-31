@@ -412,14 +412,25 @@ Only what you write there is sent to the agent: nothing it reads in RIM, no mess
 else, no macro, plugin or command, and nothing the agent itself sends becomes a prompt. The box
 waits while the agent starts, and says so.
 
-**Queued messages.** While the agent works or waits for your answer, you can keep writing: Enter
-adds the message to a **Queued** list above the box, with the "About:" chip you attached. When the
-turn ends, RIM sends everything queued as one prompt, the messages in order with a blank line
-between them. After **Cancel turn**, or a turn that ended with an error or a request to sign in,
-the queue is held instead, and **Send** sends it; pressing Enter then sends the queue with your
-new message at its end. **Edit** puts a queued message, and its chip, back in the box, once the
-box is empty; **Remove** drops it. The queue lives only while the session runs: stopping the
-session drops it, and the Stop dialog says so.
+**Messages while it works.** While Claude Code or Codex works or waits for your answer, **Enter**
+sends your message right away, and the agent reads it at its next step. The transcript shows it as
+"You, while it worked". **Ctrl+Enter** (**Cmd+Enter** on macOS) or **Send when it finishes** queues
+it for the end of the turn instead. Other agents queue as below, unless they say they can take a
+message mid-turn. One of the agent's own commands, such as `/compact`, and a project's unchanged
+Wrap up request are always queued, since they need a turn of their own. If you cancel the turn
+before the agent has read your message, the message may be lost, and Codex can also miss one sent
+just as a turn ends.
+
+**Queued messages.** While the agent works or waits for your answer, you can keep writing and
+keep a message for the end of the turn: with Enter for an agent that takes no message mid-turn,
+with Ctrl+Enter or **Send when it finishes** otherwise. It goes to a **Queued** list above the box,
+with the "About:" chip you attached. When the turn ends, RIM sends everything queued as one prompt,
+the messages in order with a blank line between them. With Claude Code and Codex, **Send now** on a
+queued message sends that one into the running turn instead. After **Cancel turn**, or a turn that
+ended with an error or a request to sign in, the queue is held instead, and **Send** sends it;
+pressing Enter then sends the queue with your new message at its end. **Edit** puts a queued
+message, and its chip, back in the box, once the box is empty; **Remove** drops it. The queue lives
+only while the session runs: stopping the session drops it, and the Stop dialog says so.
 
 **Follow it.** The agent's answer appears as it writes it. Its thinking is folded under
 **Thinking**. Each tool call is a card with its kind, title and status (pending, running, done,

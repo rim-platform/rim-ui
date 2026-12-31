@@ -1258,7 +1258,8 @@ function messageText(content: readonly ContentBlock[]): string {
 
 /**
  * Where a worker's latest result is in its transcript: the last agent message after the last
- * prompt, or the last agent message when there is no prompt.
+ * prompt, or the last agent message when there is no prompt. A message sent while a turn ran
+ * does not count as a prompt here.
  *
  * @returns The entry's index and its text cut to {@link WORKER_RESULT_LENGTH} characters, keeping
  *   the end and starting with "…" when cut, or `null` when there is no such message.
@@ -1266,7 +1267,7 @@ function messageText(content: readonly ContentBlock[]): string {
 function latestResult(transcript: AgentSession["transcript"]): { at: number; text: string } | null {
   for (let at = transcript.length - 1; at >= 0; at -= 1) {
     const item = transcript[at];
-    if (item.kind === "user") return null;
+    if (item.kind === "user" && !item.midTurn) return null;
     if (item.kind !== "agent_message") continue;
     const text = messageText(item.content);
     return {
