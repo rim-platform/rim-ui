@@ -13,14 +13,21 @@ click on the field open it so, and <kbd>Ctrl+K</kbd> (`workspace.open_command_pa
 same box with commands first. Typing <kbd>&gt;</kbd> at the start, or <kbd>Ctrl+K</kbd> in an
 open box, switches it to commands; <kbd>Backspace</kbd> in an empty field switches back.
 
-While you type, the results come in three groups, at most 5 each:
+While you type, the results come in these groups, at most 5 each:
 
 1. **Channels and people**: the conversations of the scope, by name, from the lists the
    conversation list and the palette's pickers already hold.
-2. **Messages**: the newest matches from the server search below, after the same 300 ms pause.
+2. **Agent sessions** (desktop app): the running agent sessions matching by title, agent or
+   project, with their status. The group shows only when one matches, and the scope does not
+   apply to it: the sessions run on this computer.
+3. **Messages**: the newest matches from the server search below, after the same 300 ms pause.
    In one workspace, this is the search `SearchOverlay` runs (`useMessageSearchResults`), with
    this device's local matches added in the desktop app.
-3. **Commands**: the palette's own list and ranking.
+4. **Commands**: the palette's own list and ranking.
+
+**Agent sessions in the command palette.** With commands first, the running sessions are entries
+of the list too, found by title, agent or project. With an empty field, up to 3 of them head the
+list under **Agent sessions**, the ones waiting for you first. A session cannot be a pipe stage.
 
 **Scope.** The chip beside the field shows it: the open workspace, the direct messages in the
 direct space, or All workspaces. <kbd>Tab</kbd> or a click on the chip switches between the open

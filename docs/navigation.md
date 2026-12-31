@@ -106,6 +106,7 @@ gestures and no bottom bar.
 | The workspace's members | Members button above the conversation list | `workspace.toggle_member_directory` |
 | The last agent session, and back | The **Agent sessions** button in the top bar, whose tooltip says where the keystroke goes; desktop app | `workspace.toggle_agent_session` |
 | The menu of agent sessions | The **Agent sessions** button in the top bar; desktop app | `workspace.open_agent_sessions_menu` |
+| A running agent session | The command palette or the search field, by title, agent or project; desktop app | none |
 | Command palette | The search field in the top bar, then <kbd>&gt;</kbd> | `workspace.open_command_palette` |
 | The place before or after this one | Back and Forward in the top bar | `workspace.go_back`, `workspace.go_forward` |
 | The assistant's plugin commands | Plugin commands it may run, in Settings > Assistant | `settings.open.plugin_ai` |

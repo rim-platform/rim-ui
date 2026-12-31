@@ -25,6 +25,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 ### Added
 
 - Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.cancel_turn`.
+- Desktop app: <kbd>Ctrl+K</kbd> and the search field find running agent sessions by title,
+  agent or project and open them. The ones waiting for you come first.
 - Desktop app: <kbd>Ctrl+J</kbd> switches between chat and your last agent session, and
   <kbd>Ctrl+Shift+J</kbd> opens the menu of agent sessions, which now lists every running one. A
   session's page keeps your unsent prompt, cursor and scroll position while the app runs.

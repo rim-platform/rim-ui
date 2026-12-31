@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
-import { Search, Terminal, Plug, User, Zap } from "lucide-react";
+import { Search, SquareTerminal, Terminal, Plug, User, Zap } from "lucide-react";
 import { Highlight } from "@nozbe/microfuzz/react";
 import { Z } from "../../../shared/ui/zIndex";
 import { useCommandStore } from "../state/useCommandStore";
@@ -8,6 +8,13 @@ import { useCommandsWithMacros } from "../../macros/api/useMacroCommands";
 import { usePluginCommands } from "../../plugins/api/usePluginCommands";
 import { isRegistryPaletteItem, useRegistryPaletteItems } from "../../plugins/registry/palette";
 import { useRegistryStore } from "../../plugins/registry/state";
+import { SessionStatusChip } from "../../agents/components/sessions/sessionParts";
+import {
+  isSessionPaletteItem,
+  sessionsFirst,
+  useSessionPaletteItems,
+} from "../../agents/runtime/sessionPalette";
+import { showAgentSession } from "../../agents/runtime/sessionSwitch";
 import { useRunnableHere } from "../../plugins/runtime/pluginContext";
 import { isCancelledResult } from "../../plugins/runtime/pluginCommandInfo";
 import { useShellStore } from "../../../shell/state/useShellStore";
@@ -60,6 +67,9 @@ import { keystrokeLabel } from "../runtime/keystrokeLabel";
 /** Id of the toast that shows a running pipe. */
 const PIPE_PROGRESS_TOAST_ID = "pipe-progress";
 
+/** The most agent sessions at the top of an empty search. */
+const SESSIONS_ON_TOP = 3;
+
 function sourceIcon(source: CommandSourceKind) {
   switch (source) {
     case "BUILT_IN":
@@ -95,6 +105,11 @@ function CommandPaletteDialog() {
   const pluginCommands = usePluginCommands();
   const runnableHere = useRunnableHere();
   const registryItems = useRegistryPaletteItems();
+  const runningSessions = useSessionPaletteItems();
+  // The sessions are the ones running when the palette opens: one that ends or starts to wait
+  // meanwhile moves no row under the selection.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sessionItems = useMemo(() => runningSessions, [isOpen]);
   const keybinds = useEffectiveKeybinds();
   const executeCommandMutation = useExecuteCommandMutation();
 
@@ -150,11 +165,13 @@ function CommandPaletteDialog() {
       // A plugin command whose context is missing (no conversation open) is left out.
       ...pluginCommands.filter((cmd) => cmd.visibleInPalette && runnableHere(cmd.requiredContext)),
       ...registryItems,
+      ...sessionItems,
     ];
   }, [
     commands,
     pluginCommands,
     registryItems,
+    sessionItems,
     runnableHere,
     argumentContext,
     workspaceId,
@@ -187,7 +204,12 @@ function CommandPaletteDialog() {
   // (text after the last `|`) because handleSearchChange resets it on pipe.
   const listed = pipeSegments.length > 0 ? pipeCommands : offeredCommands;
   const search = useMemo(() => createPaletteSearch(listed), [listed]);
-  const sortedResults = useMemo(() => search(searchQuery), [search, searchQuery]);
+  const sortedResults = useMemo(() => {
+    const matches = search(searchQuery);
+    return pipeSegments.length === 0 && !searchQuery.trim()
+      ? sessionsFirst(matches, sessionItems, SESSIONS_ON_TOP)
+      : matches;
+  }, [search, searchQuery, pipeSegments.length, sessionItems]);
 
   // Compute category header positions
   const categoryHeaders = useMemo(() => {
@@ -370,6 +392,11 @@ function CommandPaletteDialog() {
         useRegistryStore
           .getState()
           .openInstall(command.registry.serverId, command.registry.pluginId);
+        return;
+      }
+      if (isSessionPaletteItem(command)) {
+        closeCommandPalette();
+        showAgentSession(command.agentSession.key);
         return;
       }
       // With pipe segments, add this command to the chain and execute the whole pipe
@@ -628,7 +655,11 @@ function CommandPaletteDialog() {
                         onClick={() => executeSelected(cmd)}
                         onMouseEnter={() => setSelectedIndex(index)}
                       >
-                        {sourceIcon(cmd.sourceKind)}
+                        {isSessionPaletteItem(cmd) ? (
+                          <SquareTerminal aria-hidden className="h-3.5 w-3.5 text-rim-text-muted" />
+                        ) : (
+                          sourceIcon(cmd.sourceKind)
+                        )}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="font-medium truncate">
@@ -645,9 +676,13 @@ function CommandPaletteDialog() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-[10px] text-rim-text-muted uppercase">
-                            {commandCategoryLabel(cmd.category)}
-                          </span>
+                          {isSessionPaletteItem(cmd) ? (
+                            <SessionStatusChip status={cmd.agentSession.status} />
+                          ) : (
+                            <span className="text-[10px] text-rim-text-muted uppercase">
+                              {commandCategoryLabel(cmd.category)}
+                            </span>
+                          )}
                           {keybindMap.has(cmd.id) && (
                             <kbd className="rounded border border-rim-line bg-rim-void px-1.5 py-0.5 text-[11px] font-mono text-rim-text-muted">
                               {keystrokeLabel(keybindMap.get(cmd.id) ?? "")}
