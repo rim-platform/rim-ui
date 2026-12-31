@@ -3355,6 +3355,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "maybe-async"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "746873a384ad60adc5db74471dfaba74bd278afbdcfd81db93fafcdfc8b5ca0c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4024,7 +4035,7 @@ dependencies = [
  "getrandom 0.4.3",
  "log",
  "openmls_serialization_helpers",
- "openmls_traits",
+ "openmls_traits 0.6.0",
  "rayon",
  "serde",
  "serde_bytes",
@@ -4051,7 +4062,7 @@ dependencies = [
  "libcrux-sha2",
  "libcrux-traits",
  "openmls_memory_storage",
- "openmls_traits",
+ "openmls_traits 0.6.0",
  "rand 0.10.3",
  "tls_codec",
 ]
@@ -4063,7 +4074,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce927945a16eaa19302ed5ccef052f01ba68f2ba7ae67e4ac4ff2fc661445364"
 dependencies = [
  "log",
- "openmls_traits",
+ "openmls_traits 0.6.0",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -4085,7 +4096,7 @@ dependencies = [
  "hpke-rs-rust-crypto",
  "ml-dsa",
  "openmls_memory_storage",
- "openmls_traits",
+ "openmls_traits 0.6.0",
  "p256",
  "p384",
  "rand_chacha 0.3.1",
@@ -4114,6 +4125,17 @@ version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac13edad8698eb1917cbc1dab99591fa1594d84320904fe3fc5121854f95831c"
 dependencies = [
+ "serde",
+ "tls_codec",
+]
+
+[[package]]
+name = "openmls_traits"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dde5fa55156feb1164629d3026842e09904dd23d59015d0656788611893a3206"
+dependencies = [
+ "maybe-async",
  "serde",
  "tls_codec",
 ]
@@ -4995,7 +5017,7 @@ dependencies = [
  "openmls",
  "openmls_libcrux_crypto",
  "openmls_rust_crypto",
- "openmls_traits",
+ "openmls_traits 0.7.0",
  "rusqlite",
  "serde",
  "serde_json",
