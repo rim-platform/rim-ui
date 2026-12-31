@@ -11,6 +11,10 @@ updates:
       # typescript-eslint supports TypeScript below 6.1; drop this entry when it supports newer.
       - dependency-name: typescript
         versions: [">=6.1"]
+      # vitest 5.1 reads jsdom's Blob bytes through a file that jsdom 31.3 moved, so uploads fail
+      # in tests; drop this entry when vitest supports it.
+      - dependency-name: jsdom
+        versions: [">=31.3"]
 
   - package-ecosystem: npm
     directory: /sdk/plugin-sdk
@@ -36,6 +40,9 @@ updates:
         versions: [">= 0.8"]
       - dependency-name: hpke-rs-rust-crypto
         versions: [">= 0.8"]
+      # The known-answer tests drive the version the provider links, 0.0.10.
+      - dependency-name: libcrux-ml-kem
+        versions: [">= 0.0.11"]
       # opaque-ke 4.0 uses digest 0.10; drop with opaque-ke 4.1. rim_opaque passes
       # GenericArray to its Ksf trait and Sha512 to its TripleDh and derives with
       # Hkdf<Sha256>; the app's own SHA-256, HMAC and HKDF stay on the same generation.
