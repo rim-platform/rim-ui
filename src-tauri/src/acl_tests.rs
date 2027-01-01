@@ -1,6 +1,5 @@
 //! The app's command access list as Tauri enforces it, checked on a mock runtime: the main window
-//! reaches the commands its capability grants and nothing else, and a small window only those that
-//! move it.
+//! reaches the commands its capability grants and nothing else, and a small window none.
 
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{get_ipc_response, mock_builder, INVOKE_KEY};
@@ -73,18 +72,14 @@ fn another_window_reaches_no_app_command() {
 }
 
 #[test]
-fn a_small_window_only_moves_itself() {
+fn a_small_window_reaches_no_command() {
     let small = window("small-1");
-    for granted in [
-        "plugin:window|start_dragging",
-        "plugin:window|internal_toggle_maximize",
-    ] {
-        assert!(call(&small, granted), "{granted} is granted");
-    }
     for refused in [
         "e2ee_link_preview",
         "agent_runner_start",
         "home_fetch",
+        "plugin:window|start_dragging",
+        "plugin:window|internal_toggle_maximize",
         "plugin:window|close",
         "plugin:window|destroy",
         "plugin:window|set_focus",

@@ -519,8 +519,8 @@ session's page into a small window beside RIM's main one. So does the same item 
 menu of a session in **Agent sessions** and in the top bar's menu of sessions. The small window has
 the whole page: the transcript, the agent's requests, the settings and the prompt with what you had
 typed. Its title says so when the agent waits for you. <kbd>Escape</kbd> there cancels the turn and
-never closes the window, and a keybind for anything but that session brings the main window forward
-first. A link to the session's project, or to the lead of a worker, opens in the main window too.
+never closes the window. A keybind that minimizes, maximizes or closes a window acts on the small
+one there, and one for anything else but that session brings the main window forward first. A link to the session's project, or to the lead of a worker, opens in the main window too.
 
 A session is in one place at a time. Meanwhile its page in the main window says "This session is in
 its own window", with **Show window**, and **Bring it back here**, which closes the small window. In

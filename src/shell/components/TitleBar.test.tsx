@@ -1,6 +1,7 @@
 import "../../test/mocks/tauri";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import { Window } from "@tauri-apps/api/window";
 import { TitleBar } from "./TitleBar";
 import { RuntimeProvider } from "../../core/runtime/RuntimeProvider";
@@ -70,14 +71,13 @@ describe("TitleBar", () => {
   });
 
   describe("of a small window", () => {
-    const startDragging = vi.fn(() => Promise.resolve());
     const toggleMaximize = vi.fn(() => Promise.resolve());
 
     function renderSmall(userAgent: string) {
-      startDragging.mockClear();
+      vi.mocked(invoke).mockClear();
       toggleMaximize.mockClear();
       vi.mocked(Window.getByLabel).mockClear();
-      vi.mocked(Window.getByLabel).mockResolvedValue({ startDragging, toggleMaximize } as never);
+      vi.mocked(Window.getByLabel).mockResolvedValue({ toggleMaximize } as never);
       return renderOnDesktop(userAgent, <TitleBar label="small-1" title="Fix the build" />);
     }
 
@@ -89,8 +89,8 @@ describe("TitleBar", () => {
       const { container } = renderSmall(userAgent);
       expect(container.querySelector("[data-tauri-drag-region]")).toBeNull();
       fireEvent.mouseDown(title(), { button: 0, detail: 1 });
-      await waitFor(() => expect(startDragging).toHaveBeenCalledTimes(1));
-      expect(Window.getByLabel).toHaveBeenCalledWith("small-1");
+      await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+      expect(invoke).toHaveBeenCalledWith("plugin:window|start_dragging", { label: "small-1" });
       expect(toggleMaximize).not.toHaveBeenCalled();
     });
 
@@ -99,7 +99,7 @@ describe("TitleBar", () => {
       fireEvent.mouseDown(title(), { button: 0, detail: 2 });
       await waitFor(() => expect(toggleMaximize).toHaveBeenCalledTimes(1));
       expect(Window.getByLabel).toHaveBeenCalledWith("small-1");
-      expect(startDragging).not.toHaveBeenCalled();
+      expect(invoke).not.toHaveBeenCalled();
     });
 
     it("waits on macOS for the button to come up where it went down", async () => {
@@ -116,6 +116,7 @@ describe("TitleBar", () => {
       renderSmall(WINDOWS);
       fireEvent.mouseDown(screen.getByLabelText("Minimize"), { button: 0, detail: 1 });
       fireEvent.mouseDown(title(), { button: 2, detail: 1 });
+      expect(invoke).not.toHaveBeenCalled();
       expect(Window.getByLabel).not.toHaveBeenCalled();
     });
   });

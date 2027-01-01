@@ -63,6 +63,9 @@ const SHOWS_IN_CHAT: ReadonlySet<string> = new Set([
 /** The other commands of this app's own that run where they are started in a chat's window. */
 const STAYS_IN_CHAT: ReadonlySet<string> = new Set([
   OPEN_IN_WINDOW_COMMAND_ID,
+  "app.minimize_window",
+  "app.toggle_maximize_window",
+  "app.close_window",
   "workspace.close_panel",
   "chat.copy_message_text",
   "chat.mark_as_unread",
