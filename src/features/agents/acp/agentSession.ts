@@ -1,7 +1,8 @@
 /**
  * One session with an agent program RIM started: the run, the ACP session over it, and what the
  * person sees of it, kept as a snapshot that changes as the agent works. Only the person's own
- * calls of {@link AgentSession.prompt} become prompts, and only {@link
+ * calls of {@link AgentSession.prompt} become prompts, but for RIM's fixed note to an agent that
+ * doesn't go on by itself when a background command ended, and only {@link
  * AgentSession.answerPermission} answers the agent's permission requests.
  */
 
@@ -35,8 +36,11 @@ import {
   type SessionModels,
   type SessionSettings,
   type SessionUpdate,
+  type StartedTask,
   type SteerOutcome,
   type StopReason,
+  type TaskEnd,
+  type TaskPatch,
   type ToolCall,
 } from "./acpClient";
 import {
@@ -45,9 +49,22 @@ import {
   openAcpConnection,
   type AcpConnection,
 } from "./acpConnection";
+import { findPreset, type AgentBackground } from "./acpPresets";
+import {
+  backgroundTaskText,
+  endedCommandsPrompt,
+  endedNotice,
+  isEndedCommandsPrompt,
+  toldOfEndNotice,
+  type BackgroundTask,
+  type EndedCommand,
+} from "./backgroundTasks";
 import { modelChoiceLabel } from "../components/sessions/modelChoice";
 
-/** Where a session is. */
+/**
+ * Where a session is. It is `working` while a prompt's turn runs and while the agent works by
+ * itself, and `waiting` while any request of the agent waits for the person.
+ */
 export type AgentSessionStatus = "starting" | "ready" | "working" | "waiting" | "ended" | "failed";
 
 /**
@@ -207,6 +224,8 @@ export interface AgentSessionSnapshot {
   planLimits: PlanLimits | null;
   /** The messages the person wrote while the agent worked, oldest first, not sent yet. */
   queued: readonly QueuedPrompt[];
+  /** What runs in the background now, in the order it started. */
+  background: readonly BackgroundTask[];
 }
 
 /** What an agent reported about its context window and, when it did, the session's cost. */
@@ -341,6 +360,7 @@ const INITIAL: AgentSessionSnapshot = {
   usageReported: "unknown",
   planLimits: null,
   queued: [],
+  background: [],
 };
 
 /** The config option category of the model, the one setting RIM remembers per agent. */
@@ -500,12 +520,24 @@ export function isAuthRequired(error: unknown): boolean {
   return error instanceof AcpRemoteError && error.code === AUTH_REQUIRED;
 }
 
+/** What the transcript says at the end of a cancelled turn. */
+const STOPPED_NOTICE = "Stopped.";
+
+/** What the transcript says of a turn that failed without a reason of its own. */
+const TURN_FAILED = "The agent could not finish this turn.";
+
+/** What a command the agent did not stop is answered with. */
+const NOT_STOPPED = "The command did not stop.";
+
+/** What the transcript says of a turn that ended early. */
 const STOP_NOTICES: Partial<Record<StopReason, string>> = {
-  cancelled: "Stopped.",
   max_tokens: "The agent reached its output limit for this turn.",
   max_turn_requests: "The agent reached its limit of requests for this turn.",
   refusal: "The agent refused to go on with this turn.",
 };
+
+/** How a prompt's turn, or the agent's own one, ended. */
+type TurnEnd = "well" | "cancelled" | "failed";
 
 interface Waiting {
   view: PendingPermission;
@@ -535,6 +567,21 @@ export class AgentSession {
   private turnStart = 0;
   /** Whether the last turn ended without being cancelled or failing. */
   private lastTurnEndedWell = false;
+  /** How the agent is told to use the background, once it said that it reports what runs there. */
+  private background: AgentBackground | null = null;
+  /** Whether a prompt's turn runs. */
+  private prompting = false;
+  /** The ids of the turns the agent runs by itself now. */
+  private readonly ownTurns = new Set<string>();
+  /** The number of the current turn, or of the last one. */
+  private turn = 0;
+  /** Whether a part of the current turn was cancelled, and whether one was cancelled or failed. */
+  private turnCancelled = false;
+  private turnWentWrong = false;
+  /** The turn each background task started in, or `null` for one started between turns. */
+  private readonly taskTurns = new Map<string, number | null>();
+  /** The ended commands the agent is to be told of once the session is idle. */
+  private toTell: EndedCommand[] = [];
   private readonly waiting = new Map<string, Waiting>();
 
   constructor(deps: Partial<AgentSessionDeps> = {}) {
@@ -613,10 +660,6 @@ export class AgentSession {
         projectSession && profile.presetId === CLAUDE_CODE_PRESET
           ? await this.turnOffOwnRimConnections(cwd, bridge)
           : [];
-      const meta =
-        turnedOff.length > 0
-          ? { claudeCode: { options: { disallowedTools: [...turnedOff] } } }
-          : undefined;
       const connection = await this.deps.openConnection({
         program: resolvedProgram,
         args: profile.args,
@@ -630,8 +673,10 @@ export class AgentSession {
       this.client = client;
       connection.onEnd((end) => this.ended(end));
       if (this.stopping) return void (await connection.stop());
-      const hello = await client.initialize();
+      const background = findPreset(profile.presetId)?.background ?? null;
+      const hello = await client.initialize({ background: background !== null });
       this.change({ agent: hello });
+      if (hello.backgroundTasks) this.background = background;
       const canHttp = hello.agentCapabilities.mcpCapabilities.http;
       const bridgeOn = bridge !== null && bridge.enabled && bridge.listening;
       const rimTools: RimToolsState = !canHttp
@@ -652,7 +697,15 @@ export class AgentSession {
               },
             ]
           : [];
-      const setup = meta === undefined ? { cwd, mcpServers } : { cwd, mcpServers, meta };
+      const meta = {
+        ...(turnedOff.length > 0
+          ? { claudeCode: { options: { disallowedTools: [...turnedOff] } } }
+          : {}),
+        ...(this.background
+          ? { jetbrains: { air: { customInstructions: this.background.instructions } } }
+          : {}),
+      };
+      const setup = { cwd, mcpServers, ...(Object.keys(meta).length > 0 ? { meta } : {}) };
       let opened: OpenedSession;
       if (reopen === undefined) {
         opened = await client.newSession(setup);
@@ -706,9 +759,6 @@ export class AgentSession {
       throw new Error("The agent can't take a prompt right now.");
     }
     checkPrompt(text, context);
-    const extra = context?.blocks ?? [];
-    this.lastTurnEndedWell = false;
-    this.turnStart = this.snapshot.transcript.length;
     const item: TranscriptItem = {
       kind: "user",
       id: this.itemId(),
@@ -716,35 +766,10 @@ export class AgentSession {
       ...(context ? { about: context.label } : {}),
       ...(fromLead !== undefined ? { fromLead } : {}),
     };
-    this.change({ status: "working", transcript: [...this.snapshot.transcript, item] });
-    try {
-      const reason = await client.prompt(sessionId, [{ type: "text", text }, ...extra]);
-      if (this.isOver()) return null;
-      if (reason !== "cancelled" && this.snapshot.usageReported === "unknown") {
-        this.change({ usageReported: "no" });
-      }
-      if (reason === "cancelled") this.cancelUnfinishedCalls();
-      const notice = STOP_NOTICES[reason];
-      if (notice) this.notice("info", notice);
-      this.lastTurnEndedWell = reason !== "cancelled";
-      this.change({ status: "ready", needsSignIn: false, retryPrompt: null });
-      if (reason !== "cancelled" && this.snapshot.queued.length > 0) this.sendQueuedNow();
-      return reason;
-    } catch (error) {
-      if (this.isOver()) return null;
-      if (isAuthRequired(error)) {
-        this.notice("error", needsSignInSentence(this.snapshot.name));
-        this.change({
-          status: "ready",
-          needsSignIn: true,
-          retryPrompt: context?.once ? null : context ? { text, context } : { text },
-        });
-        return null;
-      }
-      this.notice("error", sentence(error, "The agent could not finish this turn."));
-      this.change({ status: "ready" });
-      return null;
-    }
+    return this.runPrompt(client, sessionId, [{ type: "text", text }, ...(context?.blocks ?? [])], {
+      item,
+      retryPrompt: context?.once ? null : context ? { text, context } : { text },
+    });
   }
 
   /**
@@ -845,6 +870,7 @@ export class AgentSession {
     const entry = this.snapshot.queued.find((item) => item.id === id);
     if (!entry) return null;
     this.change({ queued: this.snapshot.queued.filter((item) => item.id !== id) });
+    this.tellOfEnded();
     return entry;
   }
 
@@ -873,16 +899,44 @@ export class AgentSession {
     }
   }
 
-  /** Cancels the turn that is running; its permission requests are answered `cancelled`. */
+  /**
+   * Cancels the turn that is running, the agent's own ones too; the permission requests waiting
+   * are answered `cancelled`. Commands in the background go on.
+   */
   async cancel(): Promise<void> {
     const { status, sessionId } = this.snapshot;
-    if ((status !== "working" && status !== "waiting") || sessionId === null || !this.client) {
+    const { client } = this;
+    if ((status !== "working" && status !== "waiting") || sessionId === null || client === null) {
       return;
     }
+    if (!this.isTurnRunning()) this.toTell = [];
     for (const waiting of this.waiting.values()) waiting.resolve({ outcome: "cancelled" });
     this.waiting.clear();
     this.syncPending();
-    await this.client.cancel(sessionId);
+    await Promise.all([
+      this.prompting ? client.cancel(sessionId) : undefined,
+      ...[...this.ownTurns].map((id) => this.stopOwnTurn(client, sessionId, id)),
+    ]);
+  }
+
+  /**
+   * Stops a background task of the session. It leaves the snapshot's `background` once the agent
+   * says it has stopped.
+   *
+   * @param id - The task's id; nothing happens when it no longer runs or is being stopped.
+   * @throws When the agent did not stop it.
+   */
+  async stopBackground(id: string): Promise<void> {
+    const { sessionId } = this.snapshot;
+    const task = this.backgroundTask(id);
+    if (!task || task.stopping || sessionId === null || this.client === null) return;
+    if (!task.canStop) throw new Error(NOT_STOPPED);
+    this.patchTask(id, { stopping: true });
+    const stopped = await this.askToStop(this.client, sessionId, id);
+    if (!this.backgroundTask(id)) return;
+    if (stopped) return this.endTask(id, "stopped");
+    this.patchTask(id, { stopping: false });
+    throw new Error(NOT_STOPPED);
   }
 
   /** Switches the session to one of the modes the agent offers. */
@@ -972,6 +1026,7 @@ export class AgentSession {
     this.waiting.delete(requestId);
     waiting.resolve(outcome);
     this.syncPending();
+    this.goOn();
   }
 
   /** Stops the program. Resolves once it has ended. */
@@ -982,7 +1037,7 @@ export class AgentSession {
     this.waiting.clear();
     this.syncPending();
     if (this.connection) await this.connection.stop();
-    if (!this.isOver()) this.change({ status: "ended", queued: [] });
+    if (!this.isOver()) this.change({ status: "ended", ...this.nothingLeft() });
   }
 
   /**
@@ -1010,6 +1065,244 @@ export class AgentSession {
 
   private isOver(): boolean {
     return this.snapshot.status === "ended" || this.snapshot.status === "failed";
+  }
+
+  /** Whether a prompt's turn or one of the agent's own runs. */
+  private isTurnRunning(): boolean {
+    return this.prompting || this.ownTurns.size > 0;
+  }
+
+  /** The status that goes with what runs and waits now; one before or after the session's work stays. */
+  private currentStatus(): AgentSessionStatus {
+    const { status } = this.snapshot;
+    if (status !== "ready" && status !== "working" && status !== "waiting") return status;
+    if (this.waiting.size > 0) return "waiting";
+    return this.isTurnRunning() ? "working" : "ready";
+  }
+
+  /** Starts a turn, unless one runs already, which then lasts until every part of it ended. */
+  private beginTurn(): void {
+    if (this.isTurnRunning()) return;
+    this.turn += 1;
+    this.turnStart = this.snapshot.transcript.length;
+    this.lastTurnEndedWell = false;
+    this.turnCancelled = false;
+    this.turnWentWrong = false;
+  }
+
+  /**
+   * Ends a prompt's part of the turn, or the agent's own one, which no longer counts as running.
+   * Once no other part runs the turn is over, and what waited for its end follows.
+   *
+   * @param changes - What else the snapshot changes with it.
+   */
+  private endTurn(end: TurnEnd, changes: Partial<AgentSessionSnapshot> = {}): void {
+    if (end === "cancelled") this.turnCancelled = true;
+    if (end !== "well") this.turnWentWrong = true;
+    if (this.isTurnRunning()) {
+      this.change({ ...changes, status: this.currentStatus() });
+      return;
+    }
+    if (this.turnCancelled) {
+      this.cancelUnfinishedCalls();
+      this.notice("info", STOPPED_NOTICE);
+    }
+    this.lastTurnEndedWell = !this.turnWentWrong;
+    if (this.turnWentWrong) this.toTell = [];
+    this.change({ ...changes, status: this.currentStatus() });
+    if (this.lastTurnEndedWell) this.goOn();
+  }
+
+  /** In an idle session, sends the queue after a turn that ended well, or tells of ended commands. */
+  private goOn(): void {
+    if (this.snapshot.status !== "ready") return;
+    if (this.snapshot.queued.length === 0) this.tellOfEnded();
+    else if (this.lastTurnEndedWell) this.sendQueuedNow();
+  }
+
+  /** Sends a prompt and waits for its turn to end, as {@link AgentSession.prompt} says. */
+  private async runPrompt(
+    client: AcpClient,
+    sessionId: string,
+    blocks: ContentBlock[],
+    {
+      item,
+      retryPrompt,
+    }: {
+      /** What the transcript shows of the prompt, or `null` for nothing. */
+      item: UserItem | null;
+      /** What is kept to send again when the agent needs signing in. */
+      retryPrompt: RetryPrompt | null;
+    },
+  ): Promise<StopReason | null> {
+    this.beginTurn();
+    this.prompting = true;
+    const { transcript } = this.snapshot;
+    this.change({
+      status: this.currentStatus(),
+      transcript: item === null ? transcript : [...transcript, item],
+    });
+    try {
+      const reason = await client.prompt(sessionId, blocks);
+      if (this.isOver()) return null;
+      if (reason !== "cancelled" && this.snapshot.usageReported === "unknown") {
+        this.change({ usageReported: "no" });
+      }
+      const notice = STOP_NOTICES[reason];
+      if (notice) this.notice("info", notice);
+      this.prompting = false;
+      this.endTurn(reason === "cancelled" ? "cancelled" : "well", {
+        needsSignIn: false,
+        retryPrompt: null,
+      });
+      return reason;
+    } catch (error) {
+      if (this.isOver()) return null;
+      this.prompting = false;
+      if (isAuthRequired(error)) {
+        this.notice("error", needsSignInSentence(this.snapshot.name));
+        this.endTurn("failed", { needsSignIn: true, retryPrompt });
+        return null;
+      }
+      this.notice("error", sentence(error, TURN_FAILED));
+      this.endTurn("failed");
+      return null;
+    }
+  }
+
+  /** Follows work the agent started apart from the prompt's turn: a turn of its own or a task. */
+  private startTask({ id, name, taskType, canStop, toolCallId }: StartedTask): void {
+    if (taskType === "turn") {
+      if (this.ownTurns.has(id)) return;
+      this.beginTurn();
+      this.ownTurns.add(id);
+      this.change({ status: this.currentStatus() });
+      return;
+    }
+    if (this.backgroundTask(id)) return this.patchTask(id, { name, canStop });
+    this.taskTurns.set(id, this.isTurnRunning() ? this.turn : null);
+    const isCommand = taskType === "shell";
+    const startedAt = Date.now();
+    const task = { id, name, isCommand, toolCallId, startedAt, canStop, stopping: false };
+    this.change({
+      background: [...this.snapshot.background, task],
+      transcript: this.withCallMark(toolCallId, "running"),
+    });
+  }
+
+  /** Changes a running background task, and nothing when it is not one. */
+  private patchTask(id: string, patch: TaskPatch & { stopping?: boolean }): void {
+    const task = this.backgroundTask(id);
+    if (!task) return;
+    const next = { ...task, ...patch };
+    if (next.toolCallId !== task.toolCallId) {
+      this.change({ transcript: this.withCallMark(task.toolCallId, undefined) });
+    }
+    this.change({
+      background: this.snapshot.background.map((item) => (item.id === id ? next : item)),
+      transcript: this.withCallMark(next.toolCallId, "running"),
+    });
+  }
+
+  /**
+   * Ends one of the agent's own turns or background tasks. Of a task that was not stopped the
+   * transcript says so, and an agent that does not go on by itself is told, unless the command
+   * started in the turn running now, whose agent hears of its end.
+   */
+  private endTask(id: string, state: TaskEnd): void {
+    if (this.ownTurns.delete(id)) {
+      if (state === "failed") this.notice("error", TURN_FAILED);
+      this.endTurn(state === "completed" ? "well" : state === "stopped" ? "cancelled" : "failed");
+      return;
+    }
+    const task = this.backgroundTask(id);
+    if (!task) return;
+    const command = backgroundTaskText(task, this.snapshot.transcript);
+    const sameTurn = this.isTurnRunning() && this.taskTurns.get(id) === this.turn;
+    this.taskTurns.delete(id);
+    this.change({
+      background: this.snapshot.background.filter((item) => item.id !== id),
+      transcript: this.withCallMark(task.toolCallId, state === "stopped" ? "stopped" : undefined),
+    });
+    if (state === "stopped") return;
+    const failed = state === "failed";
+    this.notice("info", endedNotice(command, task.isCommand, failed));
+    if (!task.isCommand || sameTurn || this.background?.continues !== false) return;
+    if (this.snapshot.needsSignIn) return;
+    this.toTell.push({ command, failed });
+    this.tellOfEnded();
+  }
+
+  /**
+   * Tells the agent, in a prompt of RIM's own, of the commands that ended, once the session is
+   * ready with nothing queued; until then they wait.
+   */
+  private tellOfEnded(): void {
+    const { status, sessionId, queued } = this.snapshot;
+    const { client, toTell } = this;
+    if (toTell.length === 0 || status !== "ready" || queued.length > 0) return;
+    if (sessionId === null || client === null) return;
+    this.toTell = [];
+    void this.runPrompt(client, sessionId, [{ type: "text", text: endedCommandsPrompt(toTell) }], {
+      item: null,
+      retryPrompt: null,
+    });
+  }
+
+  /** Stops one of the agent's own turns; one the agent does not stop counts as ended all the same. */
+  private async stopOwnTurn(client: AcpClient, sessionId: string, id: string): Promise<void> {
+    await this.askToStop(client, sessionId, id);
+    if (this.ownTurns.has(id)) this.endTask(id, "stopped");
+  }
+
+  /** Asks the agent to stop a task; returns whether it says it did, not when the request fails. */
+  private async askToStop(client: AcpClient, sessionId: string, id: string): Promise<boolean> {
+    try {
+      return await client.stopBackgroundTask(sessionId, id);
+    } catch (error) {
+      logger.warn(
+        "[RIM:agents] a background task was not stopped",
+        error instanceof AcpRemoteError ? error.code : "no answer",
+      );
+      return false;
+    }
+  }
+
+  /** The background task that runs under `id`, if any. */
+  private backgroundTask(id: string): BackgroundTask | undefined {
+    return this.snapshot.background.find((task) => task.id === id);
+  }
+
+  /** The transcript with the tool call `toolCallId` marked, or its mark taken away. */
+  private withCallMark(
+    toolCallId: string | null,
+    mark: ToolCall["background"],
+  ): readonly TranscriptItem[] {
+    const { transcript } = this.snapshot;
+    const marked = (item: TranscriptItem) =>
+      item.kind === "tool_call" &&
+      item.call.toolCallId === toolCallId &&
+      item.call.background !== mark;
+    if (!transcript.some(marked)) return transcript;
+    return transcript.map((item) =>
+      item.kind === "tool_call" && marked(item)
+        ? { ...item, call: { ...item.call, background: mark } }
+        : item,
+    );
+  }
+
+  /** Forgets everything that runs or waits; returns what the snapshot of an ended session has of it. */
+  private nothingLeft(): Partial<AgentSessionSnapshot> {
+    this.waiting.clear();
+    this.ownTurns.clear();
+    this.taskTurns.clear();
+    this.prompting = false;
+    this.toTell = [];
+    // The commands end with the program that started them.
+    for (const task of this.snapshot.background) {
+      this.change({ transcript: this.withCallMark(task.toolCallId, "stopped") });
+    }
+    return { pendingPermissions: [], queued: [], background: [] };
   }
 
   private change(changes: Partial<AgentSessionSnapshot>): void {
@@ -1055,8 +1348,7 @@ export class AgentSession {
   }
 
   private fail(error: string): void {
-    this.waiting.clear();
-    this.change({ status: "failed", error, pendingPermissions: [], queued: [] });
+    this.change({ status: "failed", error, ...this.nothingLeft() });
   }
 
   private startFailure(error: unknown, profile: AgentProgramProfile): string {
@@ -1117,11 +1409,10 @@ export class AgentSession {
 
   private ended(end: AcpRunEndedError): void {
     if (this.isOver()) return;
-    this.waiting.clear();
     const stderrTail = end.stderrTail;
     // The runner stops a run only when asked to or when the app quits: neither is a failure.
     if (this.stopping || end.reason === "stopped" || (end.reason === null && end.code === 0)) {
-      this.change({ status: "ended", pendingPermissions: [], stderrTail, queued: [] });
+      this.change({ status: "ended", stderrTail, ...this.nothingLeft() });
       return;
     }
     this.change({ stderrTail });
@@ -1169,14 +1460,32 @@ export class AgentSession {
             ? { ...this.snapshot.planLimits, ...update.limits }
             : this.snapshot.planLimits,
         });
+      case "background_started":
+        if (this.followsTasks()) this.startTask(update.task);
+        return;
+      case "background_changed":
+        if (this.followsTasks()) this.patchTask(update.id, update.patch);
+        return;
+      case "background_ended":
+        if (this.followsTasks()) this.endTask(update.id, update.state);
+        return;
       case "unknown":
         return;
     }
   }
 
   /**
+   * Whether the agent's background tasks are heard now: once the session is open, since an agent
+   * that opens an earlier one replays tasks that no longer run.
+   */
+  private followsTasks(): boolean {
+    return this.background !== null && this.snapshot.status !== "starting" && !this.isOver();
+  }
+
+  /**
    * Adds a chunk to the last message of the same kind and id, or starts a new message. Messages
-   * sent while the turn ran don't split an agent's message that has an id.
+   * sent while the turn ran don't split an agent's message that has an id, and one of an earlier
+   * turn is never added to.
    */
   private appendChunk(
     kind: "user" | "agent_message" | "thought",
@@ -1189,7 +1498,13 @@ export class AgentSession {
     while (isMidTurn(transcript[at])) at -= 1;
     const last = transcript[at];
     const passed = at < transcript.length - 1;
-    if (last && last.kind === kind && last.messageId === messageId && !(passed && !messageId)) {
+    if (
+      last &&
+      at >= this.turnStart &&
+      last.kind === kind &&
+      last.messageId === messageId &&
+      !(passed && !messageId)
+    ) {
       transcript[at] = { ...last, content: joinContent(last.content, content) };
     } else {
       transcript.push({ kind, id: this.itemId(), messageId, content: [content] });
@@ -1201,9 +1516,12 @@ export class AgentSession {
    * Adds one block of a prompt the agent replays to the last prompt with the same message id, or
    * starts a new one. RIM's own context becomes the chip of the prompt before it, never text, and
    * the first one gives the ids the chip points at; any other block goes on a line of its own, as
-   * a whole block of the prompt.
+   * a whole block of the prompt. A prompt RIM sent of its own becomes a notice.
    */
   private appendPromptBlock(content: ContentBlock, messageId: string | null): void {
+    if (content.type === "text" && isEndedCommandsPrompt(content.text)) {
+      return this.notice("info", toldOfEndNotice(this.snapshot.name));
+    }
     const transcript = [...this.snapshot.transcript];
     const last = transcript[transcript.length - 1];
     const context = replayedContext(content);
@@ -1266,10 +1584,12 @@ export class AgentSession {
     this.change({ transcript });
   }
 
+  /** Marks the turn's calls that had not finished as cancelled, but for ones in the background. */
   private cancelUnfinishedCalls(): void {
     const transcript = this.snapshot.transcript.map((item, index) =>
       index >= this.turnStart &&
       item.kind === "tool_call" &&
+      item.call.background !== "running" &&
       (item.call.status === "pending" || item.call.status === "in_progress")
         ? { ...item, call: { ...item.call, status: "cancelled" as const } }
         : item,
@@ -1277,9 +1597,15 @@ export class AgentSession {
     this.change({ transcript });
   }
 
+  /**
+   * Puts the agent's permission request before the person, while a turn runs or something in the
+   * background may ask; at any other time it is refused.
+   */
   private ask(request: PermissionRequest): Promise<PermissionOutcome> {
-    const { status, sessionId } = this.snapshot;
-    if (request.sessionId !== sessionId || (status !== "working" && status !== "waiting")) {
+    const { status, sessionId, background } = this.snapshot;
+    const mayAsk =
+      status === "working" || status === "waiting" || (status === "ready" && background.length > 0);
+    if (request.sessionId !== sessionId || !mayAsk) {
       return Promise.resolve({ outcome: "cancelled" });
     }
     const toolCall = this.mergeCall(request.toolCall);
@@ -1295,6 +1621,7 @@ export class AgentSession {
           if (this.waiting.delete(requestId)) {
             resolve({ outcome: "cancelled" });
             this.syncPending();
+            this.goOn();
           }
         },
         { once: true },
@@ -1312,14 +1639,7 @@ export class AgentSession {
       );
       return item?.kind === "tool_call" ? { ...waiting.view, toolCall: item.call } : waiting.view;
     });
-    const { status } = this.snapshot;
-    const next =
-      status === "working" || status === "waiting"
-        ? pendingPermissions.length > 0
-          ? "waiting"
-          : "working"
-        : status;
-    this.change({ pendingPermissions, status: next });
+    this.change({ pendingPermissions, status: this.currentStatus() });
   }
 }
 

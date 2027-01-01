@@ -21,6 +21,9 @@ export const SETUP_TIMEOUT_MS = 60_000;
 /** How long `authenticate` may take, while the person signs in in their browser. */
 export const AUTHENTICATE_TIMEOUT_MS = 10 * 60_000;
 
+/** How long the agent may take to answer that a background task was stopped. */
+export const STOP_TASK_TIMEOUT_MS = 15_000;
+
 /** The version this bundle was built as. */
 const CLIENT_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
 
@@ -101,10 +104,16 @@ export interface ToolCall {
   rawInput?: JsonValue;
   /** What the tool returned, as the agent sent it. */
   rawOutput?: JsonValue;
+  /**
+   * RIM's own: `running` while what the call started runs in the background, `stopped` once that
+   * was stopped. Without it the call's `status` says where it is.
+   */
+  background?: "running" | "stopped";
 }
 
 /** The fields of a tool call an update changes; the others keep their value. */
-export type ToolCallPatch = Pick<ToolCall, "toolCallId"> & Partial<Omit<ToolCall, "toolCallId">>;
+export type ToolCallPatch = Pick<ToolCall, "toolCallId"> &
+  Partial<Omit<ToolCall, "toolCallId" | "background">>;
 
 /** How important a plan entry is. */
 export type PlanPriority = "high" | "medium" | "low";
@@ -212,6 +221,24 @@ export interface PlanLimit {
 /** The plan limits an agent reported, by window; a window it did not report is absent. */
 export type PlanLimits = Partial<Record<PlanLimitWindow, PlanLimit>>;
 
+/** Work the agent started apart from its turn, as it reported it. */
+export interface StartedTask {
+  id: string;
+  /** What the agent calls it, empty when it gave no name. */
+  name: string;
+  /** `shell` for a command, `turn` for the agent working by itself, or another kind it names. */
+  taskType: string;
+  canStop: boolean;
+  /** The tool call that started it, or `null`. */
+  toolCallId: string | null;
+}
+
+/** The fields of a background task an update changes; the others keep their value. */
+export type TaskPatch = Partial<Pick<StartedTask, "name" | "canStop">> & { toolCallId?: string };
+
+/** How a background task ended. */
+export type TaskEnd = "completed" | "failed" | "stopped";
+
 /** One `session/update`, by kind. A kind RIM does not know is kept as `unknown`. */
 export type SessionUpdate =
   | { kind: "user_message_chunk"; content: ContentBlock; messageId: string | null }
@@ -231,6 +258,9 @@ export type SessionUpdate =
       cost: SessionCost | null;
       limits: PlanLimits | null;
     }
+  | { kind: "background_started"; task: StartedTask }
+  | { kind: "background_changed"; id: string; patch: TaskPatch }
+  | { kind: "background_ended"; id: string; state: TaskEnd }
   | { kind: "unknown" };
 
 /** Why a turn ended. */
@@ -282,6 +312,8 @@ export interface AgentHello {
   agentCapabilities: AgentCapabilities;
   /** Whether the agent takes a message into a running turn. */
   steering: boolean;
+  /** Whether the agent reports its background tasks and can stop them. */
+  backgroundTasks: boolean;
   agentInfo: { name: string; title: string | null; version: string | null } | null;
   authMethods: AuthMethod[];
 }
@@ -385,6 +417,7 @@ const STOP_REASONS: readonly StopReason[] = [
   "refusal",
   "cancelled",
 ];
+const TASK_ENDS: readonly TaskEnd[] = ["completed", "failed", "stopped"];
 const OPTION_KINDS: readonly PermissionOptionKind[] = [
   "allow_once",
   "allow_always",
@@ -742,9 +775,49 @@ export function parseSessionUpdate(value: JsonValue | undefined): SessionUpdate 
         limits: parsePlanLimits(value),
       };
     }
+    case "async_task_spawned": {
+      const task = parseStartedTask(value);
+      return task ? { kind: "background_started", task } : UNKNOWN;
+    }
+    case "async_task_progress": {
+      const id = taskId(value);
+      if (id === null) return UNKNOWN;
+      const name = text(value, "name");
+      const toolCallId = text(value, "toolCallId");
+      const canStop = field(value, "canStop");
+      const patch: TaskPatch = {
+        ...(name ? { name } : {}),
+        ...(toolCallId ? { toolCallId } : {}),
+        ...(typeof canStop === "boolean" ? { canStop } : {}),
+      };
+      return { kind: "background_changed", id, patch };
+    }
+    case "async_task_state_update": {
+      const id = taskId(value);
+      const state = oneOf(field(value, "state"), TASK_ENDS);
+      return id === null || state === null ? UNKNOWN : { kind: "background_ended", id, state };
+    }
     default:
       return UNKNOWN;
   }
+}
+
+/** @returns The id of the background task an update is about, or `null` without one. */
+function taskId(update: JsonObject): string | null {
+  return text(update, "asyncTaskId") || null;
+}
+
+/** @returns The background task an update says has started, or `null` without an id. */
+function parseStartedTask(update: JsonObject): StartedTask | null {
+  const id = taskId(update);
+  if (id === null) return null;
+  return {
+    id,
+    name: text(update, "name") || text(update, "description") || "",
+    taskType: text(update, "taskType") ?? "",
+    canStop: field(update, "canStop") === true,
+    toolCallId: text(update, "toolCallId") || null,
+  };
 }
 
 /** @returns Whether `value` is a non-negative whole number of tokens. */
@@ -880,6 +953,14 @@ function parseSteering(meta: JsonValue | undefined): boolean {
   return isObject(steering) && field(steering, "supported") === true;
 }
 
+/** Whether the `_meta` of an `initialize` answer lists the agent's background tasks. */
+function parseBackgroundTasks(meta: JsonValue | undefined): boolean {
+  const vendor = isObject(meta) ? field(meta, "jetbrains") : undefined;
+  const air = isObject(vendor) ? field(vendor, "air") : undefined;
+  const capabilities = isObject(air) ? field(air, "capabilities") : undefined;
+  return Array.isArray(capabilities) && capabilities.includes(ASYNC_TASKS);
+}
+
 function parseAgentInfo(value: JsonValue | undefined): AgentHello["agentInfo"] {
   if (!isObject(value)) return null;
   const name = text(value, "name");
@@ -895,6 +976,9 @@ function mcpServersParam(servers: AcpHttpMcpServer[]): JsonValue {
     headers: server.headers.map((header) => ({ name: header.name, value: header.value })),
   }));
 }
+
+/** The capability of reporting background tasks, as both sides name it in `initialize`. */
+const ASYNC_TASKS = "asyncTasks";
 
 /** The `_meta` of a session request, when the setup has one. */
 function metaParam(setup: SessionSetup): { _meta?: JsonValue } {
@@ -929,10 +1013,11 @@ export class AcpClient {
   /**
    * Introduces RIM to the agent and learns what it can do.
    *
+   * @param background - Whether to ask the agent to report its background tasks.
    * @returns What the agent said. Rejects with a plain sentence when the agent speaks another
    *   protocol version, or with the connection's error.
    */
-  async initialize(): Promise<AgentHello> {
+  async initialize({ background = false }: { background?: boolean } = {}): Promise<AgentHello> {
     const result = await this.connection.request(
       "initialize",
       {
@@ -941,6 +1026,9 @@ export class AcpClient {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
           auth: { terminal: true },
+          ...(background
+            ? { _meta: { jetbrains: { air: { version: 1, capabilities: [ASYNC_TASKS] } } } }
+            : {}),
         },
         clientInfo: { name: "rim", title: "RIM", version: CLIENT_VERSION },
       },
@@ -959,6 +1047,7 @@ export class AcpClient {
       protocolVersion: version,
       agentCapabilities: parseCapabilities(field(answer, "agentCapabilities")),
       steering: parseSteering(field(answer, "_meta")),
+      backgroundTasks: parseBackgroundTasks(field(answer, "_meta")),
       agentInfo: parseAgentInfo(field(answer, "agentInfo")),
       authMethods: list(field(answer, "authMethods"), parseAuthMethod) ?? [],
     };
@@ -1089,6 +1178,21 @@ export class AcpClient {
   async cancel(sessionId: string): Promise<void> {
     for (const controller of this.permissions.get(sessionId) ?? []) controller.abort();
     await this.connection.notify("session/cancel", { sessionId });
+  }
+
+  /**
+   * Stops one of the session's background tasks. Only for an agent that reports them.
+   *
+   * @param taskId - The task's id, as the agent sent it.
+   * @returns Whether the agent says it stopped.
+   */
+  async stopBackgroundTask(sessionId: string, taskId: string): Promise<boolean> {
+    const result = await this.connection.request(
+      "_session/async_task/stop",
+      { sessionId, asyncTaskId: taskId },
+      { timeoutMs: STOP_TASK_TIMEOUT_MS },
+    );
+    return flag(result, "stopped");
   }
 
   /** Switches the session to another of its modes. */

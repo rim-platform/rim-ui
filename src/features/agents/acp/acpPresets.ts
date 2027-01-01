@@ -20,6 +20,16 @@ export interface AcpPreset {
   signIn: string;
   /** Whether RIM installs it as an npm package that runs on RIM's own Node.js. */
   runsOnNode: boolean;
+  /** How it works with commands in the background, or `null` when RIM doesn't ask it to. */
+  background: AgentBackground | null;
+}
+
+/** How an agent works with commands in the background. */
+export interface AgentBackground {
+  /** What its sessions are told about using the background, besides the person's prompts. */
+  instructions: string;
+  /** Whether it goes on by itself when a command ends; RIM tells it of the end otherwise. */
+  continues: boolean;
 }
 
 /** The presets, in the order Settings shows them. */
@@ -32,6 +42,11 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     setupArgs: null,
     signIn: "Sign in once: run claude in a terminal and log in.",
     runsOnNode: false,
+    background: {
+      instructions:
+        "Run any command that you expect to take more than a few seconds in the background, then end your reply, so that the person can send you the next message while it runs. When the command ends, continue with its result.",
+      continues: true,
+    },
   },
   {
     id: "codex",
@@ -41,6 +56,11 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     setupArgs: null,
     signIn: "Sign in once: run codex login in a terminal, or set CODEX_API_KEY.",
     runsOnNode: true,
+    background: {
+      instructions:
+        "When a command may take more than a few seconds, start it as a normal command with a short yield time and end your reply while it keeps running in its terminal session, so that the person can send you the next message. Never detach it yourself with &, nohup, setsid, disown or a similar way: the app shows the person only the commands that run in your own terminal sessions, and can stop only those.",
+      continues: false,
+    },
   },
   {
     id: "gemini-cli",
@@ -50,6 +70,7 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     setupArgs: null,
     signIn: "Sign in once: run gemini in a terminal and log in.",
     runsOnNode: true,
+    background: null,
   },
   {
     id: "github-copilot",
@@ -59,6 +80,7 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     setupArgs: null,
     signIn: "Sign in once: run copilot in a terminal and use /login. Needs a GitHub Copilot plan.",
     runsOnNode: true,
+    background: null,
   },
   {
     id: "opencode",
@@ -68,6 +90,7 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     setupArgs: ["auth", "login"],
     signIn: "Sign in once: run opencode auth login in a terminal.",
     runsOnNode: false,
+    background: null,
   },
   {
     id: "goose",
@@ -77,6 +100,7 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     setupArgs: ["configure"],
     signIn: "Set it up once: run goose configure in a terminal.",
     runsOnNode: false,
+    background: null,
   },
 ];
 
