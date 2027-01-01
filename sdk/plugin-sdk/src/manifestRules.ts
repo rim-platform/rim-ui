@@ -62,6 +62,8 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: readonly string[] = Object.freeze([
   "agents.start_session",
   "agents.stop_session",
   "agents.cancel_turn",
+  "agents.toggle_background",
+  "agents.stop_background_command",
   "agents.rename_session",
   "agents.ask_about_message",
   "agents.ask_about_conversation",

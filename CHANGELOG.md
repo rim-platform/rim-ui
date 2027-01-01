@@ -31,7 +31,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   turn it on, and RIM tells you of each message, with a way to open it and to be asked again.
 - Desktop app: right-click an agent in **Settings > Agents** for its menu, which now also has
   **Choose what it reads** and **Choose where it posts…**.
-- Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.cancel_turn`.
+- Plugin SDK: `AGENT_MANAGEMENT_COMMAND_IDS` also lists `agents.cancel_turn`,
+  `agents.toggle_background` and `agents.stop_background_command`.
 - Desktop app: <kbd>Ctrl+K</kbd> and the search field find running agent sessions by title,
   agent or project and open them. The ones waiting for you come first.
 - Desktop app: <kbd>Ctrl+J</kbd> switches between chat and your last agent session, and
@@ -51,7 +52,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Desktop app: Claude Code and Codex can run long commands in the background, so you can send your
   next message while they run. The session lists them with how long they have run and a **Stop** for
   each, and when one ends the agent goes on with its result by itself, which uses your plan as any
-  turn does. Leads of agent teams see how many commands their workers still run.
+  turn does. Leads of agent teams see how many commands their workers still run. **Show or hide
+  background commands** and **Stop background command…** can be given keys.
 
 ### Changed
 
