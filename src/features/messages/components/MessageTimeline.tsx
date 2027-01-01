@@ -4,7 +4,7 @@ import { activeBan, banLabel, useBanExpiry } from "../hooks/useBanExpiry";
 import { useDeleteMessage } from "../hooks/useDeleteMessage";
 import { authorNameOf, messageAuthorView, useMessageMembers } from "../hooks/useMessageMembers";
 import { useMessageNavigation } from "../hooks/useMessageNavigation";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
@@ -13,6 +13,7 @@ import { useUserContextMenu } from "../../workspaces/hooks/useUserContextMenu";
 import { useLensStore } from "../../lenses/state/useLensStore";
 import { LensBanner } from "../../lenses/components/LensBanner";
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { MessageItem } from "./MessageItem";
 import { useMessageContextMenu } from "../hooks/useMessageContextMenu";
 import { AttachmentDeleteDialog } from "./AttachmentDeleteDialog";
@@ -90,8 +91,8 @@ export function MessageTimeline() {
  * request they have not accepted; `null` otherwise.
  */
 function usePendingPeer(): string | null {
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const conversationId = useShellStore((s) => s.selectedConversationId);
+  const workspaceId = useChatView((s) => s.workspaceId);
+  const conversationId = useChatView((s) => s.conversationId);
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const { data: conversation } = useConversation(workspaceId, conversationId);
   const pending = useDmRequestPending(workspaceId, conversationId);
@@ -101,13 +102,14 @@ function usePendingPeer(): string | null {
 const NO_ITEMS: TimelineMessage[] = [];
 
 function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const conversationId = useShellStore((s) => s.selectedConversationId);
-  const openThread = useShellStore((s) => s.openThreadForMessage);
-  const editingMessageId = useShellStore((s) => s.editingMessageId);
-  const setEditingMessageId = useShellStore((s) => s.setEditingMessageId);
+  const view = useChatViewApi();
+  const { win } = useOwnWindow();
+  const workspaceId = useChatView((s) => s.workspaceId);
+  const conversationId = useChatView((s) => s.conversationId);
+  const { openThreadForMessage: openThread, setEditingMessageId } = view;
+  const editingMessageId = useChatView((s) => s.editingMessageId);
   const displayDensity = useShellStore((s) => s.displayDensity);
-  const navigationMode = useShellStore((s) => s.navigationMode);
+  const navigationMode = useChatView((s) => s.navigationMode);
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const clearLens = useLensStore((s) => s.setActiveLens);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
@@ -211,9 +213,9 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
     const release = () => {
       pointerEntryRef.current = null;
     };
-    window.addEventListener("mouseup", release, true);
-    return () => window.removeEventListener("mouseup", release, true);
-  }, []);
+    win.addEventListener("mouseup", release, true);
+    return () => win.removeEventListener("mouseup", release, true);
+  }, [win]);
   const {
     virtualizer,
     scrollContainerRef,
@@ -270,10 +272,10 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
         authorId: msg.authorId,
         excerpt: replyQuoteFor(messageId, msg, null, source.mentionNameOf).excerpt,
       });
-      useShellStore.getState().setNavigationMode(false);
-      document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
+      view.setNavigationMode(false);
+      view.document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
     },
-    [conversationId],
+    [conversationId, view],
   );
   const onReply = canReply ? startReply : undefined;
 
@@ -308,14 +310,9 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
   }, [itemsById, currentUserId, onReply, messageMenu.report, forward]);
   useEffect(() => {
     if (!conversationId) return;
-    const actions = selectedMessageActions(conversationId, selectedActionsRef);
-    useSelectedMessageStore.getState().setActions(actions);
-    return () => {
-      if (useSelectedMessageStore.getState().actions === actions) {
-        useSelectedMessageStore.getState().setActions(null);
-      }
-    };
-  }, [conversationId]);
+    const actions = selectedMessageActions(conversationId, selectedActionsRef, view);
+    return useSelectedMessageStore.getState().setActions(actions);
+  }, [conversationId, view]);
 
   const {
     handlers: rowHandlers,
@@ -461,7 +458,7 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
     <div
       data-panel="mainSurface"
       tabIndex={-1}
-      onFocus={() => useShellStore.getState().setFocusedSurface("mainSurface")}
+      onFocus={() => view.setFocusedSurface("mainSurface")}
       className="relative flex flex-1 flex-col overflow-hidden outline-none"
     >
       {isLensActive && activeLens && (
@@ -491,7 +488,7 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
               "";
             if (pointerEntryRef.current !== "") selectPressedMessage(pointerEntryRef.current);
           }}
-          onFocus={() => useShellStore.getState().setNavigationMode(true)}
+          onFocus={() => view.setNavigationMode(true)}
           onBlur={() => {
             pointerEntryRef.current = null;
           }}

@@ -129,7 +129,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSelectedMessageStore.setState({ selection: null, actions: null });
+  useSelectedMessageStore.setState({ selections: {}, actions: {} });
   useWorkspaceStore.setState({ workspaceId: null });
   useDeviceKeybindStore.setState({ keybinds: [] });
 });

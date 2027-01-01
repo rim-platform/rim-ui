@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSelectedMessageStore.setState({ selection: null, actions: null });
+  useSelectedMessageStore.setState({ selections: {}, actions: {} });
   useUnreadsPageStore.getState().setControls(null);
   useLensStore.getState().setLensPickerOpen(false);
   useWorkspaceStore.setState({ workspaceId: null });

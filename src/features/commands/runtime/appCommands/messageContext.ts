@@ -22,6 +22,13 @@ export function selectedMessageOf(
   return typeof id === "string" && id !== "" ? id : undefined;
 }
 
+/** The actions of the message list that shows the context's conversation, when one does. */
+function messageListOf(ctx: Record<string, unknown>): SelectedMessageActions | undefined {
+  const { conversationId } = ctx;
+  if (typeof conversationId !== "string") return undefined;
+  return useSelectedMessageStore.getState().actions[conversationId];
+}
+
 /**
  * The actions of the message list on screen when it shows the conversation the command runs in;
  * `null`, after saying so in a toast, when none does.
@@ -30,8 +37,8 @@ export function openMessageList(
   commandContext: Record<string, unknown> | undefined,
 ): SelectedMessageActions | null {
   const ctx = commandContext ?? currentCommandContext();
-  const actions = useSelectedMessageStore.getState().actions;
-  if (!actions || actions.conversationId !== ctx.conversationId) {
+  const actions = messageListOf(ctx);
+  if (!actions) {
     toast.info(OPEN_A_CONVERSATION);
     return null;
   }
@@ -48,8 +55,8 @@ export function selectedMessageInList(
 ): { messageId: string; actions: SelectedMessageActions } | null {
   const ctx = commandContext ?? currentCommandContext();
   const messageId = selectedMessageOf(ctx);
-  const actions = useSelectedMessageStore.getState().actions;
-  if (!messageId || !actions || actions.conversationId !== ctx.conversationId) {
+  const actions = messageListOf(ctx);
+  if (!messageId || !actions) {
     toast.info(SELECT_A_MESSAGE);
     return null;
   }

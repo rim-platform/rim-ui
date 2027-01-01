@@ -40,37 +40,55 @@ export interface SelectedMessageActions {
 export type MessageSelectionTarget = "next" | "previous" | "first" | "last";
 
 interface SelectedMessageState {
-  /** The selected message, while a message list has one. */
-  selection: SelectedMessage | null;
-  /** Set while a message list is mounted. */
-  actions: SelectedMessageActions | null;
+  /** The selected message of each conversation whose message list has one, by its id. */
+  selections: Readonly<Record<string, SelectedMessage>>;
+  /** What the message list of each conversation on screen does, by its id. */
+  actions: Readonly<Record<string, SelectedMessageActions>>;
   select: (selection: SelectedMessage) => void;
-  /** Drops the selection; with `conversationId`, only when it is in that conversation. */
+  /** Drops the selection in a conversation, or every selection without one. */
   clear: (conversationId?: string) => void;
-  setActions: (actions: SelectedMessageActions | null) => void;
+  /**
+   * Notes what a conversation's message list does, while it is mounted.
+   *
+   * @returns A function that takes it back, unless another list replaced it.
+   */
+  setActions: (actions: SelectedMessageActions) => () => void;
+}
+
+function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+  const { [key]: _gone, ...rest } = record;
+  return rest;
 }
 
 /**
- * The message list's selection, shared with the commands that run outside React: keybinds, the
- * palette, quick boxes and the message box read it through the command context.
+ * The message lists' selections, shared with the commands that run outside React: keybinds, the
+ * palette, quick boxes and the message box read them through the command context.
  */
 export const useSelectedMessageStore = create<SelectedMessageState>((set) => ({
-  selection: null,
-  actions: null,
+  selections: {},
+  actions: {},
   select: (selection) =>
-    set((s) =>
-      s.selection?.messageId === selection.messageId &&
-      s.selection.conversationId === selection.conversationId &&
-      s.selection.workspaceId === selection.workspaceId
+    set((s) => {
+      const { conversationId } = selection;
+      const current = s.selections[conversationId];
+      return current?.messageId === selection.messageId &&
+        current.workspaceId === selection.workspaceId
         ? s
-        : { selection },
-    ),
+        : { selections: { ...s.selections, [conversationId]: selection } };
+    }),
   clear: (conversationId) =>
-    set((s) =>
-      s.selection === null ||
-      (conversationId !== undefined && s.selection.conversationId !== conversationId)
-        ? s
-        : { selection: null },
-    ),
-  setActions: (actions) => set({ actions }),
+    set((s) => {
+      if (conversationId === undefined) return { selections: {} };
+      return conversationId in s.selections
+        ? { selections: without(s.selections, conversationId) }
+        : s;
+    }),
+  setActions: (actions) => {
+    const { conversationId } = actions;
+    set((s) => ({ actions: { ...s.actions, [conversationId]: actions } }));
+    return () =>
+      set((s) =>
+        s.actions[conversationId] === actions ? { actions: without(s.actions, conversationId) } : s,
+      );
+  },
 }));

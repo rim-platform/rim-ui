@@ -139,13 +139,20 @@ describe("currentCommandContext", () => {
 describe("useSelectedMessageStore", () => {
   afterEach(() => useSelectedMessageStore.getState().clear());
 
-  it("clears a conversation's selection only for that conversation", () => {
+  it("keeps a selection for each conversation, and clears one without the others", () => {
     const store = useSelectedMessageStore.getState();
-    store.select({ workspaceId: "ws-1", conversationId: "conv-9", messageId: "msg-4" });
+    const nine = { workspaceId: "ws-1", conversationId: "conv-9", messageId: "msg-4" };
+    const two = { workspaceId: "ws-1", conversationId: "conv-2", messageId: "msg-7" };
+    store.select(nine);
+    store.select(two);
+    expect(useSelectedMessageStore.getState().selections).toEqual({
+      "conv-9": nine,
+      "conv-2": two,
+    });
 
-    store.clear("conv-2");
-    expect(useSelectedMessageStore.getState().selection).not.toBeNull();
     store.clear("conv-9");
-    expect(useSelectedMessageStore.getState().selection).toBeNull();
+    expect(useSelectedMessageStore.getState().selections).toEqual({ "conv-2": two });
+    store.clear();
+    expect(useSelectedMessageStore.getState().selections).toEqual({});
   });
 });
