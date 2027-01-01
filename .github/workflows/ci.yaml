@@ -131,12 +131,12 @@ jobs:
             echo "::error::Cargo.lock has curve25519-dalek 5.0.x, affected by RUSTSEC-2026-0620"
             exit 1
           fi
-      # .cargo/audit.toml ignores RUSTSEC-2026-0724, 0740 and 0741 for 4.x copies that are never
+      # .cargo/audit.toml ignores RUSTSEC-2026-0724, 0740, 0741 and 0752 for 4.x copies that are never
       # compiled; this fails on an affected 5.x copy, or once a 4.x copy is part of the build.
-      - name: zbus 5.x on 5.19.2 or later, zvariant 5.x on 5.15.2 or later, 4.x not compiled
+      - name: zbus 5.x on 5.19.3 or later, zvariant 5.x on 5.15.2 or later, 4.x not compiled
         run: |
-          if grep -A1 '^name = "zbus"$' Cargo.lock | grep -qE '^version = "5\.([0-9]|1[0-8])\.|^version = "5\.19\.[01]"'; then
-            echo "::error::Cargo.lock has a zbus 5.x before 5.19.2, affected by RUSTSEC-2026-0740"
+          if grep -A1 '^name = "zbus"$' Cargo.lock | grep -qE '^version = "5\.([0-9]|1[0-8])\.|^version = "5\.19\.[0-2]"'; then
+            echo "::error::Cargo.lock has a zbus 5.x before 5.19.3, affected by RUSTSEC-2026-0740 or 0752"
             exit 1
           fi
           if grep -A1 '^name = "zvariant"$' Cargo.lock | grep -qE '^version = "5\.([0-9]|1[0-4])\.|^version = "5\.15\.[01]"'; then
@@ -145,7 +145,7 @@ jobs:
           fi
           tree=$(cargo tree --workspace --target all --all-features --prefix none)
           if grep -qE '^(zbus|zvariant) v4\.' <<<"$tree"; then
-            echo "::error::zbus or zvariant 4.x is compiled, affected by RUSTSEC-2026-0740 or 0741"
+            echo "::error::zbus or zvariant 4.x is compiled, affected by RUSTSEC-2026-0740, 0741 or 0752"
             exit 1
           fi
 
