@@ -94,14 +94,9 @@ export function doneReopening(chat: ChatRef): void {
   }));
 }
 
-/**
- * Whether a chat's window is about to open again after a start. Once it has, or could not, this
- * is `false`.
- */
-export function willReopen(workspaceId: string, conversationId: string): boolean {
-  return useChatWindowsStore
-    .getState()
-    .waiting.some((entry) => isChat(entry, { workspaceId, conversationId }));
+/** Whether `chat` is among `waiting`, those whose windows are about to open again after a start. */
+export function willReopen(waiting: readonly ChatRef[], chat: ChatRef): boolean {
+  return waiting.some((entry) => isChat(entry, chat));
 }
 
 /** Stores the size a window has now, when it still shows a chat. */

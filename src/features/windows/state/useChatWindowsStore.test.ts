@@ -24,6 +24,11 @@ import { closeAllSmallWindows, closeSmallWindow, openSmallWindow } from "../runt
 import { CHAT_WINDOWS, useChatWindowsStore, willReopen } from "./useChatWindowsStore";
 import { useSmallWindowsStore } from "./useSmallWindowsStore";
 
+/** Whether a chat's window is about to open again. */
+function waits(workspaceId: string, conversationId: string): boolean {
+  return willReopen(useChatWindowsStore.getState().waiting, { workspaceId, conversationId });
+}
+
 const chat = (conversationId: string, workspaceId = "ws-1") => ({ workspaceId, conversationId });
 const entry = (conversationId: string, width = 480, height = 640) => ({
   ...chat(conversationId),
@@ -203,12 +208,12 @@ describe("the chats in windows of their own", () => {
 
   it("are said to reopen from the unlock until they do", async () => {
     open("one");
-    expect(willReopen("ws-1", "one")).toBe(false);
+    expect(waits("ws-1", "one")).toBe(false);
     closeAllSmallWindows();
     await afterRestart();
-    expect(willReopen("ws-1", "one")).toBe(true);
-    expect(willReopen("ws-2", "one")).toBe(false);
+    expect(waits("ws-1", "one")).toBe(true);
+    expect(waits("ws-2", "one")).toBe(false);
     lockVault();
-    expect(willReopen("ws-1", "one")).toBe(false);
+    expect(waits("ws-1", "one")).toBe(false);
   });
 });

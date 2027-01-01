@@ -18,6 +18,7 @@ vi.mock("../../../core/runtime/runtime", async (importOriginal) => ({
 }));
 const request = vi.hoisted(() => vi.fn());
 vi.mock("../../conversations/api/useConversation", () => ({ requestConversation: request }));
+vi.mock("../components/ChatWindow", () => ({ ChatWindow: () => null }));
 const servers = vi.hoisted(() => ({ data: undefined as { id: string }[] | undefined }));
 vi.mock("../../workspaces/api/useMyServers", () => ({ useMyServers: () => servers }));
 
@@ -38,6 +39,11 @@ import { useChatWindowsStore, willReopen } from "../state/useChatWindowsStore";
 import { useSmallWindowsStore } from "../state/useSmallWindowsStore";
 import { closeSmallWindow, openSmallWindow } from "./smallWindows";
 import { useReopenChatWindows } from "./useReopenChatWindows";
+
+/** Whether a chat's window is about to open again. */
+function waits(workspaceId: string, conversationId: string): boolean {
+  return willReopen(useChatWindowsStore.getState().waiting, { workspaceId, conversationId });
+}
 
 const entry = (conversationId: string, workspaceId = "ws-1") => ({
   workspaceId,
@@ -123,7 +129,7 @@ describe("reopening the chat windows", () => {
     }
     expect(asked.filter((what) => /show|setFocus/u.test(what))).toEqual([]);
     expect(useChatWindowsStore.getState().chats).toEqual([entry("one"), entry("two")]);
-    expect(willReopen("ws-1", "one")).toBe(false);
+    expect(waits("ws-1", "one")).toBe(false);
     expect(qc.getQueryData(queryKeys.conversation("ws-1", "one"))).toEqual({ id: "one" });
   });
 
@@ -148,7 +154,7 @@ describe("reopening the chat windows", () => {
     again();
     await settle();
     expect(opened()).toEqual([]);
-    expect(willReopen("ws-1", "one")).toBe(true);
+    expect(waits("ws-1", "one")).toBe(true);
     act(() => relayKnows());
     await settle();
     expect(opened()).toEqual(["one"]);
@@ -176,7 +182,7 @@ describe("reopening the chat windows", () => {
     await start(entry("gone"), entry("one"));
     expect(opened()).toEqual(["one"]);
     expect(listed()).toEqual(["one"]);
-    expect(willReopen("ws-1", "gone")).toBe(false);
+    expect(waits("ws-1", "gone")).toBe(false);
     expect(useToastStore.getState().toasts).toEqual([]);
   });
 
@@ -208,7 +214,7 @@ describe("reopening the chat windows", () => {
     await start(entry("one"));
     expect(opened()).toEqual([]);
     expect(listed()).toEqual(["one"]);
-    expect(willReopen("ws-1", "one")).toBe(false);
+    expect(waits("ws-1", "one")).toBe(false);
     expect(useToastStore.getState().toasts).toEqual([]);
   });
 

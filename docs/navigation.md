@@ -113,6 +113,10 @@ window shows it. Leaving the workspace open in the main window keeps the window;
 locking the account and quitting RIM close every one. For a session's window, see [Connect an
 agent](agents.md#sessions).
 
+After a restart or an unlock the chats that had a window then get it back at the size it had, up to
+ten of them, without taking focus from the main window. One you closed stays closed, and signing
+out forgets them all. A chat on a server RIM cannot reach yet follows once it can.
+
 ## Ways in
 
 | Place | Control | Command |
