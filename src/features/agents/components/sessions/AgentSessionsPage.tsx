@@ -28,7 +28,7 @@ import {
   type RecentAgentSession,
 } from "../../state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
-import { InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
+import { BackgroundCount, InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
 import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";
@@ -343,6 +343,7 @@ function Row({
         )}
         <span className="text-sm font-medium text-rim-text">{shownName}</span>
         {status && <SessionStatusChip status={status} />}
+        {status && <BackgroundCount sessionKey={sessionKey} />}
         {inWindow && <InOwnWindowIcon />}
       </span>
       <span className="mt-0.5 block truncate text-sm text-rim-text-muted">

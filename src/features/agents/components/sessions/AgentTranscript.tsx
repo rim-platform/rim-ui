@@ -40,6 +40,7 @@ import { DIFF_LINE_LIMIT, KIND_LABELS, rawInputPreview } from "./sessionText";
 import { RimPostRow } from "./UnaskedPosting";
 import {
   actionCount,
+  actionsFoldKey,
   failedCount,
   groupTranscript,
   kindsSummary,
@@ -67,6 +68,15 @@ const TOOL_STATUS: Record<ToolCallStatus, { label: string; className: string }> 
   completed: { label: "Done", className: "border-rim-success/30 text-rim-success" },
   failed: { label: "Failed", className: "border-rim-danger/30 text-rim-danger" },
   cancelled: { label: "Cancelled", className: "border-rim-line text-rim-text-faint" },
+};
+
+/** What a call's card says in place of its status while it is, or was, in the background. */
+const BACKGROUND_STATUS: Record<
+  NonNullable<ToolCall["background"]>,
+  { label: string; className: string }
+> = {
+  running: { label: "In the background", className: "border-rim-accent/30 text-rim-accent" },
+  stopped: { label: "Stopped", className: "border-rim-line text-rim-text-faint" },
 };
 
 /**
@@ -131,7 +141,7 @@ function ActionGroup({
   turnStatus?: AgentSessionStatus;
 }) {
   const [open, toggle] = useTranscriptFold(
-    sessionKey === undefined ? undefined : `${sessionKey}:${row.id}`,
+    sessionKey === undefined ? undefined : actionsFoldKey(sessionKey, row.id),
   );
   const bodyId = useId();
   const failed = failedCount(row.calls);
@@ -361,7 +371,7 @@ function TranscriptEntry({
             item.tone === "error" ? "text-rim-danger" : "text-rim-text-muted",
           )}
         >
-          {item.text}
+          {showInvisibleCharacters(item.text)}
         </p>
       );
     case "rim_post":
@@ -413,9 +423,11 @@ function Thought({ content, foldKey }: { content: ContentBlock[]; foldKey?: stri
   );
 }
 
-/** A tool call's status as a small chip. */
-export function ToolStatusChip({ status }: { status: ToolCallStatus }) {
-  const { label, className } = TOOL_STATUS[status];
+/** Where a tool call is, as a small chip. */
+export function ToolStatusChip({ call }: { call: Pick<ToolCall, "status" | "background"> }) {
+  const { label, className } = call.background
+    ? BACKGROUND_STATUS[call.background]
+    : TOOL_STATUS[call.status];
   return (
     <span
       className={cn(
@@ -444,6 +456,7 @@ export function ToolCallCard({ call, foldKey }: { call: ToolCall; foldKey?: stri
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
+        data-tool-call={call.toolCallId}
         onClick={toggle}
         className="flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
       >
@@ -459,7 +472,7 @@ export function ToolCallCard({ call, foldKey }: { call: ToolCall; foldKey?: stri
         <span className="min-w-0 flex-1 truncate text-sm text-rim-text">
           {showInvisibleCharacters(title)}
         </span>
-        <ToolStatusChip status={call.status} />
+        <ToolStatusChip call={call} />
       </button>
       {open && (
         <div id={bodyId} className="space-y-3 border-t border-rim-line px-3 py-2">

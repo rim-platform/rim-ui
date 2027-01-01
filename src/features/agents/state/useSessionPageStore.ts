@@ -24,9 +24,16 @@ export interface SessionPage {
   } | null;
   /** Where the transcript was scrolled to, or `null` when it follows the bottom. */
   scroll: KeptScroll | null;
+  /** Whether the list of what runs in the background is hidden; only until nothing runs there. */
+  backgroundHidden: boolean;
 }
 
-const EMPTY_PAGE: SessionPage = { text: "", selection: null, scroll: null };
+const EMPTY_PAGE: SessionPage = {
+  text: "",
+  selection: null,
+  scroll: null,
+  backgroundHidden: false,
+};
 
 interface SessionPageState {
   /** What each session's page keeps, by session key. */

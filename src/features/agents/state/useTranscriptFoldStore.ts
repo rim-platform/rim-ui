@@ -5,6 +5,8 @@ interface TranscriptFoldState {
   /** The folds the person opened, each keyed by its session and what it folds. */
   open: Record<string, true>;
   toggle: (key: string) => void;
+  /** Opens a fold, which stays open when it is already. */
+  unfold: (key: string) => void;
   clear: () => void;
 }
 
@@ -18,6 +20,7 @@ export const useTranscriptFoldStore = create<TranscriptFoldState>((set) => ({
       else next[key] = true;
       return { open: next };
     }),
+  unfold: (key) => set((state) => ({ open: { ...state.open, [key]: true } })),
   clear: () => set({ open: {} }),
 }));
 

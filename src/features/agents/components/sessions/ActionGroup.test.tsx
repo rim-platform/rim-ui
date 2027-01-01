@@ -70,6 +70,32 @@ describe("action groups", () => {
     expect(screen.getByText(/1 failed/)).toHaveClass("text-rim-danger");
   });
 
+  it("says which calls are in the background and which were stopped there", () => {
+    const call = (id: string, background: ToolCall["background"]): TranscriptItem => {
+      const item = tool(id, "failed");
+      return item.kind === "tool_call" ? { ...item, call: { ...item.call, background } } : item;
+    };
+    render(
+      <AgentTranscript items={[call("a", "running"), call("b", "stopped")]} agentName="Agent" />,
+    );
+    const group = screen.getByRole("button", { name: "2 actions · 2 commands" });
+    fireEvent.click(group);
+    expect(screen.getByRole("button", { name: /Step a/ })).toHaveTextContent("In the background");
+    expect(screen.getByRole("button", { name: /Step b/ })).toHaveTextContent("Stopped");
+    expect(screen.queryByText("Failed")).toBeNull();
+  });
+
+  it("shows the invisible characters of a notice", () => {
+    render(
+      <AgentTranscript
+        items={[{ kind: "notice", id: "n", tone: "info", text: "`ma\u{202e}ke` finished." }]}
+        agentName="Agent"
+      />,
+    );
+    expect(screen.queryByText(/\u{202e}/u)).toBeNull();
+    expect(screen.getByText(/^`ma.+ke` finished\.$/u)).toBeInTheDocument();
+  });
+
   it("keeps a group open when an item is appended", () => {
     const { rerender } = render(
       <AgentTranscript items={[tool("a"), tool("b")]} agentName="Agent" sessionKey="s1" />,

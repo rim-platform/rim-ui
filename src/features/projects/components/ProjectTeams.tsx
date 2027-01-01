@@ -5,6 +5,7 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { Button } from "../../../shared/ui/Button";
 import { cn } from "../../../shared/ui/cn";
 import { agentAvailable } from "../../agent/agentAvailability";
+import { backgroundStopText } from "../../agents/acp/backgroundTasks";
 import { openAgentSession } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import {
@@ -177,11 +178,13 @@ function stopTeamText({ leads, startingLeads, runningWorkers }: TeamView): strin
 
 /** What stopping `member` ends, as its confirmation says it. */
 function stopText(member: TeamMemberView): string {
+  const snapshot = agentSessionOf(member.key)?.getSnapshot();
   const inTurn = member.status === "working" || member.status === "waiting_for_person";
   return [
     inTurn
       ? `${member.name} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.`
       : null,
+    snapshot ? backgroundStopText(snapshot.background, snapshot.transcript) : null,
     stopLeadText(member.key),
   ]
     .filter((part) => part !== null)
@@ -486,7 +489,8 @@ function StatusWord({ text, status }: { text: string; status: WorkerStatus }) {
 }
 
 /**
- * Stops a member of a team: a worker at once unless it is in a turn, a lead always after asking.
+ * Stops a member of a team: a worker at once unless it is in a turn or runs something in the
+ * background, a lead always after asking.
  *
  * @param lead - Whether the member is a lead.
  */
