@@ -31,6 +31,7 @@ import {
   runningInProjectSentence,
   sandboxSentence,
 } from "./sessionText";
+import { useHomeFolder } from "./useHomeFolder";
 import { useRunningInProject } from "./useSessionStatuses";
 
 export { PROGRAM_PAUSED } from "./profileChoice";
@@ -114,7 +115,8 @@ export function StartAgentSessionDialog({ onClose }: { onClose: () => void }) {
 
   const usable = profiles.filter((profile) => unavailable(profile, found, agents) === null);
   const chosen = usable.find((profile) => profile.id === chosenId) ?? usable[0] ?? null;
-  const folderValue = folder ?? chosen?.defaultFolder ?? "";
+  const homeFolder = useHomeFolder();
+  const folderValue = folder ?? chosen?.defaultFolder ?? homeFolder ?? "";
 
   const opened = (key: string) => {
     const { onStarted } = useStartAgentSessionStore.getState();

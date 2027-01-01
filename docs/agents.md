@@ -348,7 +348,8 @@ while one of its sessions runs.
    - **Custom…** asks for a name, the program (a full path, or a name found on your `PATH`) and
      its arguments, one per line.
    - Each can have a default folder, the full path of the folder its sessions start in. Write it,
-     or choose **Browse…** to pick it in your system's folder dialog.
+     or choose **Browse…** to pick it in your system's folder dialog. Without one, sessions start
+     in your home folder.
 2. Choose **Add**. A system dialog asks whether RIM may start that program with exactly those
    arguments. Only **Allow** saves it. Changing the program or its arguments later asks again;
    changing the name or the folder doesn't.
@@ -403,7 +404,8 @@ Sessions run in the desktop app only; the web app says "Starting agents needs th
 **Start one.** Open **Agent sessions**: the **Open agent sessions** button in **Settings > Agents**,
 or **Open agent sessions** in the command palette. Choose **Start a session**, or run **Start
 agent session…**. Pick one of your agent programs (one RIM can't find is shown but can't be
-picked) and the full path of the folder it works in, which starts as the program's default folder.
+picked) and the full path of the folder it works in, which starts as the program's default folder,
+or as your home folder when it has none.
 Write the path, or choose **Browse…** to pick the folder in your system's folder dialog.
 RIM doesn't sandbox the agent: it runs as you in that folder, with its own tools and permission
 settings. The session says so under its header.

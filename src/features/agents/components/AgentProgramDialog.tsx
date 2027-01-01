@@ -145,7 +145,7 @@ export function AgentProgramDialog({
           label="Default folder"
           value={folder}
           onChange={setFolder}
-          hint="Optional. The folder's full path, where sessions start unless you pick another."
+          hint="Optional. The folder's full path, where sessions start unless you pick another. Without one, they start in your home folder."
         />
         <p className="text-xs text-rim-text-muted">
           Saving asks in a system dialog whether RIM may start this program with these arguments.

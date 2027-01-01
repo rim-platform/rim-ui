@@ -17,6 +17,8 @@ vi.mock("../../acp/agentRunner", async (importOriginal) => ({
   findAgentPrograms: runner.findAgentPrograms,
   pickAgentFolder: runner.pickAgentFolder,
 }));
+const path = vi.hoisted(() => ({ homeDir: vi.fn<() => Promise<string>>() }));
+vi.mock("@tauri-apps/api/path", () => path);
 const platform = vi.hoisted(() => ({ current: "desktop" }));
 vi.mock("../../../../core/runtime/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../core/runtime/runtime")>()),
@@ -159,6 +161,7 @@ function prompts() {
 describe("agent session screens", () => {
   beforeEach(() => {
     platform.current = "desktop";
+    path.homeDir.mockReset().mockResolvedValue("/home/a");
     agent.reset();
     agent
       .on("initialize", () => helloAnswer())
@@ -276,6 +279,34 @@ describe("agent session screens", () => {
         "Paused. Resume it in Settings › Agents.",
       );
       expect(within(dialog).getByRole("radio", { name: /Other Agent/u })).toBeChecked();
+    });
+
+    it("starts in the home folder when the program has no default folder", async () => {
+      useAgentProgramsStore.setState({ profiles: [{ ...PROFILE, defaultFolder: null }] });
+      const user = userEvent.setup();
+      useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+      render(<Shell />);
+      await user.click(screen.getByRole("button", { name: "Start a session" }));
+      const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
+      const folder = within(dialog).getByRole("textbox", { name: "Folder" });
+      await waitFor(() => expect(folder).toHaveValue("/home/a"));
+
+      await user.clear(folder);
+      expect(folder).toHaveValue("");
+      await user.type(folder, "/home/a/other");
+      expect(folder).toHaveValue("/home/a/other");
+    });
+
+    it("leaves the folder empty when the home folder can't be read", async () => {
+      path.homeDir.mockRejectedValueOnce(new Error("no home"));
+      useAgentProgramsStore.setState({ profiles: [{ ...PROFILE, defaultFolder: null }] });
+      const user = userEvent.setup();
+      useShellStore.getState().setMainSurface({ kind: "agent-sessions" });
+      render(<Shell />);
+      await user.click(screen.getByRole("button", { name: "Start a session" }));
+      const dialog = await screen.findByRole("dialog", { name: "Start an agent session" });
+      await waitFor(() => expect(path.homeDir).toHaveBeenCalled());
+      expect(within(dialog).getByRole("textbox", { name: "Folder" })).toHaveValue("");
     });
 
     it("starts a session in the folder from the dialog and focuses the composer", async () => {
