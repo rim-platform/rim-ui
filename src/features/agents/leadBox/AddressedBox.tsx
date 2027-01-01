@@ -10,7 +10,8 @@ import {
 } from "react";
 import { SquareTerminal, X } from "lucide-react";
 
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
+import { useChatViewApi } from "../../chat-view/useChatView";
 import { useDraftStore } from "../../messages/state/useDraftStore";
 import { FIELD_CLASS } from "../components/sessions/sessionText";
 import { cancelBoxStart } from "./startFromBox";
@@ -68,6 +69,8 @@ export function AddressedBox({
   buttons,
 }: AddressedBoxProps) {
   const baseId = useId();
+  const view = useChatViewApi();
+  const { win } = useOwnWindow();
   const formRef = useRef<HTMLFormElement>(null);
 
   /** Gives the text back to the message box, unsent. */
@@ -99,9 +102,9 @@ export function AddressedBox({
   useLayoutEffect(() => {
     const form = formRef.current;
     return () => {
-      if (form?.contains(document.activeElement)) handBack.current?.();
+      if (form?.contains(win.document.activeElement)) handBack.current?.();
     };
-  }, []);
+  }, [win]);
 
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -167,8 +170,8 @@ export function AddressedBox({
               useLeadBoxStore.getState().update(textKey, { text: event.target.value })
             }
             onFocus={() => {
-              if (!inThread) useShellStore.getState().setFocusedSurface("composer");
-              useShellStore.getState().setNavigationMode(false);
+              if (!inThread) view.setFocusedSurface("composer");
+              view.setNavigationMode(false);
             }}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;

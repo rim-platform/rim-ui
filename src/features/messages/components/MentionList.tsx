@@ -5,6 +5,7 @@ import { SquareTerminal } from "lucide-react";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { BotBadge } from "../../../shared/ui/BotBadge";
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import type { AtRow } from "../../agents/leadBox/leadTeams";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 
@@ -47,6 +48,7 @@ export function MentionList({
   onPerson,
   onRow,
 }: MentionListProps) {
+  const { win } = useOwnWindow();
   return createPortal(
     <div
       id={id}
@@ -112,7 +114,7 @@ export function MentionList({
         </div>
       )}
     </div>,
-    document.body,
+    win.document.body,
   );
 }
 

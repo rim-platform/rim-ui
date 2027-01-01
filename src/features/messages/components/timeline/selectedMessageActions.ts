@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 
 import { AttachmentStatusEnum } from "../../../../core/graphql/generated/schema-types";
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import type { ChatView } from "../../../chat-view/chatView";
 import { isTimelineNotice, type TimelineMessage } from "../../../e2ee/utils/timeline";
 import type { MessageMenuTarget } from "../../hooks/useMessageContextMenu";
 import type {
@@ -38,11 +38,13 @@ export function isDeletableAttachment(attachment: { status: AttachmentStatusEnum
  *
  * @param conversationId - The conversation the timeline shows.
  * @param source - The timeline's messages, viewer and handlers, kept current by the timeline.
+ * @param view - The view the timeline is drawn in.
  * @returns The actions, as the message menu and the list's keys do them.
  */
 export function selectedMessageActions(
   conversationId: string,
   source: RefObject<SelectedMessageSource>,
+  view: ChatView,
 ): SelectedMessageActions {
   /** The message `messageId` names, when it is one a person can act on. */
   const actionable = (messageId: string) => {
@@ -66,7 +68,7 @@ export function selectedMessageActions(
     edit: (messageId) => {
       const message = actionable(messageId);
       if (!message || !isOwn(message.authorId)) return false;
-      useShellStore.getState().setEditingMessageId(messageId);
+      view.setEditingMessageId(messageId);
       return true;
     },
     report: (messageId) => {

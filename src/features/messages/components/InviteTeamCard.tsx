@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 
+import { useChatViewApi } from "../../chat-view/useChatView";
 import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
 import { useIsOwner } from "../../workspaces/api/useMyServerRole";
 import { Button } from "../../../shared/ui/Button";
@@ -12,6 +13,7 @@ import { useInviteCardDismissStore } from "../state/useInviteCardDismissStore";
  * workspace's name still opens the same dialog.
  */
 export function InviteTeamCard({ workspaceId }: { workspaceId: string }) {
+  const view = useChatViewApi();
   const isOwner = useIsOwner(workspaceId);
   const dismissed = useInviteCardDismissStore((state) => state.dismissed[workspaceId] === true);
   const invited = useWorkspaceInvited(workspaceId, isOwner);
@@ -27,7 +29,7 @@ export function InviteTeamCard({ workspaceId }: { workspaceId: string }) {
         title="Hide"
         onClick={() => {
           useInviteCardDismissStore.getState().dismiss(workspaceId);
-          document.querySelector<HTMLElement>("[data-composer-input]")?.focus();
+          view.document.querySelector<HTMLElement>("[data-composer-input]")?.focus();
         }}
         className="absolute right-2 top-2 rounded p-1 text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
       >

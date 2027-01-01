@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 
 import { cn } from "../../../shared/ui/cn";
+import { isInput } from "../../../shared/utils/realm";
 import { useContacts, useVerifiedIdentity } from "../api/useContacts";
 import type { ContactView } from "../api/relayApi";
 import { useWorkspacePeople, type WorkspacePerson } from "../api/useWorkspacePeople";
@@ -84,7 +85,7 @@ export function ContactPicker({
       className="p-2"
       onKeyDown={(e) => {
         if (e.key === "Escape") onEscape();
-        const fromSearch = e.target instanceof HTMLInputElement && !query;
+        const fromSearch = isInput(e.target) && !query;
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey || fromSearch) && selected.length > 0) {
           e.preventDefault();
           onConfirm();

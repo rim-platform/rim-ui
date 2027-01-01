@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { useChatViewApi } from "../../chat-view/useChatView";
 import { runPinCommand } from "../api/messageCommands";
 import { toast } from "../../../shared/toast";
-import { useSearchOverlayStore } from "../state/useSearchOverlayStore";
 import { vimModeEnabled } from "../../commands/state/useKeybindProfileStore";
 import { useMessageFoldStore } from "../state/useMessageFoldStore";
 import {
@@ -79,16 +78,14 @@ export function useMessageNavigation({
   scrollToIndex,
   pointerEntryRef,
 }: UseMessageNavigationOptions) {
+  const view = useChatViewApi();
   // Selection is tracked by message id so it stays on the same message when older pages are
   // prepended (which shifts every index). It lives in the shared store, so commands run from
   // keybinds and other surfaces act on the same message.
-  const selectedMessageId = useSelectedMessageStore((s) =>
-    s.selection &&
-    s.selection.workspaceId === workspaceId &&
-    s.selection.conversationId === conversationId
-      ? s.selection.messageId
-      : null,
-  );
+  const selectedMessageId = useSelectedMessageStore((s) => {
+    const selection = conversationId ? s.selections[conversationId] : undefined;
+    return selection && selection.workspaceId === workspaceId ? selection.messageId : null;
+  });
   const setSelectedMessageId = useCallback(
     (messageId: string | null) => {
       if (!conversationId) return;
@@ -148,7 +145,7 @@ export function useMessageNavigation({
   // Select the newest message when entering navigation mode with nothing selected; a pointer
   // entry does not scroll, and a message already selected, by the press or before, stays.
   useEffect(() => {
-    const unsub = useShellStore.subscribe((state, prev) => {
+    const unsub = view.subscribe((state, prev) => {
       if (state.navigationMode && !prev.navigationMode) {
         if (selectedMessageIndex === -1 && items.length > 0) {
           const pressed = pointerEntryRef.current;
@@ -159,7 +156,7 @@ export function useMessageNavigation({
       }
     });
     return unsub;
-  }, [selectedMessageIndex, items, selectIndex, setSelectedMessageId, pointerEntryRef]);
+  }, [selectedMessageIndex, items, selectIndex, setSelectedMessageId, pointerEntryRef, view]);
 
   // Clean up delete confirmation timer on unmount
   useEffect(() => {
@@ -208,7 +205,7 @@ export function useMessageNavigation({
         return;
       }
 
-      const navMode = useShellStore.getState().navigationMode;
+      const navMode = view.getState().navigationMode;
 
       // Escape always works: exit navigation mode and return to composer. With the Vim layer
       // on, the list is normal mode already, so Escape only drops the selection.
@@ -217,8 +214,8 @@ export function useMessageNavigation({
         setSelectedMessageId(null);
         setDeleteConfirmMessageId(null);
         if (vimModeEnabled()) return;
-        useShellStore.getState().setNavigationMode(false);
-        document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
+        view.setNavigationMode(false);
+        view.document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
         return;
       }
 
@@ -232,8 +229,8 @@ export function useMessageNavigation({
       // i or Enter: exit navigation mode, focus composer (vim "insert mode")
       if (e.key === "i" || e.key === "Enter") {
         e.preventDefault();
-        useShellStore.getState().setNavigationMode(false);
-        document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
+        view.setNavigationMode(false);
+        view.document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
         return;
       }
       if (items.length === 0) return;
@@ -365,11 +362,9 @@ export function useMessageNavigation({
         }
         case "/": {
           e.preventDefault();
-          useSearchOverlayStore
-            .getState()
-            .openWithScope(
-              conversationId ? { kind: "conversation", conversationId } : { kind: "all" },
-            );
+          view.openSearch(
+            conversationId ? { kind: "conversation", conversationId } : { kind: "all" },
+          );
           break;
         }
       }
@@ -395,6 +390,7 @@ export function useMessageNavigation({
       firstNewIndex,
       selectIndex,
       setSelectedMessageId,
+      view,
     ],
   );
 

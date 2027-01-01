@@ -99,7 +99,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSelectedMessageStore.setState({ selection: null, actions: null });
+  useSelectedMessageStore.setState({ selections: {}, actions: {} });
   useInvitationActionsStore.getState().setActions(null);
   useUnreadsPageStore.getState().setControls(null);
   useConversationDialogStore.setState({ browseChannelsIn: null, agentWarningFor: null });
@@ -135,7 +135,7 @@ describe("commands on the selected message", () => {
 
   it.each(cases)("%s acts on the selected message through the list", async (id, action) => {
     const actions = fakeActions();
-    useSelectedMessageStore.setState({ actions });
+    useSelectedMessageStore.getState().setActions(actions);
     selectMessage();
     await run(id);
     expect(actions[action]).toHaveBeenCalledWith("msg-1");
@@ -144,7 +144,7 @@ describe("commands on the selected message", () => {
 
   it.each(cases)("%s says so when the list refuses", async (id, action, text) => {
     const actions = fakeActions({ [action]: vi.fn(() => false) });
-    useSelectedMessageStore.setState({ actions });
+    useSelectedMessageStore.getState().setActions(actions);
     selectMessage();
     await run(id);
     expect(toast.info).toHaveBeenCalledWith(text);
@@ -152,7 +152,7 @@ describe("commands on the selected message", () => {
 
   it.each(cases)("%s asks for a selection when there is none", async (id, action) => {
     const actions = fakeActions();
-    useSelectedMessageStore.setState({ actions });
+    useSelectedMessageStore.getState().setActions(actions);
     await run(id);
     expect(actions[action]).not.toHaveBeenCalled();
     expect(toast.info).toHaveBeenCalledWith("Select a message first");
@@ -167,7 +167,7 @@ describe("message selection commands", () => {
     ["chat.select_last_message", "last"],
   ])("%s moves the list's selection", async (id, target) => {
     const actions = fakeActions();
-    useSelectedMessageStore.setState({ actions });
+    useSelectedMessageStore.getState().setActions(actions);
     await run(id);
     expect(actions.select).toHaveBeenCalledWith(target);
   });

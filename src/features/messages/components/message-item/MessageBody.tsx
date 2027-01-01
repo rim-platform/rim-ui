@@ -9,6 +9,7 @@ import {
   subscribeContextMenus,
 } from "../../../../shared/ui/contextMenu/useContextMenu";
 import { UserHoverCardPortal } from "../../../../shared/ui/UserHoverCardPortal";
+import { useChatViewApi } from "../../../chat-view/useChatView";
 import { openDirectWithMember } from "../../../conversations/state/openDirect";
 import { blockActionFor } from "../../../relay/blocking/blockPerson";
 import { useMessageDisplaySettingsStore } from "../../state/useMessageDisplaySettingsStore";
@@ -68,6 +69,7 @@ export const MessageText = memo(function MessageText({
 }: MessageTextProps) {
   const showInlineMedia = useMessageDisplaySettingsStore((s) => s.showInlineMedia);
   const customEmojiMap = useMessageEmojiMap(text, workspaceId);
+  const view = useChatViewApi();
   const [mentionCard, setMentionCard] = useState<{ userId: string; rect: DOMRect } | null>(null);
   const mentionTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -136,12 +138,12 @@ export const MessageText = memo(function MessageText({
         onSendDm={
           member?.isBot || member?.isFormerMember || activeBan(member?.ban)
             ? undefined
-            : () => void openDirectWithMember(mentionCard.userId)
+            : () => void openDirectWithMember(mentionCard.userId, view.getState().workspaceId)
         }
         blockAction={
           member?.isCurrentUser || member?.isFormerMember || member?.isBot
             ? undefined
-            : () => blockActionFor(mentionCard.userId)
+            : () => blockActionFor(mentionCard.userId, view.getState().workspaceId)
         }
         anchorRect={mentionCard.rect}
         onMouseEnter={handleMentionCardEnter}

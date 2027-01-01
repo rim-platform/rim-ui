@@ -1,7 +1,6 @@
 import type { CommandContextInput } from "../types";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { activeChatView, type ChatView } from "../../chat-view/chatView";
 import { openThreadId } from "../../threads/api/openThreadId";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useSelectedMessageStore } from "../../messages/state/useSelectedMessageStore";
 
 /**
@@ -18,21 +17,25 @@ export interface CommandContextTarget {
 }
 
 /**
- * The context a command runs in, as `executeCommand` takes it in `commandContext`: the selected
- * workspace, the open conversation, the thread open beside it, the message selected in that
+ * The context of a command run from `view`, as `executeCommand` takes it in `commandContext`: the
+ * view's workspace, its conversation, the thread open beside it, the message selected in that
  * conversation's message list and the focused surface. `threadId` is the thread's own id and is
  * left out until the open thread exists and has loaded; the selected message is left out when it
  * is in another workspace or conversation. A `target` replaces the workspace, conversation,
  * thread and selected message with its own; the focused surface stays. The selected text and the
  * active panel are never set, as no store holds them.
  *
+ * @param view - The view the command is run from.
  * @param target - The workspace, conversation or message the surface acts on, when it names one.
  * @returns The context with only its known fields set; empty when no workspace is selected and
  *   no target is given.
  */
-export function currentCommandContext(target?: CommandContextTarget): CommandContextInput {
-  const shell = useShellStore.getState();
-  const workspaceId = target?.workspaceId ?? useWorkspaceStore.getState().workspaceId;
+export function commandContextIn(
+  view: ChatView,
+  target?: CommandContextTarget,
+): CommandContextInput {
+  const shown = view.getState();
+  const workspaceId = target?.workspaceId ?? shown.workspaceId;
   if (!workspaceId) return {};
 
   const ctx: CommandContextInput = { workspaceId };
@@ -40,22 +43,25 @@ export function currentCommandContext(target?: CommandContextTarget): CommandCon
     if (target.conversationId) ctx.conversationId = target.conversationId;
     if (target.threadId) ctx.threadId = target.threadId;
     if (target.selectedMessageId) ctx.selectedMessageId = target.selectedMessageId;
-  } else if (shell.selectedConversationId) {
-    ctx.conversationId = shell.selectedConversationId;
-    const threadId = openThreadId(workspaceId, shell.selectedConversationId);
+  } else if (shown.conversationId) {
+    ctx.conversationId = shown.conversationId;
+    const threadId = openThreadId(workspaceId, shown.conversationId);
     if (threadId) ctx.threadId = threadId;
-    const selection = useSelectedMessageStore.getState().selection;
-    if (
-      selection &&
-      selection.workspaceId === workspaceId &&
-      selection.conversationId === shell.selectedConversationId
-    ) {
-      ctx.selectedMessageId = selection.messageId;
-    }
+    const selection = useSelectedMessageStore.getState().selections[shown.conversationId];
+    if (selection?.workspaceId === workspaceId) ctx.selectedMessageId = selection.messageId;
   }
-  if (shell.focusedSurface) {
-    ctx.focusedSurface = shell.focusedSurface;
+  if (shown.focusedSurface) {
+    ctx.focusedSurface = shown.focusedSurface;
   }
 
   return ctx;
+}
+
+/**
+ * {@link commandContextIn} the window the person used last, for a command they start now.
+ *
+ * @param target - The workspace, conversation or message the surface acts on, when it names one.
+ */
+export function currentCommandContext(target?: CommandContextTarget): CommandContextInput {
+  return commandContextIn(activeChatView(), target);
 }

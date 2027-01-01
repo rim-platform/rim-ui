@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Dialog } from "../../../../shared/ui/Dialog";
+import { useOwnWindow } from "../../../../shared/ui/ownWindow";
 import type { DropdownMenuItem } from "../../../../shared/ui/DropdownMenu";
 import { IsolatedMenu } from "../../../../shared/ui/contextMenu/IsolatedMenu";
 import { followLink } from "../../../../shared/ui/contextMenu/menuActions";
@@ -15,10 +16,12 @@ interface MediaLightboxProps {
 }
 
 /**
- * Full-size view of an image in a dialog on `document.body`. Key presses and focus stay inside
- * it, so the timeline's keyboard navigation behind it does not react; Escape closes it.
+ * Full-size view of an image in a dialog on the body of its own window. Key presses and focus
+ * stay inside it, so the timeline's keyboard navigation behind it does not react; Escape closes
+ * it.
  */
 function MediaLightbox({ src, filename, onClose }: MediaLightboxProps) {
+  const { win } = useOwnWindow();
   return createPortal(
     <div
       onKeyDown={(e) => {
@@ -47,7 +50,7 @@ function MediaLightbox({ src, filename, onClose }: MediaLightboxProps) {
         </div>
       </Dialog>
     </div>,
-    document.body,
+    win.document.body,
   );
 }
 

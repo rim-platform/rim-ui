@@ -22,14 +22,16 @@ import {
 } from "../../agents/leadBox/leadTeams";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { useExecuteCommandMutation } from "../../commands/api/useCommands";
 import { useCommandsWithMacros } from "../../macros/api/useMacroCommands";
 import { useResolvedKeybinds } from "../../commands/api/useKeybinds";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useCustomEmojis } from "../../emoji/api/useCustomEmojis";
 import { CustomEmojiImage } from "../../emoji/components/CustomEmojiImage";
-import { currentCommandContext } from "../../commands/runtime/commandContext";
+import { commandContextIn } from "../../commands/runtime/commandContext";
 import { toast } from "../../../shared/toast";
 import { offeredForConversation } from "../../commands/runtime/conversationActionGate";
 import { offeredInSituation } from "../../commands/runtime/paletteAvailability";
@@ -146,9 +148,11 @@ export function ComposerInput({
   const listId = useId();
 
   // Fetch all commands and keybinds for inline command preview
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
+  const view = useChatViewApi();
+  const { win } = useOwnWindow();
+  const workspaceId = useChatView((s) => s.workspaceId);
   const { emojis: customEmojis } = useCustomEmojis(workspaceId);
-  const { data: serverCommands } = useCommandsWithMacros("PALETTE");
+  const { data: serverCommands } = useCommandsWithMacros("PALETTE", workspaceId);
   const pluginCommands = usePluginCommands();
   const runnableHere = useRunnableHere();
   // The server's commands with this app's titles, then this app's own and the plugins', as the
@@ -170,7 +174,9 @@ export function ComposerInput({
     // The workspace decides which of this app's commands it offers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverCommands, pluginCommands, runnableHere, workspaceId]);
-  const { data: keybinds } = useResolvedKeybinds(workspaceId ?? undefined);
+  // Keys do the same in every window: what they do in the workspace open in the main one.
+  const keybindWorkspaceId = useWorkspaceStore((s) => s.workspaceId);
+  const { data: keybinds } = useResolvedKeybinds(keybindWorkspaceId ?? undefined);
   const executeCommandMutation = useExecuteCommandMutation();
   const executeMutationRef = useRef(executeCommandMutation);
   executeMutationRef.current = executeCommandMutation;
@@ -188,7 +194,7 @@ export function ComposerInput({
     return map;
   }, [keybinds]);
 
-  const selectedConversationId = useShellStore((s) => s.selectedConversationId);
+  const selectedConversationId = useChatView((s) => s.conversationId);
   const { data: openConversation } = useConversation(workspaceId, selectedConversationId);
 
   // Esc closes the command list for one line: until it is emptied or the conversation changes.
@@ -199,14 +205,14 @@ export function ComposerInput({
     if (!text.startsWith("/")) commandListClosedRef.current = false;
   }, [text, commandListClosedRef]);
   const inDirectSpace = useIsDirectSpace(workspaceId ?? undefined);
-  const hasDirectOrigin = useApplicableDirectOrigin() !== null;
+  const hasDirectOrigin = useApplicableDirectOrigin() !== null && view.windowId === null;
 
   /** What decides which situational commands the list offers, as the palette reads it. */
   function situation() {
     return {
       inDirectSpace,
       hasDirectOrigin,
-      panelOpen: hasPanelToClose(),
+      panelOpen: hasPanelToClose(view),
       unreadsOpen: useShellStore.getState().mainSurface.kind === "unreads",
       agentTurnRunning: shownRunningTurn() !== null,
     };
@@ -320,7 +326,7 @@ export function ComposerInput({
             description: cmd.description,
             category: cmd.category,
             keybind: keybindMap.get(cmd.id) ?? null,
-            needs: missingArgumentNames(cmd, currentCommandContext()),
+            needs: missingArgumentNames(cmd, commandContextIn(view)),
             command: cmd,
           },
         });
@@ -434,6 +440,7 @@ export function ComposerInput({
       command,
       (input) => executeMutationRef.current.mutateAsync(input),
       Object.keys(args).length > 0 ? args : undefined,
+      commandContextIn(view),
     );
   }
 
@@ -453,7 +460,7 @@ export function ComposerInput({
       onTextChange(newText);
       // The inserted name becomes the member's mention token when the message is sent
       mentionMapRef.current.set(name, member.userId);
-      requestAnimationFrame(() => {
+      win.requestAnimationFrame(() => {
         if (textareaRef.current) {
           textareaRef.current.selectionStart = newBefore.length;
           textareaRef.current.selectionEnd = newBefore.length;
@@ -570,9 +577,8 @@ export function ComposerInput({
     // Escape with no active suggestions: enter navigation mode; in a thread it closes the pane
     if (!inThread && e.key === "Escape") {
       e.preventDefault();
-      const { setNavigationMode } = useShellStore.getState();
-      setNavigationMode(true);
-      const msgList = document.querySelector<HTMLDivElement>("[data-message-list]");
+      view.setNavigationMode(true);
+      const msgList = view.document.querySelector<HTMLDivElement>("[data-message-list]");
       if (msgList) msgList.focus();
       return;
     }
@@ -600,10 +606,10 @@ export function ComposerInput({
     if (!emojiButtonRef.current) return { x: 0, y: 0 };
     const rect = emojiButtonRef.current.getBoundingClientRect();
     return {
-      x: Math.min(rect.left, window.innerWidth - 220),
+      x: Math.min(rect.left, win.innerWidth - 220),
       y: rect.top,
     };
-  }, []);
+  }, [win]);
 
   // Compute suggestions position — only measure DOM when suggestions are visible
   const hasSuggestions = suggestions.length > 0 || slashItems.length > 0 || mentionCount > 0;
@@ -619,7 +625,7 @@ export function ComposerInput({
     const rect = textareaRef.current.getBoundingClientRect();
     return {
       position: "fixed",
-      bottom: window.innerHeight - rect.top + 4,
+      bottom: win.innerHeight - rect.top + 4,
       left: rect.left,
       minWidth: 220,
       zIndex: Z.POPOVER,
@@ -652,8 +658,8 @@ export function ComposerInput({
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onFocus={() => {
-            if (!inThread) useShellStore.getState().setFocusedSurface("composer");
-            useShellStore.getState().setNavigationMode(false);
+            if (!inThread) view.setFocusedSurface("composer");
+            view.setNavigationMode(false);
           }}
           placeholder={inThread ? "Reply in thread..." : "Write a message..."}
           aria-label={inThread ? "Reply in thread" : undefined}
@@ -800,7 +806,7 @@ export function ComposerInput({
                 : "Enter runs the highlighted command. Esc closes the list and sends the text."}
             </div>
           </div>,
-          document.body,
+          win.document.body,
         )}
 
       {suggestions.length > 0 &&
@@ -831,7 +837,7 @@ export function ComposerInput({
               </button>
             ))}
           </div>,
-          document.body,
+          win.document.body,
         )}
 
       {mentionCount > 0 && (

@@ -493,7 +493,7 @@ describe("useUserContextMenu", () => {
     await renderPerson(MEMBER);
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Send message" }));
-    expect(direct.openDirectWithMember).toHaveBeenCalledWith("u-alice");
+    expect(direct.openDirectWithMember).toHaveBeenCalledWith("u-alice", "ws-1");
   });
 
   it("copies the username", async () => {

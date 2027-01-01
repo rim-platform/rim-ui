@@ -3,11 +3,13 @@ import { createPortal } from "react-dom";
 import { SlidersHorizontal, Plus, Pencil, Trash2, Share2, X } from "lucide-react";
 
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { Z } from "../../../shared/ui/zIndex";
 import { HoverTooltip } from "../../../shared/ui/HoverTooltip";
 import { useLenses, useDeleteLensMutation } from "../api/useLenses";
 import type { ChannelLens } from "../api/useLenses";
 import { useLensStore } from "../state/useLensStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { LensEditor } from "./LensEditor";
 import { toast } from "../../../shared/toast";
@@ -23,8 +25,8 @@ interface LensPickerProps {
 }
 
 export function LensPicker({ serverId, conversationId, showButton = true }: LensPickerProps) {
-  const pickerOpen = useLensStore((s) => s.lensPickerOpen);
-  const setPickerOpen = useLensStore((s) => s.setLensPickerOpen);
+  const pickerOpen = useChatView((s) => s.lensPickerOpen);
+  const { setLensPickerOpen: setPickerOpen } = useChatViewApi();
   const activeLensId = useLensStore((s) => s.activeLenses[conversationId] ?? null);
   const setActiveLens = useLensStore((s) => s.setActiveLens);
 
@@ -108,13 +110,14 @@ function LensPickerDropdown({
   const [focusedIndex, setFocusedIndex] = useState(0);
 
   const menuRef = useRef<HTMLDivElement>(null);
+  const { win } = useOwnWindow();
   const [position, setPosition] = useState({ top: 0, left: 0 });
 
   // Position below trigger
   useEffect(() => {
     const trigger = triggerRef.current;
     if (!trigger) {
-      setPosition({ top: 48, left: Math.max(8, window.innerWidth - 268) });
+      setPosition({ top: 48, left: Math.max(8, win.innerWidth - 268) });
       return;
     }
     const rect = trigger.getBoundingClientRect();
@@ -122,7 +125,7 @@ function LensPickerDropdown({
       top: rect.bottom + 4,
       left: Math.max(8, rect.right - 260),
     });
-  }, [triggerRef]);
+  }, [triggerRef, win]);
 
   // Focus menu
   useEffect(() => {
@@ -141,9 +144,10 @@ function LensPickerDropdown({
       if (dialog) return;
       onClose();
     }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [onClose, triggerRef]);
+    const doc = win.document;
+    doc.addEventListener("mousedown", handleClick);
+    return () => doc.removeEventListener("mousedown", handleClick);
+  }, [onClose, triggerRef, win]);
 
   const handleDelete = useCallback(
     async (lens: ChannelLens) => {
@@ -342,6 +346,6 @@ function LensPickerDropdown({
         />
       )}
     </>,
-    document.body,
+    win.document.body,
   );
 }

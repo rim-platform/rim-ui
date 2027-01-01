@@ -7,6 +7,7 @@ import { UserHoverCard } from "../../../../shared/ui/UserHoverCard";
 import { cn } from "../../../../shared/ui/cn";
 import { useClockFormatStore } from "../../../../shared/state/useClockFormatStore";
 import { formatTime } from "../../../../shared/utils/formatTime";
+import { useChatViewApi } from "../../../chat-view/useChatView";
 import { openDirectWithMember } from "../../../conversations/state/openDirect";
 import { blockActionFor } from "../../../relay/blocking/blockPerson";
 import { LockMark } from "../../../e2ee/components/LockMark";
@@ -33,6 +34,7 @@ interface AuthorHoverProps {
 
 function AuthorHoverCard({ authorId, author, children }: AuthorHoverProps) {
   const presence = useAuthorPresence(authorId, author.presenceStatus);
+  const view = useChatViewApi();
   return (
     <UserHoverCard
       isFormerMember={author.isFormerMember}
@@ -53,12 +55,12 @@ function AuthorHoverCard({ authorId, author, children }: AuthorHoverProps) {
       onSendDm={
         author.isBot || author.isFormerMember || activeBan(author.ban)
           ? undefined
-          : () => void openDirectWithMember(authorId)
+          : () => void openDirectWithMember(authorId, view.getState().workspaceId)
       }
       blockAction={
         author.isCurrentUser || author.isFormerMember || author.isBot
           ? undefined
-          : () => blockActionFor(authorId)
+          : () => blockActionFor(authorId, view.getState().workspaceId)
       }
     >
       {children}

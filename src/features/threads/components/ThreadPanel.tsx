@@ -6,8 +6,7 @@ import { useThreadByRootMessage, useThreadMessages } from "../api/useThreads";
 import { useConversationMessages } from "../../messages/api/useMessages";
 import { useEditMessageMutation } from "../../messages/api/useEditMessage";
 import { runReactionCommand } from "../../messages/api/messageCommands";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { MessageItem } from "../../messages/components/MessageItem";
 import { ThreadComposer } from "../../messages/components/Composer";
@@ -50,13 +49,12 @@ function reportable(message: ThreadPanelMessage | undefined): MessageItemData | 
 }
 
 export function ThreadPanel() {
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const conversationId = useShellStore((s) => s.selectedConversationId);
-  const rootMessageId = useShellStore((s) => s.selectedRootMessageId);
-  const closeThread = useShellStore((s) => s.closeThread);
-  const openThread = useShellStore((s) => s.openThreadForMessage);
-  const highlightedMessageId = useShellStore((s) => s.highlightedMessageId);
-  const setHighlightedMessageId = useShellStore((s) => s.setHighlightedMessageId);
+  const view = useChatViewApi();
+  const workspaceId = useChatView((s) => s.workspaceId);
+  const conversationId = useChatView((s) => s.conversationId);
+  const rootMessageId = useChatView((s) => s.selectedRootMessageId);
+  const { closeThread, openThreadForMessage: openThread, setHighlightedMessageId } = view;
+  const highlightedMessageId = useChatView((s) => s.highlightedMessageId);
 
   const threadByRoot = useThreadByRootMessage(
     workspaceId ?? undefined,
@@ -433,7 +431,7 @@ export function ThreadPanel() {
     <div
       data-panel="threadPane"
       tabIndex={-1}
-      onFocus={() => useShellStore.getState().setFocusedSurface("threadPane")}
+      onFocus={() => view.setFocusedSurface("threadPane")}
       onKeyDown={handleKeyDown}
       className="flex h-full flex-col rounded-xl border border-rim-line bg-rim-panel outline-none"
     >

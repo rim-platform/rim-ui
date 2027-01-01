@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { Button } from "../../../shared/ui/Button";
+import { useChatView } from "../../chat-view/useChatView";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useManageCommandStore } from "../../commands/state/useManageCommandStore";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import type { DmRequestView } from "../api/relayApi";
 import { PrincipalFingerprint } from "./PrincipalFingerprint";
 import { REPORT_REASONS, useDmRequestActions } from "./useDmRequestActions";
@@ -18,7 +18,7 @@ import { REPORT_REASONS, useDmRequestActions } from "./useDmRequestActions";
  */
 export function DmRequestBar({ request }: { request: DmRequestView }) {
   const { name, senderUnverified } = useDmRequestActions(request, { closeOnDismiss: true });
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
+  const workspaceId = useChatView((s) => s.workspaceId);
   // A decision on this request is running, or waits for its confirmation.
   const busy = useManageCommandStore(
     (s) => s.request?.kind === "request" && s.request.requestId === request.id,

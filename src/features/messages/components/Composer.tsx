@@ -10,6 +10,7 @@ import { useAttachmentUploads } from "../api/useAttachmentUploads";
 import { attachmentProblem } from "../api/attachmentTypes";
 import { AttachmentRetries } from "./AttachmentRetries";
 import { useCommands, useExecuteCommandMutation } from "../../commands/api/useCommands";
+import { commandContextIn } from "../../commands/runtime/commandContext";
 import { runComposerPipe } from "../../commands/runtime/composerCommand";
 import { pipeStageCommandId } from "../../commands/runtime/pipeStages";
 import { queryKeys } from "../../../core/query/keys";
@@ -74,6 +75,7 @@ import { NotReadyError } from "../../relay/conversations/startDirect";
 import { composerShown, directDraftKey, directOpening } from "../../conversations/state/openDirect";
 import { EncryptedConversationError, PinnedEncryptedError } from "../../e2ee/runtime/pins";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useShellStore, type DirectDraft } from "../../../shell/state/useShellStore";
 import { detectPlatform } from "../../../core/runtime/runtime";
 import { LeadBox } from "../../agents/leadBox/LeadBox";
@@ -266,6 +268,7 @@ function MessageComposer(
   },
 ) {
   const { workspaceId, conversationId, encryption, draft, thread, leadBoxLeft } = props;
+  const view = useChatViewApi();
   // Where the unsent text is kept: the conversation, the thread, or a key of the draft's own.
   const textKey = props.draft
     ? directDraftKey(props.draft.target)
@@ -304,7 +307,9 @@ function MessageComposer(
   // renders and does not need to appear in hook dependency arrays.
   const draftStore = useDraftStore;
   const executeCommand = useExecuteCommandMutation();
-  const { data: paletteCommands } = useCommands("PALETTE");
+  const { data: paletteCommands } = useCommands("PALETTE", {
+    workspaceId: useChatView((s) => s.workspaceId) ?? undefined,
+  });
   // A thread reply does not announce typing in the conversation.
   const { handleKeystroke, markSent } = useTypingIndicator(
     workspaceId,
@@ -477,10 +482,15 @@ function MessageComposer(
   /**
    * Whether the app has moved on from where this composer writes: a direct message is opening,
    * or another workspace, conversation or draft is open than the one the composer was drawn
-   * for. A thread's reply box writes to its own thread and is never stale.
+   * for. A thread's reply box writes to its own thread and is never stale. In a small window only
+   * the conversation that window shows counts.
    */
   function targetIsStale(): boolean {
     if (thread) return false;
+    if (view.windowId !== null) {
+      const shown = view.getState();
+      return shown.workspaceId !== workspaceId || shown.conversationId !== conversationId;
+    }
     if (directOpening()) return true;
     const openWorkspace = useWorkspaceStore.getState().workspaceId;
     if (openWorkspace !== null && openWorkspace !== workspaceId) return true;
@@ -685,7 +695,12 @@ function MessageComposer(
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
-      await runComposerPipe(trimmed, paletteCommands, (input) => executeCommand.mutateAsync(input));
+      await runComposerPipe(
+        trimmed,
+        paletteCommands,
+        (input) => executeCommand.mutateAsync(input),
+        commandContextIn(view),
+      );
       return;
     }
 

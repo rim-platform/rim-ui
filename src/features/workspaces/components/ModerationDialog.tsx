@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "../../../shared/ui/Button";
 import { Dialog } from "../../../shared/ui/Dialog";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { confirmShortcutLabel } from "../../../core/runtime/runtime";
 
@@ -47,19 +48,20 @@ export function ModerationDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const { win } = useOwnWindow();
 
   // `Dialog` focuses its first focusable element on the next frame; Cancel is the safe
   // default, so take focus one frame later.
   useEffect(() => {
     let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => cancelRef.current?.focus());
+    const outer = win.requestAnimationFrame(() => {
+      inner = win.requestAnimationFrame(() => cancelRef.current?.focus());
     });
     return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
+      win.cancelAnimationFrame(outer);
+      win.cancelAnimationFrame(inner);
     };
-  }, []);
+  }, [win]);
 
   async function handleConfirm() {
     if (pending || confirmDisabled) return;

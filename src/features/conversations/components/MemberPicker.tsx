@@ -3,6 +3,8 @@ import { Users, Check, X } from "lucide-react";
 import { useFuzzySearchList, Highlight } from "@nozbe/microfuzz/react";
 
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
+import { isHTMLElement } from "../../../shared/utils/realm";
 import { BotBadge } from "../../../shared/ui/BotBadge";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { useServerMembers } from "../../workspaces/api/useServerMembers";
@@ -61,6 +63,7 @@ export function MemberPicker({
   const [searchQuery, setSearchQuery] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { win } = useOwnWindow();
   const listRef = useRef<HTMLDivElement>(null);
 
   const memberLookup = useMemberLookup(workspaceId);
@@ -116,16 +119,16 @@ export function MemberPicker({
 
   useEffect(() => {
     if (!autoFocus) return;
-    const frame = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [autoFocus]);
+    const frame = win.requestAnimationFrame(() => inputRef.current?.focus());
+    return () => win.cancelAnimationFrame(frame);
+  }, [autoFocus, win]);
 
   // Scroll the focused row into view
   useEffect(() => {
     if (!listRef.current) return;
     const items = listRef.current.querySelectorAll("[data-member-item]");
     const item = items[focusedIndex];
-    if (item instanceof HTMLElement && typeof item.scrollIntoView === "function") {
+    if (isHTMLElement(item) && typeof item.scrollIntoView === "function") {
       item.scrollIntoView({ block: "nearest" });
     }
   }, [focusedIndex]);

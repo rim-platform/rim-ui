@@ -7,6 +7,7 @@ import { toast } from "../../../shared/toast";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useCanModerate, useMyServerRole } from "../../workspaces/api/useMyServerRole";
 import { useServerMembers } from "../../workspaces/api/useServerMembers";
@@ -31,7 +32,6 @@ import {
   useAddDirectConversationMembersMutation,
 } from "../api/useChannelMembership";
 import { useLeaveConversation } from "../hooks/useLeaveConversation";
-import { useMembersPanelStore } from "../state/useMembersPanelStore";
 import type { ConversationSummary } from "../types";
 import {
   canInviteTo,
@@ -150,8 +150,8 @@ function MembersList({
   });
 
   // The picker can also be opened from a conversation menu, which opens the panel with it.
-  const inviting = useMembersPanelStore((s) => s.invitingIn === conversation.id);
-  const { openInvite, closeInvite } = useMembersPanelStore.getState();
+  const inviting = useChatView((s) => s.invitingIn === conversation.id);
+  const { openInvite, closeInvite } = useChatViewApi();
 
   // Members first, then whoever is invited and waits for a device set up for encryption; the
   // viewer leads their group.

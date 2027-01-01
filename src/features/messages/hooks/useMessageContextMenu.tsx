@@ -4,6 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { detectPlatform } from "../../../core/runtime/runtime";
 import type { MessageItem } from "../../../core/types/messages";
 import type { DropdownMenuItem } from "../../../shared/ui/DropdownMenu";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
+import { isElement } from "../../../shared/utils/realm";
 import { useExecuteCommandMutation } from "../../commands/api/useCommands";
 import { cannotAskAbout } from "../../agents/runtime/askContext";
 import { knownConversation } from "../../conversations/api/useConversation";
@@ -61,14 +63,14 @@ interface UseMessageContextMenuOptions {
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "👀"] as const;
 
 /**
- * The text selected inside the row of message `messageId`, when the selection is not empty
- * and does not reach past that row.
+ * The text selected in `win` inside the row of message `messageId`, when the selection is not
+ * empty and does not reach past that row.
  */
-function selectedTextIn(messageId: string): string | null {
-  const selection = typeof window === "undefined" ? null : window.getSelection();
+function selectedTextIn(win: Window, messageId: string): string | null {
+  const selection = win.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
   const common = selection.getRangeAt(0).commonAncestorContainer;
-  const element = common instanceof Element ? common : common.parentElement;
+  const element = isElement(common) ? common : common.parentElement;
   const row = element?.closest("[data-message-id]");
   if (row?.getAttribute("data-message-id") !== messageId) return null;
   const text = selection.toString();
@@ -104,6 +106,7 @@ export function useMessageContextMenu({
   report: (target: MessageMenuTarget) => void;
   dialog: ReactNode;
 } {
+  const { win } = useOwnWindow();
   const executeCommandMutation = useExecuteCommandMutation();
   const pluginContextMenuCommands = usePluginContextMenuCommands("message");
   const deleteMessageFn = useDeleteMessage(workspaceId, conversationId);
@@ -118,7 +121,7 @@ export function useMessageContextMenu({
     (target: MessageMenuTarget): DropdownMenuItem[] => {
       if (!workspaceId || !conversationId) return [];
       const { messageId, messageText, isOwnMessage, isPinned, hasThread, message } = target;
-      const selectedText = selectedTextIn(messageId);
+      const selectedText = selectedTextIn(win, messageId);
       const messageThreadId = threadId ?? message?.threadId ?? undefined;
       const menuTarget: MessageTarget = {
         workspaceId,
@@ -279,6 +282,7 @@ export function useMessageContextMenu({
       return result;
     },
     [
+      win,
       qc,
       workspaceId,
       conversationId,

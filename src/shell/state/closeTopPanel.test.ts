@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAgentSessionsMenuStore } from "../../features/agents/state/useAgentSessionsMenuStore";
+import { createChatView } from "../../features/chat-view/chatView";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
@@ -172,5 +173,40 @@ describe("closeTopPanel", () => {
     expect(closeTopPanel()).toBe(true);
     expect(shell().isThreadOpen).toBe(false);
     expect(shell().navDrawerOpen).toBe(true);
+  });
+
+  it("closes a small window's chat panels one at a time, and none of the main window's", () => {
+    const view = createChatView({
+      workspaceId: "ws-1",
+      conversationId: "conv-2",
+      windowId: "small-1",
+      win: window,
+    });
+    const openPanels = () => {
+      const chat = view.getState();
+      return {
+        search: chat.searchOpen,
+        members: chat.membersOpen,
+        thread: chat.isThreadOpen,
+        pinned: chat.pinnedPanelOpen,
+      };
+    };
+    useShellStore.getState().setSelectedConversationId("conv-1");
+    useShellStore.getState().openThreadForMessage("root-1");
+    expect(hasPanelToClose(view)).toBe(false);
+    view.setPinnedPanelOpen(true);
+    view.openThreadForMessage("root-2");
+    view.setMembersOpen(true);
+    view.openSearch({ kind: "all" });
+
+    const open = { search: true, members: true, thread: true, pinned: true };
+    for (const panel of ["search", "members", "thread", "pinned"] as const) {
+      expect(openPanels()).toEqual(open);
+      expect(closeTopPanel(view)).toBe(true);
+      open[panel] = false;
+    }
+    expect(openPanels()).toEqual(open);
+    expect(closeTopPanel(view)).toBe(false);
+    expect(useShellStore.getState().isThreadOpen).toBe(true);
   });
 });

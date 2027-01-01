@@ -162,7 +162,7 @@ afterEach(() => {
   bound.keybinds = [];
   useCommandArgumentsStore.getState().cancel();
   useConfirmationModalStore.getState().reset();
-  useSelectedMessageStore.setState({ selection: null, actions: null });
+  useSelectedMessageStore.setState({ selections: {}, actions: {} });
   useWorkspaceStore.setState({ workspaceId: null });
 });
 

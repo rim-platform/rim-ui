@@ -18,6 +18,7 @@ import { toast } from "../../../shared/toast";
 import { useCommandStore, type TargetPickerKind } from "../state/useCommandStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useSettingsSearchStore } from "../../settings/state/useSettingsSearchStore";
+import { viewOfChat, type ChatView } from "../../chat-view/chatView";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useMembersPanelStore } from "../../conversations/state/useMembersPanelStore";
@@ -44,7 +45,6 @@ import {
   type UnreadsPageControls,
 } from "../../unreads/state/useUnreadsPageStore";
 import { undoDeferredMark } from "../../conversations/api/deferredMark";
-import { useLensStore } from "../../lenses/state/useLensStore";
 import { markWorkspaceRead } from "../../conversations/api/useMarkAsRead";
 import { markAsUnread, spaceMarksUnread } from "../../conversations/api/useMarkAsUnread";
 import { queryClient } from "../../../core/query/queryClient";
@@ -240,9 +240,9 @@ function onlyOnUnreadsPage(): void {
   toast.info("This works on the Unreads page");
 }
 
-/** Focuses the element `selector` names, or says that a conversation must be open first. */
-function focusInConversation(selector: string): void {
-  const element = document.querySelector<HTMLElement>(selector);
+/** Focuses the element `selector` names in `view`, or says to open a conversation first. */
+function focusInConversation(view: ChatView, selector: string): void {
+  const element = view.document.querySelector<HTMLElement>(selector);
   if (element) element.focus();
   else toast.info(OPEN_A_CONVERSATION);
 }
@@ -272,20 +272,15 @@ const localHandlers: Record<string, LocalHandler> = {
     const kind = useShellStore.getState().mainSurface.kind;
     useCommandStore.getState().openSearchBox(spansWorkspaces(kind) ? "everything" : "workspace");
   },
-  "workspace.search_in_channel": () => {
+  "workspace.search_in_channel": (_args, commandContext) => {
+    const view = viewOfChat(commandContext);
     // Settings has its own search field, which Ctrl+F goes to.
-    if (useShellStore.getState().mainSurface.kind === "settings") {
+    if (view.windowId === null && useShellStore.getState().mainSurface.kind === "settings") {
       useSettingsSearchStore.getState().requestFocus();
       return;
     }
-    const convId = useShellStore.getState().selectedConversationId;
-    if (convId) {
-      useSearchOverlayStore
-        .getState()
-        .openWithScope({ kind: "conversation", conversationId: convId });
-    } else {
-      useSearchOverlayStore.getState().openWithScope({ kind: "all" });
-    }
+    const { conversationId } = view.getState();
+    view.openSearch(conversationId ? { kind: "conversation", conversationId } : { kind: "all" });
   },
   "workspace.open_marketplace": () => {
     useShellStore.getState().setMainSurface({ kind: "settings", tab: "plugins" });
@@ -338,23 +333,25 @@ const localHandlers: Record<string, LocalHandler> = {
       workspaceId: isDirectSpace(workspaceId) ? null : workspaceId,
     });
   },
-  "workspace.toggle_pinned_messages": () => {
-    const shell = useShellStore.getState();
-    if (!shell.selectedConversationId) {
+  "workspace.toggle_pinned_messages": (_args, commandContext) => {
+    const view = viewOfChat(commandContext);
+    const { conversationId, pinnedPanelOpen } = view.getState();
+    if (!conversationId) {
       toast.info("Open a conversation to see its pinned messages");
       return;
     }
-    shell.setMainSurface({ kind: "conversation" });
-    shell.setPinnedPanelOpen(!shell.pinnedPanelOpen);
+    view.showChat();
+    view.setPinnedPanelOpen(!pinnedPanelOpen);
   },
-  "workspace.toggle_channel_bots": () => {
-    const shell = useShellStore.getState();
-    if (!shell.selectedConversationId) {
+  "workspace.toggle_channel_bots": (_args, commandContext) => {
+    const view = viewOfChat(commandContext);
+    const { conversationId, botsPanelOpen } = view.getState();
+    if (!conversationId) {
       toast.info("Open a channel to see its bots");
       return;
     }
-    shell.setMainSurface({ kind: "conversation" });
-    shell.setBotsPanelOpen(!shell.botsPanelOpen);
+    view.showChat();
+    view.setBotsPanelOpen(!botsPanelOpen);
   },
   "workspace.toggle_notifications": () => {
     // Both open under the same corner of the top bar.
@@ -362,6 +359,11 @@ const localHandlers: Record<string, LocalHandler> = {
     useNotificationsPanelStore.getState().toggle();
   },
   "workspace.toggle_conversation_members": (_args, commandContext) => {
+    const view = viewOfChat(commandContext);
+    if (view.windowId !== null) {
+      view.setMembersOpen(!view.getState().membersOpen);
+      return;
+    }
     const shell = useShellStore.getState();
     const conversationId =
       contextString(commandContext, "conversationId") ?? shell.selectedConversationId;
@@ -389,8 +391,10 @@ const localHandlers: Record<string, LocalHandler> = {
     useMembersPanelStore.getState().setOpen(false);
     useMemberDirectoryStore.getState().toggle();
   },
-  "workspace.focus_composer": () => focusInConversation("[data-composer-input]"),
-  "workspace.focus_message_list": () => focusInConversation("[data-message-list]"),
+  "workspace.focus_composer": (_args, commandContext) =>
+    focusInConversation(viewOfChat(commandContext), "[data-composer-input]"),
+  "workspace.focus_message_list": (_args, commandContext) =>
+    focusInConversation(viewOfChat(commandContext), "[data-message-list]"),
   "workspace.navigate_to_channel": (args) => {
     const conversationId = argString(args, "conversationId", "conversation_id");
     if (!args || !conversationId) return;
@@ -500,13 +504,14 @@ const localHandlers: Record<string, LocalHandler> = {
     }
     useAgentStore.getState().open();
   },
-  "workspace.close_panel": () =>
-    closeTopPanel()
+  "workspace.close_panel": (_args, commandContext) =>
+    closeTopPanel(viewOfChat(commandContext))
       ? undefined
       : { status: "ERROR", message: "No panel is open", payload: null, followUpCommands: [] },
-  "workspace.reopen_last_thread": () => {
-    const lastThread = useShellStore.getState().lastClosedThreadId;
-    if (lastThread) useShellStore.getState().openThreadForMessage(lastThread);
+  "workspace.reopen_last_thread": (_args, commandContext) => {
+    const view = viewOfChat(commandContext);
+    const { lastClosedThreadId } = view.getState();
+    if (lastClosedThreadId) view.openThreadForMessage(lastClosedThreadId);
     else toast.info("No thread to reopen");
   },
   "workspace.cycle_recent_activity": () => {
@@ -528,11 +533,15 @@ const localHandlers: Record<string, LocalHandler> = {
     useShellStore.getState().setMainSurface({ kind: "conversation" });
     useShellStore.getState().setShowNewMessagePicker(true);
   },
-  "chat.scroll_to_bottom": () => {
-    document.querySelector("[data-message-list]")?.scrollTo({ top: 999999, behavior: "smooth" });
+  "chat.scroll_to_bottom": (_args, commandContext) => {
+    viewOfChat(commandContext)
+      .document.querySelector("[data-message-list]")
+      ?.scrollTo({ top: 999999, behavior: "smooth" });
   },
-  "chat.scroll_to_top": () => {
-    document.querySelector("[data-message-list]")?.scrollTo({ top: 0, behavior: "smooth" });
+  "chat.scroll_to_top": (_args, commandContext) => {
+    viewOfChat(commandContext)
+      .document.querySelector("[data-message-list]")
+      ?.scrollTo({ top: 0, behavior: "smooth" });
   },
   "chat.copy_message_text": (_args, commandContext) => {
     const selected = selectedMessageInList(commandContext);
@@ -545,7 +554,7 @@ const localHandlers: Record<string, LocalHandler> = {
     // The agent names the root message; a person's surfaces act on the selected message.
     const rootMessageId =
       argString(args, "rootMessageId", "root_message_id") ?? selectedMessageOf(commandContext);
-    if (rootMessageId) useShellStore.getState().openThreadForMessage(rootMessageId);
+    if (rootMessageId) viewOfChat(commandContext).openThreadForMessage(rootMessageId);
     else toast.info(SELECT_A_MESSAGE);
   },
   "chat.reply_to_selected_message": (_args, commandContext) => {
@@ -601,6 +610,11 @@ const localHandlers: Record<string, LocalHandler> = {
     // The open conversation's header shows the open workspace's invite dialog; any other
     // workspace's, or one asked for away from a conversation, opens without switching.
     const workspaceId = targetWorkspaceOf(args, commandContext);
+    const view = viewOfChat(commandContext);
+    if (view.windowId !== null && view.getState().workspaceId === workspaceId) {
+      view.setShowInviteDialog(true);
+      return;
+    }
     const shell = useShellStore.getState();
     const inHeader =
       workspaceId === useWorkspaceStore.getState().workspaceId &&
@@ -609,25 +623,24 @@ const localHandlers: Record<string, LocalHandler> = {
     if (inHeader) shell.setShowInviteDialog(true);
     else if (workspaceId) useConversationDialogStore.getState().openInvite(workspaceId);
   },
-  "workspace.toggle_lens_picker": () => {
-    const shell = useShellStore.getState();
-    const conversationId = shell.selectedConversationId;
+  "workspace.toggle_lens_picker": (_args, commandContext) => {
+    const view = viewOfChat(commandContext);
+    const { workspaceId, conversationId, lensPickerOpen } = view.getState();
     if (!conversationId) {
       toast.info(OPEN_A_CONVERSATION);
       return;
     }
     const conversation = findCachedConversation(
       queryClient,
-      useWorkspaceStore.getState().workspaceId ?? undefined,
+      workspaceId ?? undefined,
       conversationId,
     );
     if (conversation && conversation.conversationType !== ConversationTypeEnum.CHANNEL) {
       toast.info("Lenses are offered in channels");
       return;
     }
-    shell.setMainSurface({ kind: "conversation" });
-    const store = useLensStore.getState();
-    store.setLensPickerOpen(!store.lensPickerOpen);
+    view.showChat();
+    view.setLensPickerOpen(!lensPickerOpen);
   },
   "workspace.toggle_zen_mode": () => {
     const shell = useShellStore.getState();

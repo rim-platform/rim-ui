@@ -3,11 +3,11 @@ import { ConversationTypeEnum } from "../../../../core/graphql/generated/schema-
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
 import { detectPlatform } from "../../../../core/runtime/runtime";
-import { useShellStore } from "../../../../shell/state/useShellStore";
 import { toast } from "../../../../shared/toast";
 import { AGENT_DESKTOP_ONLY_MESSAGE } from "../../../agent/agentAvailability";
 import { useAgentEncryptedStore } from "../../../agent/state/useAgentEncryptedStore";
 import { useAuthStore } from "../../../auth/state/useAuthStore";
+import { viewOfChat } from "../../../chat-view/chatView";
 import { findCachedConversation } from "../../../conversations/api/useConversation";
 import {
   acceptConversationInvite,
@@ -19,7 +19,6 @@ import {
 } from "../../../conversations/api/useMarkAsUnread";
 import { useConversationDialogStore } from "../../../conversations/state/useConversationDialogStore";
 import { useInvitationActionsStore } from "../../../conversations/state/useInvitationActionsStore";
-import { useMembersPanelStore } from "../../../conversations/state/useMembersPanelStore";
 import type { ConversationSummary } from "../../../conversations/types";
 import { canInviteTo, isInvited } from "../../../conversations/utils";
 import {
@@ -65,11 +64,13 @@ function roleIn(workspaceId: string) {
   return queryClient.getQueryData<ServerDetail>(queryKeys.server(workspaceId))?.viewerRole;
 }
 
-/** Clicks the composer button `selector` names, or says why the composer has none. */
-function clickInComposer(selector: string, unavailable: string): void {
-  const button = document.querySelector<HTMLElement>(selector);
-  if (button) button.click();
-  else toast.info(unavailable);
+/** A command that clicks the composer button `selector` names, or says why there is none. */
+function clickInComposer(selector: string, unavailable: string): LocalHandler {
+  return (_args, commandContext) => {
+    const button = viewOfChat(commandContext).document.querySelector<HTMLElement>(selector);
+    if (button) button.click();
+    else toast.info(unavailable);
+  };
 }
 
 function startReply(_args: unknown, commandContext: Record<string, unknown> | undefined): void {
@@ -96,7 +97,7 @@ function selectHandler(target: MessageSelectionTarget): LocalHandler {
 
 /** Opens the open channel's lens picker, or says why it cannot. */
 function openLensPicker(commandContext: Record<string, unknown> | undefined): void {
-  const { conversationId, conversation } = focusedConversation(commandContext);
+  const { workspaceId, conversationId, conversation } = focusedConversation(commandContext);
   if (!conversationId) {
     toast.info(OPEN_A_CONVERSATION);
     return;
@@ -105,8 +106,9 @@ function openLensPicker(commandContext: Record<string, unknown> | undefined): vo
     toast.info("Lenses are offered in channels");
     return;
   }
-  useShellStore.getState().setMainSurface({ kind: "conversation" });
-  useLensStore.getState().setLensPickerOpen(true);
+  const view = viewOfChat({ workspaceId, conversationId });
+  view.showChat();
+  view.setLensPickerOpen(true);
 }
 
 /** Answers the invitation on screen, or says to open one. */
@@ -297,10 +299,14 @@ export const CONVERSATION_HANDLERS: Record<string, LocalHandler> = {
       toast.info("This message has no failed upload to delete");
     }
   },
-  "chat.attach_file": () =>
-    clickInComposer("[data-composer-attach]", "Open a conversation you can write in first"),
-  "chat.insert_emoji": () =>
-    clickInComposer("[data-composer-emoji]", "Open a conversation you can write in first"),
+  "chat.attach_file": clickInComposer(
+    "[data-composer-attach]",
+    "Open a conversation you can write in first",
+  ),
+  "chat.insert_emoji": clickInComposer(
+    "[data-composer-emoji]",
+    "Open a conversation you can write in first",
+  ),
   "chat.select_next_message": selectHandler("next"),
   "chat.select_previous_message": selectHandler("previous"),
   "chat.select_first_message": selectHandler("first"),
@@ -333,8 +339,9 @@ export const CONVERSATION_HANDLERS: Record<string, LocalHandler> = {
     if (!isShownConversation(conversation.serverId, conversationId)) {
       showConversation(conversationId, conversation.serverId);
     }
-    useShellStore.getState().setMainSurface({ kind: "conversation" });
-    useMembersPanelStore.getState().openInvite(conversationId);
+    const view = viewOfChat({ workspaceId, conversationId });
+    view.showChat();
+    view.openInvite(conversationId);
   },
   "chat.browse_channels": (args, commandContext) => {
     const workspaceId = targetWorkspaceOf(args, commandContext);

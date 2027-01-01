@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 
+import { useOwnWindow } from "../../../../shared/ui/ownWindow";
+
 interface MessageEditFormProps {
   messageId: string;
   initialText: string;
@@ -19,6 +21,7 @@ export const MessageEditForm = memo(function MessageEditForm({
   const [editText, setEditText] = useState(initialText);
   const [sourceText, setSourceText] = useState(initialText);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { win } = useOwnWindow();
 
   // Reset when the source text changes while editing (e.g. a remote edit).
   if (sourceText !== initialText) {
@@ -28,28 +31,29 @@ export const MessageEditForm = memo(function MessageEditForm({
 
   // Focus the textarea with the caret at the end once it is painted.
   useEffect(() => {
-    requestAnimationFrame(() => {
+    win.requestAnimationFrame(() => {
       const ta = textareaRef.current;
       if (ta) {
         ta.focus();
         ta.setSelectionRange(ta.value.length, ta.value.length);
       }
     });
-  }, [initialText]);
+  }, [initialText, win]);
 
   // The form unmounts when the edit ends; focus it left behind goes back to the message's row,
   // or the list or panel that holds it.
   useEffect(
     () => () => {
-      const active = document.activeElement;
-      if (active && active !== document.body) return;
-      const row = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+      const doc = win.document;
+      const active = doc.activeElement;
+      if (active && active !== doc.body) return;
+      const row = doc.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
       const target =
         row?.closest<HTMLElement>("[tabindex]") ??
-        document.querySelector<HTMLElement>("[data-message-list]");
+        doc.querySelector<HTMLElement>("[data-message-list]");
       target?.focus({ preventScroll: true });
     },
-    [messageId],
+    [messageId, win],
   );
 
   function submit() {

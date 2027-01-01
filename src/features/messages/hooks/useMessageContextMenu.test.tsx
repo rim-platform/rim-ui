@@ -99,7 +99,7 @@ function serveMessageCommands() {
 
 afterEach(() => {
   queryClient.clear();
-  useSelectedMessageStore.setState({ selection: null, actions: null });
+  useSelectedMessageStore.setState({ selections: {}, actions: {} });
 });
 
 /** `ExecuteCommand` answers: held for confirmation first, then `then` for the confirmed re-send. */

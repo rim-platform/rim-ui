@@ -425,6 +425,8 @@ function SelectionHarness({ conversationId }: { conversationId: string }) {
   );
 }
 
+const selections = () => useSelectedMessageStore.getState().selections;
+
 describe("useMessageNavigation shared selection", () => {
   it("keeps its selection in the shared store, for commands run from other surfaces", async () => {
     const user = userEvent.setup();
@@ -432,33 +434,33 @@ describe("useMessageNavigation shared selection", () => {
     act(() => useShellStore.getState().setNavigationMode(true));
     screen.getByRole("listbox").focus();
 
-    expect(useSelectedMessageStore.getState().selection).toEqual({
+    expect(selections()["c-1"]).toEqual({
       workspaceId: "w-1",
       conversationId: "c-1",
       messageId: "m-2",
     });
     await user.keyboard("k");
-    expect(useSelectedMessageStore.getState().selection?.messageId).toBe("m-1");
+    expect(selections()["c-1"]?.messageId).toBe("m-1");
     expect(screen.getByRole("listbox")).toHaveAttribute("data-selected-index", "0");
 
     await user.keyboard("{Escape}");
-    expect(useSelectedMessageStore.getState().selection).toBeNull();
+    expect(selections()).toEqual({});
   });
 
   it("drops the selection when the conversation changes or the list unmounts", () => {
     const { rerender, unmount } = render(<SelectionHarness conversationId="c-1" />);
     act(() => useShellStore.getState().setNavigationMode(true));
-    expect(useSelectedMessageStore.getState().selection?.conversationId).toBe("c-1");
+    expect(Object.keys(selections())).toEqual(["c-1"]);
 
     rerender(<SelectionHarness conversationId="c-2" />);
-    expect(useSelectedMessageStore.getState().selection).toBeNull();
+    expect(selections()).toEqual({});
 
     act(() => {
       useShellStore.getState().setNavigationMode(false);
       useShellStore.getState().setNavigationMode(true);
     });
-    expect(useSelectedMessageStore.getState().selection?.conversationId).toBe("c-2");
+    expect(Object.keys(selections())).toEqual(["c-2"]);
     unmount();
-    expect(useSelectedMessageStore.getState().selection).toBeNull();
+    expect(selections()).toEqual({});
   });
 });

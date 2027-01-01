@@ -9,6 +9,7 @@ import { AgentEncryptedWarning } from "../../agent/encrypted/AgentEncryptedSwitc
 import { cannotAskAbout } from "../../agents/runtime/askContext";
 import { agentSwitchLabel, useAgentEncryptedStore } from "../../agent/state/useAgentEncryptedStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { useChatViewApi } from "../../chat-view/useChatView";
 import { runCommandFromClick, type ClickOptions } from "../../commands/runtime/runFromClick";
 import { QUICK_ACCESS_SHORTCUT } from "../../commands/state/useQuickAccessStore";
 import { canManageBots, webhooksAvailable } from "../../bots/availability";
@@ -95,6 +96,7 @@ export function useConversationMenuItems(workspaceId: string | null): {
   dialogs: ReactNode;
 } {
   const qc = useQueryClient();
+  const view = useChatViewApi();
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const canModerate = useCanModerate(workspaceId ?? undefined);
   const isGuest = useIsGuest(workspaceId ?? undefined);
@@ -281,7 +283,7 @@ export function useConversationMenuItems(workspaceId: string | null): {
           items.push({
             id: "lenses",
             label: "Lenses…",
-            onSelect: () => lens.setLensPickerOpen(true),
+            onSelect: () => view.setLensPickerOpen(true),
           });
         }
       }
@@ -416,6 +418,7 @@ export function useConversationMenuItems(workspaceId: string | null): {
       openConversation,
       contacts,
       myPrincipalId,
+      view,
     ],
   );
 
