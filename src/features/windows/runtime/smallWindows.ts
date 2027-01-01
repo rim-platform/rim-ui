@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { logger } from "../../../core/logger";
 import { toast } from "../../../shared/toast/useToastStore";
 import { registerAppWindow } from "../../../shared/utils/appWindows";
+import { DEFAULT_SIZE, forgetChatWindow } from "../state/useChatWindowsStore";
 import {
   useSmallWindowsStore,
   type SmallWindow,
@@ -17,9 +18,6 @@ import { prepareDocument } from "./prepareDocument";
 
 /** What the person is told when a small window does not open. */
 export const CANNOT_OPEN_WINDOW = "RIM couldn't open a new window.";
-
-/** The size of a small window's inside when none is asked for, in logical pixels. */
-const DEFAULT_SIZE = { width: 480, height: 640 };
 
 /** How many small windows this page has asked for, which numbers them. */
 let asked = 0;
@@ -183,13 +181,21 @@ export function focusSmallWindow(id: string): void {
   );
 }
 
-/** Closes a small window; what it showed shows in the main window again. */
+/**
+ * Closes a small window; what it showed shows in the main window again. A chat's window does not
+ * open again at the next start.
+ */
 export function closeSmallWindow(id: string): void {
+  const content = useSmallWindowsStore.getState().windows.find((item) => item.id === id)?.content;
+  if (content?.kind === "chat") forgetChatWindow(content);
   forget(id);
   endNative(id);
 }
 
-/** Closes every small window. */
+/** Closes every small window as the app stops showing them; those of chats open again later. */
 export function closeAllSmallWindows(): void {
-  for (const { id } of useSmallWindowsStore.getState().windows) closeSmallWindow(id);
+  for (const { id } of useSmallWindowsStore.getState().windows) {
+    forget(id);
+    endNative(id);
+  }
 }
