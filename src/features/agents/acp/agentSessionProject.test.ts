@@ -108,12 +108,12 @@ describe("AgentSession in a project", () => {
     expect(subject.status).toBe("ready");
   });
 
-  it("reads with the program's own identity, as rim, outside projects", async () => {
+  it("reads with the program's own identity, as rim-session, outside projects", async () => {
     const { subject } = session();
     await subject.start({ profile: PROFILE, cwd: "/p" });
     expect(serversOf("session/new")).toEqual([
       expect.objectContaining({
-        name: "rim",
+        name: "rim-session",
         headers: [{ name: "Authorization", value: `Bearer ${PROGRAM_TOKEN}` }],
       }),
     ]);

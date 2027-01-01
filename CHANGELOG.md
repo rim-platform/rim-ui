@@ -87,6 +87,10 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Security
 
+- Desktop app: a Codex session outside projects used the server named `rim` from your own Codex
+  settings, when you had one, instead of the session's. It then read and posted with that
+  connection's permissions, not the ones you gave the agent in RIM. RIM's server now has a name of its
+  own in the sessions of every agent but Claude Code, which already used the session's.
 - The desktop app's `zbus` and `zvariant` libraries are updated to 5.19.3 and 5.15.2, past
   RUSTSEC-2026-0740 and RUSTSEC-2026-0741: another program on the same Linux computer could cut the
   app off from D-Bus, which notifications use, or use up its memory. The update is also past
