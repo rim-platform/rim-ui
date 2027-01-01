@@ -412,8 +412,10 @@ settings. The session says so under its header.
 
 **Tell it what to do.** Write in the box at the bottom and press Enter; Shift+Enter adds a line.
 Only what you write there is sent to the agent: nothing it reads in RIM, no message from someone
-else, no macro, plugin or command, and nothing the agent itself sends becomes a prompt. The box
-waits while the agent starts, and says so.
+else, no macro, plugin or command, and nothing the agent itself sends becomes a prompt. The one
+exception is a fixed note RIM sends Codex when a command it ran in the background has ended, which
+names that command and nothing else (see **Commands in the background** below). The box waits while
+the agent starts, and says so.
 
 **Messages while it works.** While Claude Code or Codex works or waits for your answer, **Enter**
 sends your message right away, and the agent reads it at its next step. The transcript shows it as
@@ -423,6 +425,21 @@ message mid-turn. One of the agent's own commands, such as `/compact`, and a pro
 Wrap up request are always queued, since they need a turn of their own. If you cancel the turn
 before the agent has read your message, the message may be lost, and Codex can also miss one sent
 just as a turn ends.
+
+**Commands in the background.** Claude Code and Codex can leave a long command, such as a build or a
+test run, running in the background and end their turn, so you can send the next message meanwhile.
+RIM asks them to do so for a command that takes more than a few seconds, but the agent decides; other
+agents don't do this in RIM. A list above the box, **Running in the background**, shows each command
+and how long it has run. Choose a command to go to its card in the transcript, where it says "In the
+background". **Stop** ends that command only. **Hide** folds the list away, and the count beside the
+session's status, such as "2 commands", shows it again; the lists of sessions show the count too.
+
+When a command ends, the transcript says whether it finished or failed, and the agent goes on by
+itself with the result: Claude Code does so on its own, and RIM sends Codex a short note that the
+command has ended, once the agent is idle and nothing is queued. This turn nobody prompted uses your
+plan like any other, can ask for your approval, and can be cancelled. Nothing goes on by itself after
+a command you stopped. **Cancel turn** leaves commands in the background running. Stopping the
+session, or quitting RIM, ends them, and the Stop dialog names them.
 
 **Queued messages.** While the agent works or waits for your answer, you can keep writing and
 keep a message for the end of the turn: with Enter for an agent that takes no message mid-turn,
@@ -438,8 +455,8 @@ so.
 
 **Follow it.** The agent's answer appears as it writes it. Its thinking is folded under
 **Thinking**. Each tool call is a card with its kind, title and status (pending, running, done,
-failed or cancelled). Two or more actions in a row fold into one line with their count and
-kinds, such as "14 actions · 8 commands, 4 reads, 2 edits", or with what is running now; open it
+failed, cancelled, in the background or stopped). Two or more actions in a row fold into one line
+with their count and kinds, such as "14 actions · 8 commands, 4 reads, 2 edits", or with what is running now; open it
 to show each action, and a failed action or a wait for your answer shows on the line. Open a
 card to see the files it changed, as removed and added lines, the text it
 returned, the files it touched and what it was called with. A plan shows as a checklist. All of it
@@ -458,9 +475,9 @@ the same while the agent works or waits for you, and leaves the page only when n
 key, or a second press within a second, does nothing more. A menu, a panel or a field that answers
 Escape itself takes it first, and in Vim mode the first Escape leaves the prompt field. The command
 is **Cancel the agent's turn** (`agents.cancel_turn`), which you can bind to other keys. **Stop**
-ends the agent program, after asking while a turn is running; **Stop agent session** does the same
-for the session that's open. Quitting RIM stops every session. Closing the window to the tray keeps
-them running, and signing out stops them.
+ends the agent program, after asking while a turn or a command in the background is running; **Stop
+agent session** does the same for the session that's open. Quitting RIM stops every session. Closing
+the window to the tray keeps them running, and signing out stops them.
 
 **Name it.** A session is listed by the title its agent gives it, or by your first prompt until
 it does. To give it a name of your own, write it in **Name (optional)** when you start the
