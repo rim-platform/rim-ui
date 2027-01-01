@@ -112,4 +112,5 @@ export const SMALL_WINDOW_COMMAND_IDS: ReadonlySet<string> = new Set([
   WRAP_UP_PROJECT,
   STOP_TEAM,
   START_LEAD_SESSION,
+  "workspace.open_in_window",
 ]);

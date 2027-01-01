@@ -20,13 +20,15 @@ import { useUpdaterStore } from "../../../updater/state/useUpdaterStore";
 import type { ServerDetail } from "../../../workspaces/api/useWorkspace";
 import { canModerate } from "../../../workspaces/role";
 import { useWorkspaceStore } from "../../../workspaces/state/useWorkspaceStore";
+import { OPEN_IN_WINDOW_COMMAND_ID } from "./generalDefinitions";
 
-/** The commands that act on the desktop window, the log folder or the history archive. */
+/** The commands that act on the desktop's windows, the log folder or the history archive. */
 export const DESKTOP_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   "app.open_log_folder",
   "app.minimize_window",
   "app.toggle_maximize_window",
   "app.close_window",
+  OPEN_IN_WINDOW_COMMAND_ID,
   "settings.back_up_history",
 ]);
 

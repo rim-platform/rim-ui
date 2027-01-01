@@ -1,5 +1,6 @@
 import type { TargetPickerKind } from "../../state/useCommandStore";
 import type { CommandDefinition } from "../../types";
+import { OPEN_IN_NEW_WINDOW } from "../../../windows/runtime/windowWords";
 import { localCommand, PLUGIN_RUNNABLE } from "./localCommand";
 import {
   SETTINGS_SECTION_TABS,
@@ -55,6 +56,9 @@ const SETTINGS_SECTION_COMMANDS: CommandDefinition[] = SETTINGS_SECTION_TABS.map
 
 export const DISCOVER_PLUGINS_COMMAND_ID = "plugins.discover";
 
+/** The command that opens the chat or the agent session on screen in a window of its own. */
+export const OPEN_IN_WINDOW_COMMAND_ID = "workspace.open_in_window";
+
 /** The commands for opening Settings pages, the workspace, status, profiles, updates and more. */
 export const GENERAL_COMMANDS: CommandDefinition[] = [
   localCommand(
@@ -95,6 +99,12 @@ export const GENERAL_COMMANDS: CommandDefinition[] = [
     "Workspace",
     "Open join requests",
     "See who asked to join the open workspace",
+  ),
+  localCommand(
+    OPEN_IN_WINDOW_COMMAND_ID,
+    "View",
+    OPEN_IN_NEW_WINDOW,
+    "Move the open conversation or agent session into a window of its own",
   ),
   localCommand("people.set_status", "People", "Set status…", "Choose or clear your status", false),
   localCommand(
