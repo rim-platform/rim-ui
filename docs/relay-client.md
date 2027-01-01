@@ -162,7 +162,7 @@ acknowledged. For each `RelayItem` the app:
    card's relays first);
 3. checks the signature under the pinned key at `keySeq` and that the stream fits the event
    (`c:<conversation id>` its conversation's events, `u:` this person's, `w` space-wide events,
-   `e` typing and presence without a `seq`);
+   `e` typing, presence, rewound read markers and read receipts without a `seq`);
 4. orders it per `(host, space, stream)`: at or below the last applied it is a duplicate, the
    next one is applied, a later one is held. The first event seen, or a stored `last`, is the
    baseline. After 30 seconds or 256 held events the app reconciles: `streamHeads` through the
@@ -297,6 +297,16 @@ While the other member has the viewer's DM as a pending request
 (`Conversation.dmRequestPending`, asked on its own so a host without it fails only there), the
 conversation says "Sent as a request; … has not accepted yet", and after the two messages the
 relay holds beside the invite, that the rest waits; their presence and typing stay hidden.
+
+### Read receipts
+
+Whether the person sends read receipts in one-to-one DMs is one choice at their own server
+(`myDmSettings.readReceipts`, `setMyReadReceipts`), in Settings → Direct messages and in a notice
+above the composer until they answer it. `sendReadReceipt` and `directReadReceipt` go to the DM's
+host. A host knows only its own people's requests and blocks, so before a receipt goes to another
+server the app checks that the DM has no pending or ignored request and that the other member is
+known and not blocked; when any of it cannot be read, nothing is sent. `directReadReceipt` is read
+again every minute there, since a missed `ReadReceiptAdvanced` leaves no gap.
 
 ### Conversations started by someone blocked
 

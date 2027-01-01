@@ -595,8 +595,12 @@ export const ROWS: Row[] = [
           }),
           "query MyServers": () => ({ myServers: [{ id: "ws-1", name: "Acme", owner: null }] }),
         },
-        prepare: (qc) => qc.setQueryData(queryKeys.myBlockedPrincipals, []),
+        prepare: (qc) => {
+          qc.setQueryData(queryKeys.myBlockedPrincipals, []);
+          qc.setQueryData(queryKeys.myReadReceipts, "on");
+        },
       });
+      await screen.findByText("Read messages");
       await screen.findByText("Outside your workspaces");
       await screen.findByText("Blocked people");
       return container;

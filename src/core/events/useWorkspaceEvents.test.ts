@@ -1466,6 +1466,60 @@ describe("ReadMarkerRewound", () => {
   });
 });
 
+describe("ReadReceiptAdvanced", () => {
+  const key = queryKeys.directReadReceipt("ws-1", "conv-1");
+  const before = {
+    peerReadUpTo: "2026-12-29T10:00:00.000005Z",
+    myReadUpTo: "2026-12-29T10:00:00.000005Z",
+  };
+  const later = "2026-12-29T10:00:00.000006Z";
+
+  /** The cached receipts after `user_id` read up to `read_up_to`, starting from `cached`. */
+  function after(user_id: string, read_up_to: string, cached: unknown = before) {
+    const qc = new QueryClient();
+    if (cached !== "nothing") qc.setQueryData(key, cached);
+    applyWorkspaceEvent(
+      {
+        type: "ReadReceiptAdvanced",
+        workspace_id: "ws-1",
+        conversation_id: "conv-1",
+        user_id,
+        read_up_to,
+      },
+      qc,
+      "ws-1",
+    );
+    return qc.getQueryData(key);
+  }
+
+  beforeEach(() => useAuthStore.setState({ session: { userId: "me" } }));
+  afterEach(() => useAuthStore.setState({ session: null }));
+
+  it("moves the other member's receipt, or the viewer's own from another device", () => {
+    expect(after("bob", later)).toEqual({ ...before, peerReadUpTo: later });
+    expect(after("me", later)).toEqual({ ...before, myReadUpTo: later });
+    expect(after("bob", later, { peerReadUpTo: null, myReadUpTo: null })).toEqual({
+      peerReadUpTo: later,
+      myReadUpTo: null,
+    });
+  });
+
+  it("never moves one back, and leaves alone what is not cached or cannot be read", () => {
+    expect(after("bob", "2026-12-29T10:00:00.000004Z")).toEqual(before);
+    expect(after("bob", "not a time", { peerReadUpTo: null, myReadUpTo: null })).toEqual({
+      peerReadUpTo: null,
+      myReadUpTo: null,
+    });
+    expect(after("bob", later, null)).toBeNull();
+    expect(after("bob", later, "nothing")).toBeUndefined();
+  });
+
+  it("moves nothing while the viewer is not known", () => {
+    useAuthStore.setState({ session: null });
+    expect(after("bob", later)).toEqual(before);
+  });
+});
+
 describe("MessageDeleted and the unread counts", () => {
   const deleted = (thread_id: string | null) =>
     ({

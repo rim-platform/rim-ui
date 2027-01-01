@@ -133,6 +133,24 @@ describe("skew check", () => {
     ).toEqual(["mutation MarkAsUnread", "query UnreadCountsWithMarkers"]);
   });
 
+  it("refuses only the receipt documents on a server without read_receipts", () => {
+    const schema = schemaWithoutFields({
+      Query: ["directReadReceipt"],
+      Mutation: ["sendReadReceipt", "setMyReadReceipts"],
+      MyDmSettings: ["readReceipts"],
+    });
+    expect(
+      refusedOperations(schema, documents)
+        .map((r) => r.label)
+        .sort(),
+    ).toEqual([
+      "mutation SendReadReceipt",
+      "mutation SetMyReadReceipts",
+      "query DirectReadReceipt",
+      "query MyReadReceipts",
+    ]);
+  });
+
   it("refuses only the gated documents on a server without bot_events", () => {
     const schema = schemaWithoutFields({ Bot: ["seesMemberJoins"] });
     expect(refusedOperations(schema, documents).map((r) => r.label)).toEqual([

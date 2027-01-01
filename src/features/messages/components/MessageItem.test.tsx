@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders as render } from "../../../test/utils";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -765,5 +765,62 @@ describe("MessageItem flagged cover", () => {
     const { container } = render(<MessageItem {...props()} />);
     expect(container.querySelector("[data-flagged-cover]")).toBeNull();
     expect(screen.getByText("Hello world")).toBeInTheDocument();
+  });
+});
+
+describe("MessageItem — ticks", () => {
+  const author = { name: "Me", isCurrentUser: true };
+  const withReaction = {
+    ...defaultMessage,
+    reactions: [{ emoji: "👍", count: 1, reactedByMe: false }],
+  };
+  const DENSITIES = ["comfortable", "compact", "ultra-compact"] as const;
+
+  const renderRow = (view: Partial<Parameters<typeof MessageItem>[0]["view"]>) =>
+    render(
+      <MessageItem
+        view={{ message: withReaction, author, ...view }}
+        handlers={{ ...defaultHandlers, onReply: vi.fn() }}
+      />,
+    ).container;
+
+  /** Whether `b` comes after `a` in the row. */
+  const follows = (a: Element, b: Element) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it.each(DENSITIES)("come after the text and the actions, above reactions (%s)", (density) => {
+    for (const isFirstInGroup of [true, false]) {
+      const row = renderRow({
+        displayDensity: density,
+        isGrouped: true,
+        isFirstInGroup,
+        ticks: { state: "read", reader: "Bob" },
+      });
+      const ticks = row.querySelector("[data-ticks]")!;
+      expect(ticks).toHaveAttribute("title", "Read by Bob");
+      expect(ticks).toHaveTextContent("Read by Bob");
+      const replies = row.querySelectorAll('[aria-label="Reply"]');
+      expect(replies).toHaveLength(1);
+      expect(follows(replies[0], ticks)).toBe(true);
+      expect(follows(row.querySelector(".prose-rim")!, ticks)).toBe(true);
+      expect(follows(ticks, within(row).getByText("👍"))).toBe(true);
+    }
+  });
+
+  it("say Sent, and Read while the reader's name is not known", () => {
+    const sent = renderRow({ ticks: { state: "sent", reader: "Bob" } });
+    expect(sent.querySelector("[data-ticks]")).toHaveTextContent("Sent");
+    const read = renderRow({ ticks: { state: "read", reader: "" } });
+    expect(read.querySelector("[data-ticks]")?.textContent).toBe("Read");
+  });
+
+  it("are not on a deleted message, one being edited, or a row given none", () => {
+    const ticks = { state: "sent", reader: "Bob" } as const;
+    const rows = [
+      renderRow({ ticks, message: { ...defaultMessage, isDeleted: true } }),
+      renderRow({ ticks, isEditing: true }),
+      renderRow({}),
+    ];
+    for (const row of rows) expect(row.querySelector("[data-ticks]")).toBeNull();
   });
 });

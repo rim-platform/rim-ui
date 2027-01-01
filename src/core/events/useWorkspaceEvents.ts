@@ -36,6 +36,7 @@ import { hostOf } from "../../features/relay/state/useRelayStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { applyWorkspaceName } from "../../features/workspaces/state/workspaceName";
 import { useContactStore } from "../../features/relay/contacts/useContactStore";
+import { handleReadReceiptAdvanced } from "../../features/read-receipts/state/receiptEvents";
 import { cachedMember, memberName } from "../../features/workspaces/api/memberName";
 import {
   handleConversationUpdated,
@@ -565,6 +566,10 @@ export function applyWorkspaceEvent(
         conversationId: event.conversation_id,
       });
       void qc.invalidateQueries({ queryKey: queryKeys.unreadCounts(workspaceId) });
+      break;
+
+    case "ReadReceiptAdvanced":
+      handleReadReceiptAdvanced(qc, workspaceId, event);
       break;
 
     case "PresenceChanged": {

@@ -186,6 +186,17 @@ export type WorkspaceEvent =
       conversation_id: string;
       user_id: string;
     }
+  /**
+   * `user_id` has read a direct conversation up to the message sent at `read_up_to`. Delivered to
+   * its two members, `user_id`'s own other clients included.
+   */
+  | {
+      type: "ReadReceiptAdvanced";
+      workspace_id: string;
+      conversation_id: string;
+      user_id: string;
+      read_up_to: string;
+    }
   | {
       type: "PresenceChanged";
       workspace_id: string;

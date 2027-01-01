@@ -105,6 +105,8 @@ function sameView(a: MessageViewModel, b: MessageViewModel): boolean {
     a.isFirstInGroup === b.isFirstInGroup &&
     a.displayDensity === b.displayDensity &&
     a.inThreadPane === b.inThreadPane &&
+    a.ticks?.state === b.ticks?.state &&
+    a.ticks?.reader === b.ticks?.reader &&
     sameAuthor(a.author, b.author) &&
     sameReplyQuote(a.replyTo, b.replyTo) &&
     sameMessage(a.message, b.message)

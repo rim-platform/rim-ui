@@ -136,6 +136,7 @@ describe("VOLATILE_WORKSPACE_KEY_ROOTS", () => {
     "lenses",
     "lensMessages",
     "unreadCounts",
+    "directReadReceipt",
     "unreadGroupMessages",
     "unreadsMuted",
     "mutedConversations",

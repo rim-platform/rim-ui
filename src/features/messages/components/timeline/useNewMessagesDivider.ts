@@ -34,6 +34,8 @@ interface UseNewMessagesDividerOptions {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => unknown;
+  /** Called when the person presses the divider's own "Mark as read", not when the line fades. */
+  onMarkedByHand?: () => void;
 }
 
 /**
@@ -57,6 +59,7 @@ export function useNewMessagesDivider({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  onMarkedByHand,
 }: UseNewMessagesDividerOptions) {
   const qc = useQueryClient();
   const { win } = useOwnWindow();
@@ -193,7 +196,8 @@ export function useNewMessagesDivider({
     if (!conversationId) return;
     markUpToNewest();
     clearWatermark(conversationId);
-  }, [conversationId, markUpToNewest, clearWatermark]);
+    onMarkedByHand?.();
+  }, [conversationId, markUpToNewest, clearWatermark, onMarkedByHand]);
 
   /** Called on every scroll: dwelling 1s at the bottom dismisses the divider. */
   const onScrollPosition = useCallback(

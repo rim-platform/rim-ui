@@ -18,7 +18,7 @@ const AT_BOTTOM_THRESHOLD = 50;
 const HINT_BAR_CLEARANCE = 36;
 
 /** Whether `container` is scrolled to (within a few pixels of) its end. */
-function isScrolledToBottom(container: HTMLElement): boolean {
+export function isScrolledToBottom(container: HTMLElement): boolean {
   return (
     container.scrollHeight - container.scrollTop - container.clientHeight < AT_BOTTOM_THRESHOLD
   );

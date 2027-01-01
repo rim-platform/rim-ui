@@ -190,6 +190,11 @@ export const queryKeys = {
   // Who may start a DM: the caller's own choices, a workspace's policy, and whether the other
   // member of a direct conversation still has the caller's request pending.
   myDmSettings: ["myDmSettings"] as const,
+  // Read receipts in direct conversations: the caller's one choice, and how far each member of
+  // one conversation has read.
+  myReadReceipts: ["myReadReceipts"] as const,
+  directReadReceipt: (workspaceId?: string, conversationId?: string) =>
+    ["directReadReceipt", workspaceId, conversationId] as const,
   workspaceDmPolicy: (workspaceId?: string) => ["workspaceDmPolicy", workspaceId] as const,
   dmRequestPending: (workspaceId?: string, conversationId?: string) =>
     ["dmRequestPending", workspaceId, conversationId] as const,
@@ -222,6 +227,7 @@ export const VOLATILE_WORKSPACE_KEY_ROOTS = [
   "lenses",
   "lensMessages",
   "unreadCounts",
+  "directReadReceipt",
   "unreadGroupMessages",
   "unreadsMuted",
   "mutedConversations",
