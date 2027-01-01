@@ -40,6 +40,7 @@ import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { LEAD_FOLDER, makeProfile, makeTeam } from "./__fixtures__/leadBox";
 import { cancelBoxStart, ENDED_BEFORE_TASK, fillLeadFromBox, startFromBox } from "./startFromBox";
 import { useLeadBoxStore, useLeadStartStore } from "./useLeadBoxStore";
+import { useLeadOriginsStore } from "./useLeadOriginsStore";
 
 const ALICE = { endpoint: "http://localhost:8080/api", principalId: "rimp1_alice" };
 const PROFILE = makeProfile("p1", "Fake Agent");
@@ -138,6 +139,9 @@ describe("startFromBox", () => {
       ],
     ]);
     expect(box()).toBeUndefined();
+    expect(Object.values(useLeadOriginsStore.getState().origins)).toEqual([
+      { workspaceId: "ws-1", conversationId: "conv-1", rootMessageId: null },
+    ]);
     expect(state()).toBeUndefined();
     expect(useRunningAgentSessionsStore.getState().fillComposer).toEqual({});
     expect(useShellStore.getState().mainSurface).toEqual(surface);
@@ -478,6 +482,7 @@ describe("the box's store", () => {
     expect(box()).toEqual({
       projectId: "relay",
       teamId: "t1",
+      sessionKey: null,
       profileId: null,
       text: "fix the build",
       instructions: null,

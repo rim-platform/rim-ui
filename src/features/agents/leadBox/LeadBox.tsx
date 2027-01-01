@@ -1,22 +1,9 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { SquareTerminal, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { useShellStore } from "../../../shell/state/useShellStore";
 import { Button } from "../../../shared/ui/Button";
-import { useConversation } from "../../conversations/api/useConversation";
-import { useDraftStore } from "../../messages/state/useDraftStore";
-import { BaseBranch } from "../../projects/components/LeadBranch";
 import { useProjectRepos, type ReposCheck } from "../../projects/hooks/useProjectRepos";
-import { useProjectsStore, type Project } from "../../projects/state/useProjectsStore";
-import { useMyServers } from "../../workspaces/api/useMyServers";
+import { BaseBranch } from "../../projects/components/LeadBranch";
+import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import type { ProjectRepo } from "../acp/workerFolder";
 import { UncommittedWarning } from "../components/sessions/LeadFolderInfo";
 import { LeadInstructions } from "../components/sessions/LeadInstructions";
@@ -32,16 +19,18 @@ import {
 } from "../components/sessions/sessionText";
 import { useRunningInProject } from "../components/sessions/useSessionStatuses";
 import { isAgentCommand } from "../runtime/addedByRim";
-import type { AskSubject } from "../runtime/askContext";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { useAgentProgramsStore } from "../state/useAgentProgramsStore";
-import { offerProjectChannel } from "../state/useAskAgentStore";
 import { useConnectedAgentsStore } from "../state/useConnectedAgentsStore";
 import { useStartAgentSessionStore } from "../state/useStartAgentSessionStore";
-import { cancelBoxStart, fillLeadFromBox, projectMayRead, startFromBox } from "./startFromBox";
+import { AddressedBox } from "./AddressedBox";
+import { Problem, Reading } from "./LeadBoxParts";
+import { cancelBoxStart, fillLeadFromBox, startFromBox } from "./startFromBox";
+import { useBoxSubject } from "./useBoxSubject";
 import { useLeadBoxStore, useLeadStartStore, type LeadBox as Box } from "./useLeadBoxStore";
 
-interface LeadBoxProps {
+/** Where a message box addressed to a lead is. */
+export interface LeadBoxProps {
   workspaceId: string;
   conversationId: string;
   /** The key the message box keeps its draft under, and this box its text. */
@@ -58,11 +47,12 @@ interface LeadBoxProps {
 /**
  * The message box addressed to an agent team: what is written in it is the task of a new lead and
  * is never posted, saved as a draft or announced as typing. Only leaving the box, with Escape or
- * its X button, puts the text in the message box, unsent. Nothing is shown for a key without a box.
+ * its X button, puts the text in the message box, unsent. Nothing is shown for a key without a box,
+ * or whose box writes to a running lead.
  */
 export function LeadBox(props: LeadBoxProps) {
   const box = useLeadBoxStore((s) => s.boxes[props.textKey]);
-  return box ? <OpenLeadBox {...props} box={box} /> : null;
+  return box?.sessionKey === null ? <OpenLeadBox {...props} box={box} /> : null;
 }
 
 function OpenLeadBox({
@@ -73,26 +63,14 @@ function OpenLeadBox({
   onHandBack,
   box,
 }: LeadBoxProps & { box: Box }) {
-  const baseId = useId();
-  const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const update = useLeadBoxStore((s) => s.update);
-  const inThread = rootMessageId !== null;
 
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === box.projectId));
   const team = project?.local.teams.on
     ? project.local.teams.teams.find((item) => item.id === box.teamId)
     : undefined;
-  const { data: conversation } = useConversation(workspaceId, conversationId);
-  const { data: servers } = useMyServers();
-  const subject: AskSubject = {
-    workspaceId,
-    conversationId,
-    messageId: rootMessageId,
-    channelName: conversation?.title ?? "channel",
-    workspaceName: servers?.find((server) => server.id === workspaceId)?.name ?? "this workspace",
-  };
-  const channel = `#${showInvisibleCharacters(subject.channelName)}`;
+  const { subject, channel } = useBoxSubject(workspaceId, conversationId, rootMessageId);
   const teamName = team ? showInvisibleCharacters(team.name) : "";
 
   const profiles = useAgentProgramsStore((s) => s.profiles);
@@ -160,199 +138,26 @@ function OpenLeadBox({
     inputRef.current?.focus();
   };
 
-  /** Gives the text back to the message box, unsent. */
-  const leave = () => {
-    cancelBoxStart(textKey);
-    const { text } = useLeadBoxStore.getState().boxes[textKey] ?? box;
-    useDraftStore.getState().setDraft(textKey, text);
-    onHandBack?.();
-    useLeadBoxStore.getState().close(textKey);
-  };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (starting) cancel();
-    else leave();
-  };
-
-  useEffect(() => {
-    const input = inputRef.current;
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
-  }, []);
-
-  // When the box goes while it has the focus, as when its lead took the task, the message box that
-  // takes its place gets it.
-  const handBack = useRef(onHandBack);
-  handBack.current = onHandBack;
-  useLayoutEffect(() => {
-    const form = formRef.current;
-    return () => {
-      if (form?.contains(document.activeElement)) handBack.current?.();
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.style.height = "auto";
-    // The height set includes the borders, which the scroll height leaves out.
-    input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
-  }, [box.text]);
-
-  // A live region is read out when its text changes, not when it appears.
-  const [announced, setAnnounced] = useState("");
-  useEffect(() => {
-    setAnnounced(teamName === "" ? "" : `New lead in ${teamName}. Nothing is posted.`);
-  }, [teamName]);
-
   return (
-    <form
-      ref={formRef}
-      data-owns-escape=""
-      aria-label={team ? `New lead in ${teamName}` : "New lead"}
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
+    <AddressedBox
+      textKey={textKey}
+      text={box.text}
+      channel={channel}
+      inThread={rootMessageId !== null}
+      title={team ? `New lead in ${teamName}` : "New lead"}
+      detail={project ? showInvisibleCharacters(project.about.name) : null}
+      announcement={team ? `New lead in ${teamName}. Nothing is posted.` : ""}
+      fieldLabel={team ? `Task for a new lead in ${teamName}` : "Task for a new lead"}
+      placeholder="What should it do?"
+      inputRef={inputRef}
+      onSubmit={submit}
+      onEscape={() => {
+        if (starting) cancel();
+        return starting;
       }}
-      onKeyDown={onKeyDown}
-      className="relative flex flex-col border-t border-rim-line px-4 py-3"
-    >
-      <p role="status" className="sr-only">
-        {announced}
-      </p>
-      <div className="space-y-2 rounded-lg border border-rim-accent/60 bg-rim-panel px-3 py-2">
-        <div className="flex items-start gap-2">
-          <SquareTerminal aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-rim-accent" />
-          <p className="min-w-0 flex-1 break-words text-sm text-rim-text">
-            <span className="font-semibold">{team ? `New lead in ${teamName}` : "New lead"}</span>
-            {project && (
-              <span className="ml-2 text-xs text-rim-text-muted">
-                {showInvisibleCharacters(project.about.name)}
-              </span>
-            )}
-          </p>
-          <button
-            type="button"
-            aria-label={`Back to writing in ${channel}`}
-            title={`Back to writing in ${channel}`}
-            onClick={leave}
-            className="shrink-0 rounded p-0.5 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <p id={`${baseId}-private`} className="text-xs text-rim-text">
-          Goes only to the lead. Nothing is posted in {channel}.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-rim-text-muted">
-          {profiles.length > 0 && (
-            <label className="flex min-w-0 items-center gap-2">
-              Agent
-              <select
-                value={profile?.id ?? ""}
-                disabled={starting}
-                onChange={(event) => update(textKey, { profileId: event.target.value })}
-                className={`${FIELD_CLASS} min-w-0 max-w-64 px-2 py-1`}
-              >
-                {profile === null && <option value="">None can start</option>}
-                {profiles.map((item) => {
-                  const reason = unavailable(item, found, agents);
-                  const name = showInvisibleCharacters(item.name);
-                  return (
-                    <option key={item.id} value={item.id} disabled={reason !== null}>
-                      {reason === null ? name : `${name} (${showInvisibleCharacters(reason)})`}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
-          {folder !== null && <StartsFrom check={check} waiting={waiting} />}
-        </div>
-        {project && team && (
-          <Reading project={project} subject={subject} channel={channel} inThread={inThread} />
-        )}
-        {check.kind === "read" && !needsChoice(check.repos) && (
-          <UncommittedWarning repos={check.repos} />
-        )}
-        {heldBack && !starting && (
-          <p role="status" className="text-xs text-rim-text">
-            The lead hasn&apos;t started. Press Enter again to start it without them.
-          </p>
-        )}
-        <RunningCount projectId={project?.id ?? null} />
-        {team && (
-          <LeadInstructions
-            teamName={team.name}
-            instructions={team.leadInstructions}
-            changed={box.instructions}
-            goes={
-              isAgentCommand(box.text) ? "with the message after this command" : "with the task"
-            }
-            disabled={starting}
-            onChange={(instructions) => update(textKey, { instructions })}
-          />
-        )}
-        <p className="text-xs text-rim-text-muted">{LEAD_SANDBOX}</p>
-        {!team ? (
-          <Problem>This team is no longer there.</Problem>
-        ) : (
-          <>
-            {folder === null && (
-              <Problem>The project has no folder. Choose one in its settings.</Problem>
-            )}
-            {folder !== null && check.kind === "failed" && (
-              <Problem action={{ label: "Check again", onClick: checkAgain }}>
-                {showInvisibleCharacters(check.message)}
-              </Problem>
-            )}
-            {profile === null && (
-              <Problem action={{ label: "Open Settings > Agents", onClick: openAgentsSettings }}>
-                {profiles.length === 0 ? noProgramText(agents) : "None of your agents can start."}
-              </Problem>
-            )}
-          </>
-        )}
-        {start?.state === "failed" && (
-          <Problem
-            action={
-              start.sessionKey === null
-                ? undefined
-                : {
-                    label: "Open its session",
-                    onClick: () => openAgentSession(start.sessionKey as string),
-                  }
-            }
-          >
-            {showInvisibleCharacters(start.message)}
-          </Problem>
-        )}
-        <div className="flex flex-wrap items-end gap-2">
-          <textarea
-            ref={inputRef}
-            data-composer-input={inThread ? undefined : true}
-            data-thread-composer-input={inThread ? true : undefined}
-            rows={1}
-            value={box.text}
-            placeholder="What should it do?"
-            aria-label={team ? `Task for a new lead in ${teamName}` : "Task for a new lead"}
-            aria-describedby={`${baseId}-private`}
-            onChange={(event) => update(textKey, { text: event.target.value })}
-            onFocus={() => {
-              if (!inThread) useShellStore.getState().setFocusedSurface("composer");
-              useShellStore.getState().setNavigationMode(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              // The key that picked the team, held down, must not start the lead too.
-              if (!event.repeat) submit();
-            }}
-            className={`${FIELD_CLASS} max-h-60 min-w-40 flex-1 resize-none px-3 py-2`}
-          />
+      onHandBack={onHandBack}
+      buttons={
+        <>
           {(starting || waiting) && (
             <Button type="button" variant="secondary" onClick={cancel}>
               Cancel
@@ -361,31 +166,96 @@ function OpenLeadBox({
           <Button type="submit" disabled={!canStart} isLoading={starting || waiting}>
             Start lead
           </Button>
-        </div>
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-rim-text-muted">
+        {profiles.length > 0 && (
+          <label className="flex min-w-0 items-center gap-2">
+            Agent
+            <select
+              value={profile?.id ?? ""}
+              disabled={starting}
+              onChange={(event) => update(textKey, { profileId: event.target.value })}
+              className={`${FIELD_CLASS} min-w-0 max-w-64 px-2 py-1`}
+            >
+              {profile === null && <option value="">None can start</option>}
+              {profiles.map((item) => {
+                const reason = unavailable(item, found, agents);
+                const name = showInvisibleCharacters(item.name);
+                return (
+                  <option key={item.id} value={item.id} disabled={reason !== null}>
+                    {reason === null ? name : `${name} (${showInvisibleCharacters(reason)})`}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        )}
+        {folder !== null && <StartsFrom check={check} waiting={waiting} />}
       </div>
-    </form>
-  );
-}
-
-/** What keeps the lead from starting, or why its last start failed, with what helps. */
-function Problem({
-  children,
-  action,
-}: {
-  children: ReactNode;
-  action?: { label: string; onClick: () => void };
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p role="alert" className="min-w-0 break-words text-sm text-rim-danger">
-        {children}
-      </p>
-      {action && (
-        <Button type="button" size="sm" variant="secondary" onClick={action.onClick}>
-          {action.label}
-        </Button>
+      {project && team && (
+        <Reading
+          project={project}
+          subject={subject}
+          channel={channel}
+          inThread={rootMessageId !== null}
+        />
       )}
-    </div>
+      {check.kind === "read" && !needsChoice(check.repos) && (
+        <UncommittedWarning repos={check.repos} />
+      )}
+      {heldBack && !starting && (
+        <p role="status" className="text-xs text-rim-text">
+          The lead hasn&apos;t started. Press Enter again to start it without them.
+        </p>
+      )}
+      <RunningCount projectId={project?.id ?? null} />
+      {team && (
+        <LeadInstructions
+          teamName={team.name}
+          instructions={team.leadInstructions}
+          changed={box.instructions}
+          goes={isAgentCommand(box.text) ? "with the message after this command" : "with the task"}
+          disabled={starting}
+          onChange={(instructions) => update(textKey, { instructions })}
+        />
+      )}
+      <p className="text-xs text-rim-text-muted">{LEAD_SANDBOX}</p>
+      {!team ? (
+        <Problem>This team is no longer there.</Problem>
+      ) : (
+        <>
+          {folder === null && (
+            <Problem>The project has no folder. Choose one in its settings.</Problem>
+          )}
+          {folder !== null && check.kind === "failed" && (
+            <Problem action={{ label: "Check again", onClick: checkAgain }}>
+              {showInvisibleCharacters(check.message)}
+            </Problem>
+          )}
+          {profile === null && (
+            <Problem action={{ label: "Open Settings > Agents", onClick: openAgentsSettings }}>
+              {profiles.length === 0 ? noProgramText(agents) : "None of your agents can start."}
+            </Problem>
+          )}
+        </>
+      )}
+      {start?.state === "failed" && (
+        <Problem
+          action={
+            start.sessionKey === null
+              ? undefined
+              : {
+                  label: "Open its session",
+                  onClick: () => openAgentSession(start.sessionKey as string),
+                }
+          }
+        >
+          {showInvisibleCharacters(start.message)}
+        </Problem>
+      )}
+    </AddressedBox>
   );
 }
 
@@ -411,45 +281,6 @@ function StartsFrom({ check, waiting }: { check: ReposCheck; waiting: boolean })
     );
   }
   return <p>new branch in each of its {repos.length} repositories</p>;
-}
-
-/** What the lead may read of the channel, and the offer to let it when it may not. */
-function Reading({
-  project,
-  subject,
-  channel,
-  inThread,
-}: {
-  project: Project;
-  subject: AskSubject;
-  channel: string;
-  inThread: boolean;
-}) {
-  if (projectMayRead(project, subject)) {
-    return (
-      <p className="text-xs text-rim-text-muted">
-        {inThread
-          ? "Gets a link to this thread's first message. It can't read the replies yet."
-          : `Gets a link to ${channel}.`}
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p className="text-xs text-rim-text-muted">
-        {showInvisibleCharacters(project.about.name)}&apos;s agents can&apos;t read {channel}. The
-        lead gets only your text.
-      </p>
-      <Button
-        type="button"
-        size="sm"
-        variant="secondary"
-        onClick={() => offerProjectChannel(project, subject)}
-      >
-        Let them read {channel}…
-      </Button>
-    </div>
-  );
 }
 
 /** How many agents run in the project already, when any does. */

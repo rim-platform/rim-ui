@@ -34,6 +34,8 @@ interface DialogProps {
   footer?: React.ReactNode;
   /** `alertdialog` for a confirmation of something that can't be undone; `dialog` by default. */
   role?: "dialog" | "alertdialog";
+  /** Puts the focus on the dialog itself when it opens, so Enter presses none of its buttons. */
+  focusPanel?: boolean;
   children: React.ReactNode;
 }
 
@@ -52,6 +54,7 @@ export function Dialog({
   titleLevel = 3,
   footer,
   role = "dialog",
+  focusPanel = false,
   children,
 }: DialogProps) {
   const Heading = `h${titleLevel}` as const;
@@ -80,6 +83,7 @@ export function Dialog({
     if (!open) return;
     const doc = win.document;
     lockScroll(doc, true);
+    if (focusPanel) panelRef.current?.focus();
     // Next frame, focus the first focusable unless focus is already inside (e.g. `autoFocus`)
     const frame = win.requestAnimationFrame(() => {
       const panel = panelRef.current;
@@ -101,7 +105,7 @@ export function Dialog({
       const dialogs = doc.querySelectorAll(DIALOG_SELECTOR);
       dialogs[dialogs.length - 1]?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
     };
-  }, [open, win]);
+  }, [open, win, focusPanel]);
 
   // Plugin frames go inert while a host dialog is open.
   useEffect(() => {
@@ -156,7 +160,7 @@ export function Dialog({
     const active = panelRef.current.ownerDocument.activeElement;
 
     if (e.shiftKey) {
-      if (active === first) {
+      if (active === first || active === panelRef.current) {
         e.preventDefault();
         last.focus();
       }
@@ -193,6 +197,7 @@ export function Dialog({
           role={role}
           aria-modal="true"
           aria-labelledby={titleId}
+          tabIndex={focusPanel ? -1 : undefined}
           onKeyDown={handleKeyDown}
           className={cn(
             "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-xl border border-rim-line bg-rim-panel p-5",

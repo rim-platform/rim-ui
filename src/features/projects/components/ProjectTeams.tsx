@@ -3,7 +3,6 @@ import { useId, useMemo, useState } from "react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { Button } from "../../../shared/ui/Button";
-import { cn } from "../../../shared/ui/cn";
 import { agentAvailable } from "../../agent/agentAvailability";
 import { backgroundStopText } from "../../agents/acp/backgroundTasks";
 import { BackgroundCount } from "../../agents/components/sessions/sessionParts";
@@ -33,6 +32,8 @@ import { teamFoldKey, useTeamFoldStore } from "../state/useTeamFoldStore";
 import type { Project } from "../state/useProjectsStore";
 import { EndedLeads } from "./EndedLeads";
 import { LeadBranch } from "./LeadBranch";
+import { statusWord, STATUS_WORDS } from "./memberStatus";
+import { StatusDot, StatusWord } from "./MemberStatusParts";
 import { PastFold } from "./PastEntryParts";
 import { PastOfTeams, PastWorkers } from "./PastWorkers";
 
@@ -55,40 +56,9 @@ const LIVE: ReadonlySet<WorkerStatus> = new Set([
   "waiting_for_person",
 ]);
 
-const DOT_CLASSES: Record<WorkerStatus, string> = {
-  starting: "bg-rim-text-faint",
-  working: "bg-rim-accent",
-  ready: "bg-rim-success",
-  waiting_for_person: "bg-rim-warm",
-  ended: "bg-rim-text-faint",
-  failed: "bg-rim-danger",
-  not_running: "bg-rim-text-faint",
-};
-
-const STATUS_WORDS: Record<WorkerStatus, string> = {
-  starting: "Starting",
-  working: "Working",
-  ready: "Ready",
-  waiting_for_person: "Waits for you",
-  ended: "Ended",
-  failed: "Failed",
-  not_running: "Not running",
-};
-
 /** Whether the member's program runs. */
 function isLive(member: TeamMemberView): boolean {
   return LIVE.has(member.status);
-}
-
-/** Whether the worker with `key` is ready after a turn: it was sent a prompt and is ready again. */
-function doneAfterTurn(member: TeamMemberView): boolean {
-  if (member.status !== "ready") return false;
-  return agentSessionOf(member.key)?.transcript.some((item) => item.kind === "user") ?? false;
-}
-
-/** The member's status as a word, with `Done` for a worker ready after a turn. */
-function statusWord(member: TeamMemberView, worker: boolean): string {
-  return worker && doneAfterTurn(member) ? "Done" : STATUS_WORDS[member.status];
 }
 
 /** `count` with `word`, adding an `s` unless it is one. */
@@ -467,25 +437,6 @@ function TeamGroup({
         </div>
       )}
     </li>
-  );
-}
-
-/** A member's status as a dot. */
-function StatusDot({ status }: { status: WorkerStatus }) {
-  return <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", DOT_CLASSES[status])} />;
-}
-
-/** A member's status as a word, warm while it waits for the person. */
-function StatusWord({ text, status }: { text: string; status: WorkerStatus }) {
-  return (
-    <span
-      className={cn(
-        "shrink-0 text-xs",
-        status === "waiting_for_person" ? "text-rim-warm" : "text-rim-text-muted",
-      )}
-    >
-      {text}
-    </span>
   );
 }
 

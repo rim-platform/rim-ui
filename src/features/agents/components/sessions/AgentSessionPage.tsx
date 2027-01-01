@@ -24,7 +24,6 @@ import { CodeName, LeadBranch } from "../../../projects/components/LeadBranch";
 import { WrapUpPanel } from "../../../projects/components/WrapUpPanel";
 import { useProjectTeamViews } from "../../../projects/hooks/useProjectTeamViews";
 import { stopLeadText } from "../../../projects/runtime/agentTeam";
-import { isWrapUpPrompt } from "../../../projects/state/handoffNote";
 import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useWorkerHistoryStore } from "../../../projects/state/useWorkerHistoryStore";
@@ -42,7 +41,6 @@ import {
   backgroundStopText,
   type BackgroundTask,
 } from "../../acp/backgroundTasks";
-import { isAgentCommand, leadPrompt } from "../../runtime/addedByRim";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import {
@@ -50,11 +48,11 @@ import {
   openSessionWindow,
   SHOW_WINDOW,
 } from "../../runtime/openSessionWindow";
+import { instructionsGo, sendToSession } from "../../runtime/sendToSession";
 import { useSessionWindow } from "../../runtime/sessionWindow";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import {
-  agentSessionOf,
   askToStopAgentSession,
   dismissAgentSession,
   endedWithLead,
@@ -1242,14 +1240,6 @@ function Composer({
   const about = useAskAgentStore((s) => s.about[sessionKey]);
   const instructions = useRunningAgentSessionsStore((s) => s.leadInstructions[sessionKey]);
   const team = useSessionTeam(sessionKey)?.team ?? null;
-  const goes = turnRunning
-    ? "with the first message you send once it finishes"
-    : queued.length > 0
-      ? "with the first message you send after the queued ones"
-      : isAgentCommand(text)
-        ? "with the message after this command"
-        : "with your next message";
-
   const send = (later = false) => {
     if (!open || text.trim() === "") return;
     const prompt = text;
@@ -1262,49 +1252,21 @@ function Composer({
       setText(typed === "" ? prompt : `${prompt}\n\n${typed}`);
       if (about) setAbout(sessionKey, about);
     };
-    const current = session.getSnapshot();
-    // The Wrap up request sent unchanged in a project session is a wrap-up, as the button's is.
-    const wrapUp = project && !about && isWrapUpPrompt(prompt) ? project : null;
-    if (current.status === "working" || current.status === "waiting") {
-      if (!later && !wrapUp && session.canSteer(prompt)) {
-        session.steer(prompt, context).catch((error: unknown) => {
-          putBack();
-          showSendError(error);
-        });
-        return;
-      }
-      try {
-        session.enqueue(prompt, context);
-      } catch (error) {
-        putBack();
-        showSendError(error);
-      }
-      return;
-    }
-    if (current.queued.length === 0 && wrapUp) {
-      sendWrapUp(sessionKey, session, wrapUp.id, prompt).catch((error: unknown) => {
-        putBack();
-        showSendError(error);
-      });
-      return;
-    }
-    if (current.queued.length === 0) {
-      const changed = useRunningAgentSessionsStore.getState().leadInstructions[sessionKey];
-      const lead = changed !== undefined && !isAgentCommand(prompt) ? team : null;
-      const sent = lead ? leadPrompt(prompt, lead.name, changed ?? lead.leadInstructions) : prompt;
-      if (lead) setLeadInstructions(sessionKey, undefined);
-      session.prompt(sent, context).catch((error: unknown) => {
-        putBack();
-        if (lead && agentSessionOf(sessionKey) === session) {
-          setLeadInstructions(sessionKey, changed);
-        }
-        showSendError(error);
-      });
-      return;
-    }
-    session.sendQueued({ text: prompt, context }).catch((error: unknown) => {
+    const { status: before, queued: waiting } = session.getSnapshot();
+    const { done } = sendToSession({
+      sessionKey,
+      session,
+      text: prompt,
+      context,
+      project,
+      team,
+      later,
+    });
+    done.catch((error: unknown) => {
       // A refused send keeps every message in the queue; one refused before joining it goes back.
-      if (!session.getSnapshot().queued.some((entry) => entry.text === prompt)) putBack();
+      const joinsQueue = before === "ready" && waiting.length > 0;
+      const inQueue = session.getSnapshot().queued.some((entry) => entry.text === prompt);
+      if (!joinsQueue || !inQueue) putBack();
       showSendError(error);
     });
   };
@@ -1348,7 +1310,7 @@ function Composer({
             teamName={team.name}
             instructions={team.leadInstructions}
             changed={instructions}
-            goes={goes}
+            goes={instructionsGo(snapshot, text)}
             onChange={(changed) => setLeadInstructions(sessionKey, changed)}
           />
         )}
