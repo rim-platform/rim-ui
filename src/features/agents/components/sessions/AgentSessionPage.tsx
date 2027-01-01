@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 
 import { confirmShortcutLabel, detectPlatform } from "../../../../core/runtime/runtime";
-import { focusPageSoon } from "../../../../shell/navigation/focusPage";
 import { goUpTo } from "../../../../shell/navigation/history";
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
@@ -28,7 +27,9 @@ import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useWorkerHistoryStore } from "../../../projects/state/useWorkerHistoryStore";
 import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
-import { closeSmallWindow, focusSmallWindow } from "../../../windows/runtime/smallWindows";
+import { OwnWindowNote } from "../../../windows/components/OwnWindowNote";
+import { closeSmallWindow } from "../../../windows/runtime/smallWindows";
+import { OPEN_IN_NEW_WINDOW } from "../../../windows/runtime/windowWords";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import {
   cannotReopenSentence,
@@ -43,11 +44,7 @@ import {
 } from "../../acp/backgroundTasks";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
-import {
-  OPEN_IN_NEW_WINDOW,
-  openSessionWindow,
-  SHOW_WINDOW,
-} from "../../runtime/openSessionWindow";
+import { openSessionWindow } from "../../runtime/openSessionWindow";
 import { instructionsGo, sendToSession } from "../../runtime/sendToSession";
 import { useSessionWindow } from "../../runtime/sessionWindow";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
@@ -208,10 +205,6 @@ function InOwnWindowNote({ sessionKey, windowId }: { sessionKey: string; windowI
   );
   const session = useRunningAgentSessionsStore((s) => s.sessions[sessionKey]);
   const name = agentName ?? session?.getSnapshot().name ?? "Agent session";
-  const bringBack = () => {
-    closeSmallWindow(windowId);
-    focusPageSoon();
-  };
   return (
     <div className="flex h-full flex-col">
       <PageBar>
@@ -220,17 +213,7 @@ function InOwnWindowNote({ sessionKey, windowId }: { sessionKey: string; windowI
           {showInvisibleCharacters(name)}
         </span>
       </PageBar>
-      <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
-        <h1 className="text-sm font-medium text-rim-text">This session is in its own window</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={() => focusSmallWindow(windowId)}>
-            {SHOW_WINDOW}
-          </Button>
-          <Button type="button" size="sm" variant="secondary" onClick={bringBack}>
-            Bring it back here
-          </Button>
-        </div>
-      </div>
+      <OwnWindowNote what="This session" windowId={windowId} />
     </div>
   );
 }
