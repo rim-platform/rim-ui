@@ -140,8 +140,9 @@ function moveAmongRows(event: KeyboardEvent<HTMLElement>): void {
 
 /**
  * The sessions under the top bar's right edge. Focus moves in when it opens and back when it
- * closes; Escape, a press outside it and its rows' menu, and any of its buttons close it. It opens on the session
- * visited last, or on a session's page the one before; Up and Down move among the sessions.
+ * closes; Escape, a press outside it and its rows' menu, and any of its buttons close it. It opens
+ * on the session visited last, or on a session's page the one before; Up and Down move among the
+ * sessions.
  */
 function SessionsPopover({
   id,
