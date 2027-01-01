@@ -247,8 +247,8 @@ export const MANAGE_COMMANDS: CommandDefinition[] = [
   ),
 ];
 
-function open(request: ManageRequest) {
-  useManageCommandStore.getState().open(request);
+function open(request: ManageRequest, workspaceId?: string) {
+  useManageCommandStore.getState().open(request, workspaceId);
 }
 
 function openSettings(tab: string, intent?: SettingsIntent) {
@@ -301,7 +301,7 @@ function personHandler(
     const named = args?.user_id ?? args?.userId;
     const userId =
       typeof named === "string" && named.trim() !== "" ? named : contextPerson(commandContext);
-    open({ kind: "person", purpose, userId });
+    open({ kind: "person", purpose, userId }, conversationOf(commandContext).workspaceId);
   };
 }
 

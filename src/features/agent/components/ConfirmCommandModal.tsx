@@ -1,13 +1,16 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Bot, ShieldAlert, X } from "lucide-react";
 
 import { CommandSensitivity } from "../../../core/graphql/generated/schema-types";
 import { confirmShortcutLabel } from "../../../core/runtime/runtime";
 import { cn } from "../../../shared/ui/cn";
 import { trackOpenDialog } from "../../../shared/ui/hostDialogs";
+import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { Z } from "../../../shared/ui/zIndex";
-import { useShellStore } from "../../../shell/state/useShellStore";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
+import { activeChatView } from "../../chat-view/chatView";
+import { mainChatView } from "../../chat-view/mainChatView";
 import {
   useConfirmationModalStore,
   type ConfirmationRequest,
@@ -110,7 +113,7 @@ interface ContainerProps {
  * Confirmation dialog for a command the server holds with `CONFIRMATION_REQUIRED`, whether
  * the AI agent, the user or a program outside RIM started it. A `RESTRICTED` command needs its
  * verb typed first. For a program outside RIM, Confirm waits a second and the dialog shows exactly
- * what would go out.
+ * what would go out. A command the user started is confirmed in the window they started it in.
  */
 export function ConfirmCommandModal() {
   const request = useConfirmationModalStore((s) => s.request);
@@ -118,13 +121,29 @@ export function ConfirmCommandModal() {
   const reject = useConfirmationModalStore((s) => s.reject);
 
   if (!request) return null;
-  return <ConfirmCommandModalContent request={request} onApprove={approve} onReject={reject} />;
+  const content = (
+    <ConfirmCommandModalContent request={request} onApprove={approve} onReject={reject} />
+  );
+  return request.initiator === "user" ? <InActiveWindow>{content}</InActiveWindow> : content;
+}
+
+/** Keeps the page behind the dialog from scrolling until the returned function runs. */
+function lockScroll(body: HTMLElement): () => void {
+  body.style.overflow = "hidden";
+  return () => {
+    body.style.overflow = "";
+  };
 }
 
 function ConfirmCommandModalContent({ request, onApprove, onReject }: ContainerProps) {
-  const currentConversationId = useShellStore((s) => s.selectedConversationId);
-
+  const { win } = useOwnWindow();
   const byUser = request.initiator === "user";
+  const [view] = useState(() => (byUser ? activeChatView() : mainChatView));
+  const currentConversationId = useSyncExternalStore(
+    view.subscribe,
+    () => view.getState().conversationId,
+  );
+
   const outside = request.outsideAgent;
   const fromOutside = outside !== undefined;
   const sensitivity = shownSensitivity(request);
@@ -180,18 +199,18 @@ function ConfirmCommandModalContent({ request, onApprove, onReject }: ContainerP
 
   // Body scroll lock + focus restoration on unmount. Mirrors Dialog.
   useEffect(() => {
-    previousFocusRef.current = document.activeElement;
-    document.body.style.overflow = "hidden";
+    previousFocusRef.current = win.document.activeElement;
+    const unlockScroll = lockScroll(win.document.body);
     return () => {
-      document.body.style.overflow = "";
+      unlockScroll();
       const prev = previousFocusRef.current as HTMLElement | null;
       if (prev && typeof prev.focus === "function") prev.focus();
       previousFocusRef.current = null;
     };
-  }, []);
+  }, [win]);
 
   // Counted as a host dialog: plugin frames go inert and keybinds wait while it is open.
-  useEffect(() => trackOpenDialog(), []);
+  useEffect(() => trackOpenDialog(win), [win]);
 
   // Initial focus → the header's close button, which cancels. Defer one
   // frame so the panel is in the DOM.
@@ -227,9 +246,9 @@ function ConfirmCommandModalContent({ request, onApprove, onReject }: ContainerP
         onReject();
       }
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onReject]);
+    win.document.addEventListener("keydown", onKey);
+    return () => win.document.removeEventListener("keydown", onKey);
+  }, [onReject, win]);
 
   function handleConfirm() {
     if (!confirmEnabled) return;
@@ -249,10 +268,10 @@ function ConfirmCommandModalContent({ request, onApprove, onReject }: ContainerP
       if (focusable.length === 0) return;
       const first = focusable[0]!;
       const last = focusable[focusable.length - 1]!;
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && win.document.activeElement === first) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && win.document.activeElement === last) {
         e.preventDefault();
         first.focus();
       }

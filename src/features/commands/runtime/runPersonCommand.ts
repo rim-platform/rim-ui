@@ -1,6 +1,7 @@
 import type { CommandContextInput, CommandDefinition, CommandResult } from "../types";
 import { dispatchCommand } from "./commandDispatcher";
 import { currentCommandContext } from "./commandContext";
+import { goToCommandWindow } from "./commandWindow";
 import { showCommandOutcome } from "./commandOutcome";
 import type { ConfirmationProof } from "./humanConfirmation";
 import { showCommandRefusal } from "./refusal";
@@ -46,6 +47,7 @@ export async function runPersonCommand(
   options: PersonRunOptions = {},
 ): Promise<void> {
   const commandContext = options.commandContext ?? currentCommandContext();
+  goToCommandWindow(command.id, commandContext, args);
   const typed = options.typed === true && args !== undefined && Object.keys(args).length > 0;
   // The arguments it ran with, with any the argument form asked for.
   let ranWith = args;

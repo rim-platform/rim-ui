@@ -74,6 +74,7 @@ import { openWorkspaceAction, workspaceCommandOffered } from "../../workspaces/w
 import { refuseBlockedConversation } from "../../relay/inbox/blockedCreators";
 import { QUIT_COMMAND_ID } from "../../desktop-shell/availability";
 import { requestQuit } from "../../desktop-shell/state/useQuitConfirmStore";
+import { activeWindowId } from "../../../shared/utils/appWindows";
 import { copyToClipboard } from "../../../shared/ui/contextMenu/menuActions";
 import { findCachedConversation } from "../../conversations/api/useConversation";
 import {
@@ -512,8 +513,9 @@ const localHandlers: Record<string, LocalHandler> = {
     }
     useAgentStore.getState().open();
   },
+  // In the main window its own panels close before those of a chat it says is in its own window.
   "workspace.close_panel": (_args, commandContext) =>
-    closeTopPanel(viewOfChat(commandContext))
+    (activeWindowId() === null && closeTopPanel()) || closeTopPanel(viewOfChat(commandContext))
       ? undefined
       : { status: "ERROR", message: "No panel is open", payload: null, followUpCommands: [] },
   "workspace.reopen_last_thread": (_args, commandContext) => {

@@ -1,3 +1,4 @@
+import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
 import { AgentEncryptedWarning } from "../../agent/encrypted/AgentEncryptedSwitch";
 import { InviteDialog } from "../../settings/components/InviteDialog";
 import { useConversationDialogStore } from "../state/useConversationDialogStore";
@@ -21,7 +22,11 @@ export function ConversationCommandHost() {
       {browseIn && <BrowseChannelsDialog workspaceId={browseIn} onClose={closeBrowseChannels} />}
       {inviteTo && <InviteDialog open workspaceId={inviteTo} onClose={closeInvite} />}
       {createIn && <NewChannelDialog workspaceId={createIn} onClose={closeCreateChannel} />}
-      {agentFor && <AgentEncryptedWarning conversationId={agentFor} onClose={closeAgentWarning} />}
+      {agentFor && (
+        <InActiveWindow>
+          <AgentEncryptedWarning conversationId={agentFor} onClose={closeAgentWarning} />
+        </InActiveWindow>
+      )}
     </>
   );
 }

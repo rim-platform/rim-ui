@@ -4,6 +4,8 @@ import { ChevronRight } from "lucide-react";
 import { Button } from "../../../shared/ui/Button";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { cn } from "../../../shared/ui/cn";
+import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
+import { isInput, isSelect } from "../../../shared/utils/realm";
 import {
   defaultFieldValue,
   readFields,
@@ -118,9 +120,7 @@ function ArgumentsForm({ request }: { request: CommandArgumentsRequest }) {
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
     if (event.key !== "Enter" || event.defaultPrevented) return;
     const target = event.target;
-    const takesEnter =
-      target instanceof HTMLSelectElement ||
-      (target instanceof HTMLInputElement && target.type === "checkbox");
+    const takesEnter = isSelect(target) || (isInput(target) && target.type === "checkbox");
     if (!takesEnter) return;
     event.preventDefault();
     run();
@@ -222,8 +222,10 @@ export function CommandArgumentsDialog() {
   const cancel = useCommandArgumentsStore((s) => s.cancel);
   if (!request) return null;
   return (
-    <Dialog open onClose={cancel} title={request.title} maxWidth="max-w-md">
-      <ArgumentsForm request={request} />
-    </Dialog>
+    <InActiveWindow>
+      <Dialog open onClose={cancel} title={request.title} maxWidth="max-w-md">
+        <ArgumentsForm request={request} />
+      </Dialog>
+    </InActiveWindow>
   );
 }

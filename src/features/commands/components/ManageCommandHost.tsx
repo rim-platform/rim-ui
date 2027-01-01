@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { MessageReportStatus, ReportOutcome } from "../../../core/graphql/generated/schema-types";
 import { toast } from "../../../shared/toast";
+import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
 import { ListPickerDialog, type PickerItem } from "../../../shared/ui/ListPickerDialog";
 import { formatTime } from "../../../shared/utils/formatTime";
 import { personName } from "../../../shared/utils/handles";
@@ -52,7 +53,11 @@ import { decideJoinRequest, useJoinRequests } from "../../workspaces/api/publicJ
 import { useMessageReports, useSettleReport } from "../../workspaces/api/useModeration";
 import { useServerMembers } from "../../workspaces/api/useServerMembers";
 import { ModerationDialog } from "../../workspaces/components/ModerationDialog";
-import { useManageCommandStore, type RequestAction } from "../state/useManageCommandStore";
+import {
+  useManageCommandStore,
+  type ManageRequest,
+  type RequestAction,
+} from "../state/useManageCommandStore";
 import { useSettingsIntentStore } from "../state/useSettingsIntentStore";
 
 /** Opens a Settings tab. */
@@ -71,17 +76,28 @@ interface PickerProps {
 }
 
 /**
- * The pickers and dialogs the management commands open: the report, join request, invite, bot,
- * webhook, plugin, principal, address, person and message request choices. Mounted once in the
- * app shell, it shows what `useManageCommandStore` holds.
+ * The pickers and dialogs the management commands open, in the window the command was run in.
+ * Mounted once in the app shell, it shows what `useManageCommandStore` holds.
  */
 export function ManageCommandHost() {
   // Warms the answer that decides whether instance moderation commands are offered.
   useIsInstanceOperator();
   const request = useManageCommandStore((s) => s.request);
+  if (!request) return null;
+  return (
+    <InActiveWindow>
+      <ManageDialog request={request} />
+    </InActiveWindow>
+  );
+}
+
+/**
+ * The report, join request, invite, bot, webhook, plugin, principal, address, person or message
+ * request choice that `request` asks for.
+ */
+function ManageDialog({ request }: { request: ManageRequest }) {
   const workspaceId = useManageCommandStore((s) => s.workspaceId);
   const close = useManageCommandStore((s) => s.close);
-  if (!request) return null;
   if (request.kind === "request") {
     return (
       <RequestCommand
