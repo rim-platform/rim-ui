@@ -96,15 +96,26 @@ describe("usePresenceStore", () => {
     const store = usePresenceStore.getState();
     store.setPresence("dana", "ONLINE", "direct");
     store.setPresence("erin", "ONLINE", "ws-2");
-    store.setFromList("ws-1", [], "direct");
+    store.setFromList("ws-1", [], ["direct"]);
 
+    expect(usePresenceStore.getState().presenceMap).toEqual({ dana: "ONLINE", erin: "OFFLINE" });
+  });
+
+  it("keeps the people of every space whose events arrive, each cleared by its own list", () => {
+    const store = usePresenceStore.getState();
+    store.setFromList("ws-2", [{ userId: "erin", status: "ONLINE" }]);
+    store.setPresence("dana", "ONLINE", "direct");
+    store.setFromList("ws-1", [], ["ws-1", "ws-2", "direct"]);
+    expect(usePresenceStore.getState().presenceMap).toEqual({ dana: "ONLINE", erin: "ONLINE" });
+
+    store.setFromList("ws-2", [], ["ws-1", "ws-2", "direct"]);
     expect(usePresenceStore.getState().presenceMap).toEqual({ dana: "ONLINE", erin: "OFFLINE" });
   });
 
   it("lets the direct space's own list clear the people missing from it", () => {
     const store = usePresenceStore.getState();
-    store.setFromList("direct", [{ userId: "dana", status: "ONLINE" }], "direct");
-    store.setFromList("direct", [], "direct");
+    store.setFromList("direct", [{ userId: "dana", status: "ONLINE" }], ["direct"]);
+    store.setFromList("direct", [], ["direct"]);
 
     expect(usePresenceStore.getState().presenceMap.dana).toBe("OFFLINE");
   });
@@ -113,7 +124,7 @@ describe("usePresenceStore", () => {
     const store = usePresenceStore.getState();
     store.setPresence("dana", "ONLINE", "direct");
     store.setPresence("dana", "ONLINE", "ws-1");
-    store.setFromList("ws-1", [], "direct");
+    store.setFromList("ws-1", [], ["direct"]);
 
     expect(usePresenceStore.getState().presenceMap.dana).toBe("OFFLINE");
   });

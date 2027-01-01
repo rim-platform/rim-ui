@@ -41,7 +41,12 @@ import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
 import type { MlsSyncNote } from "../../messages/api/messageCache";
 import { useAuthStore } from "../../auth/state/useAuthStore";
-import { handleE2eeEvent, handleSyncNotes, useE2eeRuntime } from "./e2eeRuntime";
+import {
+  handleE2eeEvent,
+  handleSyncNotes,
+  useE2eeRuntime,
+  useWorkspaceEncryption,
+} from "./e2eeRuntime";
 import { deviceKeysChanged } from "./session";
 
 const session = {
@@ -241,7 +246,15 @@ describe("handleE2eeEvent", () => {
   });
 });
 
-describe("useE2eeRuntime", () => {
+/** What runs for the account and for its live workspace `ws`. */
+function renderEncryption() {
+  return renderHook(() => {
+    useE2eeRuntime();
+    useWorkspaceEncryption("ws");
+  });
+}
+
+describe("useE2eeRuntime and useWorkspaceEncryption", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     groups.refreshGroups.mockResolvedValue([{ conversationId: "c" }]);
@@ -257,7 +270,7 @@ describe("useE2eeRuntime", () => {
   });
 
   it("uploads key packages, joins and syncs the groups on start", async () => {
-    renderHook(() => useE2eeRuntime("ws"));
+    renderEncryption();
     await flush();
 
     expect(returnAfterAbsence).toHaveBeenCalledWith(session);
@@ -268,7 +281,7 @@ describe("useE2eeRuntime", () => {
   });
 
   it("does the start-up work again when this device's keys change", async () => {
-    const { unmount } = renderHook(() => useE2eeRuntime("ws"));
+    const { unmount } = renderEncryption();
     await flush();
     vi.clearAllMocks();
 
@@ -290,7 +303,7 @@ describe("useE2eeRuntime", () => {
 
   it("does nothing on a keys change without a signed-in user", async () => {
     useAuthStore.setState({ session: null });
-    renderHook(() => useE2eeRuntime("ws"));
+    renderEncryption();
 
     act(() => deviceKeysChanged());
     await flush();

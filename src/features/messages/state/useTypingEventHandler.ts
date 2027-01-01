@@ -7,7 +7,7 @@ import { useAuthStore } from "../../auth/state/useAuthStore";
 
 /**
  * Registers the event bus handlers for typing indicator starts and stops.
- * Call once at app startup (e.g. in WorkspaceShell).
+ * Call once at app startup (in LiveWorkspacesRuntime).
  */
 export function useTypingEventHandler() {
   useEffect(() => {

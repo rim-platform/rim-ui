@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createElement, type ReactNode } from "react";
+import { createElement, StrictMode, type ReactNode } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -86,6 +86,7 @@ import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemb
 import { ConversationTypeEnum, ServerMemberRoleGql } from "../graphql/generated/schema-types";
 import { SUBSCRIPTION_LIMIT_TOAST_ID } from "../graphql/subscriptionErrors";
 import { useContactStore } from "../../features/relay/contacts/useContactStore";
+import { useRelayStore } from "../../features/relay/state/useRelayStore";
 import { eventBus } from "./eventBus";
 import { BUS_EVENTS, type TypingStartedEvent, type TypingStoppedEvent } from "./busEvents";
 import { useRecentActivityStore } from "../../features/conversations/state/useRecentActivityStore";
@@ -156,7 +157,7 @@ describe("useWorkspaceEvents reconnect invalidation", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
 
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     spy.mockClear(); // the refetch at subscription start
     connectedHandler?.();
 
@@ -167,13 +168,13 @@ describe("useWorkspaceEvents reconnect invalidation", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
 
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     spy.mockClear(); // the refetch at subscription start
     connectedHandler?.(); // initial connect — skipped
     connectedHandler?.(); // reconnect
 
     for (const root of VOLATILE_WORKSPACE_KEY_ROOTS) {
-      expect(spy).toHaveBeenCalledWith({ queryKey: [root, "ws-1"] });
+      expect(spy).toHaveBeenCalledWith({ queryKey: [root, "ws-1"] }, undefined);
     }
     expect(spy).toHaveBeenCalledTimes(VOLATILE_WORKSPACE_KEY_ROOTS.length);
     // Never a blanket, unfiltered invalidation.
@@ -187,11 +188,116 @@ describe("useWorkspaceEvents reconnect invalidation", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
 
-    renderHook(() => useWorkspaceEvents(null), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents([]), { wrapper: wrapperFor(qc) });
     connectedHandler?.(); // initial connect — skipped
     connectedHandler?.(); // reconnect, but no workspace to scope to
 
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("useWorkspaceEvents with a set of workspaces", () => {
+  /** The workspaces subscribed now, one entry for each subscription. */
+  let open: string[];
+  /** Every subscription made and ended, in order. */
+  let log: string[];
+
+  beforeEach(async () => {
+    connectedHandler = null;
+    vi.clearAllMocks();
+    open = [];
+    log = [];
+    const { wsClient } = await import("../graphql/wsClient");
+    vi.mocked(wsClient.subscribe).mockImplementation((request) => {
+      const id = String(request.variables?.workspaceId);
+      open.push(id);
+      log.push(`+${id}`);
+      return () => {
+        open.splice(open.indexOf(id), 1);
+        log.push(`-${id}`);
+      };
+    });
+  });
+
+  afterEach(async () => {
+    useRelayStore.getState().reset();
+    const { wsClient } = await import("../graphql/wsClient");
+    vi.mocked(wsClient.subscribe).mockImplementation((_request, observer) => {
+      subscribeObserver = observer as unknown as Observer;
+      return () => {};
+    });
+  });
+
+  function follow(initial: readonly string[]) {
+    const qc = new QueryClient();
+    const view = renderHook(({ ids }) => useWorkspaceEvents(ids), {
+      wrapper: wrapperFor(qc),
+      initialProps: { ids: initial },
+    });
+    const refreshed = vi.spyOn(qc, "invalidateQueries");
+    /** The workspaces whose volatile queries were all marked out of date since last asked. */
+    const caughtUp = () => {
+      const keys = refreshed.mock.calls.map(([filters]) => filters?.queryKey ?? []);
+      refreshed.mockClear();
+      const ids = new Set(keys.map(([, id]) => id).filter((id) => id !== undefined));
+      return [...ids].filter((id) =>
+        VOLATILE_WORKSPACE_KEY_ROOTS.every((root) =>
+          keys.some(([keyRoot, keyId]) => keyRoot === root && keyId === id),
+        ),
+      );
+    };
+    return { ...view, caughtUp };
+  }
+
+  it("subscribes each once, and only what joins or leaves changes", () => {
+    const { rerender, unmount } = follow(["ws-1", "ws-2", "ws-1"]);
+    expect(open).toEqual(["ws-1", "ws-2"]);
+
+    // The main window moves from one live workspace to the other.
+    rerender({ ids: ["ws-2", "ws-1"] });
+    expect(log).toEqual(["+ws-1", "+ws-2"]);
+
+    rerender({ ids: ["ws-2", "ws-3"] });
+    expect(log).toEqual(["+ws-1", "+ws-2", "-ws-1", "+ws-3"]);
+
+    unmount();
+    expect(open).toEqual([]);
+  });
+
+  it("keeps one subscription each in a development build, which runs effects twice", () => {
+    const qc = new QueryClient();
+    renderHook(() => useWorkspaceEvents(["ws-1"]), {
+      wrapper: ({ children }) =>
+        createElement(StrictMode, null, createElement(wrapperFor(qc), null, children)),
+    });
+    expect(open).toEqual(["ws-1"]);
+  });
+
+  it("leaves a workspace on another server to the relay's stream", () => {
+    useRelayStore.setState({
+      spaces: { remote: { spaceId: "remote", hostServerId: "rims1_host", kind: "workspace" } },
+    } as unknown as Partial<ReturnType<typeof useRelayStore.getState>>);
+    follow(["ws-1", "remote"]);
+    expect(open).toEqual(["ws-1"]);
+  });
+
+  it("reads again what a workspace missed before it joined, and no other's", () => {
+    const { rerender, caughtUp } = follow(["ws-1"]);
+    rerender({ ids: ["ws-1", "ws-2"] });
+    expect(caughtUp()).toEqual(["ws-2"]);
+    rerender({ ids: ["ws-2", "ws-1"] });
+    expect(caughtUp()).toEqual([]);
+  });
+
+  it("catches every one up on a reconnect, one that joined late too, and says so once", () => {
+    const { rerender, caughtUp } = follow(["ws-1"]);
+    connectedHandler?.();
+    rerender({ ids: ["ws-1", "ws-2"] });
+    caughtUp();
+
+    connectedHandler?.();
+    expect(caughtUp()).toEqual(["ws-1", "ws-2"]);
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -206,7 +312,7 @@ describe("useWorkspaceEvents unknown events", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
 
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     spy.mockClear(); // the refetch at subscription start
 
     expect(() =>
@@ -228,7 +334,7 @@ describe("useWorkspaceEvents subscription limit", () => {
   it("shows a TOO_MANY_SUBSCRIPTIONS refusal as a notice and does not subscribe again", async () => {
     const { wsClient } = await import("../graphql/wsClient");
     const qc = new QueryClient();
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
 
     subscribeObserver?.error([
       {
@@ -250,7 +356,7 @@ describe("useWorkspaceEvents subscription limit", () => {
     const { wsClient } = await import("../graphql/wsClient");
     const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     const qc = new QueryClient();
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
 
     subscribeObserver?.error(new CloseEvent("close", { code: 4401 }));
 
@@ -274,7 +380,7 @@ describe("useWorkspaceEvents conversation membership and archive", () => {
     qc.setQueryData(queryKeys.joinedChannels("ws-1"), pageOf(general, secret));
     qc.setQueryData(queryKeys.conversations("ws-1"), pageOf());
     const spy = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     return { qc, spy };
   }
 
@@ -438,7 +544,7 @@ describe("useWorkspaceEvents workspace roles and removal", () => {
       { id: "ws-2", name: "Beta" },
     ]);
     const spy = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     return { qc, spy };
   }
 
@@ -607,7 +713,7 @@ describe("useWorkspaceEvents encrypted conversations", () => {
       pages: [{ items: [], next: null, prev: null, pageInfo: { hasNext: false, hasPrev: false } }],
       pageParams: [null],
     });
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
 
     emitWorkspaceEvent(newMessage("c-enc", ENCRYPTION));
 
@@ -918,7 +1024,7 @@ describe("useWorkspaceEvents thread reply counts", () => {
   it("refetches reply counts when a thread reply arrives or is deleted", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     const counts = { queryKey: ["threadReplyCount", "ws-1", "c-1"] };
 
     emitWorkspaceEvent(threadReply());
@@ -942,7 +1048,7 @@ describe("useWorkspaceEvents thread reply counts", () => {
   it("leaves reply counts alone for a timeline message", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
 
     emitWorkspaceEvent(newMessage("c-1"));
     emitWorkspaceEvent(newMessage("c-1", ENCRYPTION));
@@ -1001,7 +1107,7 @@ describe("useWorkspaceEvents typing", () => {
     const off = eventBus.on<TypingStartedEvent>(BUS_EVENTS.TYPING_STARTED, (e) => {
       shown = e.username;
     });
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(qc) });
     emitWorkspaceEvent({
       type: "TypingStarted",
       workspace_id: "ws-1",
@@ -1037,7 +1143,7 @@ describe("useWorkspaceEvents typing", () => {
     const off = eventBus.on<TypingStoppedEvent>(BUS_EVENTS.TYPING_STOPPED, (e) => {
       stopped.push(e);
     });
-    renderHook(() => useWorkspaceEvents("ws-1"), { wrapper: wrapperFor(new QueryClient()) });
+    renderHook(() => useWorkspaceEvents(["ws-1"]), { wrapper: wrapperFor(new QueryClient()) });
 
     emitWorkspaceEvent(newMessage("c-1"));
     emitWorkspaceEvent(newMessage("c-enc", ENCRYPTION));
@@ -1079,7 +1185,7 @@ describe("join request events", () => {
     const qc = new QueryClient();
     if (withRequest) qc.setQueryData(queryKeys.myJoinRequests(), [mine]);
     const invalidate = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkspaceEvents(spaceId), { wrapper: wrapperFor(qc) });
+    renderHook(() => useWorkspaceEvents([spaceId]), { wrapper: wrapperFor(qc) });
     // Only what the events cause, not the refetch at subscription start.
     invalidate.mockClear();
     return { qc, invalidate };
@@ -1286,6 +1392,30 @@ describe("pipeline firings", () => {
   beforeEach(() => {
     vi.mocked(toast.success).mockClear();
     vi.mocked(toast.warning).mockClear();
+    vi.mocked(toast.error).mockClear();
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+  });
+
+  afterEach(() => useWorkspaceStore.setState({ workspaceId: null }));
+
+  it("says nothing about a pipeline of a workspace the main window does not show", () => {
+    useWorkspaceStore.setState({ workspaceId: "ws-2" });
+    applyWorkspaceEvent(fired(1), withPipeline(2), "ws-1");
+    applyWorkspaceEvent(
+      {
+        type: "PipelineSuspended",
+        workspace_id: "ws-1",
+        pipeline_id: "p-1",
+        pipeline_name: "Deploy failed",
+        reason: "It failed too often",
+      },
+      withPipeline(2),
+      "ws-1",
+    );
+
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("says how many of the pipeline's actions ran, as a warning when some did not", () => {

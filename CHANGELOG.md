@@ -48,7 +48,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   finished or needs you shows there too. Click one to open it. Muted conversations show none.
 - Desktop app: an agent session can open in a small window of its own, with **Open in new window**
   in its bar or in the right-click menu of a session in the lists. Closing that window leaves the
-  session running.
+  session running, and it stays open when you leave the workspace in the main window. While it is
+  visible you show as online, also with the main window hidden.
 - Desktop app: Claude Code and Codex can run long commands in the background, so you can send your
   next message while they run. The session lists them with how long they have run and a **Stop** for
   each, and when one ends the agent goes on with its result by itself, which uses your plan as any

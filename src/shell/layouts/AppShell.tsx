@@ -60,10 +60,7 @@ import { KeySetupStep } from "../../features/key-identity/components/KeySetupSte
 import { RecoveryKitBanner } from "../../features/key-identity/components/RecoveryKitBanner";
 import { StorageHealthBanner } from "../components/StorageHealthBanner";
 import { useRelayRuntime } from "../../features/relay/runtime/relayRuntime";
-import {
-  useDirectSpaceRuntime,
-  useLocalDirectSpaceId,
-} from "../../features/relay/runtime/useDirectSpaceRuntime";
+import { useDirectSpaceRuntime } from "../../features/relay/runtime/useDirectSpaceRuntime";
 import { RelayNotices } from "../../features/relay/components/RelayNotices";
 import { ProbationBanner } from "../../features/limits/components/ProbationBanner";
 import { AccountDeletionBanner } from "../../features/account-deletion/components/AccountDeletionBanner";
@@ -90,20 +87,8 @@ import { useObserveShellWidth, useShellWidth } from "../hooks/useShellWidth";
 import { ConversationSelectionRuntime } from "../../features/conversations/components/ConversationSelectionRuntime";
 import { NavDrawer } from "../components/NavDrawer";
 import { OverlayPanel } from "../components/OverlayPanel";
-import { useWorkspaceEvents } from "../../core/events/useWorkspaceEvents";
-import { useUnreadCounts } from "../../features/conversations/api/useUnreadCounts";
-import { useAllWorkspaceUnreadCounts } from "../../features/conversations/api/useAllWorkspaceUnreadCounts";
-import { useWorkspaceAccessWatch } from "../../features/workspaces/hooks/useWorkspaceAccessWatch";
-import { useMutedConversations } from "../../features/conversations/api/useMutedConversations";
-import { useWorkspacePresence } from "../../features/presence/api/useWorkspacePresence";
-import { useMessageCacheSync } from "../../features/messages/runtime/messageCacheSync";
-import { useE2eeRuntime } from "../../features/e2ee/runtime/e2eeRuntime";
-import { useHeartbeat } from "../../features/presence/runtime/useHeartbeat";
-import { usePluginEvents } from "../../features/plugins/runtime/pluginEventBus";
-import { useStatusExpiration } from "../../features/settings/hooks/useStatusExpiration";
-import { usePresenceEventHandler } from "../../features/presence/state/usePresenceEventHandler";
-import { useTypingEventHandler } from "../../features/messages/state/useTypingEventHandler";
 import { DialogHosts } from "./DialogHosts";
+import { LiveWorkspacesRuntime } from "./LiveWorkspacesRuntime";
 import { MAIN_PANEL_PROPS } from "./mainPanelProps";
 import { PluginSidebar } from "./PluginSidebar";
 import { PluginPanelSlots } from "./PluginPanelSlots";
@@ -191,6 +176,7 @@ function UnlockedShell() {
   return (
     <div className="flex h-screen flex-col bg-rim-void text-rim-text">
       <KeybindProvider>
+        <LiveWorkspacesRuntime />
         {workspaceOpen ? <OpenWorkspace /> : <NoWorkspace />}
         <DialogHosts />
         <KeySetupStep />
@@ -306,24 +292,6 @@ function useNavDrawerTriggers() {
 
 function WorkspaceShell() {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  // This relay's direct space is subscribed from sign-in by `useDirectSpaceRuntime`.
-  const directSpaceId = useLocalDirectSpaceId();
-  const subscribedHere = workspaceId === directSpaceId ? null : workspaceId;
-  useWorkspaceEvents(subscribedHere);
-  useMessageCacheSync(workspaceId);
-  useE2eeRuntime(workspaceId);
-  useUnreadCounts(workspaceId ?? undefined);
-  useAllWorkspaceUnreadCounts(workspaceId);
-  useWorkspaceAccessWatch();
-  useMutedConversations(workspaceId ?? undefined);
-  useWorkspacePresence(workspaceId, directSpaceId);
-  const selfId = useAuthStore((s) => s.session?.userId ?? null);
-  useHeartbeat(workspaceId, selfId);
-  usePluginEvents();
-  useStatusExpiration();
-  usePresenceEventHandler();
-  useTypingEventHandler();
-
   const { capabilities } = useRuntime();
   const macWindowButtons = useMacWindowFrame();
   const mainSurface = useShellStore((s) => s.mainSurface);

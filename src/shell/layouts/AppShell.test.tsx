@@ -428,16 +428,18 @@ describe("AppShell — workspace event subscriptions", () => {
     useShellStore.getState().reset();
   });
 
-  it("subscribes the open workspace", () => {
+  it("follows the open workspace and the direct space", () => {
     useWorkspaceStore.setState({ workspaceId: "ws-1" });
     renderShell();
-    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith("ws-1");
+    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["ws-1", "direct-1"]);
   });
 
-  it("leaves the open direct space to the subscription made at sign-in", () => {
+  it("follows the direct space once while it is the open one, and with none open", () => {
     useWorkspaceStore.setState({ workspaceId: "direct-1" });
     renderShell();
-    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(null);
+    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["direct-1"]);
+    act(() => useWorkspaceStore.setState({ workspaceId: null }));
+    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["direct-1"]);
   });
 });
 

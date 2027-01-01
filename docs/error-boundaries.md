@@ -20,8 +20,8 @@ providers, or a bug in the shell chrome itself).
 Conversation, Thread, Tool panel, Settings, Audit log, and the Pinned messages
 side-panel. A crash in one pane shows a contained, in-pane fallback (surface name, error message,
 Retry/Report buttons) while the rest of the shell — including the WebSocket
-subscription and `KeybindProvider`, which live above these boundaries in
-`WorkspaceShell` — stays mounted and functional. This is the default choice for any
+subscriptions (`LiveWorkspacesRuntime`) and `KeybindProvider`, which live above
+`WorkspaceShell` in `UnlockedShell` — stays mounted and functional. This is the default choice for any
 new top-level pane added to the shell.
 
 Plugin panels (`PluginSlotContainer`) are not wrapped in `SurfaceErrorBoundary`: a plugin
@@ -34,7 +34,7 @@ Wrap any new top-level pane rendered inside `WorkspaceShell` that isn't a plugin
 panel. Do not wrap:
 
 - Side-effect-only hooks (`useWorkspaceEvents`, `useHeartbeat`, etc.) — these live in
-  `WorkspaceShell` itself, above any boundary, so a pane crash never tears down the
+  `LiveWorkspacesRuntime`, above any boundary, so a pane crash never tears down a
   WS subscription.
 - `KeybindProvider` — global keybind handling must survive a pane crash.
 - Plugin panels — the plugin host reports their health in Settings → Plugins.

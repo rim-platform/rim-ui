@@ -249,12 +249,15 @@ export function requestCacheSync(workspaceId: string, conversationIds?: string[]
   scheduler.request(workspaceId, conversationIds);
 }
 
-/** Sync the recently viewed conversations on startup and on every WebSocket (re)connect. */
-export function useMessageCacheSync(workspaceId: string | null) {
+/**
+ * Sync the recently viewed conversations of a live workspace on startup and on every WebSocket
+ * (re)connect.
+ */
+export function useMessageCacheSync(workspaceId: string) {
   const userId = useAuthStore((s) => s.session?.userId);
 
   useEffect(() => {
-    if (!workspaceId || !userId) return;
+    if (!userId) return;
     requestCacheSync(workspaceId);
     return onWsConnected(() => requestCacheSync(workspaceId));
   }, [workspaceId, userId]);
