@@ -10,6 +10,7 @@ import { clearServerSession } from "../../../core/graphql/serverFetch";
 import { onWsSessionEnded } from "../../../core/graphql/wsClient";
 import { queryKeys } from "../../../core/query/keys";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useMutedStore } from "../../conversations/state/useMutedStore";
 import { useRecentActivityStore } from "../../conversations/state/useRecentActivityStore";
 import { useOfflineStore } from "../../offline/state/useOfflineStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -25,7 +26,7 @@ export const SESSION_ENDED_MESSAGE = "Your session ended. Sign in again.";
  * Back to sign-in with nothing of the session left: the account locked on this device
  * ({@link lockAccount}), no session (on the desktop the server's cookies go too,
  * {@link clearServerSession}), no open workspace, no offline mode, a fresh shell, an empty
- * recent-activity log and an empty query cache. `sessionEnded` marks a session the server ended,
+ * recent-activity log, no mutes and an empty query cache. `sessionEnded` marks a session the server ended,
  * which sign-in then says.
  */
 export function signOutLocally(
@@ -43,6 +44,7 @@ export function signOutLocally(
   useWorkspaceStore.getState().clearWorkspaceId();
   useShellStore.getState().reset();
   useRecentActivityStore.getState().reset();
+  useMutedStore.getState().reset();
   queryClient.clear();
 }
 

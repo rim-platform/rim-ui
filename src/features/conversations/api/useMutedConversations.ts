@@ -37,7 +37,7 @@ export function useMutedConversations(workspaceId?: string) {
 
       // The list also carries timed mutes that have already ended; only live ones count.
       const ids = res.mutedConversations.filter(isMuteActive).map((m) => m.conversationId);
-      useMutedStore.getState().setMutedIds(ids);
+      useMutedStore.getState().setMutedIds(workspaceId!, ids);
 
       return res.mutedConversations;
     },
