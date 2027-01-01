@@ -149,7 +149,7 @@ describe("KeybindSettings", () => {
 
     render(<KeybindSettings />);
 
-    expect(useCommands).toHaveBeenCalledWith("KEYBIND_PICKER");
+    expect(useCommands).toHaveBeenCalledWith("KEYBIND_PICKER", undefined);
   });
 
   it("displays the human-readable title for a command that is not in the PALETTE surface", () => {

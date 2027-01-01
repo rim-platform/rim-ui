@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { CONTEXT_ARGUMENTS } from "../../../../sdk/plugin-sdk/src/manifestRules";
 import { shownConversationId } from "../../../shell/state/shownConversation";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useChatView } from "../../chat-view/useChatView";
 import { openThreadId } from "../../threads/api/openThreadId";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 
@@ -134,8 +135,8 @@ export function withContextArguments(
  * from a context menu, so a command requiring one cannot run from here.
  */
 export function useRunnableHere(): (requiredContext: readonly string[]) => boolean {
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId) ?? undefined;
-  const conversationId = useShellStore(shownConversationId) ?? undefined;
+  const workspaceId = useChatView((s) => s.workspaceId) ?? undefined;
+  const conversationId = useChatView((s) => (s.shown ? s.conversationId : null)) ?? undefined;
   return useCallback(
     (requiredContext) => contextArguments(requiredContext, { workspaceId, conversationId }).ok,
     [workspaceId, conversationId],

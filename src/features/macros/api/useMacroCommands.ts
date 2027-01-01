@@ -48,11 +48,16 @@ export function useMacroCommands(): readonly CommandDefinition[] | null {
 }
 
 /**
- * The commands `surface` lists in the open workspace, as {@link useCommands} reads them, with
- * the macros there replaced by the person's macros from the home server when it keeps them.
+ * The commands `surface` lists in `workspaceId` (the open workspace when absent), as
+ * {@link useCommands} reads them, with the macros there replaced by the person's macros from the
+ * home server when it keeps them.
  */
-export function useCommandsWithMacros(surface?: CommandSurface) {
-  const { data: server, isLoading, isPending } = useCommands(surface);
+export function useCommandsWithMacros(surface?: CommandSurface, workspaceId?: string | null) {
+  const {
+    data: server,
+    isLoading,
+    isPending,
+  } = useCommands(surface, workspaceId ? { workspaceId } : undefined);
   const macros = useMacroCommands();
   const data = useMemo(() => withMacroCommands(server, macros), [server, macros]);
   return { data, isLoading, isPending };

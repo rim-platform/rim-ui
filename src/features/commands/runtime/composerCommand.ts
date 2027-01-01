@@ -56,13 +56,14 @@ async function refusedForEncryption(
  * @param command - The command picked in the box's list.
  * @param executeBackend - Sends it to the server, when the server runs it.
  * @param args - The arguments typed after its name, if any.
+ * @param commandContext - Where the message box writes.
  */
 export async function runComposerCommand(
   command: CommandDefinition,
   executeBackend: ExecuteBackend,
   args?: Record<string, unknown>,
+  commandContext: CommandContextInput = currentCommandContext(),
 ): Promise<void> {
-  const commandContext = currentCommandContext();
   if (await refusedForEncryption(command, args, commandContext)) return;
   // The form may have named another conversation: what reaches the server is checked again.
   const guarded: ExecuteBackend = async (input) => {
@@ -84,12 +85,14 @@ export async function runComposerCommand(
 
 /**
  * Runs a piped line (`/a | b`) and says how it went: a refusal of its stages, the stage that
- * failed, or that every stage ran. A confirmation the server asks for opens its dialog.
+ * failed, or that every stage ran. A confirmation the server asks for opens its dialog. It runs
+ * in `commandContext`, where the message box writes.
  */
 export async function runComposerPipe(
   line: string,
   commands: readonly CommandDefinition[] | undefined,
   executeBackend: ExecuteBackend,
+  commandContext: CommandContextInput = currentCommandContext(),
 ): Promise<void> {
   const segments = line
     .slice(1)
@@ -106,7 +109,7 @@ export async function runComposerPipe(
     const outcome = await runWithHumanConfirmation(async (confirmation) => {
       const res = await executeBackend({
         commandId: segments.join(" | "),
-        commandContext: currentCommandContext(),
+        commandContext,
         isPipe: true,
         confirmation,
       });

@@ -1,11 +1,23 @@
 import { sessionWindowOf } from "../../features/agents/runtime/sessionWindow";
 import { useAgentSessionsMenuStore } from "../../features/agents/state/useAgentSessionsMenuStore";
+import type { ChatView } from "../../features/chat-view/chatView";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { showWrapUp, useWrapUpStore } from "../../features/projects/state/useWrapUpStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useShellStore } from "./useShellStore";
+
+/** The close action of the panel in front in a small window's chat, `null` when none is open. */
+function topChatPanelClose(view: ChatView): (() => void) | null {
+  const chat = view.getState();
+  if (chat.searchOpen) return view.closeSearch;
+  if (chat.membersOpen) return () => view.setMembersOpen(false);
+  if (chat.isThreadOpen) return view.closeThread;
+  if (chat.pinnedPanelOpen) return () => view.setPinnedPanelOpen(false);
+  if (chat.botsPanelOpen) return () => view.setBotsPanelOpen(false);
+  return null;
+}
 
 /** Leaves the page shown in place of the conversation. */
 const leavePage = () => useShellStore.getState().setMainSurface({ kind: "conversation" });
@@ -62,6 +74,11 @@ function topPanelClose(): (() => void) | null {
   return null;
 }
 
+/** The close action of the panel in front in `view`, as {@link topPanelClose} names it. */
+function panelCloseIn(view: ChatView | undefined): (() => void) | null {
+  return view && view.windowId !== null ? topChatPanelClose(view) : topPanelClose();
+}
+
 /** Whether closing would leave the page itself, with nothing in front of it. */
 export function pageInFront(): boolean {
   return topPanelClose() === leavePage;
@@ -70,19 +87,23 @@ export function pageInFront(): boolean {
 /**
  * Whether Escape has a panel to close: the menu of agent sessions, the notification inbox, a
  * plugin panel, the thread, a page in place of the conversation, or a members list in the tool
- * panel.
+ * panel. In a small window's chat it is the search, the members list, the thread, the pinned
+ * messages or Bots in this channel.
+ *
+ * @param view - The view Escape is pressed in; the main window's when left out.
  */
-export function hasPanelToClose(): boolean {
-  return topPanelClose() !== null;
+export function hasPanelToClose(view?: ChatView): boolean {
+  return panelCloseIn(view) !== null;
 }
 
 /**
  * Closes the panel in front and returns whether one closed.
  *
+ * @param view - The view to close it in; the main window's when left out.
  * @returns `false` when no panel was open.
  */
-export function closeTopPanel(): boolean {
-  const close = topPanelClose();
+export function closeTopPanel(view?: ChatView): boolean {
+  const close = panelCloseIn(view);
   close?.();
   return close !== null;
 }
