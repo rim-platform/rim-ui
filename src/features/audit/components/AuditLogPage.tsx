@@ -14,13 +14,13 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { FORBIDDEN, graphqlErrorCode } from "../../../core/graphql/errors";
 import { AuditOutcomeGql, TypedVerbGql } from "../../../core/graphql/generated/schema-types";
 import type { AuditLogEntry } from "../../../core/graphql/generated/schema-types";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import { useServerBans } from "../../workspaces/api/useModeration";
 import { useWorkspace } from "../../workspaces/api/useWorkspace";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { canModerate } from "../../workspaces/role";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { useListAuditLog, type AuditLogScope } from "../api/useListAuditLog";
 import { auditTargetUserId, shortUserId } from "../auditTarget";
 import { useShellWidth } from "../../../shell/hooks/useShellWidth";
@@ -263,7 +263,7 @@ interface AuditScope {
  */
 function useAuditScope(): AuditScope {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const userId = useAuthStore((s) => s.session?.userId ?? null);
+  const userId = useViewerId(workspaceId);
   const workspace = useWorkspace(workspaceId ?? undefined);
 
   if (workspaceId && workspace.isPending) return { scope: null, ownOnly: false };

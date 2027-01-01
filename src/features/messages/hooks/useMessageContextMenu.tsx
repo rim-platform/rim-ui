@@ -27,7 +27,8 @@ import { ReportMessageDialog } from "../components/ReportMessageDialog";
 export interface MessageMenuTarget {
   messageId: string;
   messageText: string;
-  isOwnMessage: boolean;
+  /** Whether the viewer wrote it, `undefined` while that is not known. */
+  isOwnMessage: boolean | undefined;
   isPinned: boolean;
   hasThread: boolean;
   /** The message as this device holds it, for reporting an encrypted one. */
@@ -82,8 +83,9 @@ function selectedTextIn(win: Window, messageId: string): string | null {
  * (while text of the message is selected) and Copy text, Reply, Reply in thread, Forward, Pin or
  * Unpin, Mark unread from here (a top-level message of the main timeline, on a host with read
  * markers), Ask agent… and Send to a cloud agent… (in the desktop app, in a channel that isn't
- * encrypted); then Edit and Delete on the viewer's own message, Report on someone else's; a
- * Moderation section with Delete for an Owner or Moderator; then the plugins' message actions.
+ * encrypted); then Edit and Delete on the viewer's own message, Report on someone else's (none
+ * of them while whose message it is is not known); a Moderation section with Delete for an Owner
+ * or Moderator, on someone else's message; then the plugins' message actions.
  * Add reaction, Reply in thread and Pin or Unpin are left out where the channel's posting policy
  * keeps the viewer from them. Each item runs its command as a context-menu run on the message it
  * was opened on, in that message's thread: the reaction, pin, unpin, mark-unread and delete
@@ -245,7 +247,7 @@ export function useMessageContextMenu({
           separatorBefore: !edit,
           onSelect: () => void deleteMessageFn(messageId, { threadId: messageThreadId }),
         });
-      } else {
+      } else if (isOwnMessage === false) {
         result.push({
           id: "report-message",
           label: "Report message…",
@@ -254,7 +256,7 @@ export function useMessageContextMenu({
         });
       }
 
-      if (!isOwnMessage && canModerate) {
+      if (isOwnMessage === false && canModerate) {
         result.push({
           id: "moderator-delete-message",
           label: "Delete message…",

@@ -6,7 +6,6 @@ import { Button } from "../../../shared/ui/Button";
 import { toast } from "../../../shared/toast";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useCanModerate, useMyServerRole } from "../../workspaces/api/useMyServerRole";
@@ -15,6 +14,7 @@ import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { BotBadge, RoleBadge, TimeoutMarker } from "../../workspaces/components/MemberBadges";
 import { MemberMenuButton } from "../../workspaces/components/MemberMenuButton";
 import { useUserContextMenu } from "../../workspaces/hooks/useUserContextMenu";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { usePresenceStore } from "../../presence/state/usePresenceStore";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { ContactPicker, type PickedContact } from "../../relay/components/ContactPicker";
@@ -64,7 +64,7 @@ export function ConversationMembersPanel({
   onClose,
 }: ConversationMembersPanelProps) {
   const { data: conversation, isPending, isError } = useConversation(workspaceId, conversationId);
-  const currentUserId = useAuthStore((st) => st.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId);
   // Invited members wait for a device set up for encryption and are not counted as members.
   const invitedCount = conversation ? pendingMembersOf(conversation).length : 0;
@@ -116,7 +116,7 @@ function MembersList({
   workspaceId: string;
   conversation: ConversationSummary;
 }) {
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId);
   const canModerate = useCanModerate(workspaceId);
   const role = useMyServerRole(workspaceId);
@@ -411,17 +411,20 @@ function MembersList({
                     Leave
                   </Button>
                 )}
-                {!isSelf && canRemoveOthers && confirmRemoveId !== member.userId && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setConfirmRemoveId(member.userId)}
-                    aria-label={`Remove ${member.displayName}`}
-                  >
-                    Remove
-                  </Button>
-                )}
+                {currentUserId !== undefined &&
+                  !isSelf &&
+                  canRemoveOthers &&
+                  confirmRemoveId !== member.userId && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setConfirmRemoveId(member.userId)}
+                      aria-label={`Remove ${member.displayName}`}
+                    >
+                      Remove
+                    </Button>
+                  )}
                 {confirmRemoveId !== member.userId && (
                   <MemberMenuButton
                     name={member.displayName}

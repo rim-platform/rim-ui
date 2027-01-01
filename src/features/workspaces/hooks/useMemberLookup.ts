@@ -12,6 +12,7 @@ import { useContactStore } from "../../relay/contacts/useContactStore";
 import { useCurrentUser } from "../api/useCurrentUser";
 import { useServerMembers, type ServerMember } from "../api/useServerMembers";
 import { useKnownHandles } from "../state/useKnownHandles";
+import { useIsRemoteSpace, useViewerId } from "../state/viewerId";
 
 type MemberInfo = {
   displayName: string;
@@ -34,11 +35,13 @@ type MemberInfo = {
   bot?: BotInfo | null;
 };
 
-type CurrentUser = NonNullable<ReturnType<typeof useCurrentUser>["data"]>;
+export type CurrentUser = NonNullable<ReturnType<typeof useCurrentUser>["data"]>;
 
 /** What a member lookup is built from. */
 export interface MemberLookupSources {
   me: CurrentUser | undefined;
+  /** The viewer's user id in the space, `undefined` while it is not known. */
+  viewerId: string | undefined;
   members: ServerMember[] | undefined;
   aliases: Readonly<Record<string, string>>;
   handles: Readonly<Record<string, string>>;
@@ -51,6 +54,7 @@ export interface MemberLookupSources {
  */
 export function buildMemberLookup({
   me,
+  viewerId,
   members,
   aliases,
   handles,
@@ -60,11 +64,11 @@ export function buildMemberLookup({
   /** The viewer's own handle domain: handles with it are shown as `@username`. */
   const ownDomain = handleDomain(me?.handle);
 
-  if (me) {
-    map.set(me.id, {
+  if (me && viewerId) {
+    map.set(viewerId, {
       displayName: me.displayName || me.username,
       username: me.username,
-      handle: me.handle ?? handles[me.id] ?? null,
+      handle: me.handle ?? handles[viewerId] ?? null,
       handleView: null,
       isCurrentUser: true,
       avatarUrl: me.avatarUrl,
@@ -150,13 +154,15 @@ export function buildMemberLookup({
 export function useMemberLookup(serverId?: string) {
   const inDirectSpace = useIsDirectSpace(serverId);
   const { data: me } = useCurrentUser();
+  const ownId = useViewerId(serverId);
+  const viewerId = useIsRemoteSpace(serverId) ? ownId : me?.id;
   const { data: members } = useServerMembers(serverId ?? undefined);
   // A name the person gave a contact wins over the name the member published.
   const aliases = useContactStore((s) => s.aliases);
   const handles = useKnownHandles((s) => s.byUser);
 
   return useMemo(
-    () => buildMemberLookup({ me, members, aliases, handles, inDirectSpace }),
-    [me, members, aliases, handles, inDirectSpace],
+    () => buildMemberLookup({ me, viewerId, members, aliases, handles, inDirectSpace }),
+    [me, viewerId, members, aliases, handles, inDirectSpace],
   );
 }

@@ -4,7 +4,6 @@ import { ServerMemberRoleGql } from "../../../core/graphql/generated/schema-type
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
 import { useAccountDeletionStatus } from "../../account-deletion/api/accountDeletion";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { useIsOwner } from "../../workspaces/api/useMyServerRole";
 import { useServerMembers, type ServerMember } from "../../workspaces/api/useServerMembers";
@@ -15,6 +14,7 @@ import {
   useTransferOwnershipMutation,
 } from "../../workspaces/api/useWorkspaceOwnership";
 import { ModerationDialog } from "../../workspaces/components/ModerationDialog";
+import { useViewerId } from "../../workspaces/state/viewerId";
 
 interface WorkspaceOwnerSettingsProps {
   serverId: string | null;
@@ -62,7 +62,7 @@ function TransferOwnership({
   serverId: string;
   workspaceName: string;
 }) {
-  const myId = useAuthStore((s) => s.session?.userId);
+  const myId = useViewerId(serverId);
   const { data: members } = useServerMembers(serverId);
   const memberLookup = useMemberLookup(serverId);
   const transfer = useTransferOwnershipMutation();

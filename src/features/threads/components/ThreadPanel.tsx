@@ -7,7 +7,6 @@ import { useConversationMessages } from "../../messages/api/useMessages";
 import { useEditMessageMutation } from "../../messages/api/useEditMessage";
 import { runReactionCommand } from "../../messages/api/messageCommands";
 import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { MessageItem } from "../../messages/components/MessageItem";
 import { ThreadComposer } from "../../messages/components/Composer";
 import type { MessageItemHandlers } from "../../messages/components/MessageItem";
@@ -33,6 +32,7 @@ import { withSenderAsAuthor } from "../../e2ee/utils/timeline";
 import { useUserContextMenu } from "../../workspaces/hooks/useUserContextMenu";
 import { useOwnHandleDomain } from "../../workspaces/api/useCurrentUser";
 import { rememberHandles } from "../../workspaces/state/useKnownHandles";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { personName, viewHandle } from "../../../shared/utils/handles";
 import { isTextEntry } from "../../../shared/ui/focusNavigation";
@@ -114,7 +114,7 @@ export function ThreadPanel() {
     threadMsgs.error,
   ]);
 
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const rights = usePostingRights(workspaceId, conversationId);
 
   // Get the root message from the conversation messages cache
@@ -330,7 +330,7 @@ export function ThreadPanel() {
       return getMenuItemsRef.current({
         messageId,
         messageText,
-        isOwnMessage: currentUserId !== undefined && message?.authorId === currentUserId,
+        isOwnMessage: currentUserId === undefined ? undefined : message?.authorId === currentUserId,
         isPinned: pinnedRef.current?.some((m) => m.id === messageId) ?? false,
         hasThread: true,
         message: reportable(message),
@@ -409,7 +409,8 @@ export function ThreadPanel() {
       const rowId = (event.target as Element)
         .closest("[data-message-id]")
         ?.getAttribute("data-message-id");
-      const own = (m: ThreadPanelMessage) => m.authorId === currentUserId && !m.isDeleted;
+      const own = (m: ThreadPanelMessage) =>
+        currentUserId !== undefined && m.authorId === currentUserId && !m.isDeleted;
       const target = rowId
         ? messagesRef.current.find((m) => m.id === rowId)
         : [...items].reverse().find(own);

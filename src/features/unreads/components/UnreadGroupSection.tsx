@@ -6,7 +6,6 @@ import { cn } from "../../../shared/ui/cn";
 import { Button } from "../../../shared/ui/Button";
 import { workspaceInitials } from "../../../shared/utils/initials";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useConversation } from "../../conversations/api/useConversation";
 import type { DeferredTarget } from "../../conversations/api/deferredMark";
@@ -19,6 +18,7 @@ import { messageAuthorView, useMessageMembers } from "../../messages/hooks/useMe
 import { notificationConversationLabel } from "../../notifications/labels";
 import { jumpToNotification } from "../../notifications/runtime/jumpToNotification";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { showConversation } from "../../conversations/hooks/useOpenConversation";
 import { GROUP_PAGE_SIZE, useUnreadGroupMessages } from "../api/useUnreadGroupMessages";
 import type { UnreadGroup } from "../api/useUnreadGroups";
@@ -113,7 +113,7 @@ export function UnreadGroupSection({
   const { conversationId, space, count, marker } = group;
   const qc = useQueryClient();
   const rootRef = useRef<HTMLElement>(null);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(space.id);
   const memberLookup = useMemberLookup(space.id);
   const pinned = useE2eeStore((s) => s.groups[conversationId]?.pinned ?? false);
   const leftByMark = useUnreadStore((s) => s.conversationMarks[conversationId]);

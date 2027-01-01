@@ -1,7 +1,6 @@
 import { ChevronRight } from "lucide-react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { selectDirectConversation } from "../../conversations/state/directSelection";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
@@ -9,6 +8,7 @@ import type { ConversationSummary } from "../../conversations/types";
 import { notificationConversationLabel } from "../../notifications/labels";
 import { useDirectInbox } from "../../relay/api/useDirectInbox";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import type { DirectSettings } from "./settings";
 
 const ROW_CLASS =
@@ -16,7 +16,7 @@ const ROW_CLASS =
 
 /** One direct conversation: its name and unread count, opening it. */
 function DirectRow({ conversation }: { conversation: ConversationSummary }) {
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(conversation.serverId);
   const memberLookup = useMemberLookup(conversation.serverId);
   const unread = useUnreadStore((s) => s.counts[conversation.id] ?? 0);
   const name = showInvisibleCharacters(

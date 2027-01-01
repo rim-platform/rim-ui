@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2, Power, ChevronDown, X } from "lucide-react";
 
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
-import { useAuthStore } from "../../auth/state/useAuthStore";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import {
   usePipelines,
   useCreatePipelineMutation,
@@ -750,7 +750,7 @@ function PipelinePosts({ serverId, posts }: { serverId: string; posts: PostAsBot
 
 export function PipelineSettings() {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const canModerate = useCanModerate(workspaceId ?? undefined);
   const { data: pipelines, isLoading, isError } = usePipelines(workspaceId ?? undefined);
   const deletePipeline = useDeletePipelineMutation();
@@ -877,7 +877,8 @@ export function PipelineSettings() {
                 )}
               </div>
               {/* Only the creator, an Owner or a Moderator may change a pipeline. */}
-              {(canModerate || pipeline.createdBy === currentUserId) && (
+              {(canModerate ||
+                (currentUserId !== undefined && pipeline.createdBy === currentUserId)) && (
                 <div className="flex items-center gap-1">
                   <button
                     type="button"

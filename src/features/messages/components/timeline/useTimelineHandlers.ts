@@ -66,7 +66,7 @@ export function useTimelineHandlers({
       return getMenuItemsRef.current({
         messageId,
         messageText,
-        isOwnMessage: currentUserId !== undefined && msg?.authorId === currentUserId,
+        isOwnMessage: currentUserId === undefined ? undefined : msg?.authorId === currentUserId,
         isPinned: msg?.isPinned === true,
         hasThread: !!(msg?.threadId || msg?.rootThreadId),
       });

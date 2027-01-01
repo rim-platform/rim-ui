@@ -25,6 +25,7 @@ import { SEND_MESSAGE_MUTATION } from "../../messages/api/useMessages";
 import { requestCacheSync, syncNow } from "../../messages/runtime/messageCacheSync";
 import { REPLY_TO_MESSAGE_MUTATION } from "../../threads/api/useReplyToMessage";
 import { liveWorkspaces } from "../../workspaces/state/liveWorkspaces";
+import { loadViewerId } from "../../workspaces/state/viewerId";
 import { browserPluginStore } from "../web/browserPluginStore";
 import { provisionalPrincipalId } from "../web/principal";
 import { ErrorCode, RpcError } from "../web/rpc";
@@ -206,13 +207,14 @@ export async function postAsUser({
         { reason: "noEncryption" },
       );
     }
-    const me = members.find((m) => m.userId === userId);
+    const ownId = await loadViewerId(workspaceId);
+    const me = members.find((m) => m.userId === ownId);
     return sendEncrypted(workspaceId, conversationId, {
       body: text,
       threadRootId: rootMessageId,
       threadId,
       author: {
-        id: userId,
+        id: ownId ?? "",
         username: me?.username ?? "",
         displayName: me?.displayName ?? null,
         avatarUrl: me?.avatarUrl ?? null,

@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 
 import { createTestQueryClient } from "../../../test/utils";
 import { withLimits } from "../../../test/limits";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import {
@@ -48,6 +49,7 @@ describe("NewChannelDialog", () => {
     requestMock.mockReset();
     useShellStore.getState().reset();
     useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    useAuthStore.setState({ session: { userId: "me" } });
     routeRequests(requestMock, {
       ...baseReadHandlers,
       "mutation CreateConversation": () => ({ createConversation: created }),

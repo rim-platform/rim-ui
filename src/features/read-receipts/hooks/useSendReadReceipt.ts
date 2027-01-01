@@ -5,12 +5,12 @@ import { logger } from "../../../core/logger";
 import { queryKeys } from "../../../core/query/keys";
 import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { isAfter } from "../../../shared/utils/timestamps";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
 import type { TimelineMessage } from "../../e2ee/utils/timeline";
 import { marksByHand } from "../../messages/components/timeline/useMarkSeen";
 import { useFlagRevealStore } from "../../messages/state/useFlagRevealStore";
 import { useMessageDisplaySettingsStore } from "../../messages/state/useMessageDisplaySettingsStore";
+import { viewerIdIn } from "../../workspaces/state/viewerId";
 import {
   advanceReceipt,
   myReadReceiptsQuery,
@@ -33,6 +33,7 @@ interface UseSendReadReceiptOptions {
   /** The loaded timeline, oldest first; empty until it shows. */
   items: TimelineMessage[];
   isLensActive: boolean;
+  /** The viewer's user id in the space; nothing is sent while it is not known. */
   currentUserId: string | undefined;
   /** The other member of the conversation. */
   peerUserId: string | undefined;
@@ -157,7 +158,7 @@ export function useSendReadReceipt({
         const fresh = await qc.fetchQuery({ ...myReadReceiptsQuery, staleTime: FRESH_CHOICE_MS });
         if (fresh !== "on") return;
         // Another account may have signed in meanwhile, and the request would go out as theirs.
-        if (useAuthStore.getState().session?.userId !== viewer) return;
+        if (!viewer || viewerIdIn(space, qc) !== viewer) return;
         await sendReadReceipt({ workspaceId: space, conversationId: conversation, readUpTo });
         advanceReceipt(qc, space, conversation, "myReadUpTo", readUpTo);
       } catch (err) {

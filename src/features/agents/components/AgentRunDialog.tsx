@@ -5,12 +5,12 @@ import { useState } from "react";
 import { Button } from "../../../shared/ui/Button";
 import { ActionCard, type ActionCardState } from "../../../shared/ui/ActionCard";
 import { Dialog } from "../../../shared/ui/Dialog";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useListAuditLog } from "../../audit/api/useListAuditLog";
 import { useInstalledPlugins } from "../../plugins/api/usePluginList";
 import { COMMAND_RUN_ID, hasCapability } from "../../updater/api/serverCapabilities";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import { useMyServers } from "../../workspaces/api/useMyServers";
+import { useViewerIdentity } from "../../workspaces/state/viewerId";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import { plural, type AgentRun } from "../runtime/runs";
 import type { RecordEntry } from "../state/useAgentRecordStore";
@@ -202,11 +202,11 @@ function HostLines({
   workspaceName: string;
   runId: string;
 }) {
-  const userId = useAuthStore((s) => s.session?.userId ?? null);
+  const { viewerId, isLoading: viewerLoading } = useViewerIdentity(workspaceId);
   const { info } = useServerInfo();
   const noRuns = info !== undefined && !hasCapability(info, COMMAND_RUN_ID);
   const { data, isError, isPending } = useListAuditLog({
-    scope: userId === null || noRuns ? null : { serverId: workspaceId, actorUserId: userId },
+    scope: !viewerId || noRuns ? null : { serverId: workspaceId, actorUserId: viewerId },
     runId,
     limit: 100,
   });
@@ -215,7 +215,7 @@ function HostLines({
       <div className="text-xs font-medium text-rim-text">{workspaceName}</div>
       {noRuns ? (
         <p className="text-sm text-rim-text-muted">This host doesn&apos;t keep runs yet.</p>
-      ) : userId === null || isError ? (
+      ) : isError || (!viewerId && !viewerLoading) ? (
         <p className="text-sm text-rim-text-muted">RIM couldn&apos;t get these from the host.</p>
       ) : isPending ? (
         <Loader2 role="status" aria-label="Loading" className="mt-1 h-4 w-4 animate-spin" />

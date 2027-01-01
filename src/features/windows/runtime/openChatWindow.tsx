@@ -2,10 +2,10 @@ import { ExternalLink } from "lucide-react";
 
 import { queryClient } from "../../../core/query/queryClient";
 import type { DropdownMenuItem } from "../../../shared/ui/DropdownMenu";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { mainChatView } from "../../chat-view/mainChatView";
 import { knownConversation } from "../../conversations/api/useConversation";
 import { isInvited } from "../../conversations/utils";
+import { viewerIdIn } from "../../workspaces/state/viewerId";
 import { chatWindowOf } from "./chatWindow";
 import { openSmallWindow } from "./smallWindows";
 import { canOpenWindows, OPEN_IN_NEW_WINDOW, SHOW_WINDOW } from "./windowWords";
@@ -17,7 +17,7 @@ import { canOpenWindows, OPEN_IN_NEW_WINDOW, SHOW_WINDOW } from "./windowWords";
 export function canOpenChatWindow(workspaceId: string, conversationId: string): boolean {
   if (!canOpenWindows()) return false;
   const conversation = knownConversation(queryClient, workspaceId, conversationId);
-  return !conversation || !isInvited(conversation, useAuthStore.getState().session?.userId);
+  return !conversation || !isInvited(conversation, viewerIdIn(workspaceId));
 }
 
 /**

@@ -7,7 +7,6 @@ import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-typ
 import { queryKeys } from "../../../core/query/keys";
 import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { LinkBrowserHint } from "../../e2ee/components/LinkBrowserHint";
 import {
   useDeviceReadyForEncryption,
@@ -17,6 +16,7 @@ import { BROWSER_NOTICES } from "../../e2ee/utils/browserNotices";
 import { joinNames } from "../../e2ee/utils/names";
 import { useOfferKeySetup } from "../../key-identity";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import {
   leaveInvitation,
   useAcceptConversationInviteMutation,
@@ -73,7 +73,7 @@ export function ConversationInvitation({
   conversation: ConversationSummary;
 }) {
   const qc = useQueryClient();
-  const userId = useAuthStore((s) => s.session?.userId);
+  const userId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId);
   const ready = useDeviceReadyForEncryption();
   const keySetup = useOfferKeySetup();

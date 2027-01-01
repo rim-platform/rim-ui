@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useServerMembers } from "../api/useServerMembers";
 import { useTimeoutStore } from "../state/useTimeoutStore";
+import { useViewerId } from "../state/viewerId";
 
 function later(a: string | null, b: string | null): string | null {
   if (!a) return b;
@@ -20,7 +20,7 @@ function later(a: string | null, b: string | null): string | null {
  */
 export function useMyTimeout(workspaceId: string | null | undefined): string | null {
   const ws = workspaceId ?? undefined;
-  const userId = useAuthStore((s) => s.session?.userId);
+  const userId = useViewerId(ws);
   const { data: members, dataUpdatedAt } = useServerMembers(ws);
   const noted = useTimeoutStore((s) => (ws ? s.byWorkspace[ws] : undefined));
   const [now, setNow] = useState(() => Date.now());

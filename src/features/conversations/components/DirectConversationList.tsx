@@ -6,12 +6,12 @@ import {
   useContextMenu,
   type ContextMenuBindings,
 } from "../../../shared/ui/contextMenu/useContextMenu";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useDirectInbox } from "../../relay/api/useDirectInbox";
 import { usePendingDmRequestsIn } from "../../relay/api/useDmRequests";
 import { DmRequestsRow } from "../../relay/components/DmRequestsRow";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { useConversationMenuItems } from "../hooks/useConversationMenuItems";
 import { selectDirectConversation } from "../state/directSelection";
 import { useMutedStore } from "../state/useMutedStore";
@@ -139,7 +139,7 @@ function DirectConversationRow({
   open: (id: string) => void;
   bindMenu: (conv: ConversationSummary, label: string) => ContextMenuBindings;
 }) {
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(conversation.serverId);
   const memberLookup = useMemberLookup(conversation.serverId);
   const unread = useUnreadStore((s) => s.counts[conversation.id] ?? 0);
   const muted = useMutedStore((s) => s.mutedIds.has(conversation.id));

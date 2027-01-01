@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 
 import { renderWithProviders } from "../../../test/utils";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -22,11 +23,13 @@ const relayApi = vi.hoisted(() => ({
 vi.mock("../api/useInboxConversations", () => inbox);
 vi.mock("../../relay/api/relayApi", () => relayApi);
 vi.mock("../../workspaces/api/useServerMembers", () => ({
-  useServerMembers: () => ({ data: [] }),
+  useServerMembers: () => ({ data: [{ userId: "me-there", principalId: "rimp1_me" }] }),
 }));
 vi.mock("../../workspaces/hooks/useMemberLookup", () => ({
   useMemberLookup: (serverId: string) => ({
-    resolve: () => ({ displayName: serverId === "remote-space" ? "Alice" : "Carol" }),
+    resolve: (userId: string) => ({
+      displayName: serverId === "remote-space" ? (userId === "me-there" ? "Me" : "Alice") : "Carol",
+    }),
     map: new Map(),
   }),
 }));
@@ -35,13 +38,13 @@ import { makeDmRequest } from "../../relay/__fixtures__/dmRequests";
 import { DirectConversationList } from "./DirectConversationList";
 import { ConversationSelectionRuntime } from "./ConversationSelectionRuntime";
 
-function dm(id: string, serverId: string) {
+function dm(id: string, serverId: string, memberIds = ["u1", "u2"]) {
   return {
     id,
     serverId,
     title: null,
     conversationType: "DIRECT",
-    memberIds: ["u1", "u2"],
+    memberIds,
     memberCount: 2,
     isMember: true,
     encryptedAt: "2026-10-10T00:00:00Z",
@@ -50,6 +53,7 @@ function dm(id: string, serverId: string) {
 }
 
 beforeEach(() => {
+  useAuthStore.setState({ session: { userId: "u1" } });
   useRelayStore.getState().reset();
   useRelayStore
     .getState()
@@ -65,7 +69,9 @@ beforeEach(() => {
   useShellStore.getState().setSelectedConversationId("local-dm");
   inbox.fetchInboxConversations.mockImplementation(async (spaceId: string) => ({
     items:
-      spaceId === "direct-1" ? [dm("local-dm", "direct-1")] : [dm("remote-dm", "remote-space")],
+      spaceId === "direct-1"
+        ? [dm("local-dm", "direct-1")]
+        : [dm("remote-dm", "remote-space", ["me-there", "u2"])],
     pageInfo: { hasNext: false, hasPrev: false },
   }));
   relayApi.fetchDmRequests.mockResolvedValue([]);
@@ -88,6 +94,22 @@ describe("DirectConversationList", () => {
     expect(await screen.findByText("Carol")).toBeInTheDocument();
     expect(await screen.findByText("Alice")).toBeInTheDocument();
     expect(inbox.fetchInboxConversations).toHaveBeenCalledWith("remote-space");
+  });
+
+  it("names the other person of a DM on another server, whoever it lists first", async () => {
+    inbox.fetchInboxConversations.mockImplementation(async (spaceId: string) => ({
+      items:
+        spaceId === "direct-1"
+          ? []
+          : [
+              dm("remote-1", "remote-space", ["me-there", "u2"]),
+              dm("remote-2", "remote-space", ["u2", "me-there"]),
+            ],
+      pageInfo: { hasNext: false, hasPrev: false },
+    }));
+    renderWithProviders(<DirectConversationList />);
+    expect(await screen.findAllByText("Alice")).toHaveLength(2);
+    expect(screen.queryByText("Me")).toBeNull();
   });
 
   it("switches to the conversation's own space when it is opened", async () => {

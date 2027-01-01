@@ -6,7 +6,6 @@ import { queryKeys } from "../../../core/query/keys";
 import { handleDomain, personName } from "../../../shared/utils/handles";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { useConnectedAgentsStore } from "../../agents/state/useConnectedAgentsStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import {
   useArchivedChannels,
   useChannels,
@@ -27,6 +26,7 @@ import { fetchServerMembers, useServerMembers } from "../../workspaces/api/useSe
 import { useKnownHandles } from "../../workspaces/state/useKnownHandles";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { ownerName, workspaceLabels } from "../../workspaces/workspaceLabel";
+import { useViewerId, useViewerIds } from "../../workspaces/state/viewerId";
 
 /** What the palette can run a command on: a conversation or a workspace. */
 export interface PickerTarget {
@@ -43,7 +43,6 @@ export interface Targets {
 
 /** The names of the people in `conversations`, as the conversation list shows them. */
 function useConversationLabels(conversations: readonly ConversationSummary[]) {
-  const userId = useAuthStore((s) => s.session?.userId);
   const { data: me } = useCurrentUser();
   const aliases = useContactStore((s) => s.aliases);
   const handles = useKnownHandles((s) => s.byUser);
@@ -51,6 +50,7 @@ function useConversationLabels(conversations: readonly ConversationSummary[]) {
     () => [...new Set(conversations.map((c) => c.serverId))].sort(),
     [conversations],
   );
+  const viewerIn = useViewerIds(serverIds);
   const members = useQueries({
     queries: serverIds.map((serverId) => ({
       queryKey: queryKeys.serverMembers(serverId),
@@ -73,20 +73,26 @@ function useConversationLabels(conversations: readonly ConversationSummary[]) {
         );
       }
     }
-    if (me) names.set(me.id, me.displayName || me.username);
+    if (me) {
+      for (const ownId of [me.id, ...serverIds.map(viewerIn)]) {
+        if (ownId) names.set(ownId, me.displayName || me.username);
+      }
+    }
     const nameOf = (id: string) => names.get(id) ?? "Unknown user";
     return (conversation: ConversationSummary): string => {
       if (conversation.conversationType === ConversationTypeEnum.CHANNEL) {
         return `#${conversation.title ?? "channel"}`;
       }
       if (conversation.title) return conversation.title;
+      const userId = viewerIn(conversation.serverId);
       if (conversation.conversationType === ConversationTypeEnum.DIRECT) {
         const peer = directPeerId(conversation, userId);
+        if (!userId) return nameOf("");
         return peer ? nameOf(peer) : "Untitled";
       }
       return untitledGroupName(conversation, userId, nameOf) ?? "Untitled";
     };
-  }, [members, me, aliases, handles, userId]);
+  }, [members, me, aliases, handles, serverIds, viewerIn]);
 }
 
 /** Names `conversations` for the list. */
@@ -224,7 +230,7 @@ export function useWorkspaceTargets(): Targets {
  */
 function useMembers(messageable: boolean): Targets {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId) ?? undefined;
-  const viewerId = useAuthStore((s) => s.session?.userId);
+  const viewerId = useViewerId(workspaceId);
   const { data, isPending } = useServerMembers(workspaceId);
   const items = useMemo(
     () =>

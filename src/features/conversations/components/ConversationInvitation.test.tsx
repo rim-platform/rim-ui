@@ -6,11 +6,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
 import { queryKeys } from "../../../core/query/keys";
 import { toast } from "../../../shared/toast";
+import { ownRemoteMember, startWithRemoteSpaces } from "../../../test/remoteSpace";
 import { createTestQueryClient } from "../../../test/utils";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useE2eeStore } from "../../e2ee/state/useE2eeStore";
 import { useKeySetupOfferStore } from "../../key-identity/state/keySetupOffer";
+import { useRelayStore } from "../../relay/state/useRelayStore";
 import { useConversation } from "../api/useConversation";
 import type { ConversationSummary, ConversationSummaryPage } from "../types";
 import {
@@ -121,6 +123,25 @@ describe("InvitationGate", () => {
     expect(screen.getByText("header: plans")).toBeInTheDocument();
     expect(callsTo(requestMock, "query Conversation(")).toEqual([]);
     expect(callsTo(requestMock, "query Messages")).toEqual([]);
+  });
+
+  it("finds the invitation on another server once its members say who the viewer is there", async () => {
+    startWithRemoteSpaces({ "ws-1": "workspace" }, "me-at-home");
+    const routed = requestMock.getMockImplementation()!;
+    requestMock.mockImplementation((document: unknown, ...rest: unknown[]) =>
+      String(document).includes("query ServerMembers")
+        ? new Promise((resolve) =>
+            setTimeout(
+              () => resolve({ serverMembers: [{ ...ownRemoteMember, userId: "me" }] }),
+              20,
+            ),
+          )
+        : routed(document, ...rest),
+    );
+    await renderGate();
+    expect(screen.queryByText("timeline")).not.toBeInTheDocument();
+    expect(callsTo(requestMock, "query Conversation(")).toEqual([]);
+    useRelayStore.getState().reset();
   });
 
   it("joins: the conversation then loads like any other", async () => {

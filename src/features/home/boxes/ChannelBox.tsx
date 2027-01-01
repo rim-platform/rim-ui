@@ -6,7 +6,6 @@ import { graphqlErrorCode } from "../../../core/graphql/errors";
 import { queryKeys } from "../../../core/query/keys";
 import { detectPlatform } from "../../../core/runtime/runtime";
 import { Button } from "../../../shared/ui/Button";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useConversation } from "../../conversations/api/useConversation";
 import { LinkBrowserHint } from "../../e2ee/components/LinkBrowserHint";
 import { useConversationMessages } from "../../messages/api/useMessages";
@@ -17,6 +16,7 @@ import { messageAuthorView, useMessageMembers } from "../../messages/hooks/useMe
 import { jumpToNotification } from "../../notifications/runtime/jumpToNotification";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { removeBoxEverywhere } from "../api/homeLayoutApi";
 import type { ChannelSettings } from "./settings";
 
@@ -65,7 +65,7 @@ export function ChannelBoxBody({ boxId, settings }: { boxId: string; settings: C
   const { workspaceId, conversationId, count } = settings;
   const qc = useQueryClient();
   const openWorkspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId);
   const conversation = useConversation(workspaceId, conversationId);
   const gone = conversation.isError && isGone(conversation.error);

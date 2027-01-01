@@ -8,7 +8,6 @@ import { detectPlatform } from "../../../core/runtime/runtime";
 import { AgentEncryptedWarning } from "../../agent/encrypted/AgentEncryptedSwitch";
 import { cannotAskAbout } from "../../agents/runtime/askContext";
 import { agentSwitchLabel, useAgentEncryptedStore } from "../../agent/state/useAgentEncryptedStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useChatViewApi } from "../../chat-view/useChatView";
 import { runCommandFromClick, type ClickOptions } from "../../commands/runtime/runFromClick";
 import { QUICK_ACCESS_SHORTCUT } from "../../commands/state/useQuickAccessStore";
@@ -26,6 +25,7 @@ import { chatWindowItems } from "../../windows/runtime/openChatWindow";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import type { ServerMember } from "../../workspaces/api/useServerMembers";
 import { useCanModerate, useIsGuest, useMyServerRole } from "../../workspaces/api/useMyServerRole";
+import { viewerIdIn } from "../../workspaces/state/viewerId";
 import { cachedChannelPosting } from "../api/useChannelPosting";
 import { knownMessageToMarkUnread, spaceMarksUnread } from "../api/useMarkAsUnread";
 import { formatSlowModeInterval } from "../api/useSlowMode";
@@ -99,7 +99,6 @@ export function useConversationMenuItems(workspaceId: string | null): {
 } {
   const qc = useQueryClient();
   const view = useChatViewApi();
-  const currentUserId = useAuthStore((s) => s.session?.userId);
   const canModerate = useCanModerate(workspaceId ?? undefined);
   const isGuest = useIsGuest(workspaceId ?? undefined);
   const role = useMyServerRole(workspaceId ?? undefined);
@@ -116,6 +115,7 @@ export function useConversationMenuItems(workspaceId: string | null): {
       const { header = false, label } = options;
       const serverId = conversation.serverId;
       const conversationId = conversation.id;
+      const currentUserId = viewerIdIn(serverId, qc);
       const ids = { server_id: serverId, conversation_id: conversationId };
       const name = conversationLabel(conversation);
       // Runs an item's command on this conversation, as a context-menu run.
@@ -411,7 +411,6 @@ export function useConversationMenuItems(workspaceId: string | null): {
     },
     [
       qc,
-      currentUserId,
       deviceReady,
       isGuest,
       role,

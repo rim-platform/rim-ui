@@ -7,10 +7,6 @@ vi.mock("../api/useCustomEmojis", () => ({
   useCustomEmojis: vi.fn(),
 }));
 
-vi.mock("../../workspaces/api/useCurrentUser", () => ({
-  useCurrentUser: vi.fn(),
-}));
-
 vi.mock("../../workspaces/api/useMyServerRole", () => ({
   useIsOwner: vi.fn(),
 }));
@@ -20,7 +16,7 @@ vi.mock("../../../shared/media/serverMedia", () => ({
 }));
 
 import { useCustomEmojis } from "../api/useCustomEmojis";
-import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useIsOwner } from "../../workspaces/api/useMyServerRole";
 import { EmojiManagement } from "./EmojiManagement";
 
@@ -46,24 +42,13 @@ function mockAs(currentUserId: string, isOwner: boolean, emojis: unknown[]) {
   vi.mocked(useCustomEmojis).mockReturnValue({ emojis, isLoading: false } as ReturnType<
     typeof useCustomEmojis
   >);
-  vi.mocked(useCurrentUser).mockReturnValue({
-    data: {
-      id: currentUserId,
-      username: "u",
-      displayName: "U",
-      avatarUrl: null,
-      statusText: null,
-      bio: null,
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial mock of a large TanStack Query return type
-  } as any);
+  useAuthStore.setState({ session: { userId: currentUserId } });
   vi.mocked(useIsOwner).mockReturnValue(isOwner);
 }
 
 describe("EmojiManagement", () => {
   beforeEach(() => {
     vi.mocked(useCustomEmojis).mockReset();
-    vi.mocked(useCurrentUser).mockReset();
     vi.mocked(useIsOwner).mockReset();
   });
 

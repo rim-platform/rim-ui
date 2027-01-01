@@ -8,8 +8,8 @@ import { isHTMLElement } from "../../../shared/utils/realm";
 import { BotBadge } from "../../../shared/ui/BotBadge";
 import { Avatar } from "../../../shared/ui/Avatar";
 import { useServerMembers } from "../../workspaces/api/useServerMembers";
-import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { usePresenceStore } from "../../presence/state/usePresenceStore";
 
 export interface MemberPickerProps {
@@ -67,7 +67,7 @@ export function MemberPicker({
   const listRef = useRef<HTMLDivElement>(null);
 
   const memberLookup = useMemberLookup(workspaceId);
-  const { data: me } = useCurrentUser();
+  const viewerId = useViewerId(workspaceId);
   const { data: members, isPending: membersPending } = useServerMembers(workspaceId);
 
   // Sorted once with display names resolved; only recomputes when the member list changes,
@@ -78,7 +78,7 @@ export function MemberPicker({
     return (members ?? [])
       .filter(
         (m) =>
-          m.userId !== me?.id &&
+          m.userId !== viewerId &&
           !excluded.has(m.userId) &&
           (only === null || only.has(m.userId)) &&
           (includeBots || !m.isBot),
@@ -94,7 +94,7 @@ export function MemberPicker({
         };
       })
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
-  }, [members, me?.id, memberLookup, excludeUserIds, onlyUserIds, includeBots]);
+  }, [members, viewerId, memberLookup, excludeUserIds, onlyUserIds, includeBots]);
 
   const getText = useCallback(
     (member: { displayName: string; handle: string }) => [member.displayName, member.handle],
