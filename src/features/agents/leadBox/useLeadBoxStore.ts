@@ -1,7 +1,7 @@
 /**
  * The message boxes addressed to an agent team or a running lead, and how their starts and sends
- * go. What a person writes in one is for the lead alone: it is kept here, apart from the drafts of messages, and
- * nothing here is ever posted.
+ * go. What a person writes in one is for the lead alone: it is kept here, apart from the drafts of
+ * messages, and nothing here is ever posted.
  */
 
 import { create } from "zustand";
