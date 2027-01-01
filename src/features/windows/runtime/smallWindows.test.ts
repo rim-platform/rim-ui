@@ -114,6 +114,32 @@ describe("small windows", () => {
     expect(smallWindowOf(ONE)).toBeUndefined();
   });
 
+  it("asks the desktop app for a size", () => {
+    openSmallWindow(ONE, { size: { width: 700, height: 800 } });
+    const { id } = onlySmallWindow();
+    expect(open).toHaveBeenCalledWith(
+      `about:blank#${id}:700x800`,
+      "_blank",
+      "width=700,height=800",
+    );
+  });
+
+  it("takes no focus when asked not to, for a new window and for an open one", async () => {
+    expect(openSmallWindow(ONE, { focus: false })).toBe(true);
+    const { id } = onlySmallWindow();
+    expect(open.mock.calls[0][0]).toBe(`about:blank#${id}:unfocused`);
+    expect(openSmallWindow(ONE, { focus: false })).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toEqual([]);
+  });
+
+  it("says nothing when one that was to take no focus is refused", () => {
+    open.mockReturnValue(null);
+    expect(openSmallWindow(ONE, { focus: false })).toBe(false);
+    expect(useToastStore.getState().toasts).toEqual([]);
+  });
+
   it.each([
     ["the desktop app refuses it", () => null],
     [

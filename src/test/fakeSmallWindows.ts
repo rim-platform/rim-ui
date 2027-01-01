@@ -15,7 +15,7 @@ import { otherWindow, removeOtherWindows } from "./otherWindow";
 /** Lets the page open small windows; the returned mock is `window.open`. */
 export function allowSmallWindows() {
   return vi.spyOn(window, "open").mockImplementation((url) => {
-    const label = String(url).split("#")[1];
+    const label = String(url).split("#")[1].split(":")[0];
     labels.add(label);
     return otherWindow();
   });
