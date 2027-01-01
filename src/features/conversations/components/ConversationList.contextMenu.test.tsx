@@ -18,6 +18,13 @@ import { queryKeys } from "../../../core/query/keys";
 import { queryClient } from "../../../core/query/queryClient";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { asked } from "../../../test/fakeDesktopWindows";
+import {
+  allowSmallWindows,
+  onlySmallWindow,
+  openedSmallWindow,
+  resetSmallWindows,
+} from "../../../test/fakeSmallWindows";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import { useE2eeStore } from "../../e2ee/state/useE2eeStore";
@@ -34,6 +41,19 @@ import {
 } from "../__fixtures__/conversations";
 
 const requestMock = vi.fn();
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeEventModule,
+);
+const platform = vi.hoisted(() => ({ current: "web" }));
+vi.mock("../../../core/runtime/runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../core/runtime/runtime")>()),
+  detectPlatform: () => platform.current,
+}));
 
 vi.mock("../../../core/graphql/client", () => ({
   graphqlClient: {
@@ -155,6 +175,39 @@ describe("ConversationList — conversation context menus", () => {
       "Assign keybind…",
       "Leave channel",
     ]);
+  });
+
+  it("opens a channel in a window of its own on the desktop, where the row then leads", async () => {
+    platform.current = "desktop";
+    allowSmallWindows();
+    serve({ inbox: [dm, invitation] });
+    await renderList();
+    const icon = () => within(rowButton("random")).queryByRole("img", { name: /own window/u });
+    expect(icon()).toBeNull();
+    fireEvent.contextMenu(rowButton("random"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open in new window" }));
+    expect(onlySmallWindow().content).toEqual({
+      kind: "chat",
+      workspaceId: "ws-1",
+      conversationId: "c-random",
+    });
+    expect(icon()).not.toBeNull();
+    expect(useShellStore.getState().selectedConversationId).toBe("c-general");
+
+    const { id } = await openedSmallWindow();
+    fireEvent.contextMenu(rowButton("random"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show window" }));
+    await waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    asked.length = 0;
+    fireEvent.click(rowButton("random"));
+    await waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    expect(useShellStore.getState().selectedConversationId).toBe("c-random");
+
+    fireEvent.contextMenu(rowButton("secret plans"));
+    expect(menuLabels()).not.toContain("Open in new window");
+    act(() => resetSmallWindows());
+    vi.mocked(window.open).mockRestore();
+    platform.current = "web";
   });
 
   it("adds Mark as read for an unread channel and the moderation section for a moderator", async () => {

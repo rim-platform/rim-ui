@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,31 @@ vi.mock("../acp/agentRunner", async (importOriginal) => ({
   allowedAgentPrograms: vi.fn(() => Promise.resolve([])),
   findAgentPrograms: vi.fn((names: string[]) => Promise.resolve(names.map(() => null))),
 }));
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeEventModule,
+);
+vi.mock("../../windows/components/ChatWindow", () => ({
+  ChatWindow: ({
+    workspaceId,
+    conversationId,
+  }: {
+    workspaceId: string;
+    conversationId: string;
+  }) => (
+    <LeadStrip workspaceId={workspaceId} conversationId={conversationId} rootMessageId={null} />
+  ),
+}));
+vi.mock("../components/sessions/AgentSessionWindow", () => ({ AgentSessionWindow: () => null }));
+const shell = vi.hoisted(() => ({ show: vi.fn(() => Promise.resolve(null)) }));
+vi.mock("../../desktop-shell/api/desktopShell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../desktop-shell/api/desktopShell")>()),
+  desktopShowWindow: shell.show,
+}));
 vi.mock("../../notifications/runtime/desktopNotification", () => ({
   showDesktopNotification: vi.fn(() => Promise.resolve()),
 }));
@@ -17,6 +42,19 @@ vi.mock("../../notifications/runtime/desktopNotification", () => ({
 import { lockVault, unlockVault } from "../../../core/accountVault/accountVault";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "../../../core/query/queryClient";
+import { activeWindowId } from "../../../shared/utils/appWindows";
+import { asked } from "../../../test/fakeDesktopWindows";
+import {
+  allowSmallWindows,
+  goToWindow,
+  openedSmallWindow,
+  resetSmallWindows,
+} from "../../../test/fakeSmallWindows";
+import { SmallWindowsHost } from "../../windows/components/SmallWindowsHost";
+import { openSmallWindow } from "../../windows/runtime/smallWindows";
+import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
 import { makeProject } from "../../projects/__fixtures__/projects";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import {
@@ -158,6 +196,40 @@ describe("the strip of leads", () => {
     await finish();
     expect(row("Sync")).toHaveTextContent("Done");
     expect(screen.getByRole("button", { name: "Open Sync" })).toBeInTheDocument();
+  });
+
+  it("leads from a chat's own window to the session's place", async () => {
+    const key = await start("Sync");
+    allowSmallWindows();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SmallWindowsHost />
+      </QueryClientProvider>,
+    );
+    const session = { kind: "agent-session", key } as const;
+    act(
+      () => void openSmallWindow({ kind: "chat", workspaceId: "ws-1", conversationId: "conv-1" }),
+    );
+    const chat = await openedSmallWindow();
+    const open = () => {
+      goToWindow(chat.win);
+      const { body } = chat.win.document;
+      fireEvent.click(within(body).getByRole("button", { name: "Open Sync" }));
+    };
+    open();
+    expect(useShellStore.getState().mainSurface).toEqual(session);
+    expect(activeWindowId()).toBeNull();
+    expect(shell.show).toHaveBeenCalledTimes(1);
+
+    act(() => void openSmallWindow(session));
+    const { id } = useSmallWindowsStore.getState().windows[1];
+    await vi.waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    asked.length = 0;
+    open();
+    await vi.waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    expect(shell.show).toHaveBeenCalledTimes(1);
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
   });
 
   it("says once that a lead began to wait, in a channel and its thread shown together", async () => {

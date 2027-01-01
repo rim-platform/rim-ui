@@ -44,6 +44,11 @@ const hydration = vi.hoisted(() => ({ isHydrating: false }));
 vi.mock("../../features/auth/api/useSessionHydration", () => ({
   useSessionHydration: () => hydration,
 }));
+// No server answers, also where one runs on this computer.
+vi.mock("../../core/graphql/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../core/graphql/client")>()),
+  graphqlClient: { request: () => new Promise(() => {}) },
+}));
 const useWorkspaceEventsMock = vi.hoisted(() => vi.fn());
 vi.mock("../../core/events/useWorkspaceEvents", () => ({
   useWorkspaceEvents: useWorkspaceEventsMock,
@@ -248,6 +253,7 @@ vi.mock("../components/TopBar", async () => {
 });
 vi.mock("../components/ToolPanel", () => ({ ToolPanel: () => <div data-testid="tool-panel" /> }));
 vi.mock("../components/ConversationHeader", () => ({
+  BackToWorkspaceButton: () => null,
   ConversationHeader: () => <div data-testid="conversation-header" />,
 }));
 vi.mock("../../features/settings/components/SettingsPage", () => ({
@@ -285,6 +291,9 @@ vi.mock("../../features/agents/components/sessions/AgentSessionWindow", () => ({
     useEffect(() => sessionWindow.onMount(), []);
     return <p>Session {sessionKey}</p>;
   },
+}));
+vi.mock("../../features/windows/components/ChatWindow", () => ({
+  ChatWindow: ({ conversationId }: { conversationId: string }) => <p>Chat {conversationId}</p>,
 }));
 vi.mock(
   "@tauri-apps/api/window",
@@ -441,6 +450,22 @@ describe("AppShell — workspace event subscriptions", () => {
     act(() => useWorkspaceStore.setState({ workspaceId: null }));
     expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["direct-1"]);
   });
+
+  it("follows the workspace of a chat's own window, each once", () => {
+    allowSmallWindows();
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    renderShell();
+    const open = (workspaceId: string, conversationId: string) =>
+      act(() => void openSmallWindow({ kind: "chat", workspaceId, conversationId }));
+    open("direct-1", "dm");
+    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["ws-1", "direct-1"]);
+    open("ws-1", "conv-1");
+    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["ws-1", "direct-1"]);
+    open("ws-2", "conv-far");
+    expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(["ws-1", "direct-1", "ws-2"]);
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
+  });
 });
 
 describe("AppShell — small windows", () => {
@@ -483,6 +508,27 @@ describe("AppShell — small windows", () => {
     expect(screen.getByTestId("workspace-rail")).toBeInTheDocument();
     expect(shown()).toBe(content);
     expect(sessionMounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("leave only a note of their chat in the main window, without its panels", () => {
+    pinnedShouldThrow = false;
+    useShellStore.setState({
+      mainSurface: { kind: "conversation" },
+      selectedConversationId: "conv-1",
+      pinnedPanelOpen: true,
+      isThreadOpen: true,
+      selectedRootMessageId: "m-root",
+    });
+    renderShell();
+    const drawn = ["conversation-header", "pinned-panel", "thread-panel"];
+    for (const id of drawn) expect(screen.getByTestId(id)).toBeInTheDocument();
+    act(
+      () => void openSmallWindow({ kind: "chat", workspaceId: "ws-1", conversationId: "conv-1" }),
+    );
+    expect(screen.getByRole("heading", { name: "This chat is in its own window" })).toBeVisible();
+    for (const id of drawn) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Message draft" })).toBeNull();
+    expect(screen.getByTestId("tool-panel")).toBeInTheDocument();
   });
 
   it("ask there what they need to with no workspace open in the main window", () => {

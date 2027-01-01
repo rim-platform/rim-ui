@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,10 +23,30 @@ import type { ConversationSummary } from "../../features/conversations/types";
 import { useBlockedConversations } from "../../features/relay/state/useBlockedConversations";
 import { useRelayStore } from "../../features/relay/state/useRelayStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
+import {
+  allowSmallWindows,
+  onlySmallWindow,
+  openedSmallWindow,
+  resetSmallWindows,
+} from "../../test/fakeSmallWindows";
+import { asked } from "../../test/fakeDesktopWindows";
 import { useShellStore } from "../state/useShellStore";
 import { WorkspaceRail } from "./WorkspaceRail";
 
 const requestMock = vi.hoisted(() => vi.fn());
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../test/fakeDesktopWindows")).fakeEventModule,
+);
+const platform = vi.hoisted(() => ({ current: "web" }));
+vi.mock("../../core/runtime/runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../core/runtime/runtime")>()),
+  detectPlatform: () => platform.current,
+}));
 vi.mock("../../core/graphql/client", () => ({
   graphqlClient: { request: (...args: unknown[]) => requestMock(...args) },
 }));
@@ -140,6 +160,28 @@ describe("rail bubbles for direct messages", () => {
     expect(useShellStore.getState().selectedConversationId).toBe("a");
     expect(useShellStore.getState().mainSurface).toEqual({ kind: "conversation" });
     expect(bubbles()).toEqual([]);
+  });
+
+  it("opens a DM in a window of its own from the right-click menu, and shows that window", async () => {
+    platform.current = "desktop";
+    allowSmallWindows();
+    renderRail([dm("a", "u-alice")], { a: 1 });
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Open Alice/u }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Open in new window" }));
+    expect(onlySmallWindow().content).toEqual({
+      kind: "chat",
+      workspaceId: SPACE,
+      conversationId: "a",
+    });
+    const { id } = await openedSmallWindow();
+    expect(bubbles()).toEqual(["Open Alice, 1 unread message, in its own window"]);
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Open Alice/u }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Show window" }));
+    await vi.waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    expect(useWorkspaceStore.getState().workspaceId).toBe("ws-1");
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
+    platform.current = "web";
   });
 
   it("shows a group by its title", () => {

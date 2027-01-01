@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { allowSmallWindows, resetSmallWindows } from "../../../test/fakeSmallWindows";
+import { closeAllSmallWindows, openSmallWindow } from "../../windows/runtime/smallWindows";
+import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { DESKTOP_SHELL_URL, FRAME_ALLOW, FRAME_SANDBOX } from "../web/webPluginHost";
 import { PluginFrame, type PluginFrameProps } from "./PluginFrame";
 import {
@@ -17,6 +20,15 @@ import {
   startShell,
   textFile,
 } from "./testing/frame";
+
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeEventModule,
+);
 
 const FILES = [
   textFile("index.html", '<script src="app.js"></script>'),
@@ -61,6 +73,7 @@ const HELLO = { type: "rim.frame.hello", v: 1 };
 afterEach(() => {
   vi.useRealTimers();
   useShellStore.setState({ selectedConversationId: null, mainSurface: { kind: "conversation" } });
+  useWorkspaceStore.setState({ workspaceId: null });
 });
 
 describe("PluginFrame", () => {
@@ -224,6 +237,24 @@ describe("PluginFrame", () => {
       { type: "conversation.changed", conversationId: "c2" },
       { type: "conversation.changed", conversationId: null },
     ]);
+  });
+
+  it("tells a panel no conversation is open while that one is in a window of its own", async () => {
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    useShellStore.setState({ selectedConversationId: "c1" });
+    const { iframe, posted } = await loadedPanel({ approvedCapabilities: ["chat.read"] });
+    fromFrame(iframe, { type: "rim.frame.ready", v: 1 });
+    allowSmallWindows();
+    act(() => void openSmallWindow({ kind: "chat", workspaceId: "ws-1", conversationId: "c1" }));
+    act(() => closeAllSmallWindows());
+    const sent = sentMessages(posted) as { type: string }[];
+    expect(sent.filter((m) => m.type === "conversation.changed")).toEqual([
+      { type: "conversation.changed", conversationId: "c1" },
+      { type: "conversation.changed", conversationId: null },
+      { type: "conversation.changed", conversationId: "c1" },
+    ]);
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
   });
 
   it("keeps the open conversation from a panel whose plugin may not read chat", async () => {

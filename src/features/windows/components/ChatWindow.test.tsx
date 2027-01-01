@@ -86,6 +86,7 @@ import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import type { MessageItem } from "../../../core/types/messages";
 import { leaveWorkspace } from "../../workspaces/state/memberEvents";
 import { showInChatWindow, useChatWindow } from "../runtime/chatWindow";
+import { useRelayStore } from "../../relay/state/useRelayStore";
 import { chatWindowItems, openChatWindow } from "../runtime/openChatWindow";
 import { closeSmallWindow } from "../runtime/smallWindows";
 import { useSmallWindowsStore } from "../state/useSmallWindowsStore";
@@ -95,7 +96,12 @@ import { SmallWindowsHost } from "./SmallWindowsHost";
 const NOTE = "This chat is in its own window";
 
 /** The workspace of each chat served. */
-const WORKSPACES: Record<string, string> = { "c-1": "ws-1", "c-2": "ws-1", "c-far": "ws-2" };
+const WORKSPACES: Record<string, string> = {
+  "c-1": "ws-1",
+  "c-2": "ws-1",
+  "c-3": "ws-1",
+  "c-far": "ws-2",
+};
 
 function message(conversationId: string, n: number): MessageItem {
   return {
@@ -606,5 +612,29 @@ describe("losing the chat", () => {
       expect(small().ui.getByRole("heading", { name: "chat c-far" })).toBeTruthy(),
     );
     expect(small().id).toBe(id);
+  });
+
+  it("goes to the chat it continues there, and in the main window only when that names it", async () => {
+    useRelayStore.setState({
+      info: { serverId: "relay", roles: [], directSpaceId: "ws-1" } as never,
+    });
+    const earlier = { hostServerId: "relay", conversationId: "c-3" };
+    queryClient.setQueryData(["conversationPredecessor", "ws-1", "c-2"], {
+      id: "c-2",
+      predecessor: earlier,
+    });
+    queryClient.setQueryData(["conversationPredecessor", "ws-1", "c-3"], { id: "c-3" });
+    renderApp();
+    const { id, ui } = await openWindow("ws-1", "c-2");
+    fireEvent.click(await ui.findByRole("button", { name: "Show earlier messages" }));
+    expect(onlySmallWindow()).toMatchObject({ id, content: { conversationId: "c-3" } });
+    expect(mainChatView.getState().conversationId).toBe("c-1");
+
+    act(() => useShellStore.getState().setSelectedConversationId("c-3"));
+    fireEvent.click(await ui.findByRole("button", { name: "Open it" }));
+    expect(onlySmallWindow()).toMatchObject({ id, content: { conversationId: "c-2" } });
+    expect(mainChatView.getState().conversationId).toBe("c-2");
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    act(() => useRelayStore.getState().reset());
   });
 });

@@ -40,6 +40,7 @@ import {
   resetSmallWindows,
 } from "../../../test/fakeSmallWindows";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { addChatView, createChatView } from "../../chat-view/chatView";
 import { openSmallWindow } from "../../windows/runtime/smallWindows";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useNotificationClicks } from "./useNotificationClicks";
@@ -136,6 +137,32 @@ describe("useNotificationClicks", () => {
     await waitFor(() => expect(asked).toContain(`${id} setFocus`));
     expect(showCalls()).toHaveLength(0);
     expect(useShellStore.getState().mainSurface).toBe(before);
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
+  });
+
+  it("opens the message, in its thread, in the chat's own window when it has one", async () => {
+    request.mockResolvedValue({ thread: { id: "t-3", rootMessageId: "m-root" } });
+    allowSmallWindows();
+    openSmallWindow({ kind: "chat", workspaceId: "ws-2", conversationId: "c-9" });
+    const { id, win } = await openedSmallWindow();
+    const view = createChatView({
+      workspaceId: "ws-2",
+      conversationId: "c-9",
+      windowId: id,
+      win,
+    });
+    const removeView = addChatView(view);
+    const before = useShellStore.getState();
+    await mount();
+    await click({ rimMessage: { ...TARGET, threadId: "t-3" } });
+    await waitFor(() => expect(view.getState().highlightedMessageId).toBe("m-5"));
+    expect(view.getState()).toMatchObject({ isThreadOpen: true, selectedRootMessageId: "m-root" });
+    await waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    expect(showCalls()).toHaveLength(0);
+    expect(useWorkspaceStore.getState().workspaceId).toBe("ws-1");
+    expect(useShellStore.getState()).toBe(before);
+    removeView();
     resetSmallWindows();
     vi.mocked(window.open).mockRestore();
   });
