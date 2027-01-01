@@ -55,7 +55,7 @@ import { CommandPalette } from "./CommandPalette";
 function running(name: string, status: AgentSessionStatus, title: string): AgentSession {
   return {
     status,
-    getSnapshot: () => ({ name, title }),
+    getSnapshot: () => ({ name, title, background: [] }),
     subscribe: () => () => {},
   } as unknown as AgentSession;
 }

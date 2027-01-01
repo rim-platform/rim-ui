@@ -3,7 +3,7 @@ import { queryClient } from "../../../../core/query/queryClient";
 import { detectPlatform } from "../../../../core/runtime/runtime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { toast } from "../../../../shared/toast";
-import { activeAppWindow, activeWindowId } from "../../../../shared/utils/appWindows";
+import { activeAppWindow, activeWindowId, appWindows } from "../../../../shared/utils/appWindows";
 import { AGENT_DESKTOP_ONLY_MESSAGE } from "../../../agent/agentAvailability";
 import {
   useConfirmationModalStore,
@@ -19,7 +19,7 @@ import { useSearchOverlayStore } from "../../../messages/state/useSearchOverlayS
 import { focusPageSoon } from "../../../../shell/navigation/focusPage";
 import { activeSessionKey } from "../../../agents/runtime/activeSession";
 import { focusSessionWindow, sessionWindowOf } from "../../../agents/runtime/sessionWindow";
-import { shownRunningTurn } from "../../../agents/runtime/sessionTurn";
+import { shownHasBackground, shownRunningTurn } from "../../../agents/runtime/sessionTurn";
 import {
   useAgentsSettingsRequestStore,
   type AgentsSettingsRequest,
@@ -28,6 +28,7 @@ import { DESKTOP_ONLY_MESSAGE } from "../../../agents/acp/agentRunner";
 import {
   agentSessionOf,
   isLiveStatus,
+  keepSessionPage,
   projectOfSession,
   requestRenameAgentSession,
   requestStopAgentSession,
@@ -36,6 +37,7 @@ import {
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
 import { askAgent } from "../../../agents/state/useAskAgentStore";
+import { useSessionPageStore } from "../../../agents/state/useSessionPageStore";
 import { CLOUD_DESKTOP_ONLY } from "../../../agents/cloud/cloudAgentsIpc";
 import { openSendToCloud } from "../../../agents/cloud/useSendToCloudStore";
 import { useConnectedAgentsStore } from "../../../agents/state/useConnectedAgentsStore";
@@ -69,8 +71,10 @@ import {
   START_LEAD_SESSION,
   RENAME_AGENT_SESSION,
   STOP_AGENT_SESSION,
+  STOP_BACKGROUND_COMMAND,
   STOP_TEAM,
   TOGGLE_AGENT_SESSION,
+  TOGGLE_BACKGROUND,
   WRAP_UP_PROJECT,
 } from "./agentCommandIds";
 import { useConversationActionConfirmStore } from "../../../conversations/state/useConversationActionConfirmStore";
@@ -92,6 +96,9 @@ export const NO_SESSION_OPEN = "No agent session is open";
 
 /** What cancelling a turn says when the open session has none running. */
 export const NO_TURN_RUNNING = "The agent isn't working on anything.";
+
+/** What the commands about background work say when the open session has none. */
+export const NOTHING_IN_BACKGROUND = "Nothing runs in the background.";
 
 /** What Wrap up says off a running session in a project. */
 export const NO_PROJECT_SESSION_OPEN = "Open a session in a project to wrap it up";
@@ -125,6 +132,23 @@ function openProject(): Project | undefined {
  */
 function showWhereAsked(key: string): void {
   if (sessionWindowOf(key) !== activeWindowId()) focusSessionWindow(key);
+}
+
+/**
+ * The key of the session that is open, when its agent runs anything in the background; otherwise
+ * `null`, after saying why.
+ */
+function sessionWithBackground(): string | null {
+  if (!canStartAgents()) return null;
+  const key = activeSessionKey();
+  const session = key === null ? undefined : agentSessionOf(key);
+  if (key === null || !session || !isLiveStatus(session.status)) {
+    toast.info(NO_SESSION_OPEN);
+    return null;
+  }
+  if (shownHasBackground()) return key;
+  toast.info(NOTHING_IN_BACKGROUND);
+  return null;
 }
 
 /** Gives focus to the page in the window used last, to its session's prompt field if it has one. */
@@ -434,6 +458,18 @@ export const AGENT_COMMANDS: CommandDefinition[] = [
     "Stop what the open session's agent is doing and keep the session",
   ),
   localCommand(
+    TOGGLE_BACKGROUND,
+    "Agents",
+    "Show or hide background commands",
+    "The list of what the open session's agent runs in the background",
+  ),
+  localCommand(
+    STOP_BACKGROUND_COMMAND,
+    "Agents",
+    "Stop background command…",
+    "Go to the open session's background commands to stop one",
+  ),
+  localCommand(
     RENAME_AGENT_SESSION,
     "Agents",
     "Rename agent session…",
@@ -613,6 +649,26 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       const now = doc.activeElement;
       const lost = now === null || now === doc.body;
       if (lost && held !== null && held !== doc.body && !held.isConnected) focusActivePage();
+    });
+  },
+  [TOGGLE_BACKGROUND]: () => {
+    const key = sessionWithBackground();
+    if (key === null) return;
+    const hidden = useSessionPageStore.getState().pages[key]?.backgroundHidden === true;
+    keepSessionPage(key, { backgroundHidden: !hidden });
+    showWhereAsked(key);
+  },
+  // Only goes to the list: which command stops is the person's own act.
+  [STOP_BACKGROUND_COMMAND]: () => {
+    const key = sessionWithBackground();
+    if (key === null) return;
+    keepSessionPage(key, { backgroundHidden: false });
+    showWhereAsked(key);
+    const id = sessionWindowOf(key);
+    const win = appWindows().find((item) => item.id === id)?.win ?? window;
+    // The list is in the page once it was drawn.
+    win.requestAnimationFrame(() => {
+      win.document.querySelector<HTMLElement>("[data-background-stop]:enabled")?.focus();
     });
   },
   [RENAME_AGENT_SESSION]: () => {

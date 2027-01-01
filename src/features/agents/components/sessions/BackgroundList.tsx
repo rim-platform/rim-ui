@@ -141,6 +141,7 @@ function BackgroundRow({
           type="button"
           size="sm"
           variant="ghost"
+          data-background-stop
           aria-label={`Stop ${text}`}
           disabled={task.stopping}
           onClick={onStop}

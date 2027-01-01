@@ -22,6 +22,10 @@ export const START_AGENT_SESSION = "agents.start_session";
 export const STOP_AGENT_SESSION = "agents.stop_session";
 /** Cancels the turn of the agent session that is open. */
 export const CANCEL_AGENT_TURN = "agents.cancel_turn";
+/** Shows or hides what the agent of the session that is open runs in the background. */
+export const TOGGLE_BACKGROUND = "agents.toggle_background";
+/** Goes to that list, to stop one of the commands in it. */
+export const STOP_BACKGROUND_COMMAND = "agents.stop_background_command";
 /** Opens the rename field of the agent session that is open. */
 export const RENAME_AGENT_SESSION = "agents.rename_session";
 /** Fills the open project session's composer with the request for a handoff note. */
@@ -69,6 +73,8 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
   START_AGENT_SESSION,
   STOP_AGENT_SESSION,
   CANCEL_AGENT_TURN,
+  TOGGLE_BACKGROUND,
+  STOP_BACKGROUND_COMMAND,
   RENAME_AGENT_SESSION,
   ASK_AGENT_ABOUT_MESSAGE,
   ASK_AGENT_ABOUT_CONVERSATION,
@@ -87,6 +93,8 @@ export const AGENT_MANAGEMENT_COMMAND_IDS: ReadonlySet<string> = new Set([
 /** The commands a held key runs once. */
 export const ONCE_PER_PRESS_COMMAND_IDS: ReadonlySet<string> = new Set([
   CANCEL_AGENT_TURN,
+  TOGGLE_BACKGROUND,
+  STOP_BACKGROUND_COMMAND,
   TOGGLE_AGENT_SESSION,
   OPEN_AGENT_SESSIONS_MENU,
 ]);
@@ -97,6 +105,8 @@ export const ONCE_PER_PRESS_COMMAND_IDS: ReadonlySet<string> = new Set([
  */
 export const SMALL_WINDOW_COMMAND_IDS: ReadonlySet<string> = new Set([
   CANCEL_AGENT_TURN,
+  TOGGLE_BACKGROUND,
+  STOP_BACKGROUND_COMMAND,
   STOP_AGENT_SESSION,
   RENAME_AGENT_SESSION,
   WRAP_UP_PROJECT,

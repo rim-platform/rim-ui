@@ -35,9 +35,12 @@ import { LOCAL_COMMANDS } from "../localCommands";
 import { AGENT_MANAGEMENT_COMMAND_IDS } from "./agentCommandIds";
 import { AgentSession } from "../../../agents/acp/agentSession";
 import {
+  keepSessionPage,
   useAgentSessionsStore,
   useRunningAgentSessionsStore,
 } from "../../../agents/state/useAgentSessionsStore";
+import { useSessionPageStore } from "../../../agents/state/useSessionPageStore";
+import { offeredInSituation } from "../paletteAvailability";
 import { makeProject } from "../../../projects/__fixtures__/projects";
 import { DEFAULT_BRIEF_PROMPT, useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useStartAgentSessionStore } from "../../../agents/state/useStartAgentSessionStore";
@@ -59,6 +62,7 @@ import {
   NO_SESSION_OPEN,
   NO_TEAM_RUNNING,
   NO_TURN_RUNNING,
+  NOTHING_IN_BACKGROUND,
   NO_PROJECT_WITH_TEAMS,
   OPEN_A_PROJECT_FIRST,
   PROJECT_READS,
@@ -87,6 +91,8 @@ const IDS = [
   "agents.start_session",
   "agents.stop_session",
   "agents.cancel_turn",
+  "agents.toggle_background",
+  "agents.stop_background_command",
   "agents.rename_session",
   "agents.wrap_up_project",
   "agents.start_lead_session",
@@ -210,6 +216,8 @@ describe("agent commands", () => {
       "agents.start_session",
       "agents.stop_session",
       "agents.cancel_turn",
+      "agents.toggle_background",
+      "agents.stop_background_command",
       "agents.rename_session",
       "agents.wrap_up_project",
       "agents.start_lead_session",
@@ -427,6 +435,79 @@ describe("agent commands", () => {
         await run("agents.cancel_turn");
         vi.mocked(detectPlatform).mockReturnValue("desktop");
         expect(cancel).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("background commands", () => {
+      const TASK = {
+        id: "t1",
+        name: "npm test",
+        isCommand: true,
+        toolCallId: null,
+        startedAt: 0,
+        canStop: true,
+        stopping: false,
+      };
+      const hidden = () => useSessionPageStore.getState().pages.s1?.backgroundHidden === true;
+
+      /** The session of the page shown, with `background` running in it. */
+      function shownSession(background = [TASK]) {
+        const { session } = heldSession("s1", "ready");
+        const snapshot = { ...session.getSnapshot(), background };
+        vi.spyOn(session, "getSnapshot").mockReturnValue(snapshot);
+        useShellStore.getState().setMainSurface({ kind: "agent-session", key: "s1" });
+        return session;
+      }
+
+      it("hides and shows the list", async () => {
+        shownSession();
+        await run("agents.toggle_background");
+        expect(hidden()).toBe(true);
+        await run("agents.toggle_background");
+        expect(hidden()).toBe(false);
+      });
+
+      it("shows the list and goes to its first Stop, and stops nothing itself", async () => {
+        const session = shownSession();
+        const stopBackground = vi.spyOn(session, "stopBackground").mockResolvedValue();
+        keepSessionPage("s1", { backgroundHidden: true });
+        document.body.innerHTML =
+          '<button data-background-stop disabled></button><button data-background-stop id="b"></button>';
+        await run("agents.stop_background_command");
+        expect(hidden()).toBe(false);
+        await vi.waitFor(() => expect(document.activeElement?.id).toBe("b"));
+        expect(stopBackground).not.toHaveBeenCalled();
+        document.body.innerHTML = "";
+      });
+
+      it.each(["agents.toggle_background", "agents.stop_background_command"])(
+        "says so when nothing runs or no session is open (%s)",
+        async (id) => {
+          shownSession([]);
+          await run(id);
+          expect(toast.info).toHaveBeenLastCalledWith(NOTHING_IN_BACKGROUND);
+          useShellStore.getState().setMainSurface({ kind: "home" });
+          await run(id);
+          expect(toast.info).toHaveBeenLastCalledWith(NO_SESSION_OPEN);
+        },
+      );
+
+      it("is offered only while something runs", () => {
+        const situation = {
+          inDirectSpace: false,
+          panelOpen: false,
+          hasDirectOrigin: false,
+          unreadsOpen: false,
+          agentTurnRunning: false,
+        };
+        const offered = () =>
+          ["agents.toggle_background", "agents.stop_background_command"].map((id) =>
+            offeredInSituation(id, situation),
+          );
+        shownSession([]);
+        expect(offered()).toEqual([false, false]);
+        shownSession();
+        expect(offered()).toEqual([true, true]);
       });
     });
 

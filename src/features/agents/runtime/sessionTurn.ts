@@ -20,6 +20,13 @@ export function shownRunningTurn(): AgentSession | null {
   return session && (session.status === "working" || session.status === "waiting") ? session : null;
 }
 
+/** Whether the agent of the session whose page is shown runs anything in the background. */
+export function shownHasBackground(): boolean {
+  const key = activeSessionKey();
+  const session = key === null ? undefined : agentSessionOf(key);
+  return session !== undefined && session.getSnapshot().background.length > 0;
+}
+
 /**
  * Keeps that an Escape cancelled the turn of the session shown.
  *

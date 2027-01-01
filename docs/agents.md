@@ -428,11 +428,14 @@ just as a turn ends.
 
 **Commands in the background.** Claude Code and Codex can leave a long command, such as a build or a
 test run, running in the background and end their turn, so you can send the next message meanwhile.
-RIM asks them to do so for a command that takes more than a few seconds, but the agent decides; other
-agents don't do this in RIM. A list above the box, **Running in the background**, shows each command
-and how long it has run. Choose a command to go to its card in the transcript, where it says "In the
-background". **Stop** ends that command only. **Hide** folds the list away, and the count beside the
-session's status, such as "2 commands", shows it again; the lists of sessions show the count too.
+RIM asks them to do so for a command that takes more than a few seconds, but the agent decides;
+other agents don't do this in RIM. A list above the box, **Running in the background**, shows each
+command and how long it has run. Choose a command to go to its card in the transcript, where it says
+"In the background". **Stop** ends that command only. **Hide** folds the list away, and the count
+beside the session's status, such as "2 commands", shows it again; the lists of sessions show the
+count too. The commands **Show or hide background commands** (`agents.toggle_background`) and **Stop
+background command…** (`agents.stop_background_command`), which goes to the first **Stop** in the
+list, can be bound to keys.
 
 When a command ends, the transcript says whether it finished or failed, and the agent goes on by
 itself with the result: Claude Code does so on its own, and RIM sends Codex a short note that the

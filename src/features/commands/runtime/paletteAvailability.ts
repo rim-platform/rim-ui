@@ -1,4 +1,9 @@
-import { CANCEL_AGENT_TURN } from "./appCommands/agentCommandIds";
+import { shownHasBackground } from "../../agents/runtime/sessionTurn";
+import {
+  CANCEL_AGENT_TURN,
+  STOP_BACKGROUND_COMMAND,
+  TOGGLE_BACKGROUND,
+} from "./appCommands/agentCommandIds";
 import { RESTART_TO_UPDATE_COMMAND_ID, updateReady } from "./appCommands/generalAvailability";
 
 /** Commands the server refuses in the direct space, so the palette does not offer them there. */
@@ -40,6 +45,9 @@ export function offeredInSituation(commandId: string, situation: PaletteSituatio
   if (situation.inDirectSpace && DIRECT_SPACE_HIDDEN_COMMANDS.has(commandId)) return false;
   if (UNREADS_PAGE_COMMANDS.has(commandId)) return situation.unreadsOpen;
   if (commandId === CANCEL_AGENT_TURN) return situation.agentTurnRunning;
+  if (commandId === TOGGLE_BACKGROUND || commandId === STOP_BACKGROUND_COMMAND) {
+    return shownHasBackground();
+  }
   if (commandId === "workspace.close_panel") return situation.panelOpen;
   if (commandId === "workspace.back_to_workspace") return situation.hasDirectOrigin;
   if (commandId === RESTART_TO_UPDATE_COMMAND_ID) return updateReady();
