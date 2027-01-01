@@ -437,11 +437,14 @@ function backgroundOf(session: AgentSession | undefined): number {
   return session?.getSnapshot().background.length ?? 0;
 }
 
+/** A session's status as the status of a team's member. */
+export function memberStatusOf(status: AgentSessionStatus): WorkerStatus {
+  return status === "waiting" ? "waiting_for_person" : status;
+}
+
 /** A session's status as a lead is told it. */
 function statusOf(session: AgentSession | undefined): WorkerStatus {
-  if (!session) return "not_running";
-  const status: AgentSessionStatus = session.status;
-  return status === "waiting" ? "waiting_for_person" : status;
+  return session ? memberStatusOf(session.status) : "not_running";
 }
 
 /**
@@ -660,7 +663,7 @@ function leadTitle(key: string): string | null {
 }
 
 /** What a lead of the team named `teamName` is called while its session has no title. */
-function untitledLead(teamName: string): string {
+export function untitledLead(teamName: string): string {
   return `${teamName} lead`;
 }
 
