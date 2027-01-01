@@ -310,6 +310,29 @@ messages, groups or encrypted conversations, and `/lead` there, or in a browser,
 says so. With the list open, **Escape** closes it and makes the line ordinary text, as for any `/`
 command.
 
+**`@` at the start of a message** also offers your agent teams and the leads that run now, up to three
+of them under the people. Picking a team opens the same box as `/lead`; picking a running lead opens
+one that writes to that lead. They are offered where `/lead` works, only as the first thing in the
+message, and a team or lead called `here` or `channel` is not offered, as that name notifies everyone.
+
+**A message that starts with the name of a team or a running lead**, and that you did not pick from
+the list as a person, is not sent at once. RIM asks whether to post it, start a lead with it or write
+to the lead; when somebody in the workspace has that name too, it asks who is meant. Until you answer,
+nothing is sent and your text stays. The answer is for that message only. Direct messages, groups,
+encrypted conversations and the browser never ask.
+
+**The box of a running lead** says which lead gets the text, what it does now and whether it waits for
+your answer. **Enter** sends the message as the lead's own page does: as its next prompt when it is
+ready, into its running turn when the agent can take it, and queued for when it finishes otherwise. A
+link to the channel goes along when the project's agents may read it. Nothing is posted there either,
+and **Escape** or **X** puts the text back in the message box. When the lead has ended, the box keeps
+your text and offers to start a new lead of the team with it.
+
+**Leads started from a channel** are listed above its message box while they run, those started in its
+threads too; a thread lists its own. Each shows what it does, with **Answer** when it waits for you
+and **Open** otherwise; more than two fold into one line. A lead that failed stays until you dismiss
+it. The list is kept only while the app runs, and never shows what a lead asks for.
+
 **Workers are throwaway**, like a coding agent's subagents: they are not kept with your recent
 sessions and can't be reopened. Each has an identity of its own in RIM, which reads what the
 project's agents may read, asks you before every message, and is disconnected when the worker ends.
