@@ -58,7 +58,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Desktop app: a channel, a direct message or a group can open in a small window of its own, with
   **Open in new window** in its header or in its right-click menu. You can read and write there while
   the main window shows another chat or another workspace. The command **Open in new window** does it
-  for the chat or the agent session on the page and can be given a key.
+  for the chat or the agent session on the page and can be given a key. The windows open when you
+  quit RIM, up to ten, open again at the next start at the size they had.
 - Desktop app: Claude Code and Codex can run long commands in the background, so you can send your
   next message while they run. The session lists them with how long they have run and a **Stop** for
   each, and when one ends the agent goes on with its result by itself, which uses your plan as any

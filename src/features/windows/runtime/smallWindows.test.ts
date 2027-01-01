@@ -37,6 +37,7 @@ import {
 
 const ONE = { kind: "agent-session", key: "one" } as const;
 const TWO = { kind: "agent-session", key: "two" } as const;
+const CHAT = { kind: "chat", workspaceId: "ws-1", conversationId: "one" } as const;
 
 const closed = () => asked.filter((entry) => entry.endsWith(" destroy"));
 const openIds = () => appWindows().map(({ id }) => id);
@@ -103,6 +104,40 @@ describe("small windows", () => {
     );
     openSmallWindow(TWO);
     expect(useSmallWindowsStore.getState().windows).toHaveLength(2);
+  });
+
+  it("tells a chat apart by its workspace and its id, and from a session", () => {
+    openSmallWindow(CHAT);
+    expect(smallWindowOf({ ...CHAT })).toBeDefined();
+    expect(smallWindowOf({ ...CHAT, workspaceId: "ws-2" })).toBeUndefined();
+    expect(smallWindowOf({ ...CHAT, conversationId: "two" })).toBeUndefined();
+    expect(smallWindowOf(ONE)).toBeUndefined();
+  });
+
+  it("asks the desktop app for a size", () => {
+    openSmallWindow(ONE, { size: { width: 700, height: 800 } });
+    const { id } = onlySmallWindow();
+    expect(open).toHaveBeenCalledWith(
+      `about:blank#${id}:700x800`,
+      "_blank",
+      "width=700,height=800",
+    );
+  });
+
+  it("takes no focus when asked not to, for a new window and for an open one", async () => {
+    expect(openSmallWindow(ONE, { focus: false })).toBe(true);
+    const { id } = onlySmallWindow();
+    expect(open.mock.calls[0][0]).toBe(`about:blank#${id}:unfocused`);
+    expect(openSmallWindow(ONE, { focus: false })).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toEqual([]);
+  });
+
+  it("says nothing when one that was to take no focus is refused", () => {
+    open.mockReturnValue(null);
+    expect(openSmallWindow(ONE, { focus: false })).toBe(false);
+    expect(useToastStore.getState().toasts).toEqual([]);
   });
 
   it.each([

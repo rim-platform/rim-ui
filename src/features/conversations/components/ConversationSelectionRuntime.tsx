@@ -6,6 +6,7 @@ import { viewOfChat } from "../../chat-view/chatView";
 import { useDirectInbox } from "../../relay/api/useDirectInbox";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 import { windowShowing } from "../../windows/runtime/smallWindows";
+import { useChatWindowsStore, willReopen } from "../../windows/state/useChatWindowsStore";
 import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useJoinedChannels } from "../api/useChannels";
@@ -20,14 +21,16 @@ function hasOwnWindow(conversationId: string): boolean {
 }
 
 /**
- * The first of `conversations` that has no window of its own, for the main window to open by
- * itself.
+ * The first of `conversations` that has no window of its own, nor one about to open again, for
+ * the main window to open by itself.
  */
 function useFirstHere(conversations: readonly ConversationSummary[]): string | null {
   const windows = useSmallWindowsStore((s) => s.windows);
+  const waiting = useChatWindowsStore((s) => s.waiting);
   const first = conversations.find(
     ({ serverId: workspaceId, id: conversationId }) =>
-      !windowShowing(windows, { kind: "chat", workspaceId, conversationId }),
+      !windowShowing(windows, { kind: "chat", workspaceId, conversationId }) &&
+      !willReopen(waiting, { workspaceId, conversationId }),
   );
   return first?.id ?? null;
 }

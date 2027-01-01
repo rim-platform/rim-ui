@@ -24,6 +24,7 @@ import { QuickAccessAssigner } from "../../features/commands/components/QuickAcc
 import { SearchOverlay } from "../../features/messages/components/SearchOverlay";
 import { ToastContainer } from "../../shared/toast";
 import { SmallWindowsHost } from "../../features/windows/components/SmallWindowsHost";
+import { useReopenChatWindows } from "../../features/windows/runtime/useReopenChatWindows";
 import { AgentOverlay } from "../../features/agent/components/AgentOverlay";
 import { useBlockedConversationsRuntime } from "../../features/relay/runtime/useBlockedConversationsRuntime";
 import { usePluginList } from "../../features/plugins/api/usePluginList";
@@ -167,6 +168,7 @@ function UnlockedShell() {
   useWebPluginRuntime();
   useCloudTaskPolling();
   useProjectSync();
+  useReopenChatWindows();
   const workspaceOpen = useWorkspaceStore((s) => s.workspaceId !== null);
   // Where the app lands after sign-in or signup: back to a public link left for it.
   usePendingPublicLinkReturn(true);

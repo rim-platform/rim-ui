@@ -303,6 +303,10 @@ vi.mock(
   "@tauri-apps/api/event",
   async () => (await import("../../test/fakeDesktopWindows")).fakeEventModule,
 );
+const useReopenChatWindowsMock = vi.hoisted(() => vi.fn());
+vi.mock("../../features/windows/runtime/useReopenChatWindows", () => ({
+  useReopenChatWindows: useReopenChatWindowsMock,
+}));
 vi.mock("../components/StatusBar", () => ({ StatusBar: () => null }));
 vi.mock("../navigation/FocusPulse", () => ({ FocusPulse: () => null }));
 
@@ -529,6 +533,18 @@ describe("AppShell — small windows", () => {
     for (const id of drawn) expect(screen.queryByTestId(id)).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Message draft" })).toBeNull();
     expect(screen.getByTestId("tool-panel")).toBeInTheDocument();
+  });
+
+  it("open again once unlocked, also with no workspace open", () => {
+    useReopenChatWindowsMock.mockClear();
+    gate.state = "locked";
+    const locked = renderShell();
+    expect(useReopenChatWindowsMock).not.toHaveBeenCalled();
+    locked.unmount();
+    gate.state = "unlocked";
+    useWorkspaceStore.setState({ workspaceId: null });
+    renderShell();
+    expect(useReopenChatWindowsMock).toHaveBeenCalled();
   });
 
   it("ask there what they need to with no workspace open in the main window", () => {

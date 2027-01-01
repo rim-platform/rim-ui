@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { logger } from "../../../core/logger";
 import { toast } from "../../../shared/toast/useToastStore";
 import { registerAppWindow } from "../../../shared/utils/appWindows";
+import { DEFAULT_SIZE, forgetChatWindow } from "../state/useChatWindowsStore";
 import {
   useSmallWindowsStore,
   type SmallWindow,
@@ -114,21 +115,35 @@ function followClosing(id: string, win: Window): () => void {
   };
 }
 
+/** How a small window opens. */
+export interface SmallWindowOptions {
+  /** The size of its inside in logical pixels, which the desktop app keeps within its limits. */
+  size?: { width: number; height: number };
+  /** `false` leaves focus where it is, and says nothing when no window could be opened. */
+  focus?: boolean;
+}
+
 /**
  * Shows `content` in a small window of its own, or brings forward the one that shows it.
  *
  * @returns Whether a window shows it; when none could be opened the person is told.
  */
-export function openSmallWindow(content: SmallWindowContent): boolean {
+export function openSmallWindow(
+  content: SmallWindowContent,
+  { size, focus = true }: SmallWindowOptions = {},
+): boolean {
   const open = smallWindowOf(content);
   if (open) {
-    focusSmallWindow(open.id);
+    if (focus) focusSmallWindow(open.id);
     return true;
   }
   asked += 1;
   const id = `small-${asked}`;
   try {
-    const win = window.open(`about:blank#${id}`, "_blank", "width=480,height=640");
+    const { width, height } = size ?? DEFAULT_SIZE;
+    // Not every webview tells the desktop app the features, so the address names the size too.
+    const address = `about:blank#${id}${size ? `:${width}x${height}` : ""}${focus ? "" : ":unfocused"}`;
+    const win = window.open(address, "_blank", `width=${width},height=${height}`);
     if (!win) throw new Error("the desktop app refused the window");
     const { root, stop } = prepareDocument(win);
     const unregister = registerAppWindow(id, win);
@@ -141,15 +156,17 @@ export function openSmallWindow(content: SmallWindowContent): boolean {
     useSmallWindowsStore.setState((state) => ({
       windows: [...state.windows, { id, content, win, root }],
     }));
-    // Not every system gives a new window focus by itself.
-    bringForward(id).catch((error: unknown) => {
-      logger.debug(`[RIM:windows] could not focus ${id}`, error);
-    });
+    if (focus) {
+      // Not every system gives a new window focus by itself.
+      bringForward(id).catch((error: unknown) => {
+        logger.debug(`[RIM:windows] could not focus ${id}`, error);
+      });
+    }
     return true;
   } catch (error) {
     logger.error("[RIM:windows] could not open a small window", error);
     endNative(id);
-    toast.error(CANNOT_OPEN_WINDOW);
+    if (focus) toast.error(CANNOT_OPEN_WINDOW);
     return false;
   }
 }
@@ -164,13 +181,21 @@ export function focusSmallWindow(id: string): void {
   );
 }
 
-/** Closes a small window; what it showed shows in the main window again. */
+/**
+ * Closes a small window; what it showed shows in the main window again. A chat's window does not
+ * open again at the next start.
+ */
 export function closeSmallWindow(id: string): void {
+  const content = useSmallWindowsStore.getState().windows.find((item) => item.id === id)?.content;
+  if (content?.kind === "chat") forgetChatWindow(content);
   forget(id);
   endNative(id);
 }
 
-/** Closes every small window. */
+/** Closes every small window as the app stops showing them; those of chats open again later. */
 export function closeAllSmallWindows(): void {
-  for (const { id } of useSmallWindowsStore.getState().windows) closeSmallWindow(id);
+  for (const { id } of useSmallWindowsStore.getState().windows) {
+    forget(id);
+    endNative(id);
+  }
 }

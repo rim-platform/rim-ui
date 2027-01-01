@@ -59,6 +59,7 @@ import { RuntimeProvider } from "../../../core/runtime/RuntimeProvider";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { mainChatView } from "../../chat-view/mainChatView";
 import { useChatView } from "../../chat-view/useChatView";
+import { useChatWindowsStore } from "../state/useChatWindowsStore";
 import { KeybindProvider } from "../../commands/runtime/KeybindProvider";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { useDeviceKeybindStore } from "../../commands/state/useDeviceKeybindStore";
@@ -510,6 +511,23 @@ describe("choosing a chat that has a window", () => {
     act(() => useShellStore.getState().setSelectedConversationId(null));
     await waitFor(() => expect(mainChatView.getState().conversationId).toBe("c-2"));
     expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("is not the main window's own choice either while its window is about to open again", async () => {
+    queryClient.setQueryData(queryKeys.joinedChannels("ws-1"), {
+      items: ["c-1", "c-2"].map(conversation),
+      pageInfo: { hasNext: false, hasPrev: false },
+    });
+    const chat = { workspaceId: "ws-1", conversationId: "c-1", width: 480, height: 640 };
+    useChatWindowsStore.setState({ chats: [chat], waiting: [chat] });
+    renderApp();
+    act(() => useShellStore.getState().setSelectedConversationId(null));
+    await waitFor(() => expect(mainChatView.getState().conversationId).toBe("c-2"));
+    act(() => {
+      useChatWindowsStore.setState({ waiting: [] });
+      useShellStore.getState().setSelectedConversationId(null);
+    });
+    await waitFor(() => expect(mainChatView.getState().conversationId).toBe("c-1"));
   });
 });
 

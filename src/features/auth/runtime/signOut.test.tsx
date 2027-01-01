@@ -1,3 +1,5 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -8,14 +10,22 @@ vi.mock("graphql-ws", () => ({
   createClient: vi.fn(() => ({ subscribe: vi.fn(), dispose: vi.fn() })),
 }));
 
+const logout = vi.hoisted(() => vi.fn());
+vi.mock("../api/logout", () => ({ logout }));
+vi.mock("./unlockGate", () => ({ principalOf: async () => "rimp1_test-vault-account" }));
+
+import { lockVault } from "../../../core/accountVault/accountVault";
+import { flushSealedStorage } from "../../../core/accountVault/sealedStorage";
+import { unlockTestVault } from "../../../test/accountVault";
 import { createTestQueryClient } from "../../../test/utils";
 import { useAppDialogStore } from "../../commands/state/useAppDialogStore";
 import { useMutedStore } from "../../conversations/state/useMutedStore";
 import { useRecentActivityStore } from "../../conversations/state/useRecentActivityStore";
 import { useOfflineStore } from "../../offline/state/useOfflineStore";
+import { useChatWindowsStore } from "../../windows/state/useChatWindowsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useAuthStore } from "../state/useAuthStore";
-import { signOutLocally, useSessionEndedSignOut } from "./signOut";
+import { signOut, signOutLocally, useSessionEndedSignOut } from "./signOut";
 
 /** The options wsClient created its graphql-ws client with. */
 const options = vi.mocked(createClient).mock.calls[0][0] as ClientOptions;
@@ -99,5 +109,51 @@ describe("signOutLocally", () => {
 
     expect(useAppDialogStore.getState().dialog).toBeNull();
     useAuthStore.setState({ session: null, sessionEnded: false });
+  });
+});
+
+describe("the chat windows to open again", () => {
+  const chats = [{ workspaceId: "ws-1", conversationId: "c-1", width: 480, height: 640 }];
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory();
+    logout.mockReset().mockResolvedValue({});
+    useAuthStore.getState().setSession({ userId: "alice" });
+    await unlockTestVault();
+    useChatWindowsStore.setState({ chats });
+    await flushSealedStorage();
+  });
+
+  afterEach(() => {
+    lockVault();
+    useAuthStore.setState({ session: null, sessionEnded: false });
+  });
+
+  const atNextSignIn = async () => {
+    await unlockTestVault();
+    return useChatWindowsStore.getState().chats;
+  };
+
+  it("are forgotten when the person signs out, before the server hears of it", async () => {
+    let listed: unknown;
+    logout.mockImplementation(async () => {
+      listed = useChatWindowsStore.getState().chats;
+      throw new Error("unreachable");
+    });
+    await signOut(createTestQueryClient());
+    expect(listed).toEqual([]);
+    expect(await atNextSignIn()).toEqual([]);
+  });
+
+  it("are forgotten when the person signs out while the account is locked", async () => {
+    lockVault();
+    await signOut(createTestQueryClient());
+    expect(await atNextSignIn()).toEqual([]);
+  });
+
+  it("are kept when the server ended the session", async () => {
+    signOutLocally(createTestQueryClient(), { sessionEnded: true });
+    expect(useChatWindowsStore.getState().chats).toEqual([]);
+    expect(await atNextSignIn()).toEqual(chats);
   });
 });

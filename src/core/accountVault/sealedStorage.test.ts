@@ -9,6 +9,7 @@ import { storageFailed, useStorageHealthStore } from "../storageHealth";
 import { lockVault, unlockVault } from "./accountVault";
 import {
   deleteSealedAccount,
+  deleteSealedItem,
   dropLegacyLocalStorage,
   flushSealedStorage,
   readSealedItem,
@@ -88,6 +89,21 @@ describe("the account's sealed values", () => {
     expect(readSealedItem("note")).toBeNull();
     await unlock(BOB);
     expect(readSealedItem("note")).toBe("bob");
+  });
+
+  it("are deleted one by one, locked or not", async () => {
+    await unlock(ALICE);
+    writeSealedItem("note", "alice");
+    writeSealedItem("other", "kept");
+    await deleteSealedItem(ALICE.endpoint, ALICE.principalId, "note");
+    expect(readSealedItem("note")).toBeNull();
+    writeSealedItem("note", "alice again");
+    await flushSealedStorage();
+    lockVault();
+    await deleteSealedItem(ALICE.endpoint, ALICE.principalId, "note");
+    await unlock(ALICE);
+    expect(readSealedItem("note")).toBeNull();
+    expect(readSealedItem("other")).toBe("kept");
   });
 
   it("replace what earlier versions kept in localStorage, which goes", () => {

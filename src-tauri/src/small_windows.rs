@@ -18,30 +18,70 @@ const WIDTH: f64 = 480.0;
 const HEIGHT: f64 = 640.0;
 const MIN_WIDTH: f64 = 360.0;
 const MIN_HEIGHT: f64 = 420.0;
+const MAX_SIDE: f64 = 4000.0;
 
-/// The label of the small window the page asks for by opening `about:blank#small-<number>`, or
-/// `None` for any other address.
-fn label_from(url: &Url) -> Option<String> {
+/// What an address ends in when its window is to open without focus.
+const UNFOCUSED: &str = "unfocused";
+
+/// A small window the page asks for.
+#[derive(Debug, PartialEq)]
+struct Asked {
+    label: String,
+    /// Its width and height in logical pixels, within what a small window may have.
+    size: (f64, f64),
+    /// Whether it takes focus when it opens.
+    focus: bool,
+}
+
+/// The small window the page asks for by opening `about:blank#small-<number>`, or `None` for any
+/// other address. After the number may come `:<width>x<height>` and `:unfocused`. The size is in
+/// the address because WebKitGTK does not pass on the one in the window features.
+fn asked_by(url: &Url) -> Option<Asked> {
     if url.scheme() != "about" || url.path() != "blank" || url.query().is_some() {
         return None;
     }
-    let label = url.fragment()?;
+    let mut parts = url.fragment()?.split(':');
+    let label = parts.next()?;
     let digits = label.strip_prefix(LABEL_PREFIX)?;
     let numbered = (1..=MAX_DIGITS).contains(&digits.len())
         && digits.bytes().all(|byte| byte.is_ascii_digit());
-    numbered.then(|| label.to_string())
+    if !numbered {
+        return None;
+    }
+    let options: Vec<&str> = parts.collect();
+    Some(Asked {
+        label: label.to_string(),
+        size: size_from(options.iter().copied().find(|option| *option != UNFOCUSED)),
+        focus: !options.contains(&UNFOCUSED),
+    })
 }
 
-/// The configuration of the small window `label`: the main window's title bar and decorations,
-/// at a small window's size.
-fn config_of(label: String, main: &WindowConfig) -> WindowConfig {
+/// The size `asked` for as `<width>x<height>`, each side moved within its limits; the usual size
+/// when none is asked for, or what is asked for is no size.
+fn size_from(asked: Option<&str>) -> (f64, f64) {
+    let side = |digits: &str| digits.parse::<u32>().ok().map(f64::from);
+    asked
+        .and_then(|size| size.split_once('x'))
+        .and_then(|(width, height)| Some((side(width)?, side(height)?)))
+        .map_or((WIDTH, HEIGHT), |(width, height)| {
+            (
+                width.clamp(MIN_WIDTH, MAX_SIDE),
+                height.clamp(MIN_HEIGHT, MAX_SIDE),
+            )
+        })
+}
+
+/// The configuration of a small window: the main window's title bar and decorations, at the size
+/// asked for.
+fn config_of(asked: Asked, main: &WindowConfig) -> WindowConfig {
     WindowConfig {
-        label,
+        label: asked.label,
         url: WebviewUrl::External("about:blank".parse().expect("a valid address")),
-        width: WIDTH,
-        height: HEIGHT,
+        width: asked.size.0,
+        height: asked.size.1,
         min_width: Some(MIN_WIDTH),
         min_height: Some(MIN_HEIGHT),
+        focus: asked.focus,
         ..main.clone()
     }
 }
@@ -54,19 +94,19 @@ fn open(
     url: &Url,
     features: NewWindowFeatures,
 ) -> NewWindowResponse<tauri::Wry> {
-    let Some(label) = label_from(url) else {
+    let Some(asked) = asked_by(url) else {
         log::warn!("refused a new window: its address names no small window");
         return NewWindowResponse::Deny;
     };
-    if app.get_webview_window(&label).is_some() {
-        log::warn!("refused a new window: {label} is already open");
+    if app.get_webview_window(&asked.label).is_some() {
+        log::warn!("refused a new window: {} is already open", asked.label);
         return NewWindowResponse::Deny;
     }
-    let config = config_of(label, main);
+    let config = config_of(asked, main);
     let built = WebviewWindowBuilder::from_config(app, &config).and_then(|builder| {
         builder
             .window_features(features)
-            .inner_size(WIDTH, HEIGHT)
+            .inner_size(config.width, config.height)
             .on_navigation(|url| url.scheme() == "about")
             .on_new_window(|_, _| NewWindowResponse::Deny)
             .on_document_title_changed(|window, title| {
@@ -150,8 +190,12 @@ pub fn close_all(app: &AppHandle) {
 mod tests {
     use super::*;
 
+    fn asked(url: &str) -> Option<Asked> {
+        asked_by(&url.parse().expect("url"))
+    }
+
     fn label(url: &str) -> Option<String> {
-        label_from(&url.parse().expect("url"))
+        asked(url).map(|asked| asked.label)
     }
 
     #[test]
@@ -174,6 +218,8 @@ mod tests {
             "about:blank#small-1a",
             "about:blank#small--1",
             "about:blank#small-1#2",
+            "about:blank#:800x600",
+            "about:blank#small-:800x600",
             "about:blank#small-1%20",
             "about:blank#small-١",
             "about:blank#small-1000000000",
@@ -192,6 +238,48 @@ mod tests {
     }
 
     #[test]
+    fn a_small_window_opens_at_the_size_asked_for_within_limits() {
+        for (size, expected) in [
+            ("", (480.0, 640.0)),
+            (":800x700", (800.0, 700.0)),
+            (":360x420", (360.0, 420.0)),
+            (":4000x4000", (4000.0, 4000.0)),
+            (":1x1", (360.0, 420.0)),
+            (":0x900", (360.0, 900.0)),
+            (":800x4294967295", (800.0, 4000.0)),
+            (":4294967296x700", (480.0, 640.0)),
+            (":", (480.0, 640.0)),
+            (":800", (480.0, 640.0)),
+            (":800x", (480.0, 640.0)),
+            (":x700", (480.0, 640.0)),
+            (":-800x700", (480.0, 640.0)),
+            (":800.5x700", (480.0, 640.0)),
+            (":1e3x700", (480.0, 640.0)),
+            (":NaNxinf", (480.0, 640.0)),
+            (":800x700x600", (480.0, 640.0)),
+        ] {
+            let url = format!("about:blank#small-1{size}");
+            let asked = asked(&url).expect("a small window");
+            assert_eq!(asked.label, "small-1", "{url}");
+            assert_eq!(asked.size, expected, "{url}");
+            assert!(asked.focus, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_small_window_opens_without_focus_when_asked_to() {
+        for (url, size) in [
+            ("about:blank#small-1:unfocused", (480.0, 640.0)),
+            ("about:blank#small-1:800x700:unfocused", (800.0, 700.0)),
+        ] {
+            let asked = asked(url).expect("a small window");
+            assert!(!asked.focus, "{url}");
+            assert_eq!(asked.size, size, "{url}");
+            assert!(!config_of(asked, &WindowConfig::default()).focus, "{url}");
+        }
+    }
+
+    #[test]
     fn a_small_window_looks_like_the_main_one() {
         let main = WindowConfig {
             label: MAIN_WINDOW.into(),
@@ -201,11 +289,15 @@ mod tests {
             create: false,
             ..Default::default()
         };
-        let small = config_of("small-1".into(), &main);
+        let small = config_of(
+            asked("about:blank#small-1:800x700").expect("a small window"),
+            &main,
+        );
         assert_eq!(small.label, "small-1");
         assert_eq!(small.title, "RIM");
         assert!(!small.decorations && small.hidden_title);
-        assert_eq!((small.width, small.height), (480.0, 640.0));
+        assert!(small.focus);
+        assert_eq!((small.width, small.height), (800.0, 700.0));
         assert_eq!(
             (small.min_width, small.min_height),
             (Some(360.0), Some(420.0))

@@ -193,6 +193,16 @@ export function removeSealedItem(name: string): void {
   write(name, null);
 }
 
+/** Forgets `name` of an account, unlocked or not. */
+export async function deleteSealedItem(
+  endpoint: string,
+  principalId: string,
+  name: string,
+): Promise<void> {
+  if (account?.endpoint === endpoint && account.principalId === principalId) memory.delete(name);
+  await deleteStored([endpoint, principalId, name]);
+}
+
 /** Settles once every write asked for so far is stored. */
 export function flushSealedStorage(): Promise<void> {
   return writes;
@@ -220,12 +230,17 @@ export function registerSealedStore(store: SealedPersistedStore): void {
  */
 export async function deleteSealedAccount(endpoint: string, principalId: string): Promise<void> {
   if (account?.endpoint === endpoint && account.principalId === principalId) memory.clear();
+  await deleteStored(accountRange(endpoint, principalId));
+}
+
+/** Deletes records once every write asked for so far is stored. */
+async function deleteStored(which: IDBKeyRange | string[]): Promise<void> {
   await writes;
   const db = database();
   if (!db) return;
   const tx = (await db).transaction(KV, "readwrite");
   const finished = committed(tx);
-  tx.objectStore(KV).delete(accountRange(endpoint, principalId));
+  tx.objectStore(KV).delete(which);
   await finished;
 }
 
