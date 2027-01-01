@@ -98,6 +98,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ### Fixed
 
+- Web client: opening RIM after the server was updated loads the new version right away. The browser
+  could go on showing the old one for hours.
 - Desktop app: a team's lead that waits for its workers is also told of one that finished, failed or
   started waiting for you before the wait began. Such a worker could go unnoticed, and a wait for
   several workers could end early once one of them was done.
