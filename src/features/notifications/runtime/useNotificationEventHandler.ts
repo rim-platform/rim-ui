@@ -6,9 +6,9 @@ import { eventBus } from "../../../core/events/eventBus";
 import { BUS_EVENTS, type NotificationDueBusEvent } from "../../../core/events/busEvents";
 import { detectPlatform } from "../../../core/runtime/runtime";
 import { toast } from "../../../shared/toast";
-import { mainWindowHasFocus } from "../../../shared/utils/windowFocus";
+import { focusedAppWindow } from "../../../shared/utils/appWindows";
+import { viewOfChat } from "../../chat-view/chatView";
 import { queryKeys } from "../../../core/query/keys";
-import { useShellStore } from "../../../shell/state/useShellStore";
 import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import type { Server } from "../../workspaces/api/useMyServers";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -71,14 +71,15 @@ export function otherWorkspaceName(qc: QueryClient, workspaceId: string): string
   return name || undefined;
 }
 
-/** Whether the viewer is looking at the conversation right now (no toast needed). */
+/**
+ * Whether the viewer is looking at the conversation right now (no toast needed): it is on screen
+ * in the window that has focus.
+ */
 export function isWatching(conversationId: string): boolean {
-  const shell = useShellStore.getState();
-  return (
-    shell.mainSurface.kind === "conversation" &&
-    shell.selectedConversationId === conversationId &&
-    mainWindowHasFocus()
-  );
+  const focused = focusedAppWindow();
+  const view = viewOfChat({ conversationId });
+  const { shown, conversationId: its } = view.getState();
+  return shown && its === conversationId && focused !== null && focused.id === view.windowId;
 }
 
 export async function renderNotificationDue(
