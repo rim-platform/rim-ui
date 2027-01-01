@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { registerAppWindow, setActiveWindow } from "../../../shared/utils/appWindows";
+import { otherWindow, removeOtherWindows } from "../../../test/otherWindow";
+import { addChatView, createChatView } from "../../chat-view/chatView";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { currentPluginContext, useRunnableHere, withContextArguments } from "./pluginContext";
 
@@ -65,6 +68,24 @@ describe("currentPluginContext", () => {
     useShellStore.getState().setMainSurface({ kind: "home" });
 
     expect(currentPluginContext()).toEqual({ workspaceId: "ws-1" });
+  });
+
+  it("names the chat of the window used last", () => {
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    useShellStore.setState({ selectedConversationId: "conv-1" });
+    const win = otherWindow();
+    const chat = { workspaceId: "ws-2", conversationId: "conv-2" };
+    const stops = [
+      registerAppWindow("small-1", win),
+      addChatView(createChatView({ ...chat, windowId: "small-1", win })),
+    ];
+    setActiveWindow("small-1");
+    expect(currentPluginContext()).toEqual(chat);
+
+    setActiveWindow(null);
+    expect(currentPluginContext()).toEqual({ workspaceId: "ws-1", conversationId: "conv-1" });
+    for (const stop of stops) stop();
+    removeOtherWindows();
   });
 
   it("refuses a command requiring a conversation on Home", () => {

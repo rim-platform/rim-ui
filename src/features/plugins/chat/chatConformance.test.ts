@@ -39,7 +39,7 @@ function hostPort(port: MessageChannel["port1"], sent: Record<string, unknown>[]
 describe("rim.chat.list_messages over a port", () => {
   it("gives a web plugin the shared vector's answer", async () => {
     const service = createMessageService({
-      workspaceId: () => vectors.workspaceId,
+      workspaces: () => [vectors.workspaceId],
       encrypted: async (_ws, id) => id === vectors.conversationId,
       cache: () => ({
         // What the cache's plugin command answers for the vector's rows.

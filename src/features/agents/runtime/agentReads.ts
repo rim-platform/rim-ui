@@ -166,7 +166,7 @@ export function createAgentReads(deps: AgentReadsDeps): AgentReads {
   function serviceFor(workspaceId: string) {
     return createMessageService({
       ...deps.chat,
-      workspaceId: () => workspaceId,
+      workspaces: () => [workspaceId],
       post: () => Promise.reject(new Error("agents cannot post")),
       recordEncryptedReads: async () => {},
     });

@@ -72,8 +72,6 @@ const ALLOWED: Record<string, string> = {
     "opens a conversation that no small window shows, in the main window",
   "features/messages/runtime/openMessage.ts: useWorkspaceStore.setWorkspaceId":
     "opens a conversation that no small window shows, in the main window",
-  "features/messages/utils/slashCommands.ts: useWorkspaceStore.workspaceId":
-    "sends a typed macro with the workspace open in the main window",
 };
 
 const FINDERS = new Set(["querySelector", "querySelectorAll", "getElementById"]);

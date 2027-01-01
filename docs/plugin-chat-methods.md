@@ -40,8 +40,10 @@ they may still change before they are frozen into protocol v1.
 
 ## Methods
 
-Every call works in the workspace open in the app. Ids of messages, conversations and
-threads are the server's, and opaque to plugins.
+Every call works in the workspace open in the app, or in that of a chat the person has in a
+window of its own: a call that names a conversation or a message finds the one that holds it.
+A search that names no conversation looks in the open workspace only. Ids of messages,
+conversations and threads are the server's, and opaque to plugins.
 
 A command learns the conversation the user is in by declaring `required_context:
 ["conversation"]` in `rim-plugin.json`: it then runs only while a conversation is open, and

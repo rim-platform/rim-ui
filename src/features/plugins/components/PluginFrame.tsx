@@ -3,8 +3,8 @@ import { AlertTriangle, Loader2 } from "lucide-react";
 
 import { Button } from "../../../shared/ui/Button";
 import { useHostDialogOpen } from "../../../shared/ui/hostDialogs";
-import { shownConversationId } from "../../../shell/state/shownConversation";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import type { ChatViewState } from "../../chat-view/chatView";
+import { mainChatView } from "../../chat-view/mainChatView";
 import {
   createPluginBridge,
   type HostToPluginMessage,
@@ -48,6 +48,11 @@ export interface PluginFrameProps {
    */
   followState: (send: (message: HostToPluginMessage) => void) => PanelStateFollower;
   onClose: () => void;
+}
+
+/** The conversation a panel is told of: the one on screen in the main window, where panels are. */
+function shownChat({ shown, conversationId }: ChatViewState): string | null {
+  return shown ? conversationId : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -186,7 +191,7 @@ function FrameAttempt({
         bridge.sendToPlugin(createThemeChangeMessage());
         void panelState.load();
         rendered = true;
-        sendConversation(shownConversationId(useShellStore.getState()));
+        sendConversation(shownChat(mainChatView.getState()));
       }
       if (data.type === "rim.frame.error") {
         setFailure(errorMessage(typeof data.message === "string" ? data.message : ""));
@@ -196,9 +201,9 @@ function FrameAttempt({
     iframe.addEventListener("load", handleLoad);
     window.addEventListener("message", handleMessage);
     const unsubscribeTheme = onThemeChange((message) => bridge.sendToPlugin(message));
-    const unsubscribeConversation = useShellStore.subscribe((state, previous) => {
-      const shown = shownConversationId(state);
-      if (shown !== shownConversationId(previous)) sendConversation(shown);
+    const unsubscribeConversation = mainChatView.subscribe((state, previous) => {
+      const shown = shownChat(state);
+      if (shown !== shownChat(previous)) sendConversation(shown);
     });
     return () => {
       unsubscribeConversation();

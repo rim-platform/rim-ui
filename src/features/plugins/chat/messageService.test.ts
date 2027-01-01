@@ -27,7 +27,7 @@ function setup(overrides: Partial<ChatDeps> = {}, cache: Partial<ChatCache> = {}
     ...cache,
   };
   const deps: ChatDeps = {
-    workspaceId: () => WS,
+    workspaces: () => [WS],
     encrypted: vi.fn(async (_ws: string, id: string) =>
       id === ENCRYPTED ? true : id === PLAIN ? false : null,
     ),
@@ -269,5 +269,64 @@ describe("the client message service: posting", () => {
       ).message,
     ).toBe("capability denied: chat.write");
     expect(deps.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("the client message service: a chat of another live workspace", () => {
+  const OTHER = "ws-other";
+  /** `PLAIN` is a conversation of {@link OTHER}, which a window of its own shows. */
+  const held = (live: readonly string[]) =>
+    setup(
+      {
+        workspaces: () => live,
+        encrypted: vi.fn(async (ws: string, id: string) =>
+          ws === OTHER && id === PLAIN ? false : null,
+        ),
+      },
+      { get: vi.fn(async (ws: string) => (ws === OTHER ? plainMessage() : null)) },
+    );
+
+  it("reads, searches and posts where the conversation is", async () => {
+    const { service, deps, store } = held([WS, OTHER]);
+    await service.call("p", "rim.chat.list_messages", { conversationId: PLAIN }, READ);
+    expect(vi.mocked(store.list).mock.calls[0].slice(0, 2)).toEqual([OTHER, PLAIN]);
+    await service.call(
+      "p",
+      "rim.chat.search_messages",
+      { query: "plan", conversationId: PLAIN },
+      READ,
+    );
+    expect(vi.mocked(store.search).mock.calls[0].slice(0, 3)).toEqual([OTHER, "plan", PLAIN]);
+    await service.call("p", "rim.chat.post_message", { conversationId: PLAIN, body: "hi" }, WRITE);
+    expect(deps.post).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: OTHER, conversationId: PLAIN }),
+    );
+    expect(await service.call("p", "rim.chat.get_message", { messageId: "m" }, READ)).toEqual({
+      message: plainMessage(),
+    });
+  });
+
+  it("searches the open workspace when no conversation is named", async () => {
+    const { service, store } = held([WS, OTHER]);
+    await service.call("p", "rim.chat.search_messages", { query: "plan" }, READ);
+    expect(store.search).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(store.search).mock.calls[0][0]).toBe(WS);
+  });
+
+  it("answers nothing of a workspace that is not live", async () => {
+    const { service, deps, store } = held([WS]);
+    const params = { conversationId: PLAIN, body: "hi" };
+    for (const [method, granted] of [
+      ["rim.chat.list_messages", READ],
+      ["rim.chat.post_message", WRITE],
+    ] as const) {
+      const error = await rejection(service.call("p", method, params, granted));
+      expect(error.message).toBe(`unknown conversation: ${PLAIN}`);
+    }
+    expect(store.list).not.toHaveBeenCalled();
+    expect(deps.post).not.toHaveBeenCalled();
+    expect(await service.call("p", "rim.chat.get_message", { messageId: "m" }, READ)).toEqual({
+      message: null,
+    });
   });
 });

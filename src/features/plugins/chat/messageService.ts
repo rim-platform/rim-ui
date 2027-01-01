@@ -65,8 +65,11 @@ export interface ChatPost {
 
 /** What the service needs from the app. */
 export interface ChatDeps {
-  /** The workspace open in the app, which every call reads and writes in. */
-  workspaceId(): string | null;
+  /**
+   * The workspaces a call may read and write in, the one open in the app first. Given a
+   * conversation, the one the app knows to hold it comes before the others.
+   */
+  workspaces(conversationId?: string): readonly string[];
   /** Whether a conversation is end-to-end encrypted; `null` when the person cannot see it. */
   encrypted(workspaceId: string, conversationId: string): Promise<boolean | null>;
   /** The local cache; `null` where the app keeps none (a browser not set up as a linked device). */
@@ -147,10 +150,10 @@ const NO_CACHE = new RpcError(
 );
 
 export function createMessageService(deps: ChatDeps): MessageService {
-  function workspace(): string {
-    const id = deps.workspaceId();
-    if (!id) throw invalid("no workspace is open");
-    return id;
+  function workspaces(conversationId?: string): readonly string[] {
+    const ids = deps.workspaces(conversationId);
+    if (ids.length === 0) throw invalid("no workspace is open");
+    return ids;
   }
 
   function cache(): ChatCache {
@@ -159,23 +162,30 @@ export function createMessageService(deps: ChatDeps): MessageService {
     return store;
   }
 
-  /** Whether `conversationId` is encrypted; refused when the person cannot see it. */
-  async function encrypted(workspaceId: string, conversationId: string): Promise<boolean> {
-    const known = await deps.encrypted(workspaceId, conversationId).catch(() => null);
-    if (known === null) throw invalid(`unknown conversation: ${conversationId}`);
-    return known;
+  /**
+   * The workspace of `conversationId` and whether it is encrypted; refused when the person cannot
+   * see it in any workspace a call may use.
+   */
+  async function placeOf(conversationId: string) {
+    for (const workspaceId of workspaces(conversationId)) {
+      const isEncrypted = await deps.encrypted(workspaceId, conversationId).catch(() => null);
+      if (isEncrypted !== null) return { workspaceId, isEncrypted };
+    }
+    throw invalid(`unknown conversation: ${conversationId}`);
   }
 
   /** Refuse an encrypted conversation without the encrypted read grant. */
   async function readable(
-    workspaceId: string,
     conversationId: string,
     granted: readonly string[],
-  ): Promise<PluginReadScope> {
-    const isEncrypted = await encrypted(workspaceId, conversationId);
+  ): Promise<{ workspaceId: string; scope: PluginReadScope }> {
+    const { workspaceId, isEncrypted } = await placeOf(conversationId);
     const encryptedAllowed = granted.includes(CHAT_READ_ENCRYPTED);
     if (isEncrypted && !encryptedAllowed) throw denied(CHAT_READ_ENCRYPTED);
-    return { encryptedAllowed, knownEncrypted: isEncrypted ? [conversationId] : [] };
+    return {
+      workspaceId,
+      scope: { encryptedAllowed, knownEncrypted: isEncrypted ? [conversationId] : [] },
+    };
   }
 
   /**
@@ -214,9 +224,9 @@ export function createMessageService(deps: ChatDeps): MessageService {
     const conversationId = requiredString(p, "conversationId");
     const before = optionalString(p, "before");
     const limit = optionalLimit(p);
-    const workspaceId = workspace();
+    workspaces();
     const store = cache();
-    const scope = await readable(workspaceId, conversationId, granted);
+    const { workspaceId, scope } = await readable(conversationId, granted);
     const read = () =>
       store.list(workspaceId, conversationId, before, limit, scope).catch((error: unknown) => {
         throw cacheError(error);
@@ -242,16 +252,21 @@ export function createMessageService(deps: ChatDeps): MessageService {
     granted: readonly string[],
   ) {
     const messageId = requiredString(p, "messageId");
-    const workspaceId = workspace();
     const scope: PluginReadScope = {
       encryptedAllowed: granted.includes(CHAT_READ_ENCRYPTED),
       knownEncrypted: [],
     };
-    const message = await cache()
-      .get(workspaceId, messageId, scope)
-      .catch((error: unknown) => {
+    const ids = workspaces();
+    const store = cache();
+    let message: PluginChatMessage | null = null;
+    let workspaceId = ids[0];
+    for (const id of ids) {
+      workspaceId = id;
+      message = await store.get(id, messageId, scope).catch((error: unknown) => {
         throw cacheError(error);
       });
+      if (message) break;
+    }
     if (!message) return { message: null };
     if (!scope.encryptedAllowed) {
       const verdict = await deps.encrypted(workspaceId, message.conversationId).catch(() => null);
@@ -272,11 +287,14 @@ export function createMessageService(deps: ChatDeps): MessageService {
     }
     const conversationId = optionalString(p, "conversationId");
     const limit = optionalLimit(p);
-    const workspaceId = workspace();
+    const [open] = workspaces();
     const store = cache();
-    const scope = conversationId
-      ? await readable(workspaceId, conversationId, granted)
-      : { encryptedAllowed: granted.includes(CHAT_READ_ENCRYPTED), knownEncrypted: [] };
+    const { workspaceId, scope } = conversationId
+      ? await readable(conversationId, granted)
+      : {
+          workspaceId: open,
+          scope: { encryptedAllowed: granted.includes(CHAT_READ_ENCRYPTED), knownEncrypted: [] },
+        };
     const hits = await store
       .search(workspaceId, query, conversationId, limit, scope)
       .catch((error: unknown) => {
@@ -296,8 +314,7 @@ export function createMessageService(deps: ChatDeps): MessageService {
       throw invalid(`body must be at most ${MAX_BODY_LENGTH} characters`);
     }
     const threadId = optionalString(p, "threadId");
-    const workspaceId = workspace();
-    const isEncrypted = await encrypted(workspaceId, conversationId);
+    const { workspaceId, isEncrypted } = await placeOf(conversationId);
     if (isEncrypted && !granted.includes(CHAT_WRITE_ENCRYPTED)) throw denied(CHAT_WRITE_ENCRYPTED);
     const id = await deps.post({
       workspaceId,
