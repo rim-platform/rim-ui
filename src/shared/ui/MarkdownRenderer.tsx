@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
 import { toast } from "../toast";
+import { isElement } from "../utils/realm";
 import { addCodeBlockToolbars, copyCodeBlock } from "./markdown/codeBlockToolbar";
 import { renderMarkdown } from "./markdown/renderMarkdown";
 import { isSafeLinkUrl } from "./markdown/safeUrl";
@@ -195,7 +196,7 @@ export function MarkdownRenderer({
  * here: it keeps its own click and the mentioned person's menu.
  */
 function linkAt(target: EventTarget | null, container: Element): HTMLAnchorElement | null {
-  if (!(target instanceof Element) || target.closest(".mention")) return null;
-  const link = target.closest("a[href]");
-  return link instanceof HTMLAnchorElement && container.contains(link) ? link : null;
+  if (!isElement(target) || target.closest(".mention")) return null;
+  const link = target.closest<HTMLAnchorElement>("a[href]");
+  return link && container.contains(link) ? link : null;
 }

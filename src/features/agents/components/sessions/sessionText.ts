@@ -5,6 +5,7 @@ import type { ToolKind } from "../../acp/acpClient";
 import type { JsonValue } from "../../acp/acpConnection";
 import type { AgentSessionStatus } from "../../acp/agentSession";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { focusSessionWindow } from "../../runtime/sessionWindow";
 import type { ConnectedAgent } from "../../state/useConnectedAgentsStore";
 
 /** What the sessions say about where they run. */
@@ -61,9 +62,10 @@ export function noProgramText(agents: readonly Pick<ConnectedAgent, "name">[]): 
   return `${yours} To start sessions here, add an agent in Settings > Agents and choose “RIM starts it”.`;
 }
 
-/** Opens one session's page. */
+/** Opens one session's page, and brings its own window forward when it has one. */
 export function openAgentSession(key: string): void {
   useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+  focusSessionWindow(key);
 }
 
 /** Opens Settings > Agents. */

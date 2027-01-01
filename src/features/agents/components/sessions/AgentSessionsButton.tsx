@@ -3,6 +3,7 @@ import { SquareTerminal } from "lucide-react";
 
 import { cn } from "../../../../shared/ui/cn";
 import { HoverTooltip } from "../../../../shared/ui/HoverTooltip";
+import { isElement } from "../../../../shared/utils/realm";
 import { closeOnEscape } from "../../../../shell/hooks/overlayEscape";
 import { useOverlayFocus } from "../../../../shell/hooks/useOverlayFocus";
 import { shownSessionKey, useShellStore } from "../../../../shell/state/useShellStore";
@@ -139,8 +140,9 @@ function moveAmongRows(event: KeyboardEvent<HTMLElement>): void {
 
 /**
  * The sessions under the top bar's right edge. Focus moves in when it opens and back when it
- * closes; Escape, a press outside it and any of its buttons close it. It opens on the session
- * visited last, or on a session's page the one before; Up and Down move among the sessions.
+ * closes; Escape, a press outside it and its rows' menu, and any of its buttons close it. It opens
+ * on the session visited last, or on a session's page the one before; Up and Down move among the
+ * sessions.
  */
 function SessionsPopover({
   id,
@@ -183,8 +185,10 @@ function SessionsPopover({
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
       const target = event.target;
-      if (!(target instanceof Element)) return;
+      if (!isElement(target)) return;
       if (ref.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      // A row's menu opens over the page, outside the list.
+      if (target.closest('[role="menu"]')) return;
       onCloseRef.current();
     }
     document.addEventListener("mousedown", handlePointerDown);

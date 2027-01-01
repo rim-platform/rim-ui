@@ -26,6 +26,7 @@ import { QuickAccessAssigner } from "../../features/commands/components/QuickAcc
 import { ConversationCommandHost } from "../../features/conversations/components/ConversationCommandHost";
 import { SearchOverlay } from "../../features/messages/components/SearchOverlay";
 import { ToastContainer } from "../../shared/toast";
+import { SmallWindowsHost } from "../../features/windows/components/SmallWindowsHost";
 import { AgentOverlay } from "../../features/agent/components/AgentOverlay";
 import { ConfirmCommandModal } from "../../features/agent/components/ConfirmCommandModal";
 import { useBlockedConversationsRuntime } from "../../features/relay/runtime/useBlockedConversationsRuntime";
@@ -805,6 +806,7 @@ function WorkspaceShell() {
         </div>
         <FocusPulse />
       </div>
+      <SmallWindowsHost />
     </KeybindProvider>
   );
 }

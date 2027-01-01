@@ -7,6 +7,7 @@ import type { BotInfo } from "../../core/graphql/generated/schema-types";
 import type { HandleView } from "../utils/handles";
 import { UserCardContent } from "./UserCardContent";
 import { contextMenuOpen, subscribeContextMenus } from "./contextMenu/useContextMenu";
+import { useOwnWindow } from "./ownWindow";
 import { Z } from "./zIndex";
 
 interface UserHoverCardProps {
@@ -55,6 +56,7 @@ export function UserHoverCard({
   blockAction,
   children,
 }: UserHoverCardProps) {
+  const { win } = useOwnWindow();
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number; flipRight: boolean }>({
     x: 0,
@@ -97,7 +99,7 @@ export function UserHoverCard({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const cardWidth = 288; // w-72
-    const spaceRight = window.innerWidth - rect.right;
+    const spaceRight = win.innerWidth - rect.right;
     const flipRight = spaceRight < cardWidth + 16;
 
     setPosition({
@@ -105,7 +107,7 @@ export function UserHoverCard({
       y: Math.max(8, rect.top - 20),
       flipRight,
     });
-  }, []);
+  }, [win]);
 
   const show = useCallback(() => {
     clearTimers();
@@ -161,7 +163,7 @@ export function UserHoverCard({
     position: "fixed",
     zIndex: Z.POPOVER,
     top: position.y,
-    ...(position.flipRight ? { right: window.innerWidth - position.x + 8 } : { left: position.x }),
+    ...(position.flipRight ? { right: win.innerWidth - position.x + 8 } : { left: position.x }),
   };
 
   return (
@@ -215,7 +217,7 @@ export function UserHoverCard({
               blockAction={blockAction}
             />
           </div>,
-          document.body,
+          win.document.body,
         )}
     </>
   );

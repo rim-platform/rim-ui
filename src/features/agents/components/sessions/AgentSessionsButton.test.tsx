@@ -316,6 +316,27 @@ describe("Agent sessions button", () => {
     expect(screen.queryByRole("region", { name: "Agent sessions" })).toBeNull();
   });
 
+  it("offers a window of its own on a right click, whose menu leaves the list open", () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    useAgentSessionsStore.setState({ recent: [recent("a", 1)] });
+    render(<AgentSessionsButton />);
+    fireEvent.click(button());
+    fireEvent.contextMenu(row("a"));
+    const item = screen.getByRole("menuitem", { name: "Open in new window" });
+    fireEvent.mouseDown(item);
+    expect(row("a")).toBeInTheDocument();
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    fireEvent.click(item);
+    expect(open).toHaveBeenCalledWith(
+      expect.stringMatching(/^about:blank#small-\d+$/u),
+      "_blank",
+      "width=480,height=640",
+    );
+    expect(rowKeys()).toEqual([]);
+    open.mockRestore();
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+  });
+
   it("returns focus to where it was on Escape and on a second press", async () => {
     act(() => useAgentSessionsStore.setState({ recent: [recent("a", 1)] }));
     render(

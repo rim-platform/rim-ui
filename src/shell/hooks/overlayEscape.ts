@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 
 import { hostDialogOpen } from "../../shared/ui/hostDialogs";
+import { isElement, isNode, windowOf } from "../../shared/utils/realm";
 
 /**
  * Runs `close` for an Escape that nothing else took: not one a text field's suggestions or an
@@ -11,15 +12,16 @@ import { hostDialogOpen } from "../../shared/ui/hostDialogs";
  * @param close - Closes the overlay.
  */
 export function closeOnEscape(event: KeyboardEvent, close: () => void): void {
-  if (event.key !== "Escape" || event.defaultPrevented || hostDialogOpen()) return;
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+  if (hostDialogOpen(windowOf(event.currentTarget))) return;
   // A picker or menu that is open closes itself on this Escape, from a listener on the document
   // that runs after this one.
-  if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+  if (event.currentTarget.ownerDocument.querySelector('[role="dialog"], [role="menu"]')) return;
   // React events bubble through portals: an Escape from something rendered elsewhere in the
   // document belongs to that one.
-  if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+  if (!isNode(event.target) || !event.currentTarget.contains(event.target)) return;
   if (
-    event.target instanceof Element &&
+    isElement(event.target) &&
     event.target.closest("[data-suggestions-open], [data-owns-escape]")
   ) {
     return;

@@ -6,6 +6,7 @@ import type { PresenceStatus } from "./Avatar";
 import type { BotInfo } from "../../core/graphql/generated/schema-types";
 import type { HandleView } from "../utils/handles";
 import { UserCardContent } from "./UserCardContent";
+import { useOwnWindow } from "./ownWindow";
 import { Z } from "./zIndex";
 
 interface UserHoverCardPortalProps {
@@ -62,33 +63,35 @@ export function UserHoverCardPortal({
   onDismiss,
 }: UserHoverCardPortalProps) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const { win } = useOwnWindow();
 
   useEffect(() => {
     if (!onDismiss) return;
+    const doc = win.document;
     const onPointerDown = (event: PointerEvent) => {
       if (!cardRef.current?.contains(event.target as Node)) onDismiss();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onDismiss();
     };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
+    doc.addEventListener("pointerdown", onPointerDown, true);
+    doc.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("pointerdown", onPointerDown, true);
+      doc.removeEventListener("keydown", onKeyDown);
     };
-  }, [onDismiss]);
+  }, [onDismiss, win]);
 
   const cardWidth = 288; // w-72
   const cardHeight = 320; // estimated max height
   const gap = 8;
 
   // Horizontal: prefer right of anchor, flip left if not enough space
-  const spaceRight = window.innerWidth - anchorRect.right;
+  const spaceRight = win.innerWidth - anchorRect.right;
   const flipHorizontal = spaceRight < cardWidth + gap;
 
   // Vertical: prefer aligning top with anchor, flip up if card overflows bottom
-  const spaceBelow = window.innerHeight - anchorRect.top;
+  const spaceBelow = win.innerHeight - anchorRect.top;
   const flipVertical = spaceBelow < cardHeight + gap;
 
   let top: number;
@@ -101,7 +104,7 @@ export function UserHoverCardPortal({
   }
 
   // Clamp to viewport
-  top = Math.min(top, window.innerHeight - cardHeight - gap);
+  top = Math.min(top, win.innerHeight - cardHeight - gap);
   top = Math.max(gap, top);
 
   const cardStyle: React.CSSProperties = {
@@ -109,8 +112,8 @@ export function UserHoverCardPortal({
     zIndex: Z.POPOVER,
     top,
     ...(flipHorizontal
-      ? { right: Math.max(gap, window.innerWidth - anchorRect.left + gap) }
-      : { left: Math.min(anchorRect.right + gap, window.innerWidth - cardWidth - gap) }),
+      ? { right: Math.max(gap, win.innerWidth - anchorRect.left + gap) }
+      : { left: Math.min(anchorRect.right + gap, win.innerWidth - cardWidth - gap) }),
   };
 
   return createPortal(
@@ -144,6 +147,6 @@ export function UserHoverCardPortal({
         blockAction={blockAction}
       />
     </div>,
-    document.body,
+    win.document.body,
   );
 }

@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 
 import type { AppPlatform } from "../../../core/runtime/runtime";
+import { onAppWindow } from "../../utils/appWindows";
+import { isElement, isNode, windowOf } from "../../utils/realm";
 
 /** Elements whose own menu (cut, copy, paste, spelling) stays available. */
 const EDITABLE = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
@@ -10,8 +12,8 @@ const EDITABLE = 'input, textarea, [contenteditable]:not([contenteditable="false
  * editable element, or while text is selected, so that copy and paste stay reachable.
  */
 export function keepsNativeContextMenu(target: EventTarget | null): boolean {
-  if (target instanceof Element && target.closest(EDITABLE)) return true;
-  const selection = window.getSelection();
+  if (isElement(target) && target.closest(EDITABLE)) return true;
+  const selection = (isNode(target) ? windowOf(target) : window).getSelection();
   return selection !== null && selection.rangeCount > 0 && !selection.isCollapsed;
 }
 
@@ -29,7 +31,10 @@ export function suppressNativeContextMenu(event: MouseEvent): void {
 export function useNativeContextMenuPolicy(platform: AppPlatform): void {
   useEffect(() => {
     if (platform !== "desktop") return;
-    document.addEventListener("contextmenu", suppressNativeContextMenu);
-    return () => document.removeEventListener("contextmenu", suppressNativeContextMenu);
+    return onAppWindow(({ win }) => {
+      const doc = win.document;
+      doc.addEventListener("contextmenu", suppressNativeContextMenu);
+      return () => doc.removeEventListener("contextmenu", suppressNativeContextMenu);
+    });
   }, [platform]);
 }

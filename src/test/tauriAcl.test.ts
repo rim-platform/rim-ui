@@ -1,7 +1,7 @@
 /**
  * The desktop app's command access list: the main window is granted exactly the app commands the
  * page calls, every granted command is one the app registers, and a registered command the page
- * does not call stays ungranted.
+ * does not call stays ungranted. What each window may ask Tauri itself is pinned here too.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +25,19 @@ function registeredCommands(): string[] {
     .map((path) => path.trim())
     .filter((path) => path.length > 0)
     .map((path) => path.split("::").pop() ?? path);
+}
+
+/** A capability file's windows and permissions. */
+interface Capability {
+  windows: string[];
+  permissions: unknown[];
+  remote?: unknown;
+}
+
+/** @returns The capability in `src-tauri/capabilities/<name>.json`. */
+function capability(name: string): Capability {
+  const path = join(ROOT, "src-tauri/capabilities", `${name}.json`);
+  return JSON.parse(readFileSync(path, "utf8")) as Capability;
 }
 
 /** @returns The commands the `main-window` permission allows. */
@@ -54,11 +67,8 @@ function pageSources(): string[] {
 
 describe("the main window's command access list", () => {
   it("is granted to the main window", () => {
-    const capability = JSON.parse(
-      readFileSync(join(ROOT, "src-tauri/capabilities/default.json"), "utf8"),
-    ) as { windows: string[]; permissions: unknown[] };
-    expect(capability.windows).toEqual(["main"]);
-    expect(capability.permissions).toContain("main-window");
+    expect(capability("default").windows).toEqual(["main"]);
+    expect(capability("default").permissions).toContain("main-window");
   });
 
   it("grants only commands the app registers, each once", () => {
@@ -78,5 +88,40 @@ describe("the main window's command access list", () => {
     const named = (command: string) => new RegExp(`["'\`]${command}["'\`]`).test(sources);
     expect(grantedCommands().filter((command) => !named(command))).toEqual([]);
     expect(NOT_GRANTED.filter(named)).toEqual([]);
+  });
+});
+
+describe("the capability files", () => {
+  it("are one for the main window and one for the small windows", () => {
+    expect(readdirSync(join(ROOT, "src-tauri/capabilities")).sort()).toEqual([
+      "default.json",
+      "small-windows.json",
+    ]);
+  });
+
+  it("let the main window act on RIM's windows", () => {
+    const { permissions, remote } = capability("default");
+    const named = permissions.filter((permission) => typeof permission === "string");
+    expect(named.filter((name) => name.startsWith("core:window:"))).toEqual([
+      "core:window:allow-minimize",
+      "core:window:allow-toggle-maximize",
+      "core:window:allow-close",
+      "core:window:allow-destroy",
+      "core:window:allow-start-dragging",
+      "core:window:allow-set-focus",
+      "core:window:allow-unminimize",
+      "core:window:allow-show",
+    ]);
+    expect(remote).toBeUndefined();
+  });
+
+  it("let a small window only be moved and maximized by its title bar", () => {
+    const { windows, permissions, remote } = capability("small-windows");
+    expect(windows).toEqual(["small-*"]);
+    expect(permissions).toEqual([
+      "core:window:allow-start-dragging",
+      "core:window:allow-internal-toggle-maximize",
+    ]);
+    expect(remote).toBeUndefined();
   });
 });

@@ -13,8 +13,9 @@ export function useRestoreRenameFocus(renaming: boolean, buttonRef: RefObject<HT
   const wasRenaming = useRef(false);
   useEffect(() => {
     if (wasRenaming.current && !renaming) {
-      const active = document.activeElement;
-      if (!active || active === document.body) buttonRef.current?.focus();
+      const button = buttonRef.current;
+      const doc = button?.ownerDocument;
+      if (!doc?.activeElement || doc.activeElement === doc.body) button?.focus();
     }
     wasRenaming.current = renaming;
   }, [renaming, buttonRef]);

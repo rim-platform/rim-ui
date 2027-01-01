@@ -3,7 +3,8 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { onAction } from "@tauri-apps/plugin-notification";
 
 import { logger } from "../../../core/logger";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { openAgentSession } from "../../agents/components/sessions/sessionText";
+import { focusSessionWindow } from "../../agents/runtime/sessionWindow";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import type { MessageNotificationTarget } from "../../notifications/runtime/desktopNotification";
 import { jumpToNotification } from "../../notifications/runtime/jumpToNotification";
@@ -39,9 +40,9 @@ function agentSessionKeyOf(value: unknown): string | null {
 }
 
 /**
- * Answers a click on a notification: the window always shows. With a session, a message
- * notification also opens its message, in its workspace, and an agent session's opens that
- * session.
+ * Answers a click on a notification. An agent session's brings its own window forward when it has
+ * one, and nothing else. Any other shows the main window, and while the person is signed in a
+ * message's also opens the message, in its workspace, and an agent session's opens that session.
  *
  * @param qc - The app's query client.
  * @param event - The action the plugin reported; anything but a click on the notification itself
@@ -49,13 +50,14 @@ function agentSessionKeyOf(value: unknown): string | null {
  */
 async function openFromNotification(qc: QueryClient, event: NotificationAction): Promise<void> {
   if (event.actionId !== "tap") return;
+  const sessionKey = agentSessionKeyOf(event.notification?.extra?.rimAgentSession);
+  if (sessionKey && focusSessionWindow(sessionKey)) return;
   desktopShowWindow().catch((error: unknown) => {
     logger.warn("[RIM:desktop] could not show the window for a notification:", error);
   });
   if (!useAuthStore.getState().session) return;
-  const sessionKey = agentSessionKeyOf(event.notification?.extra?.rimAgentSession);
   if (sessionKey) {
-    useShellStore.getState().setMainSurface({ kind: "agent-session", key: sessionKey });
+    openAgentSession(sessionKey);
     return;
   }
   const target = targetOf(event.notification?.extra?.rimMessage);

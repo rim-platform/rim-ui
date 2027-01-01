@@ -1,11 +1,17 @@
+import { useOwnWindow } from "../ui/ownWindow";
 import { Z } from "../ui/zIndex";
+import { useActiveWindowId } from "../utils/appWindows";
 import { useToastStore } from "./useToastStore";
 import { ToastItem } from "./ToastItem";
 
+/** The toasts, in the one RIM window the person used last. */
 export function ToastContainer() {
   const toasts = useToastStore((s) => s.toasts);
 
-  if (toasts.length === 0) return null;
+  const { id } = useOwnWindow();
+  const active = useActiveWindowId();
+
+  if (toasts.length === 0 || id !== active) return null;
 
   return (
     <div

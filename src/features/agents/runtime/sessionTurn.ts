@@ -1,11 +1,11 @@
 /**
- * The running turn of the agent session whose page is shown, and the Escape that last cancelled
- * one.
+ * The running turn of the agent session in the window used last, and the Escape that last
+ * cancelled one.
  */
 
-import { shownSessionKey, useShellStore } from "../../../shell/state/useShellStore";
 import type { AgentSession } from "../acp/agentSession";
 import { agentSessionOf } from "../state/useAgentSessionsStore";
+import { activeSessionKey } from "./activeSession";
 
 /** How long after an Escape cancelled a turn another one does nothing, in milliseconds. */
 const ESCAPE_GRACE_MS = 1000;
@@ -15,7 +15,7 @@ let cancelledByEscape: { sessionKey: string; at: number } | null = null;
 
 /** The session whose page is shown, when its agent is working or waits for an answer. */
 export function shownRunningTurn(): AgentSession | null {
-  const key = shownSessionKey(useShellStore.getState());
+  const key = activeSessionKey();
   const session = key === null ? undefined : agentSessionOf(key);
   return session && (session.status === "working" || session.status === "waiting") ? session : null;
 }
@@ -26,7 +26,7 @@ export function shownRunningTurn(): AgentSession | null {
  * @param now - The time of the key press, in milliseconds.
  */
 export function noteEscapeCancel(now: number): void {
-  const sessionKey = shownSessionKey(useShellStore.getState());
+  const sessionKey = activeSessionKey();
   cancelledByEscape = sessionKey === null ? null : { sessionKey, at: now };
 }
 
@@ -38,7 +38,7 @@ export function noteEscapeCancel(now: number): void {
 export function escapeJustCancelled(now: number): boolean {
   return (
     cancelledByEscape !== null &&
-    cancelledByEscape.sessionKey === shownSessionKey(useShellStore.getState()) &&
+    cancelledByEscape.sessionKey === activeSessionKey() &&
     now - cancelledByEscape.at < ESCAPE_GRACE_MS
   );
 }

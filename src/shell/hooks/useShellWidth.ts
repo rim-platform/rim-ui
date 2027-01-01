@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 
+import { useOwnWindow } from "../../shared/ui/ownWindow";
 import { useShellStore } from "../state/useShellStore";
 
 /** How much room the shell has: all panels beside the conversation, overlays, or a drawer. */
@@ -22,9 +23,13 @@ export function classifyShellWidth(px: number): ShellWidth {
   return px >= MEDIUM_MIN_PX ? "medium" : "narrow";
 }
 
-/** The shell's current width class: `wide` until the shell has been measured. */
+/**
+ * The shell's current width class: `wide` until the shell has been measured. What is drawn in a
+ * small window gets `narrow`.
+ */
 export function useShellWidth(): ShellWidth {
-  return useShellStore((s) => s.shellWidth);
+  const shellWidth = useShellStore((s) => s.shellWidth);
+  return useOwnWindow().id === null ? shellWidth : "narrow";
 }
 
 /**

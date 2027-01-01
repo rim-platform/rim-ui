@@ -1,11 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Pencil,
+} from "lucide-react";
 
 import { confirmShortcutLabel, detectPlatform } from "../../../../core/runtime/runtime";
+import { focusPageSoon } from "../../../../shell/navigation/focusPage";
 import { goUpTo } from "../../../../shell/navigation/history";
 import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { copyToClipboard } from "../../../../shared/ui/contextMenu/menuActions";
+import { useOwnWindow } from "../../../../shared/ui/ownWindow";
 import { CANCEL_AGENT_TURN } from "../../../commands/runtime/appCommands/agentCommandIds";
 import { keystrokeLabel } from "../../../commands/runtime/keystrokeLabel";
 import { runCommandFromClick } from "../../../commands/runtime/runFromClick";
@@ -20,6 +29,7 @@ import type { AgentTeam } from "../../../projects/state/projectTeam";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useWorkerHistoryStore } from "../../../projects/state/useWorkerHistoryStore";
 import { sendWrapUp, showWrapUp, useWrapUpStore } from "../../../projects/state/useWrapUpStore";
+import { closeSmallWindow, focusSmallWindow } from "../../../windows/runtime/smallWindows";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import {
   cannotReopenSentence,
@@ -30,6 +40,12 @@ import {
 import { isAgentCommand, leadPrompt } from "../../runtime/addedByRim";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import {
+  OPEN_IN_NEW_WINDOW,
+  openSessionWindow,
+  SHOW_WINDOW,
+} from "../../runtime/openSessionWindow";
+import { useSessionWindow } from "../../runtime/sessionWindow";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
 import { useConnectedAgentsStore } from "../../state/useConnectedAgentsStore";
 import {
@@ -125,8 +141,20 @@ function useSessionTeam(key: string): SessionTeamPlace | null {
   return place === null ? null : { place, team, teamName: team?.name ?? null };
 }
 
-/** One agent session's page, by its key. */
+/**
+ * One agent session's page, by its key. In the main window a note stands in for it while the
+ * session is in a window of its own.
+ */
 export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
+  const { id } = useOwnWindow();
+  const sessionWindow = useSessionWindow(sessionKey);
+  if (id === null && sessionWindow !== null) {
+    return <InOwnWindowNote sessionKey={sessionKey} windowId={sessionWindow} />;
+  }
+  return <SessionPage sessionKey={sessionKey} />;
+}
+
+function SessionPage({ sessionKey }: { sessionKey: string }) {
   const session = useRunningAgentSessionsStore((s) => s.sessions[sessionKey]);
   const entry = useAgentSessionsStore((s) => s.recent.find((item) => item.key === sessionKey));
   const snapshot = useSessionSnapshot(session);
@@ -151,10 +179,79 @@ export function AgentSessionPage({ sessionKey }: { sessionKey: string }) {
   );
 }
 
+/** Goes up from a session's page to its project's, or to the agent sessions list. */
+function BackButton({ project }: { project: SessionProject | null }) {
+  return (
+    <button
+      type="button"
+      aria-label={
+        project ? `Back to ${showInvisibleCharacters(project.name)}` : "Back to agent sessions"
+      }
+      onClick={project ? () => goUpTo({ kind: "project", id: project.id }) : backToList}
+      className="rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+    >
+      <ArrowLeft className="h-4 w-4" />
+    </button>
+  );
+}
+
+/** What the main window shows of a session that is in a window of its own, with both ways to it. */
+function InOwnWindowNote({ sessionKey, windowId }: { sessionKey: string; windowId: string }) {
+  const project = useSessionProject(sessionKey);
+  const agentName = useAgentSessionsStore(
+    (s) => s.recent.find((item) => item.key === sessionKey)?.agentName,
+  );
+  const session = useRunningAgentSessionsStore((s) => s.sessions[sessionKey]);
+  const name = agentName ?? session?.getSnapshot().name ?? "Agent session";
+  const bringBack = () => {
+    closeSmallWindow(windowId);
+    focusPageSoon();
+  };
+  return (
+    <div className="flex h-full flex-col">
+      <PageBar>
+        <BackButton project={project} />
+        <span className="min-w-0 truncate text-sm text-rim-text-muted">
+          {showInvisibleCharacters(name)}
+        </span>
+      </PageBar>
+      <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5 sm:px-6">
+        <h1 className="text-sm font-medium text-rim-text">This session is in its own window</h1>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => focusSmallWindow(windowId)}>
+            {SHOW_WINDOW}
+          </Button>
+          <Button type="button" size="sm" variant="secondary" onClick={bringBack}>
+            Bring it back here
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Moves the session's page into a window of its own; nothing in a window that is one. */
+function OpenInWindowButton({ sessionKey }: { sessionKey: string }) {
+  const { id } = useOwnWindow();
+  if (id !== null) return null;
+  return (
+    <button
+      type="button"
+      aria-label={OPEN_IN_NEW_WINDOW}
+      title={OPEN_IN_NEW_WINDOW}
+      onClick={() => openSessionWindow(sessionKey)}
+      className="shrink-0 rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+    >
+      <ExternalLink aria-hidden="true" className="h-4 w-4" />
+    </button>
+  );
+}
+
 /**
  * The session's top line: the way back, up to its project's page when it has one that exists, else
  * to the agent sessions list, and the session's name after the project's, then its title with a
- * button that renames it, once the session has a recent entry.
+ * button that renames it, once the session has a recent entry. In a window of its own there is no
+ * way back, and the title bar has the name and the title.
  */
 function SessionBar({
   sessionKey,
@@ -178,29 +275,40 @@ function SessionBar({
   const projectName = project ? showInvisibleCharacters(project.name) : null;
   const team = useSessionTeam(sessionKey);
   const leads = team?.place.role === "lead" && team.teamName !== null ? team.teamName : null;
-  const openProject = () => {
-    if (project) goUpTo({ kind: "project", id: project.id });
-  };
-  return (
-    <PageBar>
-      <button
-        type="button"
-        aria-label={projectName !== null ? `Back to ${projectName}` : "Back to agent sessions"}
-        onClick={project ? openProject : backToList}
-        className="rounded p-1 text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-      >
-        <ArrowLeft className="h-4 w-4" />
-      </button>
+  const ownWindow = useOwnWindow().id !== null;
+  const projectLink = project && projectName !== null && (
+    <button
+      type="button"
+      onClick={() => goUpTo({ kind: "project", id: project.id })}
+      className="max-w-48 shrink-0 truncate rounded text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+    >
+      {projectName}
+    </button>
+  );
+  const renameField = renaming && (
+    <SessionRenameField
+      value={title ?? ""}
+      onSave={(text) => {
+        renameAgentSession(sessionKey, text);
+        endRenameAgentSession();
+      }}
+      onCancel={endRenameAgentSession}
+    />
+  );
+  const heading = ownWindow ? (
+    (projectLink || renameField) && (
+      <div className="flex min-w-0 items-center gap-1 text-sm font-medium">
+        {projectLink}
+        {renameField}
+      </div>
+    )
+  ) : (
+    <>
+      <BackButton project={project} />
       <h1 className="flex min-w-0 items-center gap-1 text-sm font-medium text-rim-text">
-        {projectName !== null && (
+        {projectLink && (
           <>
-            <button
-              type="button"
-              onClick={openProject}
-              className="max-w-48 shrink-0 truncate rounded text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
-            >
-              {projectName}
-            </button>
+            {projectLink}
             <span aria-hidden className="text-rim-text-faint">
               /
             </span>
@@ -212,16 +320,7 @@ function SessionBar({
             <span aria-hidden className="text-rim-text-faint">
               /
             </span>
-            {renaming ? (
-              <SessionRenameField
-                value={title ?? ""}
-                onSave={(text) => {
-                  renameAgentSession(sessionKey, text);
-                  endRenameAgentSession();
-                }}
-                onCancel={endRenameAgentSession}
-              />
-            ) : (
+            {renameField || (
               <span className="min-w-0 truncate font-normal text-rim-text-muted">
                 {title ? showInvisibleCharacters(title) : UNTITLED_SESSION}
               </span>
@@ -239,6 +338,11 @@ function SessionBar({
           </>
         )}
       </h1>
+    </>
+  );
+  return (
+    <PageBar wrap={ownWindow}>
+      {heading}
       {leads !== null && (
         <span className="max-w-40 shrink-0 truncate text-xs text-rim-text-muted">
           {showInvisibleCharacters(leads)} lead
@@ -345,6 +449,9 @@ function NotRunning({
     <div className="flex h-full flex-col">
       <SessionBar sessionKey={sessionKey} name={entry.agentName} entry={entry}>
         <SessionStatusChip status="ended" />
+        <div className="ml-auto flex shrink-0 items-center">
+          <OpenInWindowButton sessionKey={sessionKey} />
+        </div>
       </SessionBar>
       <div className="space-y-2 border-b border-rim-line px-4 py-2">
         {team?.place.role === "lead" && project && (
@@ -556,6 +663,7 @@ function LiveSession({
   const project = useSessionProject(sessionKey);
   const team = useSessionTeam(sessionKey);
   const leads = team?.place.role === "lead";
+  const { id: windowId } = useOwnWindow();
   const leadTitle = leads && entry ? shownTitle(entry) : null;
   // Read while the question shows, so that it tells the workers and leads running then.
   const leadStop = confirmingStop ? stopLeadText(sessionKey) : null;
@@ -637,13 +745,15 @@ function LiveSession({
                 variant="ghost"
                 onClick={() => {
                   dismissAgentSession(sessionKey);
-                  backToList();
+                  if (windowId === null) backToList();
+                  else closeSmallWindow(windowId);
                 }}
               >
                 Close
               </Button>
             </>
           )}
+          <OpenInWindowButton sessionKey={sessionKey} />
         </div>
       </SessionBar>
 
@@ -825,7 +935,7 @@ function ToolsBanner({
 
 /**
  * The transcript, following new content unless the person scrolled up. A place above the bottom is
- * kept while the page is not shown.
+ * kept as the person scrolls, for when the page shows again, there or in another window.
  */
 function Transcript({
   snapshot,
@@ -858,14 +968,7 @@ function Transcript({
     const element = scrollRef.current;
     if (!element) return;
     if (kept !== null) element.scrollTop = kept.top;
-    return () => {
-      keepSessionPage(sessionKey, {
-        scroll: following.current
-          ? null
-          : { top: element.scrollTop, behind: behindRef.current, ...handled.current },
-      });
-    };
-  }, [sessionKey, kept]);
+  }, [kept]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -894,6 +997,11 @@ function Transcript({
             element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_SLACK;
           following.current = atEnd;
           if (atEnd) setBehind(false);
+          keepSessionPage(sessionKey, {
+            scroll: atEnd
+              ? null
+              : { top: element.scrollTop, behind: behindRef.current, ...handled.current },
+          });
         }}
       >
         <div className="mx-auto max-w-3xl space-y-3 px-4 py-4 sm:px-6">

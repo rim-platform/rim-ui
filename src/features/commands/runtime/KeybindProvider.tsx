@@ -4,11 +4,15 @@ import { detectOs } from "../../../core/runtime/runtime";
 import { logger } from "../../../core/logger";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { hasPanelToClose, pageInFront } from "../../../shell/state/closeTopPanel";
+import { activeSessionKey } from "../../agents/runtime/activeSession";
 import {
   escapeJustCancelled,
   noteEscapeCancel,
   shownRunningTurn,
 } from "../../agents/runtime/sessionTurn";
+import { sessionWindowOf } from "../../agents/runtime/sessionWindow";
+import { showWrapUp, useWrapUpStore } from "../../projects/state/useWrapUpStore";
+import { showMainWindow } from "../../windows/runtime/showMainWindow";
 import { useCommands, useExecuteCommandMutation } from "../api/useCommands";
 import { useCommandsWithMacros } from "../../macros/api/useMacroCommands";
 import {
@@ -27,6 +31,8 @@ import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStor
 import { useAgentStore } from "../../agent/state/useAgentStore";
 import { isTextEntry } from "../../../shared/ui/focusNavigation";
 import { hostDialogOpen } from "../../../shared/ui/hostDialogs";
+import { onAppWindow, setActiveWindow, type AppWindow } from "../../../shared/utils/appWindows";
+import { isElement } from "../../../shared/utils/realm";
 import { useEffectiveKeybinds } from "./effectiveKeybinds";
 import { vimModeEnabled } from "../state/useKeybindProfileStore";
 import { toast } from "../../../shared/toast";
@@ -34,7 +40,11 @@ import { keybindCommand, keybindCommandTitle } from "./keybindCommand";
 import { installVimLayer } from "./vimLayer";
 import { CommandInitiator } from "../../../core/graphql/generated/schema-types";
 import { keybindAnswersWaitingAgent } from "./appCommands/agents";
-import { CANCEL_AGENT_TURN, ONCE_PER_PRESS_COMMAND_IDS } from "./appCommands/agentCommandIds";
+import {
+  CANCEL_AGENT_TURN,
+  ONCE_PER_PRESS_COMMAND_IDS,
+  SMALL_WINDOW_COMMAND_IDS,
+} from "./appCommands/agentCommandIds";
 
 interface KeybindProviderProps {
   children: ReactNode;
@@ -68,9 +78,44 @@ const MAC_TEXT_EDITING_KEYSTROKES = new Set([
   "Shift+Alt+ArrowRight",
 ]);
 
-/** Whether a dialog or menu of the host is open; Escape then belongs to it. */
-function hostOverlayOpen(): boolean {
-  return document.querySelector('[role="dialog"], [aria-modal="true"], [role="menu"]') !== null;
+/** Whether a dialog or menu of the host is open in a window; Escape then belongs to it. */
+function hostOverlayOpen(win: Window): boolean {
+  return win.document.querySelector('[role="dialog"], [aria-modal="true"], [role="menu"]') !== null;
+}
+
+/**
+ * What an Escape does with an agent session's page in front: `leave` it to what has focus, `eat`
+ * it, `cancel` the running turn, or close the `page`.
+ *
+ * @param inText - Whether it was pressed in a text field.
+ */
+function escapeOnSession(event: KeyboardEvent, inText: boolean) {
+  const running = shownRunningTurn() !== null;
+  // The Escape stays with an input method composing, and with Vim's leaving of a field.
+  if (running && (event.isComposing || (vimModeEnabled() && inText))) return "leave";
+  const now = Date.now();
+  // A held key, or a second press right after a cancel, must not also leave the page.
+  if (event.repeat || escapeJustCancelled(now)) return "eat";
+  if (!running) return "page";
+  noteEscapeCancel(now);
+  return "cancel";
+}
+
+/**
+ * What the key that closes panels does in a small window: closes the session's handoff note, else
+ * as {@link escapeOnSession} says, but there is no page to leave.
+ *
+ * @param inText - Whether it was pressed in a text field.
+ */
+function escapeInSmallWindow(event: KeyboardEvent, win: Window, inText: boolean) {
+  if (event.key !== "Escape" || hostOverlayOpen(win)) return "leave";
+  const key = activeSessionKey();
+  if (key !== null && useWrapUpStore.getState().wrapUps[key]?.shown) {
+    showWrapUp(key, false);
+    return "eat";
+  }
+  const does = escapeOnSession(event, inText);
+  return does === "page" ? "leave" : does;
 }
 
 export function KeybindProvider({ children }: KeybindProviderProps) {
@@ -84,18 +129,19 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
   const executeMutationRef = useRef(executeCommandMutation);
   executeMutationRef.current = executeCommandMutation;
 
-  const handleKeyDownRef = useRef<(event: KeyboardEvent) => void>(() => {});
-  handleKeyDownRef.current = (event: KeyboardEvent) => {
+  const handleKeyDownRef = useRef<(event: KeyboardEvent, appWindow: AppWindow) => void>(() => {});
+  handleKeyDownRef.current = (event, { id: windowId, win }) => {
+    const inSmallWindow = windowId !== null;
     if (isKeystrokeRecorder(event.target)) return;
     // A host dialog owns the keyboard: no keybind runs, the palette's included, until it closes,
     // except one answering the agent request or connection the dialog asks about.
-    const dialogOpen = hostDialogOpen();
+    const dialogOpen = hostDialogOpen(win);
     const isTextInput = isTextEntry(event.target as Element);
 
     const keystroke = parseKeystroke(event);
     if (!keystroke) return;
 
-    const context = surfaceToContext(focusedSurface);
+    const context = inSmallWindow ? "GLOBAL" : surfaceToContext(focusedSurface);
 
     // In a text field, a key that types a character and the text-editing chords stay with the
     // field: only a binding made for that very context can take one. Other keys match the
@@ -135,10 +181,23 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
     if (match.commandId === "workspace.close_panel") {
       // A composer's open suggestion list, or an inline prompt that answers Escape, takes it first.
       if (
-        event.target instanceof Element &&
+        isElement(event.target) &&
         event.target.closest("[data-suggestions-open], [data-owns-escape]")
       )
         return;
+      if (inSmallWindow) {
+        const does = escapeInSmallWindow(event, win, isTextInput);
+        if (does === "leave") return;
+        if (does === "eat") {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        commandId = CANCEL_AGENT_TURN;
+        presetArgs = undefined;
+      }
+    }
+    if (commandId === "workspace.close_panel") {
       const shell = useShellStore.getState();
       const overlayOpen =
         useCommandStore.getState().isCommandPaletteOpen ||
@@ -148,7 +207,7 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
         shell.showNewChannelDialog ||
         shell.showNewMessagePicker ||
         shell.showInviteDialog ||
-        hostOverlayOpen();
+        hostOverlayOpen(win);
       if (overlayOpen) {
         return;
       }
@@ -158,19 +217,22 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
       if (!hasPanelToClose()) {
         return;
       }
-      if (event.key === "Escape" && pageInFront() && shell.mainSurface.kind === "agent-session") {
-        const running = shownRunningTurn() !== null;
-        // The Escape stays with an input method composing, and with Vim's leaving of a field.
-        if (running && (event.isComposing || (vimModeEnabled() && isTextInput))) return;
-        const now = Date.now();
-        // A held key, or a second press right after a cancel, must not also leave the page.
-        if (event.repeat || escapeJustCancelled(now)) {
+      // The note in place of a session that is in a window of its own closes as any page does.
+      const surface = shell.mainSurface;
+      if (
+        event.key === "Escape" &&
+        pageInFront() &&
+        surface.kind === "agent-session" &&
+        sessionWindowOf(surface.key) === null
+      ) {
+        const does = escapeOnSession(event, isTextInput);
+        if (does === "leave") return;
+        if (does === "eat") {
           event.preventDefault();
           event.stopPropagation();
           return;
         }
-        if (running) {
-          noteEscapeCancel(now);
+        if (does === "cancel") {
           commandId = CANCEL_AGENT_TURN;
           presetArgs = undefined;
         }
@@ -181,6 +243,13 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
 
     event.preventDefault();
     event.stopPropagation();
+
+    // What a small window's session does not answer runs in the main window, as a key there does.
+    if (inSmallWindow && !SMALL_WINDOW_COMMAND_IDS.has(commandId)) {
+      setActiveWindow(null);
+      showMainWindow();
+      if (hostDialogOpen() && !keybindAnswersWaitingAgent(commandId)) return;
+    }
 
     const command = keybindCommand(commandId, keybindCommands, paletteCommands);
     if (!command) {
@@ -235,9 +304,12 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
   useEffect(() => {
     if (!capabilities.deviceLocalKeybinds) return;
 
-    const stableHandler = (event: KeyboardEvent) => handleKeyDownRef.current(event);
-    window.addEventListener("keydown", stableHandler, true);
-    return () => window.removeEventListener("keydown", stableHandler, true);
+    return onAppWindow((appWindow) => {
+      const { win } = appWindow;
+      const stableHandler = (event: KeyboardEvent) => handleKeyDownRef.current(event, appWindow);
+      win.addEventListener("keydown", stableHandler, true);
+      return () => win.removeEventListener("keydown", stableHandler, true);
+    });
   }, [capabilities.deviceLocalKeybinds]);
 
   return <>{children}</>;

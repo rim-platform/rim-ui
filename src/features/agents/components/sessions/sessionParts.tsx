@@ -1,3 +1,5 @@
+import { ExternalLink } from "lucide-react";
+
 import { cn } from "../../../../shared/ui/cn";
 import type { AgentSessionStatus } from "../../acp/agentSession";
 import { STATUS_LABELS } from "./sessionText";
@@ -22,5 +24,16 @@ export function SessionStatusChip({ status }: { status: AgentSessionStatus }) {
     >
       {STATUS_LABELS[status]}
     </span>
+  );
+}
+
+/** Marks a session in a list whose page is in a window of its own. */
+export function InOwnWindowIcon() {
+  return (
+    <ExternalLink
+      role="img"
+      aria-label="In its own window"
+      className="h-3.5 w-3.5 shrink-0 text-rim-text-muted"
+    />
   );
 }

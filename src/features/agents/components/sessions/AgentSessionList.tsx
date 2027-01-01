@@ -1,17 +1,21 @@
 import { FolderKanban } from "lucide-react";
 
 import { cn } from "../../../../shared/ui/cn";
+import { IsolatedMenu } from "../../../../shared/ui/contextMenu/IsolatedMenu";
+import { useContextMenu } from "../../../../shared/ui/contextMenu/useContextMenu";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import { detectOs } from "../../../../core/runtime/runtime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { keystrokeLabel } from "../../../commands/runtime/keystrokeLabel";
 import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { openSessionWindow, sessionWindowItems } from "../../runtime/openSessionWindow";
 import { showAgentSession } from "../../runtime/sessionSwitch";
+import { IN_OWN_WINDOW, useSessionWindow } from "../../runtime/sessionWindow";
 import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { formatShare } from "./contextUse";
-import { SessionStatusChip } from "./sessionParts";
+import { InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
 import { openAgentSession, UNTITLED_SESSION } from "./sessionText";
 import type { AgentSessionRow } from "./useAgentSessionRows";
 import { useSessionProject } from "./useSessionProject";
@@ -48,16 +52,19 @@ function ListAction({ label, onClick }: { label: string; onClick: () => void }) 
 /**
  * One session: its agent, the team it leads, its project unless the list is a project's own, its
  * status or when it was last active, and its title. In the top bar's menu it also shows the
- * switch keystroke on the session that keybind would open, and which session is open now.
+ * switch keystroke on the session that keybind would open, and which session is open now, and a
+ * right click offers a window of its own.
  */
 function SessionRowButton({
   row,
   onOpen,
+  onOpenWindow,
   showProject,
   menu,
 }: {
   row: AgentSessionRow;
   onOpen: () => void;
+  onOpenWindow: () => void;
   showProject: boolean;
   menu?: SessionMenuRows;
 }) {
@@ -77,11 +84,18 @@ function SessionRowButton({
   const showContext = useAgentSessionDisplayStore((s) => s.showListContext);
   const current = menu?.currentKey === row.key;
   const shortcut = menu?.switchKey === row.key ? menu.keystroke : null;
-  return (
+  const inWindow = useSessionWindow(row.key) !== null;
+  const contextMenu = useContextMenu();
+  const button = (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${name}${role !== null ? `, ${role}` : ""}${project !== null ? ` in ${project}` : ""}: ${title}${row.unseen ? ", new" : ""}`}
+      {...(menu
+        ? contextMenu.bind(() => sessionWindowItems(row.key, onOpenWindow), {
+            label: `${name}: ${title}`,
+          })
+        : {})}
+      aria-label={`Open ${name}${role !== null ? `, ${role}` : ""}${project !== null ? ` in ${project}` : ""}: ${title}${row.unseen ? ", new" : ""}${inWindow ? `, ${IN_OWN_WINDOW}` : ""}`}
       aria-current={current ? "page" : undefined}
       aria-keyshortcuts={shortcut !== null ? ariaKeys(shortcut) : undefined}
       data-session-row={row.key}
@@ -119,6 +133,7 @@ function SessionRowButton({
             </time>
           )
         )}
+        {inWindow && <InOwnWindowIcon />}
         {current && <span className="ml-auto shrink-0 text-xs text-rim-text-faint">Open now</span>}
         {shortcut !== null && (
           <kbd
@@ -131,6 +146,12 @@ function SessionRowButton({
       </span>
       <span className="block truncate text-xs text-rim-text-muted">{title}</span>
     </button>
+  );
+  return (
+    <>
+      {button}
+      <IsolatedMenu>{contextMenu.menu}</IsolatedMenu>
+    </>
   );
 }
 
@@ -196,6 +217,7 @@ export function AgentSessionList({
               row={row}
               showProject={!project}
               onOpen={then(() => (menu ? showAgentSession : openAgentSession)(row.key))}
+              onOpenWindow={then(() => openSessionWindow(row.key))}
               menu={menu}
             />
           </li>

@@ -1,7 +1,11 @@
-/**
- * Whether the person is at this window: it has focus and is not hidden. A window hidden to the
- * tray may still report focus, so focus alone does not say it.
- */
+import { focusedAppWindow } from "./appWindows";
+
+/** Whether the person is at RIM: one of its windows has focus and is not hidden. */
 export function windowHasFocus(): boolean {
-  return document.visibilityState === "visible" && document.hasFocus();
+  return focusedAppWindow() !== null;
+}
+
+/** Whether the person is at the main window: it has focus and is not hidden. */
+export function mainWindowHasFocus(): boolean {
+  return focusedAppWindow()?.id === null;
 }

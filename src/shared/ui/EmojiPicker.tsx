@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import { lazyWithRetry } from "../lazy/importWithRetry";
 import { useServerMediaUrls } from "../media/serverMedia";
+import { useOwnWindow } from "./ownWindow";
 import { SurfaceErrorBoundary } from "./SurfaceErrorBoundary";
 import { Z } from "./zIndex";
 
@@ -55,6 +56,7 @@ const PICKER_HEIGHT = 435;
  */
 export function EmojiPicker({ position, onSelect, onClose, customEmojis }: EmojiPickerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { win } = useOwnWindow();
 
   const sources = useServerMediaUrls(
     useMemo(() => customEmojis?.map((e) => e.imageUrl) ?? [], [customEmojis]),
@@ -74,19 +76,20 @@ export function EmojiPicker({ position, onSelect, onClose, customEmojis }: Emoji
 
   // Smart positioning: decide whether to render above or below the anchor point
   const style = useMemo((): React.CSSProperties => {
-    const spaceBelow = window.innerHeight - position.y;
+    const spaceBelow = win.innerHeight - position.y;
     const showAbove = spaceBelow < PICKER_HEIGHT && position.y > PICKER_HEIGHT;
 
     return {
       position: "fixed",
-      left: Math.min(position.x, window.innerWidth - PICKER_WIDTH - 8),
+      left: Math.min(position.x, win.innerWidth - PICKER_WIDTH - 8),
       zIndex: Z.POPOVER,
-      ...(showAbove ? { bottom: window.innerHeight - position.y + 4 } : { top: position.y + 4 }),
+      ...(showAbove ? { bottom: win.innerHeight - position.y + 4 } : { top: position.y + 4 }),
     };
-  }, [position.x, position.y]);
+  }, [position.x, position.y, win]);
 
   // Close on click outside
   useEffect(() => {
+    const doc = win.document;
     function handleClick(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         onClose();
@@ -94,24 +97,25 @@ export function EmojiPicker({ position, onSelect, onClose, customEmojis }: Emoji
     }
     // Use setTimeout to avoid the same click that opened the picker from closing it
     const timer = setTimeout(() => {
-      document.addEventListener("mousedown", handleClick);
+      doc.addEventListener("mousedown", handleClick);
     }, 0);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("mousedown", handleClick);
+      doc.removeEventListener("mousedown", handleClick);
     };
-  }, [onClose]);
+  }, [onClose, win]);
 
   // Close on Escape
   useEffect(() => {
+    const doc = win.document;
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         onClose();
       }
     }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+    doc.addEventListener("keydown", handleKeyDown);
+    return () => doc.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, win]);
 
   const handleEmojiSelect = useCallback(
     (emoji: { native?: string; id?: string; name?: string; shortcodes?: string }) => {
@@ -157,6 +161,6 @@ export function EmojiPicker({ position, onSelect, onClose, customEmojis }: Emoji
         </Suspense>
       </SurfaceErrorBoundary>
     </div>,
-    document.body,
+    win.document.body,
   );
 }

@@ -432,8 +432,11 @@ body {
   border-top: 1px solid var(--color-rim-line);
 }
 
-/* Tables: bordered cells, scrolling sideways when wider than the message. */
+/* Tables: bordered cells, scrolling sideways when wider than the message. Their text is the
+   message's also in a small window, whose page has no doctype: a table there inherits no font. */
 .prose-rim table {
+  font: inherit;
+  white-space: inherit;
   display: block;
   max-width: 100%;
   overflow-x: auto;

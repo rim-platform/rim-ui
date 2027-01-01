@@ -1,8 +1,9 @@
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
 import { detectPlatform } from "../../../../core/runtime/runtime";
-import { shownSessionKey, useShellStore } from "../../../../shell/state/useShellStore";
+import { useShellStore } from "../../../../shell/state/useShellStore";
 import { toast } from "../../../../shared/toast";
+import { activeAppWindow, activeWindowId } from "../../../../shared/utils/appWindows";
 import { AGENT_DESKTOP_ONLY_MESSAGE } from "../../../agent/agentAvailability";
 import {
   useConfirmationModalStore,
@@ -16,6 +17,8 @@ import { currentSwitchTarget, goToSwitchTarget } from "../../../agents/runtime/s
 import { useNotificationsPanelStore } from "../../../notifications/state/useNotificationsPanelStore";
 import { useSearchOverlayStore } from "../../../messages/state/useSearchOverlayStore";
 import { focusPageSoon } from "../../../../shell/navigation/focusPage";
+import { activeSessionKey } from "../../../agents/runtime/activeSession";
+import { focusSessionWindow, sessionWindowOf } from "../../../agents/runtime/sessionWindow";
 import { shownRunningTurn } from "../../../agents/runtime/sessionTurn";
 import {
   useAgentsSettingsRequestStore,
@@ -109,10 +112,26 @@ function projectWithId(id: string | null): Project | undefined {
     : useProjectsStore.getState().projects.find((project) => project.id === id);
 }
 
-/** The project whose page is open, if one is. */
+/** The project whose page is open in the window used last, if one is. */
 function openProject(): Project | undefined {
+  if (activeWindowId() !== null) return undefined;
   const surface = useShellStore.getState().mainSurface;
   return surface.kind === "project" ? projectWithId(surface.id) : undefined;
+}
+
+/**
+ * Brings the window of the session with `key` forward when a command that shows something there
+ * ran in another one.
+ */
+function showWhereAsked(key: string): void {
+  if (sessionWindowOf(key) !== activeWindowId()) focusSessionWindow(key);
+}
+
+/** Gives focus to the page in the window used last, to its session's prompt field if it has one. */
+function focusActivePage(): void {
+  const { id, win } = activeAppWindow();
+  if (id === null) focusPageSoon();
+  else win.document.querySelector<HTMLElement>("[data-session-composer]:enabled")?.focus();
 }
 
 /** What Start a team lead says when no project has agent teams. */
@@ -564,17 +583,18 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
   // Asks first while a turn is running, as the session's own Stop button does.
   [STOP_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;
-    const surface = useShellStore.getState().mainSurface;
-    const session = surface.kind === "agent-session" ? agentSessionOf(surface.key) : undefined;
-    if (surface.kind !== "agent-session" || !session || !isLiveStatus(session.status)) {
+    const key = activeSessionKey();
+    const session = key === null ? undefined : agentSessionOf(key);
+    if (key === null || !session || !isLiveStatus(session.status)) {
       toast.info(NO_SESSION_OPEN);
       return;
     }
-    requestStopAgentSession(surface.key);
+    requestStopAgentSession(key);
+    showWhereAsked(key);
   },
   [CANCEL_AGENT_TURN]: () => {
     if (!canStartAgents()) return;
-    const key = shownSessionKey(useShellStore.getState());
+    const key = activeSessionKey();
     const session = key === null ? undefined : agentSessionOf(key);
     if (!session || !isLiveStatus(session.status)) {
       toast.info(NO_SESSION_OPEN);
@@ -584,58 +604,53 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
       toast.info(NO_TURN_RUNNING);
       return;
     }
-    const held = document.activeElement;
+    const { win } = activeAppWindow();
+    const doc = win.document;
+    const held = doc.activeElement;
     void session.cancel();
     // Focus that went away with an approval card goes to the prompt field.
-    requestAnimationFrame(() => {
-      const now = document.activeElement;
-      const lost = now === null || now === document.body;
-      if (lost && held !== null && held !== document.body && !held.isConnected) focusPageSoon();
+    win.requestAnimationFrame(() => {
+      const now = doc.activeElement;
+      const lost = now === null || now === doc.body;
+      if (lost && held !== null && held !== doc.body && !held.isConnected) focusActivePage();
     });
   },
   [RENAME_AGENT_SESSION]: () => {
     if (!canStartAgents()) return;
-    const surface = useShellStore.getState().mainSurface;
-    const known =
-      surface.kind === "agent-session" &&
-      useAgentSessionsStore.getState().recent.some((item) => item.key === surface.key);
-    if (surface.kind !== "agent-session" || !known) {
+    const key = activeSessionKey();
+    const known = useAgentSessionsStore.getState().recent.some((item) => item.key === key);
+    if (key === null || !known) {
       toast.info(NO_SESSION_OPEN);
       return;
     }
-    requestRenameAgentSession(surface.key);
+    requestRenameAgentSession(key);
+    showWhereAsked(key);
   },
   // Only fills the composer: sending the request stays the person's own act.
   [WRAP_UP_PROJECT]: () => {
     if (!canStartAgents()) return;
-    const surface = useShellStore.getState().mainSurface;
-    const session = surface.kind === "agent-session" ? agentSessionOf(surface.key) : undefined;
-    const projectId = surface.kind === "agent-session" ? projectOfSession(surface.key) : null;
+    const key = activeSessionKey();
+    const session = key === null ? undefined : agentSessionOf(key);
+    const projectId = key === null ? null : projectOfSession(key);
     const inProject =
       projectId !== null &&
       useProjectsStore.getState().projects.some((project) => project.id === projectId);
-    if (
-      surface.kind !== "agent-session" ||
-      !session ||
-      !isLiveStatus(session.status) ||
-      !inProject
-    ) {
+    if (key === null || !session || !isLiveStatus(session.status) || !inProject) {
       toast.info(NO_PROJECT_SESSION_OPEN);
       return;
     }
-    const key = surface.key;
     useRunningAgentSessionsStore.setState((state) => ({
       fillComposer: { ...state.fillComposer, [key]: WRAP_UP_PROMPT },
       focusComposerKey: key,
     }));
+    showWhereAsked(key);
   },
   // Only opens the dialog: starting the lead stays the person's own act.
   [START_LEAD_SESSION]: () => {
     if (!canStartAgents()) return;
-    const surface = useShellStore.getState().mainSurface;
+    const key = activeSessionKey();
     const project =
-      openProject() ??
-      (surface.kind === "agent-session" ? projectWithId(projectOfSession(surface.key)) : undefined);
+      openProject() ?? (key === null ? undefined : projectWithId(projectOfSession(key)));
     if (!project) {
       // Anywhere else the dialog opens to lead a team, with the project picked in it; the only
       // project with agent teams is picked already.
@@ -672,10 +687,10 @@ export const AGENT_HANDLERS: Record<string, LocalHandler> = {
   },
   [STOP_TEAM]: async () => {
     if (!canStartAgents()) return;
-    const surface = useShellStore.getState().mainSurface;
-    if (surface.kind === "agent-session") {
-      const team = teamOfSession(surface.key);
-      const project = projectWithId(projectOfSession(surface.key));
+    const key = activeSessionKey();
+    if (key !== null) {
+      const team = teamOfSession(key);
+      const project = projectWithId(projectOfSession(key));
       if (team && project) {
         if (!runningTeamIds(project.id).has(team.teamId)) {
           toast.info(NO_TEAM_RUNNING);

@@ -3,12 +3,16 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { detectPlatform } from "../../../../core/runtime/runtime";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { Button } from "../../../../shared/ui/Button";
+import { IsolatedMenu } from "../../../../shared/ui/contextMenu/IsolatedMenu";
+import { useContextMenu } from "../../../../shared/ui/contextMenu/useContextMenu";
 import { HoverTooltip } from "../../../../shared/ui/HoverTooltip";
 import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
+import { openSessionWindow, sessionWindowItems } from "../../runtime/openSessionWindow";
+import { IN_OWN_WINDOW, useSessionWindow } from "../../runtime/sessionWindow";
 import { CloudTasksPanel } from "../../cloud/CloudTasksPanel";
 import { useCloudTasksStore } from "../../cloud/useCloudTasksStore";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
@@ -24,7 +28,7 @@ import {
   type RecentAgentSession,
 } from "../../state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
-import { SessionStatusChip } from "./sessionParts";
+import { InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
 import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";
@@ -36,10 +40,19 @@ import {
   UNTITLED_SESSION,
 } from "./sessionText";
 
-/** A page's top line, as the other main pages have it. */
-export function PageBar({ children }: { children: React.ReactNode }) {
+/**
+ * A page's top line, as the other main pages have it.
+ *
+ * @param wrap - Lets it take more lines where it does not fit, as in a small window.
+ */
+export function PageBar({ children, wrap = false }: { children: React.ReactNode; wrap?: boolean }) {
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-rim-line px-4">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2 border-b border-rim-line px-4",
+        wrap ? "min-h-10 flex-wrap py-1.5" : "h-10",
+      )}
+    >
       {children}
     </div>
   );
@@ -288,6 +301,8 @@ interface RowProps {
   /** Whether it finished a turn or started waiting since the person last had its page open. */
   unseen: boolean;
   onOpen: () => void;
+  /** Opens it in a window of its own. */
+  onOpenWindow: () => void;
   openLabel: string;
   /** The session's project, when it has one that still exists. */
   project: SessionProject | null;
@@ -304,11 +319,14 @@ function Row({
   status,
   unseen,
   onOpen,
+  onOpenWindow,
   openLabel,
   project,
   children,
 }: RowProps) {
   const shownName = showInvisibleCharacters(name);
+  const inWindow = useSessionWindow(sessionKey) !== null;
+  const { bind, menu } = useContextMenu();
   const [renaming, setRenaming] = useState(false);
   const renameRef = useRef<HTMLButtonElement>(null);
   useRestoreRenameFocus(renaming, renameRef);
@@ -316,7 +334,7 @@ function Row({
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${openLabel} ${shownName}: ${title ?? UNTITLED_SESSION}${unseen ? ", new" : ""}`}
+      aria-label={`${openLabel} ${shownName}: ${title ?? UNTITLED_SESSION}${unseen ? ", new" : ""}${inWindow ? `, ${IN_OWN_WINDOW}` : ""}`}
       className="min-w-0 flex-[1_1_14rem] rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rim-accent"
     >
       <span className="flex flex-wrap items-center gap-2">
@@ -325,6 +343,7 @@ function Row({
         )}
         <span className="text-sm font-medium text-rim-text">{shownName}</span>
         {status && <SessionStatusChip status={status} />}
+        {inWindow && <InOwnWindowIcon />}
       </span>
       <span className="mt-0.5 block truncate text-sm text-rim-text-muted">
         {title ? showInvisibleCharacters(title) : UNTITLED_SESSION}
@@ -332,7 +351,14 @@ function Row({
     </button>
   );
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rim-line bg-rim-panel px-4 py-3">
+    <li
+      {...(renaming
+        ? {}
+        : bind(() => sessionWindowItems(sessionKey, onOpenWindow), {
+            label: `${shownName}: ${title ?? UNTITLED_SESSION}`,
+          }))}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rim-line bg-rim-panel px-4 py-3"
+    >
       {renaming ? (
         <div className="min-w-0 flex-[1_1_14rem]">
           <span className="block text-sm font-medium text-rim-text">{shownName}</span>
@@ -383,6 +409,7 @@ function Row({
         )}
         {children}
       </span>
+      <IsolatedMenu>{menu}</IsolatedMenu>
     </li>
   );
 }
@@ -414,6 +441,7 @@ function RunningRow({
       status={status}
       openLabel="Open"
       onOpen={() => openAgentSession(sessionKey)}
+      onOpenWindow={() => openSessionWindow(sessionKey)}
     />
   );
 }
@@ -425,6 +453,10 @@ function RecentRow({ entry, inMemory }: { entry: RecentAgentSession; inMemory: b
   const reopens = !inMemory && entry.canReopen && profileThere;
   const unseen = useRunningAgentSessionsStore((s) => s.unseen[entry.key] === true);
   const project = useSessionProject(entry.key);
+  const then = (open: (key: string) => void) => () => {
+    if (reopens) reopenAgentSession(entry.key);
+    open(entry.key);
+  };
   return (
     <Row
       sessionKey={entry.key}
@@ -436,10 +468,8 @@ function RecentRow({ entry, inMemory }: { entry: RecentAgentSession; inMemory: b
       cwd={entry.cwd}
       lastActivityAt={entry.lastActivityAt}
       openLabel={reopens ? "Reopen" : "Open"}
-      onOpen={() => {
-        if (reopens) reopenAgentSession(entry.key);
-        openAgentSession(entry.key);
-      }}
+      onOpen={then(openAgentSession)}
+      onOpenWindow={then(openSessionWindow)}
     >
       <Button
         type="button"
