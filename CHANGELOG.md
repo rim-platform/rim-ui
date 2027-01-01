@@ -22,7 +22,7 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
-## [0.0.20] - 2026-12-31
+## [0.0.20] - 2027-01-02
 
 ### Added
 
