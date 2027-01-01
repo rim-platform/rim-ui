@@ -38,7 +38,7 @@ export function ProfileCard({
           ? undefined
           : () => {
               onClose();
-              void openDirectWithMember(userId);
+              void openDirectWithMember(userId, workspaceId);
             }
       }
       blockAction={() => {

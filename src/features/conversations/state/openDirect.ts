@@ -12,6 +12,7 @@ import type { PredecessorView } from "../../relay/api/relayApi";
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import type { DirectMember } from "../../relay/conversations/startDirect";
 import { fetchServerMembers, type ServerMember } from "../../workspaces/api/useServerMembers";
+import { continueInMainWindow } from "../../windows/runtime/showMainWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { inboxQueryOptions } from "../api/useInboxConversations";
 import type { ConversationSummary } from "../types";
@@ -148,7 +149,8 @@ function openComposerKey(): string | null {
  * space switches to that space first. One in a direct space, opened from a workspace, keeps
  * the way back to it. Someone this account blocked gets neither: the app says to unblock them
  * first. While it runs, {@link directOpening} is true, and what is typed meanwhile outside a
- * text field waits for the opened conversation's composer.
+ * text field waits for the opened conversation's composer. It opens in the main window, which
+ * comes forward.
  */
 export async function openDirectWith(target: DirectDraft): Promise<void> {
   const before = openComposerKey();
@@ -156,6 +158,7 @@ export async function openDirectWith(target: DirectDraft): Promise<void> {
   let opened: string | null = null;
   try {
     opened = await openDirect(target);
+    if (opened !== null) continueInMainWindow();
   } finally {
     opening -= 1;
     if (opening === 0) {
@@ -210,6 +213,9 @@ async function openDirect(target: DirectDraft): Promise<string | null> {
   const existing = await workspaceDirect(target.workspaceId, target.otherUserId).catch(
     () => undefined,
   );
+  if (useWorkspaceStore.getState().workspaceId !== target.workspaceId) {
+    useWorkspaceStore.getState().setWorkspaceId(target.workspaceId);
+  }
   if (existing) {
     useShellStore.getState().setSelectedConversationId(existing.id);
     return existing.id;
@@ -243,12 +249,14 @@ export function principalsOf(workspaceId: string, userIds: string[]): DirectMemb
 }
 
 /**
- * Opens the direct message with a member of the open workspace, as the new-message picker
- * does for one person: in this relay's direct space when they have a principal id, else in
- * the workspace.
+ * Opens the direct message with a member of `workspaceId`, the open workspace when absent, as
+ * the new-message picker does for one person: in this relay's direct space when they have a
+ * principal id, else in the workspace.
  */
-export async function openDirectWithMember(userId: string): Promise<void> {
-  const workspaceId = useWorkspaceStore.getState().workspaceId;
+export async function openDirectWithMember(
+  userId: string,
+  workspaceId: string | null = useWorkspaceStore.getState().workspaceId,
+): Promise<void> {
   if (!workspaceId) return;
   const spaceId = useRelayStore.getState().info?.directSpaceId;
   const member = spaceId ? principalsOf(workspaceId, [userId])?.[0] : undefined;

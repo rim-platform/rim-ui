@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
 import { useEditMessageMutation } from "../../api/useEditMessage";
 import { runReactionCommand } from "../../api/messageCommands";
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import { useChatViewApi } from "../../../chat-view/useChatView";
+import { openMessage } from "../../runtime/openMessage";
 import { toast } from "../../../../shared/toast";
 import type { DropdownMenuItem } from "../../../../shared/ui/DropdownMenu";
 import { useContextMenu } from "../../../../shared/ui/contextMenu/useContextMenu";
@@ -45,8 +46,8 @@ export function useTimelineHandlers({
   currentUserId,
   getMenuItems,
 }: UseTimelineHandlersOptions) {
-  const openThread = useShellStore((s) => s.openThreadForMessage);
-  const setEditingMessageId = useShellStore((s) => s.setEditingMessageId);
+  const view = useChatViewApi();
+  const { openThreadForMessage: openThread, setEditingMessageId, setHighlightedMessageId } = view;
   const editMessage = useEditMessageMutation();
   const editMessageAsync = editMessage.mutateAsync;
 
@@ -90,14 +91,14 @@ export function useTimelineHandlers({
     (messageId: string) => {
       const msg = itemsRef.current.find((m) => m.id === messageId);
       if (!msg || msg.isDeleted) return;
-      const row = Array.from(document.querySelectorAll("[data-message-id]")).find(
+      const row = Array.from(view.document.querySelectorAll("[data-message-id]")).find(
         (element) => element.getAttribute("data-message-id") === messageId,
       );
       const getItems = menuItemsFor(messageId, msg.text ?? "");
       if (row) openUnder(row, getItems);
       else openAt({ x: 16, y: 16 }, getItems);
     },
-    [openUnder, openAt, menuItemsFor],
+    [openUnder, openAt, menuItemsFor, view],
   );
 
   const handleSaveEdit = useCallback(
@@ -143,22 +144,27 @@ export function useTimelineHandlers({
 
   const handleNavigateToForwardedSource = useCallback(
     (targetConversationId: string, targetMessageId: string) => {
-      const shell = useShellStore.getState();
-      shell.setSelectedConversationId(targetConversationId);
-      shell.setHighlightedMessageId(targetMessageId);
+      openMessage({
+        workspaceId,
+        conversationId: targetConversationId,
+        messageId: targetMessageId,
+      });
     },
-    [],
+    [workspaceId],
   );
 
-  const handleJumpToMessage = useCallback((messageId: string) => {
-    if (itemsRef.current.some((m) => m.id === messageId)) {
-      useShellStore.getState().setHighlightedMessageId(messageId);
-    } else {
-      toast.info("The original message is not loaded", {
-        description: "Scroll up to load older messages.",
-      });
-    }
-  }, []);
+  const handleJumpToMessage = useCallback(
+    (messageId: string) => {
+      if (itemsRef.current.some((m) => m.id === messageId)) {
+        setHighlightedMessageId(messageId);
+      } else {
+        toast.info("The original message is not loaded", {
+          description: "Scroll up to load older messages.",
+        });
+      }
+    },
+    [setHighlightedMessageId],
+  );
 
   const handlers = useMemo<MessageItemHandlers>(
     () => ({

@@ -60,6 +60,15 @@ describe("openDirectWithMember", () => {
     expect(useShellStore.getState().activePanel).toBe("inbox");
   });
 
+  it("opens the workspace the member was picked in", async () => {
+    await openDirectWithMember("u-bob", "ws-2");
+    expect(useWorkspaceStore.getState().workspaceId).toBe("ws-2");
+    expect(useShellStore.getState().draftDirect).toEqual({
+      workspaceId: "ws-2",
+      otherUserId: "u-bob",
+    });
+  });
+
   it("opens a draft in this relay's direct space for a member with a principal id", async () => {
     startRelay();
     await openDirectWithMember("u-bob");

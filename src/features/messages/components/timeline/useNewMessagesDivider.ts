@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useUnreadStore } from "../../../conversations/state/useUnreadStore";
 import { useMarkAsRead } from "../../../conversations/api/useMarkAsRead";
 import { queryKeys } from "../../../../core/query/keys";
+import { useOwnWindow } from "../../../../shared/ui/ownWindow";
 import { isAfter } from "../../../../shared/utils/timestamps";
 import { isTimelineNotice } from "../../../e2ee/utils/timeline";
 import { useMessageDisplaySettingsStore } from "../../state/useMessageDisplaySettingsStore";
@@ -58,6 +59,7 @@ export function useNewMessagesDivider({
   fetchNextPage,
 }: UseNewMessagesDividerOptions) {
   const qc = useQueryClient();
+  const { win } = useOwnWindow();
   const watermark = useUnreadStore((s) =>
     conversationId ? (s.watermarks[conversationId] ?? null) : null,
   );
@@ -236,8 +238,9 @@ export function useNewMessagesDivider({
   // so messages arriving while away show the divider on return.
   useEffect(() => {
     if (!conversationId || !workspaceId) return;
+    const doc = win.document;
     const handleVisibilityChange = () => {
-      if (document.visibilityState !== "hidden") return;
+      if (doc.visibilityState !== "hidden") return;
       if (!isAtBottomRef.current) return;
       const cached = qc.getQueryData<{ pages: MessagesPage[] }>(
         queryKeys.messages(workspaceId, conversationId),
@@ -248,9 +251,9 @@ export function useNewMessagesDivider({
         useUnreadStore.getState().setWatermark(conversationId, lastItem.sentAt);
       }
     };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [conversationId, workspaceId, qc, isAtBottomRef]);
+    doc.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => doc.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [conversationId, workspaceId, qc, isAtBottomRef, win]);
 
   return {
     firstNewIndex,

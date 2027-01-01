@@ -16,7 +16,7 @@ import { useContextMenu } from "../../../shared/ui/contextMenu/useContextMenu";
 import { copyToClipboard } from "../../../shared/ui/contextMenu/menuActions";
 import { queryKeys } from "../../../core/query/keys";
 import type { MessageItem, MessagesPage } from "../../../core/types/messages";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { useChatViewApi } from "../../chat-view/useChatView";
 import { runPinCommand } from "../api/messageCommands";
 import { usePostingRights } from "../../conversations/api/useChannelPosting";
 
@@ -63,6 +63,7 @@ export function PinnedMessagesPanel({
   }, []);
 
   const qc = useQueryClient();
+  const { setHighlightedMessageId } = useChatViewApi();
   const canUnpin = usePostingRights(workspaceId, conversationId).pin;
   const contextMenu = useContextMenu();
 
@@ -73,14 +74,14 @@ export function PinnedMessagesPanel({
         queryKeys.messages(workspaceId, conversationId),
       );
       if (timeline?.pages.some((page) => page.items.some((m) => m.id === messageId))) {
-        useShellStore.getState().setHighlightedMessageId(messageId);
+        setHighlightedMessageId(messageId);
       } else {
         toast.info("The message is not loaded", {
           description: "Scroll up to load older messages.",
         });
       }
     },
-    [qc, workspaceId, conversationId],
+    [qc, workspaceId, conversationId, setHighlightedMessageId],
   );
 
   const menuItems = (msg: MessageItem): DropdownMenuItem[] => [

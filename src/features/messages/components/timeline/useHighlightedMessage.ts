@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import { useChatView, useChatViewApi } from "../../../chat-view/useChatView";
 
 const HIGHLIGHT_MS = 1500;
 
@@ -20,8 +20,8 @@ export function useHighlightedMessage({
   scrollContainerRef,
   scrollToIndex,
 }: UseHighlightedMessageOptions): string | null {
-  const highlightedMessageId = useShellStore((s) => s.highlightedMessageId);
-  const setHighlightedMessageId = useShellStore((s) => s.setHighlightedMessageId);
+  const highlightedMessageId = useChatView((s) => s.highlightedMessageId);
+  const { setHighlightedMessageId } = useChatViewApi();
 
   useEffect(() => {
     if (!highlightedMessageId || !scrollContainerRef.current) return;

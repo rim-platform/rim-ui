@@ -4,6 +4,7 @@ import { Hash, MessageCircle, Users } from "lucide-react";
 
 import { Dialog } from "../../../shared/ui/Dialog";
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { toast } from "../../../shared/toast";
 import { useChannels } from "../../conversations/api/useChannels";
 import { useInboxConversations } from "../../conversations/api/useInboxConversations";
@@ -49,6 +50,7 @@ export function ForwardDialog({
   const [search, setSearch] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { win } = useOwnWindow();
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const memberLookup = useMemberLookup(workspaceId);
   const forwardMessage = useForwardMessageMutation();
@@ -83,9 +85,9 @@ export function ForwardDialog({
     if (open) {
       setSearch("");
       setFocusedIndex(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      win.requestAnimationFrame(() => inputRef.current?.focus());
     }
-  }, [open]);
+  }, [open, win]);
 
   useEffect(() => {
     setFocusedIndex(0);

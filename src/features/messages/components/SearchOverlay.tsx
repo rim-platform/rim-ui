@@ -7,11 +7,12 @@ import { IsolatedMenu } from "../../../shared/ui/contextMenu/IsolatedMenu";
 import { useContextMenu } from "../../../shared/ui/contextMenu/useContextMenu";
 import { copyToClipboard } from "../../../shared/ui/contextMenu/menuActions";
 import { cn } from "../../../shared/ui/cn";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { useSearchOverlayStore } from "../state/useSearchOverlayStore";
 import type { SearchMessageItem } from "../api/useSearchMessages";
 import { useMessageSearchResults } from "../api/useMessageSearchResults";
 import { openSearchResult } from "../runtime/openSearchResult";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useServerMembers } from "../../workspaces/api/useServerMembers";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { personName } from "../../../shared/utils/handles";
@@ -42,15 +43,15 @@ const SEARCH_OPERATORS: { operator: string; example: string; meaning: string }[]
 const PREFETCH_THRESHOLD = 5;
 
 export function SearchOverlay() {
-  const isOpen = useSearchOverlayStore((s) => s.isOpen);
-  const query = useSearchOverlayStore((s) => s.query);
-  const scope = useSearchOverlayStore((s) => s.scope);
+  const { win } = useOwnWindow();
+  const isOpen = useChatView((s) => s.searchOpen);
+  const query = useChatView((s) => s.searchQuery);
+  const scope = useChatView((s) => s.searchScope);
+  const { setSearchQuery: setQuery, closeSearch: close } = useChatViewApi();
   const recentSearches = useSearchOverlayStore((s) => s.recentSearches);
-  const setQuery = useSearchOverlayStore((s) => s.setQuery);
-  const close = useSearchOverlayStore((s) => s.close);
   const addRecentSearch = useSearchOverlayStore((s) => s.addRecentSearch);
 
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
+  const workspaceId = useChatView((s) => s.workspaceId);
   const { data: membersData } = useServerMembers(workspaceId ?? undefined);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
   const searchMembers = useMemo(
@@ -156,9 +157,9 @@ export function SearchOverlay() {
   // Focus input on open
   useEffect(() => {
     if (isOpen) {
-      requestAnimationFrame(() => inputRef.current?.focus());
+      win.requestAnimationFrame(() => inputRef.current?.focus());
     }
-  }, [isOpen]);
+  }, [isOpen, win]);
 
   // Reset selection whenever the user starts a new search, while rendering it. (Not on
   // `data` change — that also fires when a page is appended via fetchNextPage, and

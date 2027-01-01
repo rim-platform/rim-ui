@@ -162,7 +162,7 @@ export function useUserContextMenu({
       items.push({
         id: "send-message",
         label: "Send message",
-        onSelect: () => void openDirectWithMember(userId),
+        onSelect: () => void openDirectWithMember(userId, workspaceId),
       });
     }
 

@@ -5,6 +5,7 @@ import { queryKeys } from "../../../../core/query/keys";
 import { useMarkAsRead } from "../../../conversations/api/useMarkAsRead";
 import { useUnreadStore } from "../../../conversations/state/useUnreadStore";
 import { isTimelineNotice } from "../../../e2ee/utils/timeline";
+import { useOwnWindow } from "../../../../shared/ui/ownWindow";
 import { isAfter } from "../../../../shared/utils/timestamps";
 import { useMessageDisplaySettingsStore } from "../../state/useMessageDisplaySettingsStore";
 
@@ -63,10 +64,6 @@ export function marksByHand(spaceId: string, conversationId: string): boolean {
   );
 }
 
-function isPageVisible(): boolean {
-  return document.visibilityState === "visible";
-}
-
 /** Whether someone else wrote after `readUpTo`. */
 function hasNewFromOthers(state: SeenState, readUpTo: string | null): boolean {
   if (readUpTo === null) return false;
@@ -85,7 +82,7 @@ function hasUnseen(state: SeenState, readUpTo: string | null): boolean {
 
 /**
  * Tells the server the open conversation is read once the viewer has seen its newest message:
- * the page is visible, the timeline is at the bottom, and the unread store, or a message from
+ * its window is visible, the timeline is at the bottom, and the unread store, or a message from
  * someone else newer than what was last marked, says something is unread. The call waits
  * `MARK_SEEN_DELAY_MS` at the bottom (scrolling away or hiding the page cancels it) and marks up
  * to the newest loaded message's `sentAt`, which also clears the conversation's local count.
@@ -106,6 +103,7 @@ export function useMarkSeen({
   isAtBottomRef,
 }: UseMarkSeenOptions) {
   const qcRef = useRef(useQueryClient());
+  const { win } = useOwnWindow();
   const { mutate: markAsRead } = useMarkAsRead();
   const unread = useUnreadStore((s) => (conversationId ? (s.counts[conversationId] ?? 0) : 0));
   const held = useUnreadStore((s) => (conversationId ? Boolean(s.held[conversationId]) : false));
@@ -148,7 +146,7 @@ export function useMarkSeen({
 
   const scheduleIfUnseen = useCallback(() => {
     const state = stateRef.current;
-    if (timerRef.current || !isPageVisible() || !state.newest) return;
+    if (timerRef.current || win.document.visibilityState !== "visible" || !state.newest) return;
     const known = readUpTo(state);
     const due =
       state.workspaceId &&
@@ -158,7 +156,7 @@ export function useMarkSeen({
         : hasUnseen(state, known);
     if (!due) return;
     timerRef.current = setTimeout(flush, MARK_SEEN_DELAY_MS);
-  }, [flush, readUpTo]);
+  }, [flush, readUpTo, win]);
 
   // Runs before the effects below, and its value is still the previous render's in their cleanups.
   useEffect(() => {
@@ -203,12 +201,13 @@ export function useMarkSeen({
   // Nothing is seen while the page is hidden; coming back at the bottom counts.
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (!isPageVisible()) cancel();
+      if (win.document.visibilityState !== "visible") cancel();
       else if (isAtBottomRef.current) scheduleIfUnseen();
     };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [isAtBottomRef, scheduleIfUnseen, cancel]);
+    const doc = win.document;
+    doc.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => doc.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [isAtBottomRef, scheduleIfUnseen, cancel, win]);
 
   /** Called on every scroll: reaching the bottom schedules the mark, leaving it cancels it. */
   const onScrollPosition = useCallback(

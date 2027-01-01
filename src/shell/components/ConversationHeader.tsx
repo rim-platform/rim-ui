@@ -4,8 +4,8 @@ import { ArrowLeft, Hash, Pin, Search, SquareTerminal, UserPlus } from "lucide-r
 import { useLensStore } from "../../features/lenses/state/useLensStore";
 import { useHasAgent } from "../../features/agents/hooks/useHasAgent";
 import { useLenses } from "../../features/lenses/api/useLenses";
+import { useChatView, useChatViewApi } from "../../features/chat-view/useChatView";
 import { LensPicker } from "../../features/lenses/components/LensPicker";
-import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useWorkspace } from "../../features/workspaces/api/useWorkspace";
 import { useConversation } from "../../features/conversations/api/useConversation";
 import { useDmRequestPending } from "../../features/conversations/api/useDmRequestPending";
@@ -56,8 +56,14 @@ import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
 
 /** The main area's header: the selected conversation, or the draft direct message. */
 export function ConversationHeader() {
+  // A direct message is only drafted in the main window.
+  const inMainWindow = useChatViewApi().windowId === null;
   const draft = useShellStore((s) => s.draftDirect);
-  return draft ? <DraftDirectHeader draft={draft} /> : <SelectedConversationHeader />;
+  return draft && inMainWindow ? (
+    <DraftDirectHeader draft={draft} />
+  ) : (
+    <SelectedConversationHeader />
+  );
 }
 
 /** A draft direct message's header: the person, and the workspace it is in. */
@@ -91,8 +97,8 @@ function DraftDirectHeader({ draft }: { draft: DirectDraft }) {
 }
 
 function SelectedConversationHeader() {
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const conversationId = useShellStore((s) => s.selectedConversationId);
+  const workspaceId = useChatView((s) => s.workspaceId);
+  const conversationId = useChatView((s) => s.conversationId);
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
   const { data: workspace } = useWorkspace(workspaceId ?? undefined);
@@ -142,8 +148,8 @@ function SelectedConversationHeader() {
   const requestPending = useDmRequestPending(workspaceId, conversationId);
   const presenceStatus = requestPending ? undefined : peerPresence;
 
-  const inviteOpen = useShellStore((s) => s.showInviteDialog);
-  const setInviteOpen = useShellStore((s) => s.setShowInviteDialog);
+  const inviteOpen = useChatView((s) => s.showInviteDialog);
+  const { setShowInviteDialog: setInviteOpen } = useChatViewApi();
   // Only the Owner can create invites; the server refuses everyone else.
   const canInvite = useIsOwner(workspaceId ?? undefined);
 
@@ -321,14 +327,18 @@ function SelectedConversationHeader() {
           )}
         </div>
       )}
-      <InviteDialog open={inviteOpen && canInvite} onClose={() => setInviteOpen(false)} />
+      <InviteDialog
+        open={inviteOpen && canInvite}
+        onClose={() => setInviteOpen(false)}
+        workspaceId={workspaceId ?? undefined}
+      />
     </div>
   );
 }
 
 /**
  * Returns to the workspace and conversation the shown DM was opened from; renders nothing when
- * it was not opened from one, or that workspace is no longer the viewer's.
+ * it was not opened from one, that workspace is no longer the viewer's, or in a small window.
  */
 function BackToWorkspaceButton() {
   const origin = useApplicableDirectOrigin();
@@ -336,7 +346,9 @@ function BackToWorkspaceButton() {
   const spaces = useRelayStore((s) => s.spaces);
   const forked = useRelayStore((s) => s.forked);
   const keybind = useKeybindDisplay("workspace.back_to_workspace");
-  const name = origin ? workspaceNameOf(origin.workspaceId, servers, spaces, forked) : null;
+  const inMainWindow = useChatViewApi().windowId === null;
+  const name =
+    origin && inMainWindow ? workspaceNameOf(origin.workspaceId, servers, spaces, forked) : null;
   if (!name) return null;
   return (
     <HoverTooltip
@@ -457,7 +469,7 @@ function ChannelBotsLine({
 }) {
   const bots = botsInChannel(useWorkspaceBots(workspaceId), conversation);
   const agents = useAgentsReadingChannel(workspaceId, conversation);
-  const botsPanelOpen = useShellStore((s) => s.botsPanelOpen);
+  const botsPanelOpen = useChatView((s) => s.botsPanelOpen);
   const keystroke = useKeybindLabel("workspace.toggle_channel_bots");
   if (bots.length === 0 && agents.length === 0) return null;
   const count = bots.length === 1 ? "1 bot" : `${bots.length} bots`;

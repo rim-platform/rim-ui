@@ -4,10 +4,12 @@ import { LockOpen } from "lucide-react";
 import { useAccountVault } from "../../../core/accountVault/accountVault";
 import { detectPlatform } from "../../../core/runtime/runtime";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { Button } from "../../../shared/ui/Button";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { HoverTooltip } from "../../../shared/ui/HoverTooltip";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { useChatViewApi } from "../../chat-view/useChatView";
 import { useOfferKeySetup } from "../../key-identity";
 import { usePlaintextStatus, type PlaintextStatus } from "../hooks/useE2eeConversation";
 import { joinNames } from "../utils/names";
@@ -34,12 +36,6 @@ function reasonOf(status: PlaintextStatus, here: string): string | null {
 
 const SERVER_READS = "Messages here are not end-to-end encrypted: the server can read them.";
 
-function focusComposer() {
-  requestAnimationFrame(() => {
-    document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
-  });
-}
-
 /**
  * The "Not encrypted" marker of an unencrypted DM or group, and the dialog that says so: shown
  * by itself the first time the conversation opens on this device for the account, once its
@@ -48,6 +44,8 @@ function focusComposer() {
 export function PlaintextNotice({ workspaceId, conversationId }: PlaintextNoticeProps) {
   const userId = useAuthStore((s) => s.session?.userId);
   const status = usePlaintextStatus(workspaceId, conversationId);
+  const view = useChatViewApi();
+  const { win } = useOwnWindow();
   const setMainSurface = useShellStore((s) => s.setMainSurface);
   const keySetup = useOfferKeySetup();
   // The conversation whose dialog was closed or reopened while this header showed it.
@@ -65,6 +63,12 @@ export function PlaintextNotice({ workspaceId, conversationId }: PlaintextNotice
   if (!status || !conversationId) return null;
   const reopened = reopenedFor === conversationId;
   const open = reopened || (firstTime && closedFor !== conversationId);
+
+  function focusComposer() {
+    win.requestAnimationFrame(() => {
+      view.document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus();
+    });
+  }
 
   function close() {
     if (userId && conversationId) rememberPlaintextNotice(userId, conversationId);
