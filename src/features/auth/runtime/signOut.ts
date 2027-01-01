@@ -26,8 +26,8 @@ export const SESSION_ENDED_MESSAGE = "Your session ended. Sign in again.";
  * Back to sign-in with nothing of the session left: the account locked on this device
  * ({@link lockAccount}), no session (on the desktop the server's cookies go too,
  * {@link clearServerSession}), no open workspace, no offline mode, a fresh shell, an empty
- * recent-activity log, no mutes and an empty query cache. `sessionEnded` marks a session the server ended,
- * which sign-in then says.
+ * recent-activity log, no mutes and an empty query cache. `sessionEnded` marks a session the
+ * server ended, which sign-in then says.
  */
 export function signOutLocally(
   queryClient: QueryClient,
