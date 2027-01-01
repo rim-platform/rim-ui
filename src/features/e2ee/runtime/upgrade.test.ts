@@ -4,11 +4,13 @@ import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-typ
 
 const createGroup = vi.hoisted(() => vi.fn(async () => true));
 const notReady = vi.hoisted(() => ({ names: [] as string[] }));
+const ownId = vi.hoisted(() => ({ value: "me" as string | undefined }));
 const groupInfo = vi.hoisted(() => vi.fn());
 vi.mock("./groups", () => ({ createGroup }));
 vi.mock("./members", () => ({
   conversationMembers: vi.fn(async () => []),
   notReadyMembers: vi.fn(async () => ({ names: notReady.names, directory: [] })),
+  ownUserId: vi.fn(async () => ownId.value),
 }));
 vi.mock("../api/e2eeApi", () => ({ fetchConversationGroup: groupInfo }));
 
@@ -34,6 +36,7 @@ const group = (overrides = {}) => ({
 beforeEach(() => {
   createGroup.mockClear();
   notReady.names = [];
+  ownId.value = "me";
 });
 
 describe("the upgrade of a plaintext DM or group", () => {
@@ -60,6 +63,18 @@ describe("the upgrade of a plaintext DM or group", () => {
     notReady.names = ["Ada"];
     createGroup.mockClear();
     expect(await upgradeIfReady(session, "ws-1", group())).toEqual(["Ada"]);
+    expect(createGroup).not.toHaveBeenCalled();
+  });
+
+  it("goes by the user id the workspace knows this device's user under", async () => {
+    const theirs = group({ memberIds: ["me-there", "ada"], createdBy: "me-there" });
+    ownId.value = "me-there";
+    await upgradeIfReady(session, "ws-1", theirs);
+    expect(createGroup).toHaveBeenCalledTimes(1);
+
+    createGroup.mockClear();
+    ownId.value = undefined;
+    await upgradeIfReady(session, "ws-1", theirs);
     expect(createGroup).not.toHaveBeenCalled();
   });
 

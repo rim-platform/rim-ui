@@ -38,7 +38,7 @@ import {
   refreshKeyPackages,
   verifyLeaves,
 } from "./groups";
-import { workspaceMembers } from "./members";
+import { ownUserId, workspaceMembers } from "./members";
 import { cancelMembershipSyncs, syncMembership } from "./membership";
 import { e2eeSession, onDeviceKeysChanged, resetE2eeSession, type E2eeSession } from "./session";
 import { returnAfterAbsence } from "./webReturn";
@@ -110,9 +110,14 @@ async function resolveStop(
 
 /** A local notification for a decrypted message that matches a keyword (no inbox entry). */
 async function notifyKeywords(session: E2eeSession, workspaceId: string, note: MlsSyncNote) {
-  const fresh = note.decrypted.filter(
-    (m) => m.authorId !== session.userId && Date.now() - Date.parse(m.sentAt) < KEYWORD_WINDOW_MS,
+  const recent = note.decrypted.filter(
+    (m) => Date.now() - Date.parse(m.sentAt) < KEYWORD_WINDOW_MS,
   );
+  if (recent.length === 0) return;
+  const ownId = await ownUserId(session, workspaceId);
+  // Nothing tells the viewer's own messages from the others'.
+  if (!ownId) return;
+  const fresh = recent.filter((m) => m.authorId !== ownId);
   if (fresh.length === 0) return;
   const device = useNotificationSettingsStore.getState();
   if (!device.enabled || isWatching(note.conversationId)) return;
@@ -140,7 +145,7 @@ async function notifyKeywords(session: E2eeSession, workspaceId: string, note: M
     conversation.title ||
     untitledGroupName(
       { memberIds: conversation.memberIds ?? [], pendingMemberIds: conversation.pendingMemberIds },
-      session.userId,
+      ownId,
       nameOf,
     ) ||
     "Group";

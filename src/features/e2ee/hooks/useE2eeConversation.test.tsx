@@ -29,6 +29,7 @@ vi.mock("../../workspaces/api/useServerMembers", () => ({
 vi.mock("../runtime/members", () => ({
   conversationMembers: runtime.conversationMembers,
   notReadyMembers: runtime.notReadyMembers,
+  ownUserId: async () => "u-me",
 }));
 vi.mock("../runtime/session", () => ({
   e2eeSession: async () => ({

@@ -40,7 +40,9 @@ vi.mock("./session", async (importOriginal) => ({
 import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
 import type { MlsSyncNote } from "../../messages/api/messageCache";
+import { ownRemoteMember, REMOTE_USER_ID, startWithRemoteSpaces } from "../../../test/remoteSpace";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { useRelayStore } from "../../relay/state/useRelayStore";
 import {
   handleE2eeEvent,
   handleSyncNotes,
@@ -180,6 +182,56 @@ describe("keyword notifications", () => {
       expect.anything(),
       { workspaceId: "ws", conversationId: "c", messageId: "m-1", threadId },
     );
+  });
+});
+
+describe("keyword notifications of a group on another server", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    startWithRemoteSpaces({ ws: "direct" });
+    queryClient.setQueryData(queryKeys.conversation("ws", "c"), {
+      conversationType: "GROUP",
+      effectiveNotificationLevel: "MENTIONS",
+      title: "Team",
+    });
+    queryClient.setQueryData(queryKeys.notificationSettings("ws"), { keywords: ["deploy"] });
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+    useRelayStore.getState().reset();
+    useAuthStore.setState({ session: null });
+  });
+
+  const from = (messageId: string, authorId: string) => ({
+    messageId,
+    authorId,
+    threadId: null,
+    sentAt: new Date().toISOString(),
+    body: "the deploy is done",
+  });
+  const bob = { userId: "bob", username: "bob", principalId: "rimp1_bob" };
+  const arrive = () =>
+    handleSyncNotes(session.account, "ws", [
+      note({ decrypted: [from("m-own", REMOTE_USER_ID), from("m-bob", "bob")] }),
+    ]);
+
+  it("are for the others' messages, not for the viewer's own", async () => {
+    queryClient.setQueryData(queryKeys.serverMembers("ws"), [bob, ownRemoteMember]);
+    await arrive();
+    expect(showMessageNotification).toHaveBeenCalledTimes(1);
+    expect(showMessageNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ messageId: "m-bob" }),
+    );
+  });
+
+  it("are not shown while nothing tells whose a message is", async () => {
+    queryClient.setQueryData(queryKeys.serverMembers("ws"), [bob]);
+    await arrive();
+    expect(showMessageNotification).not.toHaveBeenCalled();
   });
 });
 
