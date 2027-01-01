@@ -16,7 +16,6 @@ import { WorkspaceWelcome } from "../../features/workspaces/components/Workspace
 import { MessageTimeline } from "../../features/messages/components/MessageTimeline";
 import { InvitationGate } from "../../features/conversations/components/ConversationInvitation";
 import { DraftDirectView } from "../../features/conversations/components/DraftDirectView";
-import { ThreadPanel } from "../../features/threads/components/ThreadPanel";
 import { CommandPalette, KeybindProvider } from "../../features/commands";
 import { useAppKeybindMove } from "../../features/commands/runtime/appKeybindMove";
 import { useMoveWorkspaceMacros } from "../../features/macros/runtime/macroMove";
@@ -36,7 +35,6 @@ import { useUnreadEventHandler } from "../../features/conversations/state/useUnr
 import { useNotificationEvents } from "../../features/notifications/runtime/useNotificationEvents";
 import { useNotificationEventHandler } from "../../features/notifications/runtime/useNotificationEventHandler";
 import { PluginSlotContainer } from "../../features/plugins/components/PluginSlotContainer";
-import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
 import { PluginDiscoveryPanel } from "../../features/plugins/registry/components/PluginDiscoveryPanel";
 import { RegistryHost } from "../../features/plugins/registry/components/RegistryHost";
 import { canShowPanels, type RunningPluginPanel } from "../../features/plugins/pluginPanels";
@@ -48,8 +46,6 @@ import { WorkspaceRail } from "../components/WorkspaceRail";
 import { TopBar } from "../components/TopBar";
 import { ToolPanel } from "../components/ToolPanel";
 import { ConversationHeader } from "../components/ConversationHeader";
-import { PinnedMessagesPanel } from "../../features/messages/components/PinnedMessagesPanel";
-import { ChannelBotsPanel } from "../../features/bots/components/ChannelBotsPanel";
 import { SettingsPage } from "../../features/settings/components/SettingsPage";
 import { TitleBar } from "../components/TitleBar";
 import { ConnectionBanner } from "../../features/system/components/ConnectionBanner";
@@ -86,7 +82,7 @@ import { useMacWindowFrame } from "../hooks/useMacWindowFrame";
 import { useObserveShellWidth, useShellWidth } from "../hooks/useShellWidth";
 import { ConversationSelectionRuntime } from "../../features/conversations/components/ConversationSelectionRuntime";
 import { NavDrawer } from "../components/NavDrawer";
-import { OverlayPanel } from "../components/OverlayPanel";
+import { BotsPanel, ChatOverlays, PinnedPanel, ThreadPane } from "./ChatPanels";
 import { DialogHosts } from "./DialogHosts";
 import { LiveWorkspacesRuntime } from "./LiveWorkspacesRuntime";
 import { MAIN_PANEL_PROPS } from "./mainPanelProps";
@@ -95,6 +91,8 @@ import { PluginPanelSlots } from "./PluginPanelSlots";
 import { useShownPluginPanels } from "./shownPluginPanels";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
+import { ChatWindowNote } from "../../features/windows/components/ChatWindowNote";
+import { useChatWindow } from "../../features/windows/runtime/chatWindow";
 
 /**
  * The signed-in app: the session is restored first, then the account's data must be unlocked on
@@ -308,23 +306,11 @@ function WorkspaceShell() {
   );
   const pinnedPanelOpen = useShellStore((s) => s.pinnedPanelOpen);
   const botsPanelOpen = useShellStore((s) => s.botsPanelOpen);
-  const closeBotsPanel = useCallback(() => useShellStore.getState().setBotsPanelOpen(false), []);
-  // The close buttons of the pinned and bots panels run the commands that show and hide them.
-  const closePinnedFromPanel = useCallback(
-    () => void runCommandFromClick("workspace.toggle_pinned_messages"),
-    [],
-  );
-  const closeBotsFromPanel = useCallback(
-    () => void runCommandFromClick("workspace.toggle_channel_bots"),
-    [],
-  );
-  const setPinnedPanelOpen = useShellStore((s) => s.setPinnedPanelOpen);
   const selectedConversationId = useShellStore((s) => s.selectedConversationId);
   const draftDirect = useShellStore((s) => s.draftDirect);
   const zenMode = useShellStore((s) => s.zenMode);
   const sidebarCollapsed = useShellStore((s) => s.sidebarCollapsed);
   const toggleZenMode = useShellStore((s) => s.toggleZenMode);
-  const closeThread = useShellStore((s) => s.closeThread);
   const shellWidth = useShellWidth();
   const narrow = shellWidth === "narrow";
   const overlayMode = shellWidth !== "wide";
@@ -342,7 +328,15 @@ function WorkspaceShell() {
   useOpenHomeOnce();
   useMoveWorkspaceMacros();
 
-  const showThread = capabilities.dockedThreadPane && isThreadOpen && selectedRootMessageId;
+  // A chat in a window of its own is drawn there, and its panels with it.
+  const chatWindow = useChatWindow(workspaceId, selectedConversationId);
+  const chatHere =
+    workspaceId && selectedConversationId && chatWindow === null
+      ? { workspaceId, conversationId: selectedConversationId }
+      : null;
+  const showThread = Boolean(
+    chatHere && capabilities.dockedThreadPane && isThreadOpen && selectedRootMessageId,
+  );
 
   const {
     toolPanel: toolPanelPlugin,
@@ -452,50 +446,12 @@ function WorkspaceShell() {
                   ) : null)
                 }
                 overlays={
-                  onConversation && !zenMode && !mainAreaPlugin && !showPluginSidebar ? (
-                    <>
-                      {pinnedPanelOpen && workspaceId && selectedConversationId && (
-                        <OverlayPanel
-                          label="Pinned messages"
-                          onClose={() => setPinnedPanelOpen(false)}
-                        >
-                          <SurfaceErrorBoundary
-                            surface="Pinned messages"
-                            resetKeys={[selectedConversationId]}
-                          >
-                            <PinnedMessagesPanel
-                              workspaceId={workspaceId}
-                              conversationId={selectedConversationId}
-                              onClose={closePinnedFromPanel}
-                            />
-                          </SurfaceErrorBoundary>
-                        </OverlayPanel>
-                      )}
-                      {botsPanelOpen && workspaceId && selectedConversationId && (
-                        <OverlayPanel label="Bots in this channel" onClose={closeBotsPanel}>
-                          <SurfaceErrorBoundary
-                            surface="Bots in this channel"
-                            resetKeys={[selectedConversationId]}
-                          >
-                            <ChannelBotsPanel
-                              workspaceId={workspaceId}
-                              conversationId={selectedConversationId}
-                              onClose={closeBotsFromPanel}
-                            />
-                          </SurfaceErrorBoundary>
-                        </OverlayPanel>
-                      )}
-                      {showThread && (
-                        <OverlayPanel label="Thread" onClose={closeThread}>
-                          <SurfaceErrorBoundary
-                            surface="Thread"
-                            resetKeys={[selectedRootMessageId]}
-                          >
-                            <ThreadPanel />
-                          </SurfaceErrorBoundary>
-                        </OverlayPanel>
-                      )}
-                    </>
+                  chatHere &&
+                  onConversation &&
+                  !zenMode &&
+                  !mainAreaPlugin &&
+                  !showPluginSidebar ? (
+                    <ChatOverlays {...chatHere} showThread={showThread} />
                   ) : null
                 }
               >
@@ -505,31 +461,37 @@ function WorkspaceShell() {
                       surface="Conversation"
                       resetKeys={[selectedConversationId]}
                     >
-                      <div
-                        onTransitionEnd={handleZenTransitionEnd}
-                        className={cn(
-                          "transition-opacity duration-300",
-                          zenMode
-                            ? "pointer-events-none h-0 overflow-hidden opacity-0"
-                            : "opacity-100",
-                        )}
-                      >
-                        {!zenContentHidden && <ConversationHeader />}
-                      </div>
-                      {draftDirect ? (
-                        <DraftDirectView draft={draftDirect} />
+                      {chatWindow !== null ? (
+                        <ChatWindowNote windowId={chatWindow} />
                       ) : (
-                        <InvitationGate
-                          workspaceId={workspaceId}
-                          conversationId={selectedConversationId}
-                        >
-                          <WorkspaceWelcome
-                            workspaceId={workspaceId}
-                            conversationId={selectedConversationId}
-                            hidden={zenMode || (narrow && showPluginSidebar)}
-                          />
-                          <MessageTimeline />
-                        </InvitationGate>
+                        <>
+                          <div
+                            onTransitionEnd={handleZenTransitionEnd}
+                            className={cn(
+                              "transition-opacity duration-300",
+                              zenMode
+                                ? "pointer-events-none h-0 overflow-hidden opacity-0"
+                                : "opacity-100",
+                            )}
+                          >
+                            {!zenContentHidden && <ConversationHeader />}
+                          </div>
+                          {draftDirect ? (
+                            <DraftDirectView draft={draftDirect} />
+                          ) : (
+                            <InvitationGate
+                              workspaceId={workspaceId}
+                              conversationId={selectedConversationId}
+                            >
+                              <WorkspaceWelcome
+                                workspaceId={workspaceId}
+                                conversationId={selectedConversationId}
+                                hidden={zenMode || (narrow && showPluginSidebar)}
+                              />
+                              <MessageTimeline />
+                            </InvitationGate>
+                          )}
+                        </>
                       )}
                     </SurfaceErrorBoundary>
                     {zenMode && (
@@ -675,11 +637,7 @@ function WorkspaceShell() {
                       zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
                     )}
                   >
-                    {!zenContentHidden && (
-                      <SurfaceErrorBoundary surface="Thread" resetKeys={[selectedRootMessageId]}>
-                        <ThreadPanel />
-                      </SurfaceErrorBoundary>
-                    )}
+                    {!zenContentHidden && <ThreadPane />}
                   </div>
                 )}
 
@@ -688,8 +646,7 @@ function WorkspaceShell() {
                 !mainAreaPlugin &&
                 !showPluginSidebar &&
                 pinnedPanelOpen &&
-                workspaceId &&
-                selectedConversationId && (
+                chatHere && (
                   <div
                     onTransitionEnd={handleZenTransitionEnd}
                     className={cn(
@@ -697,18 +654,7 @@ function WorkspaceShell() {
                       zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
                     )}
                   >
-                    {!zenContentHidden && (
-                      <SurfaceErrorBoundary
-                        surface="Pinned messages"
-                        resetKeys={[selectedConversationId]}
-                      >
-                        <PinnedMessagesPanel
-                          workspaceId={workspaceId}
-                          conversationId={selectedConversationId}
-                          onClose={closePinnedFromPanel}
-                        />
-                      </SurfaceErrorBoundary>
-                    )}
+                    {!zenContentHidden && <PinnedPanel {...chatHere} />}
                   </div>
                 )}
 
@@ -717,8 +663,7 @@ function WorkspaceShell() {
                 !mainAreaPlugin &&
                 !showPluginSidebar &&
                 botsPanelOpen &&
-                workspaceId &&
-                selectedConversationId && (
+                chatHere && (
                   <div
                     onTransitionEnd={handleZenTransitionEnd}
                     className={cn(
@@ -726,18 +671,7 @@ function WorkspaceShell() {
                       zenMode ? "pointer-events-none w-0 overflow-hidden opacity-0" : "opacity-100",
                     )}
                   >
-                    {!zenContentHidden && (
-                      <SurfaceErrorBoundary
-                        surface="Bots in this channel"
-                        resetKeys={[selectedConversationId]}
-                      >
-                        <ChannelBotsPanel
-                          workspaceId={workspaceId}
-                          conversationId={selectedConversationId}
-                          onClose={closeBotsFromPanel}
-                        />
-                      </SurfaceErrorBoundary>
-                    )}
+                    {!zenContentHidden && <BotsPanel {...chatHere} />}
                   </div>
                 )}
             </div>

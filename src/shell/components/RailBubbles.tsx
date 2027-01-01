@@ -16,11 +16,15 @@ import { directPeerId, isInvited } from "../../features/conversations/utils";
 import { notificationConversationLabel } from "../../features/notifications/labels";
 import { useDirectInbox } from "../../features/relay/api/useDirectInbox";
 import { useBlockedConversations } from "../../features/relay/state/useBlockedConversations";
+import { useChatWindow } from "../../features/windows/runtime/chatWindow";
+import { chatWindowItems } from "../../features/windows/runtime/openChatWindow";
+import { IN_OWN_WINDOW } from "../../features/windows/runtime/windowWords";
 import { useMemberLookup } from "../../features/workspaces/hooks/useMemberLookup";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { ConversationTypeEnum, NotificationLevel } from "../../core/graphql/generated/schema-types";
 import { Avatar } from "../../shared/ui/Avatar";
 import { cn } from "../../shared/ui/cn";
+import { useContextMenu } from "../../shared/ui/contextMenu/useContextMenu";
 import { focusPageSoon } from "../navigation/focusPage";
 import { shownSessionKey, useShellStore } from "../state/useShellStore";
 import { UnreadBadge } from "./UnreadBadge";
@@ -59,6 +63,8 @@ function DirectBubbles() {
   const selectedId = useShellStore((s) =>
     s.mainSurface.kind === "conversation" ? s.selectedConversationId : null,
   );
+  const inOwnWindow = useChatWindow(workspaceId, selectedId) !== null;
+  const shownId = inOwnWindow ? null : selectedId;
   const bubbles = items
     .filter(
       (c) =>
@@ -67,7 +73,7 @@ function DirectBubbles() {
         !mutedIds.has(c.id) &&
         !isInvited(c, currentUserId) &&
         !blocked[c.serverId]?.[c.id] &&
-        !(c.serverId === workspaceId && c.id === selectedId),
+        !(c.serverId === workspaceId && c.id === shownId),
     )
     .slice(0, BUBBLE_LIMIT);
   if (bubbles.length === 0) return null;
@@ -101,11 +107,16 @@ function DirectBubble({
     conversation.conversationType === ConversationTypeEnum.DIRECT
       ? directPeerId(conversation, currentUserId)
       : undefined;
-  return (
+  const inWindow = useChatWindow(conversation.serverId, conversation.id) !== null;
+  const { bind, menu } = useContextMenu();
+  const button = (
     <button
       type="button"
       title={name}
-      aria-label={`Open ${name}, ${unread} unread ${unread === 1 ? "message" : "messages"}`}
+      aria-label={`Open ${name}, ${unread} unread ${unread === 1 ? "message" : "messages"}${inWindow ? `, ${IN_OWN_WINDOW}` : ""}`}
+      {...bind(() => chatWindowItems(conversation.serverId, conversation.id), {
+        label: "Conversation actions",
+      })}
       onClick={() => {
         selectDirectConversation(conversation.serverId, conversation.id);
         const shell = useShellStore.getState();
@@ -124,6 +135,12 @@ function DirectBubble({
       />
       <UnreadBadge count={unread} />
     </button>
+  );
+  return (
+    <>
+      {button}
+      {menu}
+    </>
   );
 }
 

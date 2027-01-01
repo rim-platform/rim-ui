@@ -3,6 +3,8 @@ import { useShellStore } from "../../shell/state/useShellStore";
 import { useMembersPanelStore } from "../conversations/state/useMembersPanelStore";
 import { useLensStore } from "../lenses/state/useLensStore";
 import { useSearchOverlayStore } from "../messages/state/useSearchOverlayStore";
+import { windowShowing } from "../windows/runtime/smallWindows";
+import { useSmallWindowsStore, type SmallWindow } from "../windows/state/useSmallWindowsStore";
 import { useWorkspaceStore } from "../workspaces/state/useWorkspaceStore";
 import type { ChatView, ChatViewState } from "./chatView";
 
@@ -14,16 +16,27 @@ function sources() {
     useMembersPanelStore.getState(),
     useLensStore.getState(),
     useSearchOverlayStore.getState(),
+    useSmallWindowsStore.getState(),
   ] as const;
 }
 
 type Sources = ReturnType<typeof sources>;
 
-function stateOf([shell, workspace, members, lens, search]: Sources): ChatViewState {
+/** Whether the shell shows a conversation, which a chat in a window of its own is not. */
+function isShown(
+  workspaceId: string | null,
+  conversationId: string | null,
+  windows: readonly SmallWindow[],
+): boolean {
+  if (!workspaceId || !conversationId) return conversationId !== null;
+  return !windowShowing(windows, { kind: "chat", workspaceId, conversationId });
+}
+
+function stateOf([shell, workspace, members, lens, search, small]: Sources): ChatViewState {
   return {
     workspaceId: workspace.workspaceId,
     conversationId: shell.selectedConversationId,
-    shown: shownConversationId(shell) !== null,
+    shown: isShown(workspace.workspaceId, shownConversationId(shell), small.windows),
     isThreadOpen: shell.isThreadOpen,
     selectedRootMessageId: shell.selectedRootMessageId,
     lastClosedThreadId: shell.lastClosedThreadId,
@@ -79,6 +92,7 @@ export const mainChatView: ChatView = {
       useMembersPanelStore.subscribe(changed),
       useLensStore.subscribe(changed),
       useSearchOverlayStore.subscribe(changed),
+      useSmallWindowsStore.subscribe(changed),
     ];
     return () => stops.forEach((stop) => stop());
   },

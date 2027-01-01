@@ -1,5 +1,5 @@
 import { useRef, useEffect, useCallback } from "react";
-import { ArrowLeft, Hash, Pin, Search, SquareTerminal, UserPlus } from "lucide-react";
+import { ArrowLeft, ExternalLink, Hash, Pin, Search, SquareTerminal, UserPlus } from "lucide-react";
 
 import { useLensStore } from "../../features/lenses/state/useLensStore";
 import { useHasAgent } from "../../features/agents/hooks/useHasAgent";
@@ -50,6 +50,8 @@ import { useIsDirectSpace, useRelayStore } from "../../features/relay/state/useR
 import { detectPlatform } from "../../core/runtime/runtime";
 import { cannotAskAbout } from "../../features/agents/runtime/askContext";
 import { ASK_AGENT_ABOUT_CONVERSATION } from "../../features/commands/runtime/appCommands/agentCommandIds";
+import { openChatWindow } from "../../features/windows/runtime/openChatWindow";
+import { canOpenWindows, OPEN_IN_NEW_WINDOW } from "../../features/windows/runtime/windowWords";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { cn } from "../../shared/ui/cn";
 import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
@@ -323,6 +325,9 @@ function SelectedConversationHeader() {
             <ConversationSearchButton displayTitle={displayTitle} isChannel={isChannel} />
           )}
           {conversation && workspaceId && !viewerInvited && (
+            <OpenInWindowButton workspaceId={workspaceId} conversationId={conversationId} />
+          )}
+          {conversation && workspaceId && !viewerInvited && (
             <ConversationActionsMenu workspaceId={workspaceId} conversation={conversation} />
           )}
         </div>
@@ -340,7 +345,7 @@ function SelectedConversationHeader() {
  * Returns to the workspace and conversation the shown DM was opened from; renders nothing when
  * it was not opened from one, that workspace is no longer the viewer's, or in a small window.
  */
-function BackToWorkspaceButton() {
+export function BackToWorkspaceButton() {
   const origin = useApplicableDirectOrigin();
   const { data: servers } = useMyServers();
   const spaces = useRelayStore((s) => s.spaces);
@@ -499,6 +504,34 @@ function ChannelBotsLine({
         </button>
       )}
     </span>
+  );
+}
+
+/** Moves the chat into a window of its own, in the desktop app; nothing in a window that is one. */
+function OpenInWindowButton({
+  workspaceId,
+  conversationId,
+}: {
+  workspaceId: string;
+  conversationId: string;
+}) {
+  const inMainWindow = useChatViewApi().windowId === null;
+  if (!inMainWindow || !canOpenWindows()) return null;
+  return (
+    <HoverTooltip
+      content={
+        <span className="text-xs text-rim-text whitespace-nowrap">{OPEN_IN_NEW_WINDOW}</span>
+      }
+    >
+      <button
+        type="button"
+        onClick={() => openChatWindow(workspaceId, conversationId)}
+        aria-label={OPEN_IN_NEW_WINDOW}
+        className="rounded-lg p-1.5 text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
+      >
+        <ExternalLink className="h-4 w-4" />
+      </button>
+    </HoverTooltip>
   );
 }
 

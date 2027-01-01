@@ -4,6 +4,7 @@ import type { ChatView } from "../../features/chat-view/chatView";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
 import { showWrapUp, useWrapUpStore } from "../../features/projects/state/useWrapUpStore";
+import { chatWindowOf } from "../../features/windows/runtime/chatWindow";
 import { useMemberDirectoryStore } from "../../features/workspaces/state/useMemberDirectoryStore";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { useShellStore } from "./useShellStore";
@@ -54,19 +55,25 @@ function topPanelClose(): (() => void) | null {
   ) {
     return () => showWrapUp(sessionKey, false);
   }
-  // A thread is not drawn over an agent session's page.
-  if (shell.isThreadOpen && sessionKey === null) return shell.closeThread;
+  // A chat's panels are drawn over it, so neither here while it is in a window of its own, nor is
+  // the thread over an agent session's page.
+  const chatHere =
+    !workspaceId ||
+    !shell.selectedConversationId ||
+    chatWindowOf(workspaceId, shell.selectedConversationId) === null;
+  if (shell.isThreadOpen && sessionKey === null && chatHere) return shell.closeThread;
   // Beside the conversation the pinned panel has no Escape; over it, it closes like the thread.
-  if (onConversation && shell.shellWidth !== "wide" && shell.pinnedPanelOpen) {
+  const overChat = onConversation && chatHere && shell.shellWidth !== "wide";
+  if (overChat && shell.pinnedPanelOpen) {
     return () => shell.setPinnedPanelOpen(false);
   }
-  if (onConversation && shell.shellWidth !== "wide" && shell.botsPanelOpen) {
+  if (overChat && shell.botsPanelOpen) {
     return () => shell.setBotsPanelOpen(false);
   }
   if (!onConversation) return leavePage;
   if (shell.activePluginPanel) return shell.closePluginPanel;
   const members = useMembersPanelStore.getState();
-  if (members.open && workspaceId && shell.selectedConversationId) {
+  if (members.open && workspaceId && shell.selectedConversationId && chatHere) {
     return () => members.setOpen(false);
   }
   const directory = useMemberDirectoryStore.getState();
