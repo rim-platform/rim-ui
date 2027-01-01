@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
+import { backgroundCount } from "../../acp/backgroundTasks";
 import {
   isLiveStatus,
   liveSessionTitle,
@@ -39,6 +40,23 @@ export function useStatuses(
     }
     return statuses;
   }, [joined]);
+}
+
+/**
+ * How many run in the background of a session, in words, kept current; `null` when nothing does or
+ * the session isn't in memory.
+ */
+export function useBackgroundCount(key: string): string | null {
+  const session = useRunningAgentSessionsStore((s) => s.sessions[key]);
+  const subscribe = useCallback(
+    (listener: () => void) => (session ? session.subscribe(listener) : () => {}),
+    [session],
+  );
+  const read = useCallback(() => {
+    const background = session?.getSnapshot().background ?? [];
+    return background.length === 0 ? null : backgroundCount(background);
+  }, [session]);
+  return useSyncExternalStore(subscribe, read);
 }
 
 /** How many agents run in the project, or 0 without one; re-renders whenever that changes. */

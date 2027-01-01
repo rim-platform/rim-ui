@@ -36,6 +36,24 @@ export const STATUS_LABELS: Record<AgentSessionStatus, string> = {
   failed: "Failed",
 };
 
+/** What a session's work in the background is called. */
+export const BACKGROUND_TITLE = "Running in the background";
+
+/**
+ * How long something has run: "42 s", "1 min 42 s", without seconds from ten minutes on ("12 min")
+ * and with hours from sixty ("1 h 5 min").
+ *
+ * @param ms - The time in milliseconds; a negative one counts as none.
+ */
+export function formatRunningTime(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  if (minutes === 0) return `${seconds} s`;
+  if (minutes < 10) return `${minutes} min ${seconds % 60} s`;
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 /** The last part of a folder's path. */
 export function folderName(path: string): string {
   const parts = path.split(/[\\/]+/u).filter((part) => part !== "");

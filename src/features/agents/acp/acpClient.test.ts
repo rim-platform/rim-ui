@@ -6,6 +6,7 @@ vi.mock("./agentRunner", async () =>
 
 import { logger } from "../../../core/logger";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
+import { backgroundHello, taskEnded, taskSpawned } from "../../../test/fakeBackground";
 import {
   AcpClient,
   mergeToolCall,
@@ -58,6 +59,43 @@ describe("AcpClient", () => {
     });
     expect(hello.agentInfo).toEqual({ name: "fake-agent", title: "Fake Agent", version: "1.0.0" });
     expect(hello.authMethods).toEqual([]);
+    expect(hello.backgroundTasks).toBe(false);
+  });
+
+  it("asks for background tasks only when told to, and reads whether the agent has them", async () => {
+    agent.on("initialize", () => backgroundHello());
+    const { acp } = await client();
+    expect((await acp.initialize({ background: true })).backgroundTasks).toBe(true);
+    expect(agent.requests("initialize")[0].params).toMatchObject({
+      clientCapabilities: {
+        terminal: false,
+        _meta: { jetbrains: { air: { version: 1, capabilities: ["asyncTasks"] } } },
+      },
+    });
+    for (const meta of [
+      { jetbrains: { air: { version: 1, capabilities: ["sessionFailure"] } } },
+      { jetbrains: { air: { version: 1, capabilities: "asyncTasks" } } },
+      { jetbrains: null },
+      "asyncTasks",
+    ]) {
+      agent.on("initialize", () => ({ ...helloAnswer(), _meta: meta }));
+      expect((await acp.initialize({ background: true })).backgroundTasks).toBe(false);
+    }
+  });
+
+  it("asks the agent to stop a background task and returns whether it did", async () => {
+    agent.on("initialize", () => backgroundHello());
+    const { acp } = await client();
+    agent.on("_session/async_task/stop", () => ({ stopped: true }));
+    expect(await acp.stopBackgroundTask("sess_1", "t1")).toBe(true);
+    expect(agent.requests("_session/async_task/stop")[0].params).toEqual({
+      sessionId: "sess_1",
+      asyncTaskId: "t1",
+    });
+    agent.on("_session/async_task/stop", () => ({ stopped: false }));
+    expect(await acp.stopBackgroundTask("sess_1", "t1")).toBe(false);
+    agent.on("_session/async_task/stop", () => ({}));
+    expect(await acp.stopBackgroundTask("sess_1", "t1")).toBe(false);
   });
 
   it("reads each sign-in method with its kind, terminal arguments and variables", async () => {
@@ -686,6 +724,66 @@ describe("parseSessionUpdate", () => {
     expect(parseSessionUpdate({ sessionUpdate: "tool_call" })).toEqual({ kind: "unknown" });
     expect(parseSessionUpdate({ sessionUpdate: "compaction_update" })).toEqual({ kind: "unknown" });
     expect(parseSessionUpdate("plan")).toEqual({ kind: "unknown" });
+  });
+
+  it("reads a background task that started", () => {
+    expect(parseSessionUpdate(taskSpawned("t1", "c1", { name: "make", extra: 1 }))).toEqual({
+      kind: "background_started",
+      task: { id: "t1", name: "make", taskType: "shell", canStop: true, toolCallId: "c1" },
+    });
+    expect(
+      parseSessionUpdate({
+        sessionUpdate: "async_task_spawned",
+        asyncTaskId: "t2",
+        name: "",
+        description: "Look around",
+        canStop: "yes",
+        toolCallId: 4,
+      }),
+    ).toEqual({
+      kind: "background_started",
+      task: { id: "t2", name: "Look around", taskType: "", canStop: false, toolCallId: null },
+    });
+    for (const asyncTaskId of [undefined, "", 7]) {
+      expect(parseSessionUpdate({ sessionUpdate: "async_task_spawned", asyncTaskId })).toEqual({
+        kind: "unknown",
+      });
+    }
+  });
+
+  it("reads only the fields a background task's update changes", () => {
+    const progress = (fields: Record<string, string | boolean | null>) =>
+      parseSessionUpdate({
+        sessionUpdate: "async_task_progress",
+        asyncTaskId: "t1",
+        state: "running",
+        ...fields,
+      });
+    expect(progress({ name: null, toolCallId: null })).toEqual({
+      kind: "background_changed",
+      id: "t1",
+      patch: {},
+    });
+    expect(progress({ name: "make all", toolCallId: "c1", canStop: false })).toEqual({
+      kind: "background_changed",
+      id: "t1",
+      patch: { name: "make all", toolCallId: "c1", canStop: false },
+    });
+    expect(parseSessionUpdate({ sessionUpdate: "async_task_progress" })).toEqual({
+      kind: "unknown",
+    });
+  });
+
+  it("reads how a background task ended, and no end it does not know", () => {
+    for (const state of ["completed", "failed", "stopped"]) {
+      expect(parseSessionUpdate(taskEnded("t1", state))).toEqual({
+        kind: "background_ended",
+        id: "t1",
+        state,
+      });
+    }
+    expect(parseSessionUpdate(taskEnded("t1", "running"))).toEqual({ kind: "unknown" });
+    expect(parseSessionUpdate(taskEnded(""))).toEqual({ kind: "unknown" });
   });
 
   it("keeps an unknown tool kind as other and leaves out null fields of an update", () => {

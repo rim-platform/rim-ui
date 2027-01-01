@@ -115,7 +115,15 @@ function worker(branch: string, leadKey = "lead"): SessionTeam {
 class FakeSession {
   snapshot: Pick<
     AgentSessionSnapshot,
-    "status" | "transcript" | "profileId" | "name" | "title" | "configOptions" | "models" | "usage"
+    | "status"
+    | "transcript"
+    | "profileId"
+    | "name"
+    | "title"
+    | "configOptions"
+    | "models"
+    | "usage"
+    | "background"
   > & { cwd: string };
   readonly listeners = new Set<() => void>();
   readonly stop = vi.fn(() => {
@@ -133,6 +141,7 @@ class FakeSession {
       configOptions: [],
       models: null,
       usage: null,
+      background: [],
       cwd: "/home/a/relay",
     };
   }
@@ -464,6 +473,35 @@ describe("the project's agent teams", () => {
     const dialog = screen.getByRole("dialog", { name: "Stop Busy one?" });
     await user.click(within(dialog).getByRole("button", { name: "Stop" }));
     expect(busy.stop).toHaveBeenCalled();
+  });
+
+  it("asks before stopping a ready worker that runs a command in the background", async () => {
+    const user = userEvent.setup();
+    put("lead", new FakeSession("ready"), FRONT_LEAD);
+    const idle = new FakeSession("ready", "Idle one");
+    idle.snapshot.background = [
+      {
+        id: "t1",
+        name: "npm test",
+        isCommand: true,
+        toolCallId: null,
+        startedAt: 0,
+        canStop: true,
+        stopping: false,
+      },
+    ];
+    put("w1", idle, worker("rim/a"));
+    show();
+    expect(screen.getByText("1 command")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop Idle one" }));
+    expect(idle.stop).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Stop Idle one?" });
+    expect(dialog).toHaveTextContent(
+      "1 command still runs in the background and stops with it: npm test.",
+    );
+    expect(dialog).not.toHaveTextContent("in the middle of a turn");
+    await user.click(within(dialog).getByRole("button", { name: "Stop" }));
+    expect(idle.stop).toHaveBeenCalled();
   });
 
   describe("with two leads", () => {

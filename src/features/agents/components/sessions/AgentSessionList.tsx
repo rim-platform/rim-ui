@@ -15,7 +15,7 @@ import { IN_OWN_WINDOW, useSessionWindow } from "../../runtime/sessionWindow";
 import { useAgentSessionDisplayStore } from "../../state/useAgentSessionDisplayStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
 import { formatShare } from "./contextUse";
-import { InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
+import { BackgroundCount, InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
 import { openAgentSession, UNTITLED_SESSION } from "./sessionText";
 import type { AgentSessionRow } from "./useAgentSessionRows";
 import { useSessionProject } from "./useSessionProject";
@@ -120,6 +120,7 @@ function SessionRowButton({
         {row.status !== null ? (
           <>
             <SessionStatusChip status={row.status} />
+            <BackgroundCount sessionKey={row.key} />
             {showContext && row.contextShare !== null && (
               <span className="shrink-0 text-xs text-rim-text-faint">
                 {formatShare(row.contextShare)} context

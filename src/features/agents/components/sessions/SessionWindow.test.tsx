@@ -37,6 +37,7 @@ import { ToastContainer, toast } from "../../../../shared/toast";
 import { useToastStore } from "../../../../shared/toast/useToastStore";
 import { activeWindowId } from "../../../../shared/utils/appWindows";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../../test/fakeAcpAgent";
+import { backgroundHello, commandCall, taskSpawned } from "../../../../test/fakeBackground";
 import { asked, requestClose } from "../../../../test/fakeDesktopWindows";
 import {
   allowSmallWindows,
@@ -213,6 +214,29 @@ describe("an agent session in a window of its own", () => {
       onlySmallWindow().win.document.querySelector<HTMLElement>(".overflow-y-auto")?.scrollTop,
     ).toBe(300);
     expect(useSessionPageStore.getState().pages[key].scroll?.top).toBe(300);
+  });
+
+  it("lists the background commands there, and goes to a command's card", async () => {
+    agent.on("initialize", () => backgroundHello());
+    useAgentProgramsStore.setState({ profiles: [{ ...PROFILE, presetId: "claude-code" }] });
+    const key = startAgentSession({ ...PROFILE, presetId: "claude-code" }, "/home/a/project");
+    act(() => openAgentSession(key));
+    unmount = renderWithProviders(<App />).unmount;
+    await waitFor(() => expect(screen.getByRole("textbox", BOX)).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Open in new window" }));
+    const { win } = onlySmallWindow();
+    goToWindow(win);
+    act(() => {
+      agent.update("sess_1", commandCall("c1", "make"));
+      agent.update("sess_1", taskSpawned("t1", "c1"));
+    });
+    const list = small().getByRole("region", { name: "Running in the background" });
+    expect(small().getByRole("button", { name: "1 command" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Running in the background" })).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "make" }));
+    expect(win.document.activeElement).toBe(
+      small().getByRole("button", { name: /make.*In the background/u }),
+    );
   });
 
   it("names the session, its agent and its state in the title bar and the window's title", async () => {

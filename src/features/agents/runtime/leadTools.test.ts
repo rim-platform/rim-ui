@@ -23,6 +23,7 @@ const WORKER: WorkerInfo = {
   programId: "codex",
   model: null,
   status: "working",
+  backgroundCommands: 0,
   folder: "/home/a/relay-fix",
   branch: "rim/fix",
   lastActivityAt: null,
@@ -33,6 +34,7 @@ const READING: WorkerReading = {
   next: 1,
   more: false,
   status: "ready",
+  backgroundCommands: 1,
 };
 
 let fakes: { [K in keyof TeamFunctions]: ReturnType<typeof vi.fn> };

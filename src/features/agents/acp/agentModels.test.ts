@@ -99,6 +99,13 @@ describe("probeAgentModels", () => {
     expect(useRunningAgentSessionsStore.getState().sessions).toEqual({});
   });
 
+  it("does not ask for the agent's background tasks", async () => {
+    agent.on("session/new", () => ({ sessionId: "s1", configOptions: [wireOption] }));
+    await probeAgentModels({ ...PROFILE, presetId: "claude-code" }, null);
+    expect(agent.requests("initialize")).toHaveLength(1);
+    expect(JSON.stringify(agent.requests("initialize")[0])).not.toContain("asyncTasks");
+  });
+
   it("gives up after its time and stops the process", async () => {
     setModelProbeDepsForTests({ timeoutMs: 20 });
     agent.on("session/new", () => undefined);

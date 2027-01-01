@@ -127,6 +127,16 @@ describe("summary", () => {
     expect(failedCount([makeCall("a"), makeCall("b", "read", "failed")])).toBe(1);
   });
 
+  it("leaves calls in the background, or stopped there, out of the failed and the live ones", () => {
+    const running: ToolCall = { ...makeCall("a", "execute", "in_progress"), background: "running" };
+    const stopped: ToolCall = { ...makeCall("b", "execute", "failed"), background: "stopped" };
+    expect(failedCount([running, stopped, makeCall("c", "read", "failed")])).toBe(1);
+    expect(liveActivity([running, stopped], "working")).toEqual({ kind: "running", title: null });
+    expect(
+      liveActivity([makeCall("c", "read", "in_progress"), running, stopped], "working"),
+    ).toEqual({ kind: "running", title: "call c" });
+  });
+
   it("names the live activity", () => {
     const list = [
       makeCall("a", "read", "completed"),

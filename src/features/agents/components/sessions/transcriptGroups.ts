@@ -31,6 +31,11 @@ export function groupTranscript(items: readonly TranscriptItem[]): TranscriptRow
   return rows;
 }
 
+/** The name the fold store keeps the open state of a session's `actions` row under. */
+export function actionsFoldKey(sessionKey: string, rowId: string): string {
+  return `${sessionKey}:${rowId}`;
+}
+
 const KIND_NOUNS: Record<ToolKind, [string, string]> = {
   execute: ["command", "commands"],
   read: ["read", "reads"],
@@ -65,9 +70,9 @@ export function kindsSummary(calls: readonly ToolCall[]): string {
     .join(", ");
 }
 
-/** How many of a group's calls failed. */
+/** How many of a group's calls failed, without the ones in the background or stopped there. */
 export function failedCount(calls: readonly ToolCall[]): number {
-  return calls.filter((call) => call.status === "failed").length;
+  return calls.filter((call) => call.status === "failed" && call.background === undefined).length;
 }
 
 /** What a live group is doing now. */
@@ -75,8 +80,8 @@ export type LiveActivity = { kind: "waiting" } | { kind: "running"; title: strin
 
 /**
  * What the last group of a running turn shows: a wait for the person's answer, or the call
- * running now (the last `in_progress`, else the last `pending`); `null` when the turn is not
- * running.
+ * running now (the last `in_progress`, else the last `pending`), without the ones in the
+ * background; `null` when the turn is not running.
  */
 export function liveActivity(
   calls: readonly ToolCall[],
@@ -90,7 +95,8 @@ export function liveActivity(
 
 function lastWith(calls: readonly ToolCall[], status: ToolCallStatus): ToolCall | undefined {
   for (let index = calls.length - 1; index >= 0; index--) {
-    if (calls[index].status === status) return calls[index];
+    const call = calls[index];
+    if (call.status === status && call.background === undefined) return call;
   }
   return undefined;
 }

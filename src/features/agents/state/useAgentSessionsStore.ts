@@ -432,7 +432,8 @@ export function teamOfSession(key: string): SessionTeam | null {
 }
 
 /**
- * Follows a session: keeps its recent entry up to date once the agent opened it, and raises a
+ * Follows a session: keeps its recent entry up to date once the agent opened it, shows a hidden
+ * list of background work again once it is empty, for what runs there next, and raises a
  * notification when it starts waiting for the person or a turn ends. A team's worker has no recent
  * entry, and raises no notification when a turn ends, since its lead takes that. When a team's
  * lead ends, the workers it started are stopped and forgotten, and its identity is disconnected, as
@@ -448,6 +449,12 @@ function follow(key: string, session: AgentSession, startedAt: string): void {
     before = after;
     const running = useRunningAgentSessionsStore.getState();
     const teamPlace = running.teams[key];
+    if (
+      after.background.length === 0 &&
+      useSessionPageStore.getState().pages[key]?.backgroundHidden
+    ) {
+      keepSessionPage(key, { backgroundHidden: false });
+    }
     if (isLiveStatus(previous.status) && !isLiveStatus(after.status)) {
       // Nothing is left to confirm, and the question must not show again when it is reopened.
       if (running.stopConfirmKey === key) {
@@ -832,15 +839,16 @@ function hasLiveWorker(key: string): boolean {
 }
 
 /**
- * Stops the session, or asks the person first while a turn is running or, for a team's lead, while
- * a worker it started is live.
+ * Stops the session, or asks the person first while a turn or something in the background is
+ * running or, for a team's lead, while a worker it started is live.
  *
  * @returns Whether the session was running.
  */
 export function requestStopAgentSession(key: string): boolean {
   const session = agentSessionOf(key);
   if (!session || !isLiveStatus(session.status)) return false;
-  if (session.status === "working" || session.status === "waiting" || hasLiveWorker(key)) {
+  const inTurn = session.status === "working" || session.status === "waiting";
+  if (inTurn || session.getSnapshot().background.length > 0 || hasLiveWorker(key)) {
     useRunningAgentSessionsStore.setState({ stopConfirmKey: key });
   } else {
     void stopAgentSession(key);

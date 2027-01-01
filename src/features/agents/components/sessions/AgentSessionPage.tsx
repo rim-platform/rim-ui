@@ -37,6 +37,11 @@ import {
   type AgentSessionSnapshot,
   type QueuedPrompt,
 } from "../../acp/agentSession";
+import {
+  backgroundCount,
+  backgroundStopText,
+  type BackgroundTask,
+} from "../../acp/backgroundTasks";
 import { isAgentCommand, leadPrompt } from "../../runtime/addedByRim";
 import { askContext } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
@@ -79,6 +84,7 @@ import { UnaskedPostingLine } from "./UnaskedPosting";
 import { PageBar } from "./AgentSessionsPage";
 import { ApprovalCard } from "./ApprovalCard";
 import { AboutChip, RefusalCards } from "./AskAgentParts";
+import { BackgroundList } from "./BackgroundList";
 import { ContextUsage } from "./ContextUsage";
 import { LeadInstructions } from "./LeadInstructions";
 import { PlanLimits } from "./PlanLimits";
@@ -88,6 +94,7 @@ import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { SessionSettings } from "./SessionSettings";
 import {
   agentCannotSentence,
+  BACKGROUND_TITLE,
   bridgeOffSentence,
   cannotReadRimSentence,
   openAgentSession,
@@ -633,6 +640,29 @@ function hasSettings(snapshot: AgentSessionSnapshot): boolean {
   return snapshot.configOptions.length > 0 || snapshot.models !== null || snapshot.modes.length > 0;
 }
 
+/** How many run in the session's background, which shows or hides their list; nothing for none. */
+function BackgroundChip({
+  sessionKey,
+  background,
+}: {
+  sessionKey: string;
+  background: readonly BackgroundTask[];
+}) {
+  const hidden = useSessionPageStore((s) => s.pages[sessionKey]?.backgroundHidden === true);
+  if (background.length === 0) return null;
+  return (
+    <button
+      type="button"
+      aria-expanded={!hidden}
+      title={BACKGROUND_TITLE}
+      onClick={() => keepSessionPage(sessionKey, { backgroundHidden: !hidden })}
+      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-rim-accent/40 bg-rim-accent/10 px-2 text-xs text-rim-accent hover:border-rim-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+    >
+      {backgroundCount(background)}
+    </button>
+  );
+}
+
 function LiveSession({
   sessionKey,
   session,
@@ -667,10 +697,14 @@ function LiveSession({
   const leadTitle = leads && entry ? shownTitle(entry) : null;
   // Read while the question shows, so that it tells the workers and leads running then.
   const leadStop = confirmingStop ? stopLeadText(sessionKey) : null;
+  const backgroundStop = confirmingStop
+    ? backgroundStopText(snapshot.background, snapshot.transcript)
+    : null;
   const stopText = [
     turnRunning
       ? `${shownName} is in the middle of a turn. Stopping ends the agent program, and what it was doing stops where it is.${queuedSentence}`
       : null,
+    backgroundStop === null ? null : showInvisibleCharacters(backgroundStop),
     leadStop === null ? null : showInvisibleCharacters(leadStop),
   ]
     .filter((part) => part !== null)
@@ -689,6 +723,7 @@ function LiveSession({
     <div className="flex h-full flex-col">
       <SessionBar sessionKey={sessionKey} name={name} entry={entry}>
         <SessionStatusChip status={status} />
+        <BackgroundChip sessionKey={sessionKey} background={snapshot.background} />
         <ContextUsage snapshot={snapshot} agentName={shownName} />
         <PlanLimits snapshot={snapshot} agentName={shownName} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -828,7 +863,7 @@ function LiveSession({
       {confirmingStop && (
         <ConfirmActionDialog
           title={`Stop ${leadTitle !== null ? showInvisibleCharacters(leadTitle) : shownName}?`}
-          description={stopText}
+          description={stopText || "Stopping ends the agent program."}
           confirmLabel={leads ? "Stop lead" : "Stop"}
           danger
           onConfirm={() => void stopAgentSession(sessionKey)}
@@ -1293,6 +1328,7 @@ function Composer({
   return (
     <div className="shrink-0 border-t border-rim-line px-4 py-3">
       <div className="mx-auto max-w-3xl space-y-1">
+        <BackgroundList sessionKey={sessionKey} session={session} snapshot={snapshot} />
         {open && (
           <QueuedList
             entries={queued}

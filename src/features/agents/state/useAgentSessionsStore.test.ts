@@ -30,6 +30,12 @@ import { useToastStore } from "../../../shared/toast/useToastStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { queryKeys } from "../../../core/query/keys";
 import { fakeAcpAgent as agent, helloAnswer } from "../../../test/fakeAcpAgent";
+import {
+  backgroundHello,
+  ownTurnSpawned,
+  taskEnded,
+  taskSpawned,
+} from "../../../test/fakeBackground";
 import { useNotificationSettingsStore } from "../../notifications/state/useNotificationSettingsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { ADD_AGAIN, sessionGoneSentence, type AgentSession } from "../acp/agentSession";
@@ -913,6 +919,54 @@ describe("agent sessions store", () => {
         configId: null,
         value: "m2",
       });
+    });
+  });
+
+  describe("work in the background", () => {
+    /** A ready session with the command `t1` in its background. */
+    async function withCommand(): Promise<string> {
+      agent.on("initialize", () => backgroundHello());
+      const key = startAgentSession({ ...PROFILE, presetId: "claude-code" }, "/home/a/project");
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ready"));
+      agent.update("sess_1", taskSpawned("t1"));
+      expect(agentSessionOf(key)!.getSnapshot().background).toHaveLength(1);
+      return key;
+    }
+
+    it("asks before stopping a ready session, and stops at once when nothing runs there", async () => {
+      const key = await withCommand();
+      expect(requestStopAgentSession(key)).toBe(true);
+      expect(useRunningAgentSessionsStore.getState().stopConfirmKey).toBe(key);
+      expect(agentSessionOf(key)?.status).toBe("ready");
+      useRunningAgentSessionsStore.setState({ stopConfirmKey: null });
+      agent.update("sess_1", taskEnded("t1"));
+      expect(requestStopAgentSession(key)).toBe(true);
+      await vi.waitFor(() => expect(agentSessionOf(key)?.status).toBe("ended"));
+      expect(useRunningAgentSessionsStore.getState().stopConfirmKey).toBeNull();
+    });
+
+    it("shows a hidden list again for what runs there after it was empty", async () => {
+      const key = await withCommand();
+      const hidden = () => useSessionPageStore.getState().pages[key]?.backgroundHidden ?? false;
+      keepSessionPage(key, { backgroundHidden: true });
+      agent.update("sess_1", taskSpawned("t2"));
+      agent.update("sess_1", taskEnded("t1"));
+      expect(hidden()).toBe(true);
+      agent.update("sess_1", taskEnded("t2"));
+      expect(hidden()).toBe(false);
+    });
+
+    it("says when a turn the agent started by itself ends, and not when only a command does", async () => {
+      const key = await withCommand();
+      agent.update("sess_1", taskEnded("t1"));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      expect(notifications.show).not.toHaveBeenCalled();
+      agent.update("sess_1", ownTurnSpawned("turn-1"));
+      expect(agentSessionOf(key)?.status).toBe("working");
+      agent.update("sess_1", taskEnded("turn-1"));
+      expect(agentSessionOf(key)?.status).toBe("ready");
+      await vi.waitFor(() => expect(notifications.show).toHaveBeenCalledTimes(1));
+      expect(notifications.show.mock.calls[0]).toMatchObject([{ title: "Fake Agent finished" }]);
     });
   });
 

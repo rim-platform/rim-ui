@@ -2,7 +2,8 @@ import { ExternalLink } from "lucide-react";
 
 import { cn } from "../../../../shared/ui/cn";
 import type { AgentSessionStatus } from "../../acp/agentSession";
-import { STATUS_LABELS } from "./sessionText";
+import { BACKGROUND_TITLE, STATUS_LABELS } from "./sessionText";
+import { useBackgroundCount } from "./useSessionStatuses";
 
 const STATUS_CLASSES: Record<AgentSessionStatus, string> = {
   starting: "border-rim-line text-rim-text-muted",
@@ -24,6 +25,18 @@ export function SessionStatusChip({ status }: { status: AgentSessionStatus }) {
     >
       {STATUS_LABELS[status]}
     </span>
+  );
+}
+
+/** How many run in the background of a session, beside its status in a list; nothing for none. */
+export function BackgroundCount({ sessionKey }: { sessionKey: string }) {
+  const count = useBackgroundCount(sessionKey);
+  return (
+    count !== null && (
+      <span title={BACKGROUND_TITLE} className="shrink-0 text-xs text-rim-text-faint">
+        {count}
+      </span>
+    )
   );
 }
 

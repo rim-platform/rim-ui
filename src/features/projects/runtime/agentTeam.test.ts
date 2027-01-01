@@ -203,6 +203,17 @@ function workerTeam(lead: ConnectedAgent = LEAD, branch = FOLDER.branch): Sessio
   };
 }
 
+/** A command running in a worker's background. */
+const COMMAND: AgentSessionSnapshot["background"][number] = {
+  id: "task",
+  name: "npm test",
+  isCommand: true,
+  toolCallId: null,
+  startedAt: 0,
+  canStop: true,
+  stopping: false,
+};
+
 interface FakeSnapshot {
   status: AgentSessionStatus;
   transcript: TranscriptItem[];
@@ -214,6 +225,7 @@ interface FakeSnapshot {
   configOptions: AgentSessionSnapshot["configOptions"];
   models: AgentSessionSnapshot["models"];
   usage: AgentSessionSnapshot["usage"];
+  background: AgentSessionSnapshot["background"];
 }
 
 /** A session that only holds a snapshot, which the test changes. */
@@ -241,6 +253,7 @@ class FakeSession {
       configOptions: [],
       models: null,
       usage: null,
+      background: [],
     };
   }
 
@@ -777,6 +790,7 @@ describe("agent teams", () => {
           programId: "p-claude",
           model: "sonnet",
           status: "working",
+          backgroundCommands: 0,
           folder: FOLDER.folder,
           branch: FOLDER.branch,
           repos: [],
@@ -1295,6 +1309,7 @@ describe("agent teams", () => {
         programId: "p-claude",
         model: "sonnet",
         status: "working",
+        backgroundCommands: 0,
         folder: FOLDER.folder,
         branch: FOLDER.branch,
         repos: [],
@@ -1447,6 +1462,7 @@ describe("agent teams", () => {
           next: 7,
           more: false,
           status: "ready",
+          backgroundCommands: 0,
         },
       });
     });
@@ -1463,6 +1479,7 @@ describe("agent teams", () => {
           next: 7,
           more: false,
           status: "working",
+          backgroundCommands: 0,
         },
       });
       expect(readWorker(LEAD, "w1", 7, "all")).toMatchObject({ value: { items: [], next: 7 } });
@@ -1526,6 +1543,7 @@ describe("agent teams", () => {
           next: 11,
           more: false,
           status: "ready",
+          backgroundCommands: 0,
         },
       });
       expect(readWorker(LEAD, "w1", 0, "result")).toEqual(readWorker(LEAD, "w1"));
@@ -1535,7 +1553,13 @@ describe("agent teams", () => {
       put("w1", new FakeSession("working", TRANSCRIPT), workerTeam());
       expect(readWorker(LEAD, "w1")).toEqual({
         ok: true,
-        value: { items: [], next: 7, more: false, status: "working" },
+        value: {
+          items: [],
+          next: 7,
+          more: false,
+          status: "working",
+          backgroundCommands: 0,
+        },
       });
       put("w2", new FakeSession("ready", TRANSCRIPT.slice(1, 6)), workerTeam());
       expect(readWorker(LEAD, "w2")).toMatchObject({
@@ -1543,6 +1567,58 @@ describe("agent teams", () => {
       });
       put("w3", new FakeSession("ready", []), workerTeam());
       expect(readWorker(LEAD, "w3")).toMatchObject({ value: { items: [], next: 0 } });
+    });
+
+    it("reads the last message of work the agent went on with by itself", () => {
+      const message = (id: string, text: string): TranscriptItem => ({
+        kind: "agent_message",
+        id,
+        messageId: null,
+        content: [{ type: "text", text }],
+      });
+      put(
+        "w1",
+        new FakeSession("ready", [
+          { kind: "user", id: "p", text: "Run the tests.", fromLead: LEAD.name },
+          message("m1", "The tests run in the background."),
+          { kind: "notice", id: "n", tone: "info", text: "`npm test` finished (exit code 0)." },
+          message("m2", "They passed."),
+        ]),
+        workerTeam(),
+      );
+      expect(readWorker(LEAD, "w1")).toMatchObject({
+        value: { items: [{ at: 3, kind: "message", text: "They passed." }], next: 4 },
+      });
+    });
+
+    it("says what runs in the worker's background", () => {
+      const call = (id: string, background: "running" | "stopped"): TranscriptItem => ({
+        kind: "tool_call",
+        id,
+        call: {
+          toolCallId: id,
+          title: "Run npm test",
+          kind: "execute",
+          status: "completed",
+          background,
+          content: [],
+          locations: [],
+        },
+      });
+      const session = new FakeSession("ready", [call("a", "running"), call("b", "stopped")]);
+      session.set({ background: [COMMAND] });
+      put("w1", session, workerTeam());
+      expect(readWorker(LEAD, "w1", 0, "all")).toMatchObject({
+        value: {
+          items: [{ text: "Run npm test (in the background)" }, { text: "Run npm test (stopped)" }],
+          status: "ready",
+          backgroundCommands: 1,
+        },
+      });
+      expect(readWorker(LEAD, "w1")).toMatchObject({ value: { backgroundCommands: 1 } });
+      expect(listWorkers(LEAD)).toMatchObject({
+        value: [{ id: "w1", status: "ready", backgroundCommands: 1 }],
+      });
     });
 
     it("cuts a long result from the start, keeping its end", () => {
@@ -1807,6 +1883,24 @@ describe("agent teams", () => {
       expect(messageWorker(LEAD, "run-1", "Go on.")).toMatchObject({ ok: true });
       session.set({ status: "ready", transcript: said("Next.") });
       expect(await told()).toEqual([["run-1", "Next."]]);
+    });
+
+    it("gives a worker again that went on by itself when its background command ended", async () => {
+      const { session } = await working("run-1");
+      session.set({ status: "ready", transcript: said("Running."), background: [COMMAND] });
+      const first = await waitForWorkers(LEAD, undefined);
+      expect(first).toMatchObject({
+        value: [{ id: "run-1", status: "ready", backgroundCommands: 1, result: "Running." }],
+      });
+      expect(await told()).toEqual([]);
+      session.set({ status: "working", background: [] });
+      const wait = told();
+      expect(await settled(wait)).toBe(false);
+      session.set({ status: "ready", transcript: [...said("Running."), said("Passed.")[1]] });
+      expect(await wait).toEqual([["run-1", "Passed."]]);
+      session.set({ status: "working" });
+      session.set({ status: "ready" });
+      expect(await told()).toEqual([["run-1", "Passed."]]);
     });
 
     it("still gives a worker the lead read only a part of", async () => {
