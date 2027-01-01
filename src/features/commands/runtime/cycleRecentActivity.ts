@@ -10,6 +10,8 @@ import {
   type RecentActivityEntry,
 } from "../../conversations/state/useRecentActivityStore";
 import { isDirectSpace } from "../../relay/state/useRelayStore";
+import { viewOfChat } from "../../chat-view/chatView";
+import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 
 /** Runs this close together walk further back through the log instead of starting over. */
@@ -65,7 +67,7 @@ function isCurrent(entry: RecentActivityEntry): boolean {
 function open(entry: RecentActivityEntry): void {
   if (isDirectSpace(entry.workspaceId)) {
     selectDirectConversation(entry.workspaceId, entry.conversationId);
-  } else {
+  } else if (!goToChosenChat(entry.workspaceId, entry.conversationId)) {
     if (useWorkspaceStore.getState().workspaceId !== entry.workspaceId) {
       useWorkspaceStore.getState().setWorkspaceId(entry.workspaceId);
     }
@@ -73,7 +75,7 @@ function open(entry: RecentActivityEntry): void {
   }
   // Selecting a conversation closes the thread pane, so the thread opens after it.
   const root = rootMessageOf(entry);
-  if (root) useShellStore.getState().openThreadForMessage(root);
+  if (root) viewOfChat(entry).openThreadForMessage(root);
 }
 
 /**

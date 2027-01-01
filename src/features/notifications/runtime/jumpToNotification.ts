@@ -4,6 +4,8 @@ import { gql } from "graphql-request";
 import { graphqlClient } from "../../../core/graphql/client";
 import { logger } from "../../../core/logger";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { viewOfChat } from "../../chat-view/chatView";
+import { focusChatWindow, goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 
 const THREAD_ROOT = gql`
@@ -45,25 +47,40 @@ async function threadRootMessageId(
   }
 }
 
+/** Selects the conversation in the main window, whose workspace is opened first. */
+function selectInMainWindow({ serverId, conversationId }: JumpTarget): void {
+  const workspaces = useWorkspaceStore.getState();
+  if (workspaces.workspaceId !== serverId) workspaces.setWorkspaceId(serverId);
+  const shell = useShellStore.getState();
+  shell.setMainSurface({ kind: "conversation" });
+  shell.setSelectedConversationId(conversationId);
+}
+
 /**
  * Opens the notification's message the way a search result does: select the conversation and
  * highlight the message, opening the thread first for a thread reply. Another workspace than the
- * open one is opened first.
+ * open one is opened first. A conversation in a window of its own shows the message there.
+ *
+ * @param clickedOutside - Whether it was the system's notification that was clicked, which leaves
+ *   the main window as it is when the conversation has its own.
  */
-export async function jumpToNotification(qc: QueryClient, target: JumpTarget): Promise<void> {
-  const workspaces = useWorkspaceStore.getState();
-  if (workspaces.workspaceId !== target.serverId) workspaces.setWorkspaceId(target.serverId);
-  const shell = useShellStore.getState();
-  shell.setMainSurface({ kind: "conversation" });
-  shell.setSelectedConversationId(target.conversationId);
+export async function jumpToNotification(
+  qc: QueryClient,
+  target: JumpTarget,
+  clickedOutside = false,
+): Promise<void> {
+  const { serverId, conversationId } = target;
+  const inItsWindow = clickedOutside
+    ? focusChatWindow(serverId, conversationId)
+    : goToChosenChat(serverId, conversationId);
+  if (!inItsWindow) selectInMainWindow(target);
+  const view = () => viewOfChat({ workspaceId: serverId, conversationId });
 
   if (target.threadId) {
     const rootMessageId = await threadRootMessageId(qc, { ...target, threadId: target.threadId });
     // The viewer may have moved on while the root was loading.
-    if (useShellStore.getState().selectedConversationId !== target.conversationId) return;
-    if (rootMessageId) {
-      useShellStore.getState().openThreadForMessage(rootMessageId);
-    }
+    if (view().getState().conversationId !== conversationId) return;
+    if (rootMessageId) view().openThreadForMessage(rootMessageId);
   }
-  useShellStore.getState().setHighlightedMessageId(target.messageId);
+  view().setHighlightedMessageId(target.messageId);
 }

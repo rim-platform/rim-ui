@@ -15,6 +15,8 @@ import { useKeybindLabel } from "../../commands/hooks/useKeybindLabel";
 import { LockMark } from "../../e2ee/components/LockMark";
 import { useDraftStore } from "../../messages/state/useDraftStore";
 import { usePresenceStore } from "../../presence/state/usePresenceStore";
+import { InOwnWindowIcon } from "../../windows/components/InOwnWindowIcon";
+import { useChatWindow } from "../../windows/runtime/chatWindow";
 import type { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import type { ConversationSummary } from "../types";
 import { directPeerId, isInvited, untitledGroupName } from "../utils";
@@ -49,11 +51,14 @@ export const ConversationItem = memo(function ConversationItem({
   bindMenu?: (conv: ConversationSummary, label: string) => ContextMenuBindings;
 }) {
   const active = conv.id === selectedId;
+  const inWindow = useChatWindow(conv.serverId, conv.id) !== null;
+  // The main window only says where a chat in a window of its own is, so what is new counts.
+  const shownHere = active && !inWindow;
   const focused = globalIndex === focusedIndex;
   // Conversations that notify about nothing (level NONE or a mute in effect) are dimmed, and
   // their unread count does not call for attention.
   const dimmed = isMuted || conv.effectiveNotificationLevel === NotificationLevel.NONE;
-  const emphasizeUnread = unreadCount > 0 && !active && !dimmed;
+  const emphasizeUnread = unreadCount > 0 && !shownHere && !dimmed;
 
   // A DM shows the other person's name, a group without a title its members' names.
   let displayTitle = conv.title;
@@ -155,8 +160,9 @@ export const ConversationItem = memo(function ConversationItem({
             {displayTitle ?? "Untitled"}
           </span>
           {conv.encryptedAt && <LockMark className="shrink-0" />}
+          {inWindow && <InOwnWindowIcon />}
           {dimmed && <BellOff className="h-3 w-3 shrink-0 text-rim-text-faint" />}
-          {hasDraft && !active && (
+          {hasDraft && !shownHere && (
             <span className="shrink-0 text-[10px] italic text-rim-warm">Draft</span>
           )}
         </span>
@@ -170,7 +176,7 @@ export const ConversationItem = memo(function ConversationItem({
         <span className="ml-auto shrink-0 rounded border border-rim-accent/40 px-1 text-[10px] uppercase tracking-wider text-rim-accent">
           Invited
         </span>
-      ) : unreadCount > 0 && !active ? (
+      ) : unreadCount > 0 && !shownHere ? (
         <span
           className={cn(
             "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px]",

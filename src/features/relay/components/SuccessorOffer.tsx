@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { Button } from "../../../shared/ui/Button";
-import { selectDirectConversation } from "../../conversations/state/directSelection";
+import { useChatViewApi } from "../../chat-view/useChatView";
+import { showDirectInPlace } from "../../conversations/state/directSelection";
 import { continueConversation, goneHome } from "../conversations/successor";
 import { useRelayStore } from "../state/useRelayStore";
 
@@ -22,6 +23,7 @@ export function SuccessorOffer({
     const host = s.spaces[workspaceId]?.hostServerId;
     return host ? (s.origins[host] ?? host) : null;
   });
+  const view = useChatViewApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!origin || !goneHome(workspaceId)) return null;
@@ -31,7 +33,7 @@ export function SuccessorOffer({
     setError(null);
     try {
       const next = await continueConversation(workspaceId, conversationId);
-      selectDirectConversation(next.spaceId, next.conversationId);
+      showDirectInPlace(view, next.spaceId, next.conversationId);
     } catch (err) {
       setError(graphqlErrorMessage(err, "Could not continue the conversation."));
     } finally {

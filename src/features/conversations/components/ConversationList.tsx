@@ -4,6 +4,7 @@ import { Archive, ChevronDown, ChevronRight, Compass, Plus } from "lucide-react"
 import { useJoinedChannels } from "../api/useChannels";
 import { useInboxConversations } from "../api/useInboxConversations";
 import { useUnreadStore } from "../state/useUnreadStore";
+import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
@@ -52,6 +53,7 @@ function WorkspaceConversationList() {
   // when it is the one already open.
   const select = useCallback<typeof setSelected>(
     (id, options) => {
+      if (id) goToChosenChat(useWorkspaceStore.getState().workspaceId, id);
       setSelected(id, options);
       useShellStore.getState().setNavDrawerOpen(false);
     },

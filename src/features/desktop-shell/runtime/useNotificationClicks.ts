@@ -8,7 +8,7 @@ import { focusSessionWindow } from "../../agents/runtime/sessionWindow";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import type { MessageNotificationTarget } from "../../notifications/runtime/desktopNotification";
 import { jumpToNotification } from "../../notifications/runtime/jumpToNotification";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { chatWindowOf } from "../../windows/runtime/chatWindow";
 import { desktopShowWindow } from "../api/desktopShell";
 
 /** The parts of a notification action this reads. */
@@ -41,8 +41,9 @@ function agentSessionKeyOf(value: unknown): string | null {
 
 /**
  * Answers a click on a notification. An agent session's brings its own window forward when it has
- * one, and nothing else. Any other shows the main window, and while the person is signed in a
- * message's also opens the message, in its workspace, and an agent session's opens that session.
+ * one, and nothing else; so does a message's whose chat has one, which shows the message. Any
+ * other shows the main window, and while the person is signed in a message's also opens the
+ * message, in its workspace, and an agent session's opens that session.
  *
  * @param qc - The app's query client.
  * @param event - The action the plugin reported; anything but a click on the notification itself
@@ -52,6 +53,11 @@ async function openFromNotification(qc: QueryClient, event: NotificationAction):
   if (event.actionId !== "tap") return;
   const sessionKey = agentSessionKeyOf(event.notification?.extra?.rimAgentSession);
   if (sessionKey && focusSessionWindow(sessionKey)) return;
+  const target = targetOf(event.notification?.extra?.rimMessage);
+  if (target && chatWindowOf(target.workspaceId, target.conversationId) !== null) {
+    await jumpToNotification(qc, { ...target, serverId: target.workspaceId }, true);
+    return;
+  }
   desktopShowWindow().catch((error: unknown) => {
     logger.warn("[RIM:desktop] could not show the window for a notification:", error);
   });
@@ -60,16 +66,8 @@ async function openFromNotification(qc: QueryClient, event: NotificationAction):
     openAgentSession(sessionKey);
     return;
   }
-  const target = targetOf(event.notification?.extra?.rimMessage);
   if (!target) return;
-  const workspaces = useWorkspaceStore.getState();
-  if (workspaces.workspaceId !== target.workspaceId) workspaces.setWorkspaceId(target.workspaceId);
-  await jumpToNotification(qc, {
-    serverId: target.workspaceId,
-    conversationId: target.conversationId,
-    messageId: target.messageId,
-    threadId: target.threadId,
-  });
+  await jumpToNotification(qc, { ...target, serverId: target.workspaceId }, true);
 }
 
 /**
