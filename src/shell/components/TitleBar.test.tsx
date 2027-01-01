@@ -54,7 +54,7 @@ describe("TitleBar", () => {
     );
     expect(container.firstElementChild?.className).toContain("h-12");
     const title = screen.getByRole("heading", { name: "Fix the build" });
-    expect(title.parentElement).toHaveAttribute("data-tauri-drag-region", "deep");
+    expect(title).toBeInTheDocument();
     expect(screen.getByText("Claude Code · Ready")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Close"));
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
@@ -67,5 +67,56 @@ describe("TitleBar", () => {
       <TitleBar label="small-1" title="Fix the build" />,
     );
     expect(inset()?.nextElementSibling).toHaveTextContent("Fix the build");
+  });
+
+  describe("of a small window", () => {
+    const startDragging = vi.fn(() => Promise.resolve());
+    const toggleMaximize = vi.fn(() => Promise.resolve());
+
+    function renderSmall(userAgent: string) {
+      startDragging.mockClear();
+      toggleMaximize.mockClear();
+      vi.mocked(Window.getByLabel).mockClear();
+      vi.mocked(Window.getByLabel).mockResolvedValue({ startDragging, toggleMaximize } as never);
+      return renderOnDesktop(userAgent, <TitleBar label="small-1" title="Fix the build" />);
+    }
+
+    const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+    const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+    const title = () => screen.getByRole("heading", { name: "Fix the build" });
+
+    it.each([WINDOWS, MAC])("moves that window and not the main one (%s)", async (userAgent) => {
+      const { container } = renderSmall(userAgent);
+      expect(container.querySelector("[data-tauri-drag-region]")).toBeNull();
+      fireEvent.mouseDown(title(), { button: 0, detail: 1 });
+      await waitFor(() => expect(startDragging).toHaveBeenCalledTimes(1));
+      expect(Window.getByLabel).toHaveBeenCalledWith("small-1");
+      expect(toggleMaximize).not.toHaveBeenCalled();
+    });
+
+    it("maximizes that window on a double-click", async () => {
+      renderSmall(WINDOWS);
+      fireEvent.mouseDown(title(), { button: 0, detail: 2 });
+      await waitFor(() => expect(toggleMaximize).toHaveBeenCalledTimes(1));
+      expect(Window.getByLabel).toHaveBeenCalledWith("small-1");
+      expect(startDragging).not.toHaveBeenCalled();
+    });
+
+    it("waits on macOS for the button to come up where it went down", async () => {
+      renderSmall(MAC);
+      fireEvent.mouseDown(title(), { button: 0, detail: 2, clientX: 5, clientY: 5 });
+      fireEvent.mouseUp(title(), { button: 0, detail: 2, clientX: 9, clientY: 5 });
+      expect(Window.getByLabel).not.toHaveBeenCalled();
+      fireEvent.mouseDown(title(), { button: 0, detail: 2, clientX: 5, clientY: 5 });
+      fireEvent.mouseUp(title(), { button: 0, detail: 2, clientX: 5, clientY: 5 });
+      await waitFor(() => expect(toggleMaximize).toHaveBeenCalledTimes(1));
+    });
+
+    it("leaves its buttons and the other mouse buttons alone", () => {
+      renderSmall(WINDOWS);
+      fireEvent.mouseDown(screen.getByLabelText("Minimize"), { button: 0, detail: 1 });
+      fireEvent.mouseDown(title(), { button: 2, detail: 1 });
+      expect(Window.getByLabel).not.toHaveBeenCalled();
+    });
   });
 });
