@@ -45,8 +45,10 @@ export interface InstalledAgent {
   installedAt: number;
 }
 
-/** An agent RIM installed, with what it uses on disk. */
+/** An agent RIM installed, with what it runs on and uses on disk. */
 export interface CatalogInstalledAgent extends InstalledAgent {
+  /** Whether it was installed from npm, so that it runs on RIM's own Node.js. */
+  runsOnNode: boolean;
   /** The bytes its files use, or `null` when they could not be read. */
   diskBytes: number | null;
 }

@@ -306,7 +306,8 @@ GitHub Copilot, one row each, with what RIM finds for it on this computer:
 
 - **Install**, with the version and licence RIM would install, how big it is and where it comes
   from, when it isn't installed and isn't on your `PATH`. The size is the download for Claude
-  Code, opencode and Goose, and what npm puts on disk for Codex, Gemini CLI and GitHub Copilot.
+  Code, opencode and Goose, and what npm puts on disk for Codex, Gemini CLI, GitHub Copilot and,
+  on Windows, Claude Code.
 - **Installed by RIM** and its version, with what its files use, **Update to** a newer version
   when there is one, and **Remove files**.
 - **Found on this computer**, when it's on your `PATH` because you installed it yourself.
@@ -321,13 +322,14 @@ it is and what Node.js adds. Only **Install** goes on:
 
 - RIM takes the version from the Agent Client Protocol registry, and downloads only from the
   source fixed for each agent: the agent's own release on GitHub for Claude Code, opencode and
-  Goose, the npm package for Codex, Gemini CLI and GitHub Copilot. A registry entry that points
-  elsewhere is refused.
+  Goose, the npm package for Codex, Gemini CLI and GitHub Copilot. Claude Code comes from its npm
+  package where the registry has no release for the computer, as on Windows. A registry entry that
+  points elsewhere is refused.
 - It checks each download against its checksum before it unpacks it, and npm checks its packages
   itself.
-- Codex, Gemini CLI and GitHub Copilot run on Node.js. RIM downloads its own Node.js once, from
-  nodejs.org, and uses it even when your computer has its own. Their packages install without
-  running their install scripts.
+- Codex, Gemini CLI, GitHub Copilot and a Claude Code from npm run on Node.js. RIM downloads its own
+  Node.js once, from nodejs.org, and uses it even when your computer has its own. Their packages
+  install without running their install scripts.
 - Everything goes into RIM's own folder; nothing is installed for the whole computer. RIM keeps
   no download cache: each download and npm's cache are deleted once the install ends.
 - RIM may then start the program it installed, so no second dialog asks. RIM adds it to

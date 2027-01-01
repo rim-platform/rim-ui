@@ -57,6 +57,7 @@ const INSTALLED: CatalogInstalledAgent = {
   program: "/rim/agents/claude-agent-acp",
   args: [],
   installedAt: 0,
+  runsOnNode: false,
   diskBytes: null,
 };
 
