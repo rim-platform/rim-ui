@@ -41,16 +41,19 @@ import {
 } from "./sessionText";
 
 /**
- * A page's top line, as the other main pages have it.
+ * A page's top line, as the other main pages have it. On a narrow page it takes more lines where
+ * it does not fit.
  *
- * @param wrap - Lets it take more lines where it does not fit, as in a small window.
+ * @param wrap - Lets it take more lines at every width, as in a small window.
  */
 export function PageBar({ children, wrap = false }: { children: React.ReactNode; wrap?: boolean }) {
   return (
     <div
       className={cn(
         "flex shrink-0 items-center gap-2 border-b border-rim-line px-4",
-        wrap ? "min-h-10 flex-wrap py-1.5" : "h-10",
+        wrap
+          ? "min-h-10 flex-wrap py-1.5"
+          : "h-10 @max-[700px]/conversation:h-auto @max-[700px]/conversation:min-h-10 @max-[700px]/conversation:flex-wrap @max-[700px]/conversation:py-1",
       )}
     >
       {children}

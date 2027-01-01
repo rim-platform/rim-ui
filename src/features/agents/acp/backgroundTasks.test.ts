@@ -54,8 +54,10 @@ describe("backgroundTaskText", () => {
     expect(backgroundTaskText(task("a", { name: "" }), [])).toBe("Background work");
   });
 
-  it("keeps the first line only, cut to 200 whole characters", () => {
-    expect(backgroundTaskText(task("a", { name: "\n  set -e\nmake" }), [])).toBe("set -e");
+  it("joins lines into one, cut to 200 whole characters", () => {
+    expect(backgroundTaskText(task("a", { name: "\n  set -e\n\n  make\n" }), [])).toBe(
+      "set -e make",
+    );
     const long = backgroundTaskText(task("a", { name: "🚀".repeat(300) }), []);
     expect(long).toBe(`${"🚀".repeat(199)}…`);
     const exact = "🚀".repeat(200);

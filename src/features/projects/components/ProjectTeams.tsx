@@ -6,6 +6,7 @@ import { Button } from "../../../shared/ui/Button";
 import { cn } from "../../../shared/ui/cn";
 import { agentAvailable } from "../../agent/agentAvailability";
 import { backgroundStopText } from "../../agents/acp/backgroundTasks";
+import { BackgroundCount } from "../../agents/components/sessions/sessionParts";
 import { openAgentSession } from "../../agents/components/sessions/sessionText";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import {
@@ -533,6 +534,7 @@ function LeadBlock({ lead, maxWorkers }: { lead: LeadView; maxWorkers: number })
         <StatusDot status={lead.status} />
         <MemberName name={name} />
         <StatusWord text={statusWord(lead, false)} status={lead.status} />
+        <BackgroundCount sessionKey={lead.key} />
         <div className="flex shrink-0 items-center gap-2">
           <Button
             type="button"
@@ -611,6 +613,7 @@ function WorkerRow({ worker }: { worker: TeamMemberView }) {
         <StatusDot status={worker.status} />
         <MemberName name={name} />
         <StatusWord text={statusWord(worker, true)} status={worker.status} />
+        <BackgroundCount sessionKey={worker.key} />
         <div className="flex shrink-0 items-center gap-2">
           {worker.status === "waiting_for_person" ? (
             <Button

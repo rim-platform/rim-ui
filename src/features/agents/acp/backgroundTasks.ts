@@ -33,12 +33,13 @@ const COMMAND_LENGTH = 200;
 /** What work the agent gave no name is called. */
 const UNNAMED = "Background work";
 
-/** The first line of `text` with anything in it, cut to {@link COMMAND_LENGTH} characters. */
-function firstLine(text: string): string {
+/** `text` with its lines joined into one, cut to {@link COMMAND_LENGTH} characters. */
+function oneLine(text: string): string {
   const line = text
-    .trim()
-    .split(/[\r\n\u{2028}\u{2029}]/u)[0]
-    .trim();
+    .split(/[\r\n\u{2028}\u{2029}]/u)
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .join(" ");
   // Twice the limit holds every character that can show, each of one or two units.
   const characters = Array.from(line.slice(0, 2 * COMMAND_LENGTH + 2));
   return characters.length > COMMAND_LENGTH
@@ -54,14 +55,14 @@ export function backgroundTaskText(
   task: Pick<BackgroundTask, "name" | "isCommand" | "toolCallId">,
   transcript: readonly TranscriptItem[],
 ): string {
-  const name = firstLine(task.name);
+  const name = oneLine(task.name);
   const item =
     task.toolCallId === null
       ? undefined
       : transcript.find(
           (entry) => entry.kind === "tool_call" && entry.call.toolCallId === task.toolCallId,
         );
-  const title = item?.kind === "tool_call" ? firstLine(item.call.title) : "";
+  const title = item?.kind === "tool_call" ? oneLine(item.call.title) : "";
   return (task.isCommand ? title || name : name || title) || UNNAMED;
 }
 

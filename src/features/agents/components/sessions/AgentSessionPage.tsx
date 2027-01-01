@@ -656,7 +656,7 @@ function BackgroundChip({
       aria-expanded={!hidden}
       title={BACKGROUND_TITLE}
       onClick={() => keepSessionPage(sessionKey, { backgroundHidden: !hidden })}
-      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-rim-line px-2 text-xs text-rim-text-muted hover:text-rim-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
+      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-rim-accent/40 bg-rim-accent/10 px-2 text-xs text-rim-accent hover:border-rim-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-rim-accent"
     >
       {backgroundCount(background)}
     </button>

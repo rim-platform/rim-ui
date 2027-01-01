@@ -492,6 +492,7 @@ describe("the project's agent teams", () => {
     ];
     put("w1", idle, worker("rim/a"));
     show();
+    expect(screen.getByText("1 command")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Stop Idle one" }));
     expect(idle.stop).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog", { name: "Stop Idle one?" });
