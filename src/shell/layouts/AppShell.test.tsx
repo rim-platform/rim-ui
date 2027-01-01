@@ -17,6 +17,15 @@ import { queryKeys } from "../../core/query/keys";
 import type { RunningPluginPanel } from "../../features/plugins/pluginPanels";
 import type { PluginInfo } from "../../features/plugins/types";
 import { createTestQueryClient } from "../../test/utils";
+import {
+  allowSmallWindows,
+  goToWindow,
+  onlySmallWindow,
+  resetSmallWindows,
+} from "../../test/fakeSmallWindows";
+import { useConversationActionConfirmStore } from "../../features/conversations/state/useConversationActionConfirmStore";
+import { openSmallWindow } from "../../features/windows/runtime/smallWindows";
+import { useSmallWindowsStore } from "../../features/windows/state/useSmallWindowsStore";
 
 // ── Side-effect / data hooks used directly by AppShell / WorkspaceShell ──
 // Mocked as no-ops so this test exercises only the render tree and the
@@ -270,6 +279,21 @@ vi.mock("../../features/account-deletion/components/AccountDeletionBanner", () =
   AccountDeletionBanner: () => null,
 }));
 vi.mock("../../features/audit/components/AuditLogPage", () => ({ AuditLogPage: () => null }));
+const sessionWindow = vi.hoisted(() => ({ onMount: () => {} }));
+vi.mock("../../features/agents/components/sessions/AgentSessionWindow", () => ({
+  AgentSessionWindow: ({ sessionKey }: { sessionKey: string }) => {
+    useEffect(() => sessionWindow.onMount(), []);
+    return <p>Session {sessionKey}</p>;
+  },
+}));
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../test/fakeDesktopWindows")).fakeEventModule,
+);
 vi.mock("../components/StatusBar", () => ({ StatusBar: () => null }));
 vi.mock("../navigation/FocusPulse", () => ({ FocusPulse: () => null }));
 
@@ -414,6 +438,81 @@ describe("AppShell — workspace event subscriptions", () => {
     useWorkspaceStore.setState({ workspaceId: "direct-1" });
     renderShell();
     expect(useWorkspaceEventsMock).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("AppShell — small windows", () => {
+  const sessionMounts = vi.fn();
+
+  beforeEach(() => {
+    sessionWindow.onMount = sessionMounts;
+    sessionMounts.mockClear();
+    useAuthStore.setState({ session: { userId: "u1" } });
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
+    allowSmallWindows();
+  });
+
+  afterEach(() => {
+    resetSmallWindows();
+    useConversationActionConfirmStore.getState().cancel();
+    useAuthStore.setState({ session: null });
+    useWorkspaceStore.setState({ workspaceId: null });
+    useShellStore.getState().reset();
+    vi.restoreAllMocks();
+  });
+
+  /** Opens a session's window beside the main one; what it shows, as a query. */
+  function openWindow() {
+    renderShell();
+    act(() => void openSmallWindow({ kind: "agent-session", key: "s1" }));
+    const { win } = onlySmallWindow();
+    return () => within(win.document.body).queryByText("Session s1");
+  }
+
+  it("stay open, with what they show, when the workspace is left and another opens", () => {
+    const shown = openWindow();
+    const content = shown();
+    expect(content).toBeVisible();
+
+    act(() => useWorkspaceStore.getState().clearWorkspaceId());
+    expect(screen.queryByTestId("workspace-rail")).toBeNull();
+    expect(shown()).toBe(content);
+    act(() => useWorkspaceStore.setState({ workspaceId: "ws-2" }));
+    expect(screen.getByTestId("workspace-rail")).toBeInTheDocument();
+    expect(shown()).toBe(content);
+    expect(sessionMounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("ask there what they need to with no workspace open in the main window", () => {
+    openWindow();
+    act(() => useWorkspaceStore.getState().clearWorkspaceId());
+    goToWindow(onlySmallWindow().win);
+    act(
+      () =>
+        void useConversationActionConfirmStore
+          .getState()
+          .ask({ title: "Stop it?", description: "It stops.", confirmLabel: "Stop" }),
+    );
+    const body = within(onlySmallWindow().win.document.body);
+    expect(body.getByRole("dialog", { name: "Stop it?" })).toHaveTextContent("It stops.");
+  });
+
+  it.each([
+    ["signing out", () => useAuthStore.setState({ session: null })],
+    [
+      "locking",
+      () => {
+        gate.state = "locked";
+        useAuthStore.setState({ session: { userId: "u1" } });
+      },
+    ],
+    ["loading the page again", () => window.dispatchEvent(new Event("beforeunload"))],
+  ])("close on %s, also with no workspace open", (_name, leave) => {
+    openWindow();
+    act(() => useWorkspaceStore.getState().clearWorkspaceId());
+    expect(useSmallWindowsStore.getState().windows).toHaveLength(1);
+    act(leave);
+    expect(useSmallWindowsStore.getState().windows).toEqual([]);
   });
 });
 

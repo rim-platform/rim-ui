@@ -13,6 +13,8 @@ import {
 import { sessionWindowOf } from "../../agents/runtime/sessionWindow";
 import { showWrapUp, useWrapUpStore } from "../../projects/state/useWrapUpStore";
 import { showMainWindow } from "../../windows/runtime/showMainWindow";
+import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
+import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useCommands, useExecuteCommandMutation } from "../api/useCommands";
 import { useCommandsWithMacros } from "../../macros/api/useMacroCommands";
 import {
@@ -118,7 +120,28 @@ function escapeInSmallWindow(event: KeyboardEvent, win: Window, inText: boolean)
   return does === "page" ? "leave" : does;
 }
 
+/**
+ * Runs the keybinds pressed in any RIM window while the main one has a workspace open or a small
+ * window is open. `children` stay mounted whether or not the keybinds run.
+ */
 export function KeybindProvider({ children }: KeybindProviderProps) {
+  const workspaceOpen = useWorkspaceStore((s) => s.workspaceId !== null);
+  const smallWindowOpen = useSmallWindowsStore((s) => s.windows.length > 0);
+  return (
+    <>
+      {children}
+      {(workspaceOpen || smallWindowOpen) && <Keybinds workspaceOpen={workspaceOpen} />}
+    </>
+  );
+}
+
+/**
+ * The key listeners of every RIM window.
+ *
+ * @param workspaceOpen - Whether the main window has a workspace open. Without one its keys run
+ *   nothing, nor do those of a small window that act on the main one.
+ */
+function Keybinds({ workspaceOpen }: { workspaceOpen: boolean }) {
   const { capabilities } = useRuntime();
   const focusedSurface = useShellStore((s) => s.focusedSurface);
 
@@ -132,6 +155,7 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
   const handleKeyDownRef = useRef<(event: KeyboardEvent, appWindow: AppWindow) => void>(() => {});
   handleKeyDownRef.current = (event, { id: windowId, win }) => {
     const inSmallWindow = windowId !== null;
+    if (!workspaceOpen && !inSmallWindow) return;
     if (isKeystrokeRecorder(event.target)) return;
     // A host dialog owns the keyboard: no keybind runs, the palette's included, until it closes,
     // except one answering the agent request or connection the dialog asks about.
@@ -248,6 +272,7 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
     if (inSmallWindow && !SMALL_WINDOW_COMMAND_IDS.has(commandId)) {
       setActiveWindow(null);
       showMainWindow();
+      if (!workspaceOpen) return;
       if (hostDialogOpen() && !keybindAnswersWaitingAgent(commandId)) return;
     }
 
@@ -295,22 +320,22 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
     run(presetArgs);
   };
 
-  // The Vim layer listens first, so a key it takes never reaches the keybinds.
-  useEffect(() => {
-    if (!capabilities.deviceLocalKeybinds) return;
-    return installVimLayer();
-  }, [capabilities.deviceLocalKeybinds]);
-
   useEffect(() => {
     if (!capabilities.deviceLocalKeybinds) return;
 
-    return onAppWindow((appWindow) => {
+    // The Vim layer listens first, so a key it takes never reaches the keybinds.
+    const removeVimLayer = workspaceOpen ? installVimLayer() : undefined;
+    const stopListening = onAppWindow((appWindow) => {
       const { win } = appWindow;
       const stableHandler = (event: KeyboardEvent) => handleKeyDownRef.current(event, appWindow);
       win.addEventListener("keydown", stableHandler, true);
       return () => win.removeEventListener("keydown", stableHandler, true);
     });
-  }, [capabilities.deviceLocalKeybinds]);
+    return () => {
+      removeVimLayer?.();
+      stopListening();
+    };
+  }, [capabilities.deviceLocalKeybinds, workspaceOpen]);
 
-  return <>{children}</>;
+  return null;
 }

@@ -523,7 +523,8 @@ first. A link to the session's project, or to the lead of a worker, opens in the
 A session is in one place at a time. Meanwhile its page in the main window says "This session is in
 its own window", with **Show window**, and **Bring it back here**, which closes the small window. In
 the lists such a session has a small icon, and opening it brings its window forward. Closing the
-small window never stops the session; signing out and quitting RIM close every small window.
+small window never stops the session. Leaving the workspace open in the main window keeps the small
+windows open; signing out, locking the account and quitting RIM close every one.
 
 **The agent's settings.** Under the header, the session shows the settings the agent offers, such
 as its model, reasoning effort or mode, each as a list with the agent's name for it, the model
