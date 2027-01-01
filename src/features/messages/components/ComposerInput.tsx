@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useId, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Send, SmilePlus, SquareTerminal, Paperclip, Loader2 } from "lucide-react";
 
@@ -13,10 +13,15 @@ import {
 } from "../utils/emojiSearch";
 import { getSlashCommandSuggestions } from "../utils/slashCommands";
 import type { SlashCommand } from "../utils/slashCommands";
-import { readLeadLine, type OfferedTeam } from "../../agents/leadBox/leadTeams";
+import {
+  atRows,
+  readLeadLine,
+  type AtRow,
+  type OfferedLead,
+  type OfferedTeam,
+} from "../../agents/leadBox/leadTeams";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { cn } from "../../../shared/ui/cn";
-import { Avatar } from "../../../shared/ui/Avatar";
 import { useExecuteCommandMutation } from "../../commands/api/useCommands";
 import { useCommandsWithMacros } from "../../macros/api/useMacroCommands";
 import { useResolvedKeybinds } from "../../commands/api/useKeybinds";
@@ -45,23 +50,10 @@ import { offeredLocalCommands } from "../../commands/runtime/offeredLocalCommand
 import { usePluginCommands } from "../../plugins/api/usePluginCommands";
 import { useRunnableHere } from "../../plugins/runtime/pluginContext";
 import { commandOfferedHere } from "../../agent/agentAvailability";
-import { BotBadge } from "../../../shared/ui/BotBadge";
 import type { CommandDefinition } from "../../commands/types";
 import { commandCategoryLabel } from "../../commands/runtime/commandCategories";
 import { keystrokeLabel } from "../../commands/runtime/keystrokeLabel";
-
-/** A member the mention list offers. */
-interface MentionSuggestion {
-  userId: string;
-  /** The text a mention inserts after `@`: the handle as it reads, `null` when none reads. */
-  mention: string | null;
-  /** The member's whole handle without `@`, when known. */
-  handle: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
-  /** The member is a bot. */
-  isBot?: boolean;
-}
+import { MentionList, type MentionSuggestion } from "./MentionList";
 
 interface CommandSuggestion {
   id: string;
@@ -93,6 +85,8 @@ const LEAD_COMMAND: SlashCommand = {
   description: "Start a lead in one of your agent teams",
 };
 
+const NO_ROWS: { text: string; rows: AtRow[] } = { text: "", rows: [] };
+
 interface ComposerInputProps {
   text: string;
   onTextChange: (value: string) => void;
@@ -114,10 +108,14 @@ interface ComposerInputProps {
   onEscape?: () => boolean;
   /** Set while Esc has closed the command list for the line, which is then sent as text. */
   commandListClosedRef: React.RefObject<boolean>;
-  /** The agent teams `/lead` offers here; empty where no lead can start. */
+  /** The agent teams `/lead` and `@` offer here; empty where no lead can start. */
   leadTeams: OfferedTeam[];
-  /** Called with the team picked after `/lead` and the task written after its name. */
+  /** Called with the team picked from either list and the task written after its name. */
   onLead: (team: OfferedTeam, task: string) => void;
+  /** The running leads `@` offers here; empty where none can be written to. */
+  runningLeads: OfferedLead[];
+  /** Called with the running lead picked and what is written for it after its title. */
+  onRunningLead: (lead: OfferedLead, task: string) => void;
 }
 
 export function ComposerInput({
@@ -138,11 +136,14 @@ export function ComposerInput({
   commandListClosedRef,
   leadTeams,
   onLead,
+  runningLeads,
+  onRunningLead,
 }: ComposerInputProps) {
   const inThread = variant === "thread";
   const emojiButtonRef = useRef<HTMLButtonElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const commandListRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
   // Fetch all commands and keybinds for inline command preview
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
@@ -223,7 +224,18 @@ export function ComposerInput({
   const [slashItems, setSlashItems] = useState<SlashItem[]>([]);
   const [selectedSlashIndex, setSelectedSlashIndex] = useState(0);
   const [mentionSuggestions, setMentionSuggestions] = useState<MentionSuggestion[]>([]);
-  const [selectedMention, setSelectedMention] = useState(0);
+  // The agent teams and running leads under the people, for the text they were listed for. They go
+  // when that text does, as when another conversation opens, or when they are no longer offered.
+  const [listedRows, setListedRows] = useState<{ text: string; rows: AtRow[] }>(NO_ROWS);
+  const leadRows = (listedRows.text === text ? listedRows.rows : []).filter((row) =>
+    row.kind === "team"
+      ? leadTeams.includes(row.team)
+      : runningLeads.some((lead) => lead.sessionKey === row.lead.sessionKey),
+  );
+  const mentionCount = mentionSuggestions.length + leadRows.length;
+  // Counted over the people and then the rows under them.
+  const [highlighted, setSelectedMention] = useState(0);
+  const selectedMention = Math.min(highlighted, mentionCount - 1);
 
   // The selected `/` suggestion stays in view as the arrow keys move it.
   useEffect(() => {
@@ -251,6 +263,7 @@ export function ComposerInput({
   // Filter members based on mention query
   const updateMentionSuggestions = useCallback(
     (query: string) => {
+      setSelectedMention(0);
       if (!serverMembers) {
         setMentionSuggestions([]);
         return;
@@ -266,7 +279,6 @@ export function ComposerInput({
         .filter((m) => m.mention !== null || m.displayName)
         .slice(0, 8);
       setMentionSuggestions(filtered);
-      setSelectedMention(0);
     },
     [serverMembers],
   );
@@ -332,6 +344,8 @@ export function ComposerInput({
 
     // Slash command list (takes priority over emoji)
     if (value === "" || !value.startsWith("/")) commandListClosedRef.current = false;
+    const rows = atRows(value, cursorPos, leadTeams, runningLeads);
+    setListedRows({ text: value, rows });
     if (value.startsWith("/")) {
       showSlashList(value);
       setShortcodeQuery(null);
@@ -345,10 +359,11 @@ export function ComposerInput({
         setShortcodeQuery(null);
       } else {
         setMentionSuggestions([]);
+        setSelectedMention(0);
 
         // Emoji shortcode detection
         const query = getPartialShortcode(value, cursorPos);
-        if (query && query.length >= 2) {
+        if (query && query.length >= 2 && rows.length === 0) {
           setShortcodeQuery(query);
           setSelectedSuggestion(0);
           // Without the index the suggestions list custom emoji only; the next shortcode tries
@@ -445,30 +460,43 @@ export function ComposerInput({
         }
       });
     }
-    setMentionSuggestions([]);
+    closeMentionList();
     textareaRef.current?.focus();
   }
 
+  function closeMentionList() {
+    setMentionSuggestions([]);
+    setListedRows(NO_ROWS);
+  }
+
+  function applyLeadRow(row: AtRow) {
+    closeMentionList();
+    if (row.kind === "team") onLead(row.team, row.task);
+    else onRunningLead(row.lead, row.task);
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (mentionSuggestions.length > 0) {
+    if (mentionCount > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setSelectedMention((prev) => Math.min(prev + 1, mentionSuggestions.length - 1));
+        setSelectedMention(Math.min(selectedMention + 1, mentionCount - 1));
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        setSelectedMention((prev) => Math.max(prev - 1, 0));
+        setSelectedMention(Math.max(selectedMention - 1, 0));
         return;
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        applyMention(mentionSuggestions[selectedMention]);
+        const person = mentionSuggestions[selectedMention];
+        if (person) applyMention(person);
+        else applyLeadRow(leadRows[selectedMention - mentionSuggestions.length]);
         return;
       }
       if (e.key === "Escape") {
         e.preventDefault();
-        setMentionSuggestions([]);
+        closeMentionList();
         return;
       }
     }
@@ -555,7 +583,7 @@ export function ComposerInput({
       !e.shiftKey &&
       suggestions.length === 0 &&
       slashItems.length === 0 &&
-      mentionSuggestions.length === 0
+      mentionCount === 0
     ) {
       e.preventDefault();
       onSubmit();
@@ -578,8 +606,14 @@ export function ComposerInput({
   }, []);
 
   // Compute suggestions position — only measure DOM when suggestions are visible
-  const hasSuggestions =
-    suggestions.length > 0 || slashItems.length > 0 || mentionSuggestions.length > 0;
+  const hasSuggestions = suggestions.length > 0 || slashItems.length > 0 || mentionCount > 0;
+  // The list whose highlighted row the field points at, the one the keys move in.
+  const activeList =
+    mentionCount > 0
+      ? { id: `${listId}-mentions`, selected: selectedMention }
+      : slashItems.length > 0
+        ? { id: `${listId}-commands`, selected: selectedSlashIndex }
+        : null;
   const suggestionsStyle = useMemo<React.CSSProperties>(() => {
     if (!hasSuggestions || !textareaRef.current) return { position: "absolute", top: 0, left: 0 };
     const rect = textareaRef.current.getBoundingClientRect();
@@ -623,6 +657,8 @@ export function ComposerInput({
           }}
           placeholder={inThread ? "Reply in thread..." : "Write a message..."}
           aria-label={inThread ? "Reply in thread" : undefined}
+          aria-controls={activeList?.id}
+          aria-activedescendant={activeList ? `${activeList.id}-${activeList.selected}` : undefined}
           className="w-0 flex-1 resize-none rounded-lg border border-rim-line bg-rim-void px-3 py-2 text-sm text-rim-text outline-none transition placeholder:text-rim-text-faint focus:border-rim-accent/40"
           style={{ height: "auto" }}
         />
@@ -657,6 +693,7 @@ export function ComposerInput({
             className="max-h-[320px] overflow-y-auto rounded-lg border border-rim-line bg-rim-panel shadow-lg"
             style={suggestionsStyle}
             ref={commandListRef}
+            id={`${listId}-commands`}
             role="listbox"
           >
             {slashItems.map((item, i) => {
@@ -670,6 +707,7 @@ export function ComposerInput({
                 return (
                   <button
                     key={`lead-${team.projectId}-${team.teamId}`}
+                    id={`${listId}-commands-${i}`}
                     type="button"
                     role="option"
                     aria-selected={isSelected}
@@ -697,6 +735,7 @@ export function ComposerInput({
               return item.kind === "builtin" ? (
                 <button
                   key={`builtin-${item.value.command}`}
+                  id={`${listId}-commands-${i}`}
                   type="button"
                   role="option"
                   aria-selected={isSelected}
@@ -722,6 +761,7 @@ export function ComposerInput({
                 <div key={`cmd-${item.value.id}`}>
                   {showSeparator && <div className="mx-3 border-t border-rim-line" />}
                   <button
+                    id={`${listId}-commands-${i}`}
                     type="button"
                     role="option"
                     aria-selected={isSelected}
@@ -794,38 +834,17 @@ export function ComposerInput({
           document.body,
         )}
 
-      {mentionSuggestions.length > 0 &&
-        createPortal(
-          <div
-            className="rounded-lg border border-rim-line bg-rim-panel shadow-lg"
-            style={suggestionsStyle}
-          >
-            {mentionSuggestions.map((m, i) => (
-              <button
-                key={m.userId}
-                type="button"
-                onClick={() => applyMention(m)}
-                className={cn(
-                  "flex w-full items-center gap-2 px-3 py-1.5 text-sm",
-                  i === selectedMention
-                    ? "bg-rim-accent/20 text-rim-text"
-                    : "text-rim-text hover:bg-rim-void/50",
-                )}
-              >
-                <Avatar
-                  url={m.avatarUrl}
-                  name={m.displayName ?? m.mention ?? ""}
-                  userId={m.userId}
-                  size="sm"
-                />
-                <span className="font-medium">{m.displayName ?? m.mention}</span>
-                {m.isBot && <BotBadge />}
-                {m.mention && <span className="text-rim-text-faint">@{m.mention}</span>}
-              </button>
-            ))}
-          </div>,
-          document.body,
-        )}
+      {mentionCount > 0 && (
+        <MentionList
+          people={mentionSuggestions}
+          rows={leadRows}
+          selected={selectedMention}
+          id={`${listId}-mentions`}
+          style={suggestionsStyle}
+          onPerson={applyMention}
+          onRow={applyLeadRow}
+        />
+      )}
 
       {emojiPickerOpen && (
         <EmojiPicker

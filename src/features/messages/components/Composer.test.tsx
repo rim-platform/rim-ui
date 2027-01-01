@@ -935,7 +935,7 @@ describe("Composer — mentions by handle", () => {
     );
     fireEvent.change(textbox, { target: { value: "@alice:else", selectionStart: 11 } });
 
-    const row = await screen.findByRole("button", { name: /Alice/ });
+    const row = await screen.findByRole("option", { name: /Alice/ });
     expect(row).toHaveTextContent("@alice:elsewhere.example");
     fireEvent.click(row);
     expect(textbox).toHaveValue("@alice:elsewhere.example ");
@@ -979,7 +979,7 @@ describe("Composer — mentioning a bot", () => {
       "query ServerMembers": () => ({ serverMembers: [...workspaceMembers, bot] }),
     });
     await typeMention();
-    const row = await screen.findByRole("button", { name: /Helper/ });
+    const row = await screen.findByRole("option", { name: /Helper/ });
     expect(within(row).getByTestId("bot-badge")).toBeInTheDocument();
   });
 
@@ -988,7 +988,7 @@ describe("Composer — mentioning a bot", () => {
       "query ServerMembers": () => ({ serverMembers: [...workspaceMembers, bot] }),
     });
     await typeMention();
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Helper/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("option", { name: /Helper/ })).toBeNull());
   });
 });
 

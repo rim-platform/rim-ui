@@ -80,10 +80,18 @@ import { LeadBox } from "../../agents/leadBox/LeadBox";
 import {
   leadBoxRefusal,
   offeredTeams,
+  readAtLine,
   readLeadLine,
+  type AtLine,
+  type OfferedLead,
   type OfferedTeam,
 } from "../../agents/leadBox/leadTeams";
-import { useLeadBoxStore } from "../../agents/leadBox/useLeadBoxStore";
+import { LeadStrip } from "../../agents/leadBox/LeadStrip";
+import { NamedLeadDialog } from "../../agents/leadBox/NamedLeadDialog";
+import { mentionsPerson, peopleNamed, type NamedPerson } from "../../agents/leadBox/namedPeople";
+import { RunningLeadBox } from "../../agents/leadBox/RunningLeadBox";
+import { useLeadBoxStore, type LeadBox as Box } from "../../agents/leadBox/useLeadBoxStore";
+import { useOfferedLeads } from "../../agents/leadBox/useOfferedLeads";
 import { useProjectsStore } from "../../projects/state/useProjectsStore";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
 
@@ -107,6 +115,20 @@ export interface ComposerThread {
 }
 
 const NO_TEAMS: OfferedTeam[] = [];
+const NO_LEADS: OfferedLead[] = [];
+
+/** A message that starts with an agent team's or a running lead's name, held until answered for. */
+interface HeldMessage {
+  /** The key of the box it was written in. */
+  textKey: string;
+  /** The text as it was held, which is what an answer is for. */
+  text: string;
+  /** The name it starts with, as typed. */
+  name: string;
+  line: AtLine;
+  /** The people of that name whom it can mention. */
+  people: NamedPerson[];
+}
 
 /** Whether `text` is a `/lead` line or the start of one, which announces no typing. */
 function isLeadTyped(text: string): boolean {
@@ -133,12 +155,15 @@ type AddressableProps = Extract<ComposerProps, { conversationId: string }>;
 
 /**
  * The composer of a conversation or a thread, or the lead box in its place while the person has
- * addressed it to an agent team. In an encrypted conversation it is always the composer.
+ * addressed it to an agent team or a running lead. In an encrypted conversation it is always the
+ * composer. The leads started from there are listed above it.
  */
 function AddressableComposer(props: AddressableProps) {
   const { workspaceId, conversationId, thread, encryption } = props;
   const textKey = thread ? threadDraftKey(conversationId, thread.rootMessageId) : conversationId;
-  const addressed = useLeadBoxStore((s) => s.boxes[textKey] !== undefined) && !encryption;
+  // The session the box writes to, `null` for a new lead, and nothing without a box.
+  const addressedTo = useLeadBoxStore((s) => s.boxes[textKey]?.sessionKey);
+  const addressed = addressedTo !== undefined && !encryption;
   const leftRef = useRef<LeadBoxLeft | null>(null);
   // Another conversation's composer starts afresh.
   useEffect(
@@ -149,23 +174,35 @@ function AddressableComposer(props: AddressableProps) {
   );
   useEffect(() => {
     if (addressed) leftRef.current = { focused: false };
-  }, [addressed, textKey]);
+  }, [addressed, addressedTo, textKey]);
 
-  if (addressed) {
-    return (
-      <LeadBox
-        key={textKey}
-        workspaceId={workspaceId}
-        conversationId={conversationId}
-        textKey={textKey}
-        rootMessageId={thread?.rootMessageId ?? null}
-        onHandBack={() => {
-          leftRef.current = { focused: true };
-        }}
-      />
-    );
-  }
-  return <MessageComposer {...props} leadBoxLeft={leftRef} />;
+  const rootMessageId = thread?.rootMessageId ?? null;
+  const AddressedBox = addressedTo === null ? LeadBox : RunningLeadBox;
+  return (
+    <>
+      {!encryption && (
+        <LeadStrip
+          workspaceId={workspaceId}
+          conversationId={conversationId}
+          rootMessageId={rootMessageId}
+        />
+      )}
+      {addressed ? (
+        <AddressedBox
+          key={`${textKey} ${addressedTo}`}
+          workspaceId={workspaceId}
+          conversationId={conversationId}
+          textKey={textKey}
+          rootMessageId={rootMessageId}
+          onHandBack={() => {
+            leftRef.current = { focused: true };
+          }}
+        />
+      ) : (
+        <MessageComposer {...props} leadBoxLeft={leftRef} />
+      )}
+    </>
+  );
 }
 
 /**
@@ -253,6 +290,9 @@ function MessageComposer(
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Set by the box while Esc has closed its command list: the line is then sent as text.
   const commandListClosedRef = useRef(false);
+  const [held, setHeld] = useState<HeldMessage | null>(null);
+  // The held message until its first answer, which is the only one that counts.
+  const heldRef = useRef<HeldMessage | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Maps the text after `@` of each picked mention (username or handle) to its user id
   const mentionMapRef = useRef<Map<string, string>>(new Map());
@@ -283,6 +323,7 @@ function MessageComposer(
           const info = memberLookup.resolve(m.userId);
           return {
             userId: m.userId,
+            username: m.username,
             mention: info.handleView?.shown.slice(1) ?? null,
             handle: info.handleView?.copied.slice(1) ?? null,
             displayName: m.displayName,
@@ -306,6 +347,7 @@ function MessageComposer(
     () => (conversationId ? offeredTeams(projects, workspaceId, conversationId) : NO_TEAMS),
     [projects, workspaceId, conversationId],
   );
+  const leads = useOfferedLeads(workspaceId, conversationId ?? "");
   const currentUserId = useAuthStore((s) => s.session?.userId);
   const sendBlocked = Boolean(encryption?.sendBlock);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -347,6 +389,8 @@ function MessageComposer(
     // Another box's line, which Esc made text, does not make this one text.
     commandListClosedRef.current = false;
     return () => {
+      heldRef.current = null;
+      setHeld(null);
       // Flush any pending debounced save when switching away
       if (debounceRef.current) clearTimeout(debounceRef.current);
       // A box addressed to a lead holds the text now, which is no message's draft.
@@ -453,16 +497,21 @@ function MessageComposer(
     );
   }
 
+  const desktop = detectPlatform() === "desktop";
+  const refusalWith = (hasTeams: boolean) =>
+    leadBoxRefusal({
+      desktop,
+      conversation: conversation && {
+        conversationType: conversation.conversationType,
+        encryptedAt: encryption ? "encrypted" : conversation.encryptedAt,
+      },
+      inDirectSpace,
+      hasTeams,
+    });
   /** Why no lead starts from this box, or `null` when one can. */
-  const leadRefusal = leadBoxRefusal({
-    desktop: detectPlatform() === "desktop",
-    conversation: conversation && {
-      conversationType: conversation.conversationType,
-      encryptedAt: encryption ? "encrypted" : conversation.encryptedAt,
-    },
-    inDirectSpace,
-    hasTeams: teams.length > 0,
-  });
+  const leadRefusal = refusalWith(teams.length > 0);
+  /** Why this box neither starts a lead nor writes to one, or `null` when it can. */
+  const atRefusal = refusalWith(teams.length > 0 || leads.length > 0);
 
   /** Says that a lead gets no files when some are attached, and returns whether it did. */
   function refuseFilesForLead(): boolean {
@@ -471,15 +520,95 @@ function MessageComposer(
     return true;
   }
 
-  /** Addresses the box to a team: its text becomes the task of a new lead and no message's draft. */
-  function openLeadBox(team: OfferedTeam, task: string) {
+  /** Addresses the box to a lead: its text becomes that lead's and no message's draft. */
+  function addressBox(
+    to: Pick<Box, "projectId" | "teamId"> & { sessionKey?: string },
+    task: string,
+  ) {
     if (refuseFilesForLead()) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     draftStore.getState().clearDraft(textKey);
     setText("");
     // The draft saved when this composer goes is read from the field.
     if (textareaRef.current) textareaRef.current.value = "";
-    useLeadBoxStore.getState().open(textKey, team, task);
+    useLeadBoxStore.getState().open(textKey, to, task);
+  }
+
+  /** Addresses the box to a new lead of a team, with its task so far. */
+  function openLeadBox({ projectId, teamId }: OfferedTeam, task: string) {
+    addressBox({ projectId, teamId }, task);
+  }
+
+  /** Addresses the box to a running lead, with what is written for it so far. */
+  function openRunningLeadBox({ projectId, teamId, sessionKey }: OfferedLead, text: string) {
+    addressBox({ projectId, teamId, sessionKey }, text);
+  }
+
+  /** Whether `value` can only be meant for a lead, so that typing it is not announced. */
+  function isForLead(value: string): boolean {
+    if (isLeadTyped(value)) return true;
+    const name = readAtLine(value.trimStart(), teams, leads)?.name ?? null;
+    return name !== null && peopleNamed(name, mentionMembers ?? []).length === 0;
+  }
+
+  /**
+   * Holds a message that starts with the name of an agent team or a running lead, which the person
+   * did not pick as a person's, and asks what it is. Nothing of it is sent before the answer.
+   *
+   * @returns Whether the message is held.
+   */
+  function holdNamedLead(line: string): boolean {
+    if (heldRef.current) return true;
+    // A conversation still loading may be a channel, so its messages are held like one's.
+    const loading = desktop && Boolean(conversationId) && !conversation && !encryption;
+    if (atRefusal !== null && (!loading || inDirectSpace)) return false;
+    const at = readAtLine(line, teams, leads);
+    if (!at || at.name === null) return false;
+    const { name } = at;
+    const members = mentionMembers ?? [];
+    if (mentionsPerson(line, name, mentionMapRef.current.keys(), members)) return false;
+    // A name that runs on, as in `@name:more`, mentions nobody.
+    const people = peopleNamed(name, members).filter(
+      ({ userId }) => replaceMentions(line, new Map([[name, userId]]), () => "") !== line,
+    );
+    const message = { textKey, text, name, line: at, people };
+    heldRef.current = message;
+    setHeld(message);
+    return true;
+  }
+
+  /**
+   * Closes the question about the held message.
+   *
+   * @returns Whether this answer counts: it is the first, and the text is still what was held.
+   */
+  function answerHeld(): boolean {
+    const asked = heldRef.current;
+    heldRef.current = null;
+    setHeld(null);
+    return (
+      asked !== null &&
+      asked.textKey === textKey &&
+      asked.text === text &&
+      textareaRef.current?.value === text
+    );
+  }
+
+  /** Sends the held message with the name it starts with as a mention of `userId`. */
+  async function sendAsMention(name: string, userId: string) {
+    if (!answerHeld()) return;
+    const mentions = mentionMapRef.current;
+    mentions.set(name, userId);
+    await handleSubmit(true);
+    // The answer was for this send only: a message that did not go out is asked about again.
+    mentions.delete(name);
+  }
+
+  /** Opens the box of the lead the held message is for, unless no lead gets anything from here. */
+  function openHeld(open: () => void) {
+    if (!answerHeld()) return;
+    if (atRefusal !== null) toast.info(atRefusal);
+    else open();
   }
 
   /**
@@ -499,12 +628,17 @@ function MessageComposer(
     return true;
   }
 
-  async function handleSubmit() {
+  /**
+   * Sends what the box holds, one send at a time.
+   *
+   * @param answered - Whether the person already answered what a message naming a team or a lead is.
+   */
+  async function handleSubmit(answered = false) {
     if (submitting.current) return;
     submitting.current = true;
     setIsSending(true);
     try {
-      await submit();
+      await submit(answered);
     } finally {
       submitting.current = false;
       setIsSending(false);
@@ -518,8 +652,9 @@ function MessageComposer(
     return Boolean(paletteCommands?.some((cmd) => cmd.id === first));
   }
 
-  async function submit() {
+  async function submit(answered: boolean) {
     if (takeLeadLine(text.trim())) return;
+    if (!answered && holdNamedLead(text.trim())) return;
     const replyTo = replyTarget;
     if (timedOutUntil || offline) return;
     for (const { file } of pendingFiles) {
@@ -841,81 +976,104 @@ function MessageComposer(
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void handleSubmit();
-      }}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={cn(
-        "relative flex flex-col border-t border-rim-line px-4 py-3",
-        isDragOver && "bg-rim-accent/5 ring-2 ring-inset ring-rim-accent/30",
-      )}
-    >
-      {timedOutUntil && <TimedOutBanner until={timedOutUntil} reason={timedOutReason} />}
-      {offline && !timedOutUntil && <OfflineComposerNotice />}
-      <SlowModeIndicator
-        seconds={slowModeSeconds}
-        blockedUntil={slowModeBlockedUntil}
-        exempt={isModerator}
-      />
-      <AttachmentRetries uploads={uploads} />
-      <FilePreviewBar pendingFiles={pendingFiles} onRemove={removeFile} />
-      {replyTarget && conversationId && (
-        <ReplyBar
-          workspaceId={workspaceId}
-          target={replyTarget}
-          onCancel={() => useReplyTargetStore.getState().clear(conversationId)}
-        />
-      )}
-
-      {attachments && (
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      )}
-
-      <fieldset
-        disabled={Boolean(timedOutUntil) || sendBlocked}
-        aria-label={timedOutUntil ? "Composer (disabled while timed out)" : undefined}
-        className="m-0 min-w-0 border-0 p-0 disabled:opacity-50"
+    <>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSubmit();
+        }}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={cn(
+          "relative flex flex-col border-t border-rim-line px-4 py-3",
+          isDragOver && "bg-rim-accent/5 ring-2 ring-inset ring-rim-accent/30",
+        )}
       >
-        <ComposerInput
-          text={text}
-          onTextChange={setText}
-          onSubmit={() => void handleSubmit()}
-          onKeystroke={(value) => {
-            if (!isLeadTyped(value)) handleKeystroke(value);
+        {timedOutUntil && <TimedOutBanner until={timedOutUntil} reason={timedOutReason} />}
+        {offline && !timedOutUntil && <OfflineComposerNotice />}
+        <SlowModeIndicator
+          seconds={slowModeSeconds}
+          blockedUntil={slowModeBlockedUntil}
+          exempt={isModerator}
+        />
+        <AttachmentRetries uploads={uploads} />
+        <FilePreviewBar pendingFiles={pendingFiles} onRemove={removeFile} />
+        {replyTarget && conversationId && (
+          <ReplyBar
+            workspaceId={workspaceId}
+            target={replyTarget}
+            onCancel={() => useReplyTargetStore.getState().clear(conversationId)}
+          />
+        )}
+
+        {attachments && (
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        )}
+
+        <fieldset
+          disabled={Boolean(timedOutUntil) || sendBlocked}
+          aria-label={timedOutUntil ? "Composer (disabled while timed out)" : undefined}
+          className="m-0 min-w-0 border-0 p-0 disabled:opacity-50"
+        >
+          <ComposerInput
+            text={text}
+            onTextChange={setText}
+            onSubmit={() => void handleSubmit()}
+            onKeystroke={(value) => {
+              if (!isForLead(value)) handleKeystroke(value);
+            }}
+            saveDraftDebounced={saveDraftDebounced}
+            isSubmitting={isSending || isStarting}
+            isUploading={isUploading}
+            canSubmit={!offline && !!(text.trim() || pendingFiles.length > 0)}
+            textareaRef={textareaRef}
+            mentionMapRef={mentionMapRef}
+            serverMembers={mentionMembers}
+            onFilePickerOpen={attachments ? () => fileInputRef.current?.click() : undefined}
+            variant={thread ? "thread" : "conversation"}
+            commandListClosedRef={commandListClosedRef}
+            leadTeams={leadRefusal === null ? teams : NO_TEAMS}
+            onLead={openLeadBox}
+            runningLeads={atRefusal === null ? leads : NO_LEADS}
+            onRunningLead={openRunningLeadBox}
+            onEscape={() => {
+              if (!replyTarget || !conversationId) return false;
+              useReplyTargetStore.getState().clear(conversationId);
+              return true;
+            }}
+          />
+        </fieldset>
+        <MessageBytesCounter bytes={textBytes} cap={byteCap} />
+      </form>
+      {held?.textKey === textKey && (
+        <NamedLeadDialog
+          name={held.name}
+          channelName={conversation?.title ?? "channel"}
+          people={held.people}
+          teams={held.line.teams.map(({ team }) => team)}
+          leads={held.line.leads.map(({ lead }) => lead)}
+          onPost={() => {
+            if (answerHeld()) void handleSubmit(true);
           }}
-          saveDraftDebounced={saveDraftDebounced}
-          isSubmitting={isSending || isStarting}
-          isUploading={isUploading}
-          canSubmit={!offline && !!(text.trim() || pendingFiles.length > 0)}
-          textareaRef={textareaRef}
-          mentionMapRef={mentionMapRef}
-          serverMembers={mentionMembers}
-          onFilePickerOpen={attachments ? () => fileInputRef.current?.click() : undefined}
-          variant={thread ? "thread" : "conversation"}
-          commandListClosedRef={commandListClosedRef}
-          leadTeams={leadRefusal === null ? teams : NO_TEAMS}
-          onLead={openLeadBox}
-          onEscape={() => {
-            if (!replyTarget || !conversationId) return false;
-            useReplyTargetStore.getState().clear(conversationId);
-            return true;
+          onMention={({ userId }) => void sendAsMention(held.name, userId)}
+          onStart={(team) => openHeld(() => openLeadBox(team, held.line.teams[0].task))}
+          onWrite={(lead) => openHeld(() => openRunningLeadBox(lead, held.line.leads[0].task))}
+          onClose={() => {
+            answerHeld();
+            textareaRef.current?.focus();
           }}
         />
-      </fieldset>
-      <MessageBytesCounter bytes={textBytes} cap={byteCap} />
-    </form>
+      )}
+    </>
   );
 }

@@ -115,6 +115,22 @@ describe("Dialog", () => {
     expect(screen.getByRole("dialog").className).toContain("max-h-[calc(100dvh-2rem)]");
   });
 
+  it("takes the focus itself when asked to, and keeps Tab inside", async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Which one?" focusPanel>
+        <button type="button">Last</button>
+      </Dialog>,
+    );
+    const user = userEvent.setup();
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    await nextFrame();
+    await user.keyboard("{Enter}");
+    expect(onClose).not.toHaveBeenCalled();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+  });
+
   it("uses the title level it is given", () => {
     render(
       <Dialog open={true} onClose={vi.fn()} title="Deep" titleLevel={4}>

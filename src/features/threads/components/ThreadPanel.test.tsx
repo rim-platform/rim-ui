@@ -495,7 +495,8 @@ describe("ThreadPanel — reply box", () => {
       expect(callsTo(requestMock, "query ServerMembers").length).toBeGreaterThan(0),
     );
     fireEvent.change(box(), { target: { value: "cc @ali", selectionStart: 7 } });
-    fireEvent.click(await screen.findByRole("button", { name: /Alice/ }));
+    const people = await screen.findByRole("listbox", { name: "People" });
+    fireEvent.click(within(people).getByRole("option", { name: /Alice/ }));
     fireEvent.submit(box().closest("form")!);
     await waitFor(() => expect(replyInputs()).toHaveLength(1));
     expect(replyInputs()[0]).toEqual({
