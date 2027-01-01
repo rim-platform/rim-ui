@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "small-windows",
+  "description": "Capability for the small windows the main window opens: moving and maximizing by their title bar",
+  "windows": ["small-*"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

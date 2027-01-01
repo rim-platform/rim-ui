@@ -5343,6 +5343,7 @@ dependencies = [
  "tokio-tungstenite",
  "url",
  "uuid",
+ "webkit2gtk",
  "zbus 5.19.2",
  "zeroize",
  "zip",

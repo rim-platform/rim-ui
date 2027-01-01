@@ -23,6 +23,7 @@ mod plugin_host;
 mod relay;
 mod secret_store;
 mod single_instance;
+mod small_windows;
 mod updater;
 
 use std::sync::Arc;
@@ -96,13 +97,24 @@ pub fn run() {
             agent_bridge::setup(app.handle());
             agent_runner::setup(app.handle());
             agent_installer::setup(app.handle());
+            // Last: the page calls commands as soon as it loads, and they need the state above.
+            small_windows::create_main(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == desktop_shell::MAIN_WINDOW {
+            if window.label() != desktop_shell::MAIN_WINDOW {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
                     desktop_shell::on_close_requested(window, api);
                 }
+                // The app ends with its main window, whatever small windows are open.
+                tauri::WindowEvent::Destroyed => {
+                    small_windows::close_all(window.app_handle());
+                    window.app_handle().exit(0);
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
