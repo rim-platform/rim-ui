@@ -524,7 +524,8 @@ A session is in one place at a time. Meanwhile its page in the main window says 
 its own window", with **Show window**, and **Bring it back here**, which closes the small window. In
 the lists such a session has a small icon, and opening it brings its window forward. Closing the
 small window never stops the session. Leaving the workspace open in the main window keeps the small
-windows open; signing out, locking the account and quitting RIM close every one.
+windows open; signing out, locking the account and quitting RIM close every one. A chat can have a
+window of its own too ([Navigation](navigation.md#a-chat-in-its-own-window)).
 
 **The agent's settings.** Under the header, the session shows the settings the agent offers, such
 as its model, reasoning effort or mode, each as a list with the agent's name for it, the model

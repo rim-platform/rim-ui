@@ -79,11 +79,46 @@ macOS.
 These are narrow windows. The web app has no phone layout: there are no
 gestures and no bottom bar.
 
+## A chat in its own window
+
+In the desktop app a channel, a direct message or a group can have a small window of its own
+beside the main one, so you can read and write in it while the main window shows something else,
+also another workspace. **Open in new window** moves it there: the button in its header, or the
+item in the right-click menu of its row in the conversation list, of its round button on the rail,
+and under **…** in its header. The command `workspace.open_in_window` does the same with the chat
+or the agent session on the page; it has no default keystroke. An invitation has to be accepted
+first, and a new message needs its first message sent.
+
+The window has the whole chat: the messages, the message box, and a thread, the members, the
+pinned messages, the bots or the search over the messages, one at a time. <kbd>Escape</kbd> closes
+those and never the window. Its title names the chat and how many messages came while the window
+was behind. A keystroke for something in the chat works there; any other brings the main window
+forward first. Commands and macros run with the window's own workspace, whichever one the main
+window has open.
+
+A chat is in one place at a time. Meanwhile the main window says "This chat is in its own window"
+where it would show it, with **Show window**, and **Bring it back here**, which closes the small
+window. In the lists such a chat has a small icon, and choosing it there, in the search, in the
+command palette or from a notification brings its window forward. When RIM opens a conversation by
+itself, it picks one that has no window.
+
+Messages count as read only in the window that is in front, and the main window's note marks
+nothing read. The workspaces of such windows stay up to date, and a notification about a chat
+whose workspace only a small window shows names the workspace.
+
+The window closes when you leave the chat or its workspace, are removed from it, block the person,
+or the chat is deleted, and the main window says why when you didn't do it yourself. An archived
+channel stays open to read. When another group continues a direct message or a group, the same
+window shows it. Leaving the workspace open in the main window keeps the window; signing out,
+locking the account and quitting RIM close every one. For a session's window, see [Connect an
+agent](agents.md#sessions).
+
 ## Ways in
 
 | Place | Control | Command |
 |---|---|---|
 | A conversation | Conversation list | `workspace.navigate_to_channel`, `workspace.next_channel`, `workspace.previous_channel`, `workspace.next_unread_channel`, `workspace.previous_unread_channel` |
+| The chat or agent session on the page, in a window of its own | **Open in new window** in its header and its menus; desktop app | `workspace.open_in_window` |
 | Something new: a direct message, or an agent session in the desktop app | Its round button on the workspace rail, under Direct messages | none |
 | Settings and its tabs | Settings at the foot of the workspace rail; the account menu; in a narrow window the sections menu | `workspace.open_settings`; Browse Plugins opens Settings > Plugins: `workspace.open_marketplace` |
 | Plugin panels | Plugins in the top bar | `workspace.open_plugin_panel.<plugin>/<panel>` for each panel |

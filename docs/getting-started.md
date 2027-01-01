@@ -433,7 +433,9 @@ RIM in a folder you choose, and you direct it there. **Agent sessions** in the t
 running ones, and the Agent sessions box on Home shows them with **New session**. See [Connect an agent](agents.md#sessions) for starting one and [Home](home.md) for the box.
 
 Right-click a workspace, a conversation or a section heading of the sidebar for its actions;
-the conversation's are also under **…** in its header.
+the conversation's are also under **…** in its header. In the desktop app **Open in new window**
+there gives a conversation a small window of its own
+([Navigation](navigation.md#a-chat-in-its-own-window)).
 
 The keys that matter on the first day, as a new device has them:
 
