@@ -98,7 +98,9 @@ function DraftDirectHeader({ draft }: { draft: DirectDraft }) {
   );
 }
 
+/** The header of the conversation in view; in a window of its own the title bar has the name. */
 function SelectedConversationHeader() {
+  const ownWindow = useChatViewApi().windowId !== null;
   const workspaceId = useChatView((s) => s.workspaceId);
   const conversationId = useChatView((s) => s.conversationId);
   const currentUserId = useAuthStore((s) => s.session?.userId);
@@ -213,15 +215,18 @@ function SelectedConversationHeader() {
     <div
       className={cn(
         "flex items-center justify-between border-b border-rim-line px-4",
-        narrow
-          ? "h-auto min-h-10 flex-wrap gap-y-1 py-1"
-          : "h-10 @max-[550px]/conversation:h-auto @max-[550px]/conversation:min-h-10 @max-[550px]/conversation:flex-wrap @max-[550px]/conversation:gap-y-1 @max-[550px]/conversation:py-1",
+        ownWindow
+          ? "min-h-10 gap-3 py-1"
+          : narrow
+            ? "h-auto min-h-10 flex-wrap gap-y-1 py-1"
+            : "h-10 @max-[550px]/conversation:h-auto @max-[550px]/conversation:min-h-10 @max-[550px]/conversation:flex-wrap @max-[550px]/conversation:gap-y-1 @max-[550px]/conversation:py-1",
       )}
     >
       <div
         className={cn(
-          "flex min-w-0 items-center gap-3 @max-[550px]/conversation:w-full",
-          narrow && "w-full",
+          "flex min-w-0 items-center gap-3",
+          ownWindow ? "flex-1" : "@max-[550px]/conversation:w-full",
+          narrow && !ownWindow && "w-full",
         )}
       >
         <BackToWorkspaceButton />
@@ -233,14 +238,16 @@ function SelectedConversationHeader() {
             size="sm"
             presenceStatus={presenceStatus ?? null}
           />
-        ) : conversation ? (
+        ) : ownWindow ? null : conversation ? (
           <ChannelIcon conversation={conversation} className="h-5 w-5 text-rim-text-muted" />
         ) : conversationId ? (
           <Hash className="h-5 w-5 text-rim-text-muted" />
         ) : null}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="truncate text-sm font-medium text-rim-text">
+            <h2
+              className={cn("truncate text-sm font-medium text-rim-text", ownWindow && "sr-only")}
+            >
               {displayTitle ?? (conversationId ? "Untitled" : "No conversation")}
             </h2>
             {isChannel && conversation && (
@@ -304,7 +311,9 @@ function SelectedConversationHeader() {
         </div>
       </div>
       {conversationId && (
-        <div className="flex max-w-full flex-wrap items-center gap-1">
+        <div
+          className={cn("flex max-w-full items-center gap-1", ownWindow ? "shrink-0" : "flex-wrap")}
+        >
           {conversation && workspaceId && !viewerInvited && hasAgent && (
             <AskAgentButton
               workspaceId={workspaceId}
