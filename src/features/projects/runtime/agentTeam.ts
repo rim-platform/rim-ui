@@ -5,7 +5,7 @@
  */
 
 import { logger } from "../../../core/logger";
-import type { ContentBlock } from "../../agents/acp/acpClient";
+import type { ContentBlock, ToolCall } from "../../agents/acp/acpClient";
 import {
   sessionModelName,
   type AgentSession,
@@ -69,6 +69,8 @@ export interface WorkerInfo {
   /** The model value it was started with, or `null` for the program's default or when unknown. */
   model: string | null;
   status: WorkerStatus;
+  /** How many commands, or other work of its own, run in its background now. */
+  backgroundCommands: number;
   /** The worker's folder, a full path. */
   folder: string;
   branch: string;
@@ -119,6 +121,8 @@ export interface WorkerReading {
   /** Whether entries remain after `next`. */
   more: boolean;
   status: WorkerStatus;
+  /** How many commands, or other work of its own, run in its background now. */
+  backgroundCommands: number;
 }
 
 /** A worker start outside the team's allowance, for the person to confirm. */
@@ -428,6 +432,11 @@ function profileOf(profileId: string): AgentProgramProfile | undefined {
   return useAgentProgramsStore.getState().profiles.find((profile) => profile.id === profileId);
 }
 
+/** How many commands, or other work of the agent, run in the session's background now. */
+function backgroundOf(session: AgentSession | undefined): number {
+  return session?.getSnapshot().background.length ?? 0;
+}
+
 /** A session's status as a lead is told it. */
 function statusOf(session: AgentSession | undefined): WorkerStatus {
   if (!session) return "not_running";
@@ -479,6 +488,7 @@ function infoOf(key: string, team: Extract<SessionTeam, { role: "worker" }>): Wo
     programId,
     model: memo?.model ?? null,
     status: statusOf(session),
+    backgroundCommands: backgroundOf(session),
     folder: snapshot?.cwd ?? team.worktree,
     branch: team.branch,
     repos: team.repos ?? [],
@@ -1219,6 +1229,11 @@ export function listWorkers(lead: ConnectedAgent): TeamResult<WorkerInfo[]> {
   return { ok: true, value: workers };
 }
 
+/** Where a tool call is, in the words a lead reads. */
+function callState({ status, background }: ToolCall): string {
+  return background === "running" ? "in the background" : (background ?? status);
+}
+
 /** The text of one transcript entry as a lead reads it, or `null` for an entry it skips. */
 function readItem(
   item: AgentSession["transcript"][number],
@@ -1234,7 +1249,7 @@ function readItem(
     case "thought":
       return null;
     case "tool_call":
-      return { kind: "tool", text: `${item.call.title} (${item.call.status})` };
+      return { kind: "tool", text: `${item.call.title} (${callState(item.call)})` };
     case "plan":
       return {
         kind: "plan",
@@ -1255,7 +1270,8 @@ function messageText(content: readonly ContentBlock[]): string {
 /**
  * Where a worker's latest result is in its transcript: the last agent message after the last
  * prompt, or the last agent message when there is no prompt. A message sent while a turn ran
- * does not count as a prompt here.
+ * does not count as a prompt here, and neither does work the agent went on with by itself or after
+ * RIM's note that a background command ended, which continues that prompt's.
  *
  * @returns The entry's index and its text cut to {@link WORKER_RESULT_LENGTH} characters, keeping
  *   the end and starting with "…" when cut, or `null` when there is no such message.
@@ -1300,10 +1316,14 @@ export function readWorker(
   if (workerOf(lead, workerId) === null) return refuse(NOT_YOURS);
   const session = agentSessionOf(workerId);
   if (!session) {
-    return { ok: true, value: { items: [], next: 0, more: false, status: "not_running" } };
+    return {
+      ok: true,
+      value: { items: [], next: 0, more: false, status: "not_running", backgroundCommands: 0 },
+    };
   }
   const transcript = session.transcript;
   const status = statusOf(session);
+  const backgroundCommands = backgroundOf(session);
   if (detail === "result") {
     if (!BUSY_STATUSES.has(status)) leadTold(workerId);
     const result = latestResult(transcript);
@@ -1314,6 +1334,7 @@ export function readWorker(
         next: transcript.length,
         more: false,
         status,
+        backgroundCommands,
       },
     };
   }
@@ -1330,7 +1351,7 @@ export function readWorker(
   }
   const more = next < transcript.length;
   if (!more && !BUSY_STATUSES.has(status)) leadTold(workerId);
-  return { ok: true, value: { items, next, more, status } };
+  return { ok: true, value: { items, next, more, status, backgroundCommands } };
 }
 
 /**

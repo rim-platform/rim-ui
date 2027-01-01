@@ -227,7 +227,7 @@ const LEAD_TOOLS: Tool[] = [
   {
     name: "rim_list_workers",
     description:
-      "List the workers you started, running or ended, with their status, folder and branch. A worker waiting_for_person needs the person, not you. Workers end when you end.",
+      "List the workers you started, running or ended, with their status, folder and branch. A worker waiting_for_person needs the person, not you. A worker that is ready with backgroundCommands above 0 still runs commands in the background and may go on by itself when they end, so its work may not be finished. Workers end when you end.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     run: ({ team }, agent, args) => team.listWorkers(agent, args),
   },
@@ -262,7 +262,7 @@ const LEAD_TOOLS: Tool[] = [
   {
     name: "rim_wait_for_workers",
     description:
-      "Wait until one of your workers finishes its turn, starts waiting for the person, ends or fails, or until the time is up, then list their status, with the latest result of each that is done. Without workerIds it waits for all your working workers, and answers at once with any that did so since you were last told. Call it again to keep waiting.",
+      "Wait until one of your workers finishes its turn, starts waiting for the person, ends or fails, or until the time is up, then list their status, with the latest result of each that is done. Without workerIds it waits for all your working workers, and answers at once with any that did so since you were last told. A worker that is ready with backgroundCommands above 0 still runs commands in the background and may go on by itself when they end, so its work may not be finished. Call it again to keep waiting.",
     inputSchema: {
       type: "object",
       properties: {
