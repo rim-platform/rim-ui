@@ -9,15 +9,17 @@ const UNREAD_POLL_MS = 60_000;
 
 /**
  * Keeps the unread counts of every workspace of this account in the unread store, apart from
- * the open one and the direct spaces, whose counts are fetched where they are subscribed.
- * Those workspaces send no live events here, so their counts are polled.
+ * the live ones and the direct spaces, whose counts are fetched where they are subscribed.
+ * The others send no live events here, so their counts are polled.
+ *
+ * @param liveIds - The live workspaces.
  */
-export function useAllWorkspaceUnreadCounts(openWorkspaceId: string | null) {
+export function useAllWorkspaceUnreadCounts(liveIds: readonly string[]) {
   const { data: servers } = useMyServers();
   const directSpaceIds = useDirectSpaceIds();
   const others = (servers ?? [])
     .map((server) => server.id)
-    .filter((id) => id !== openWorkspaceId && !directSpaceIds.includes(id));
+    .filter((id) => !liveIds.includes(id) && !directSpaceIds.includes(id));
 
   useQueries({
     queries: others.map((workspaceId) => ({

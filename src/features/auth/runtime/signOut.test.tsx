@@ -10,6 +10,7 @@ vi.mock("graphql-ws", () => ({
 
 import { createTestQueryClient } from "../../../test/utils";
 import { useAppDialogStore } from "../../commands/state/useAppDialogStore";
+import { useMutedStore } from "../../conversations/state/useMutedStore";
 import { useRecentActivityStore } from "../../conversations/state/useRecentActivityStore";
 import { useOfflineStore } from "../../offline/state/useOfflineStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -39,6 +40,7 @@ describe("useSessionEndedSignOut", () => {
     useWorkspaceStore.setState({ workspaceId: "ws-1" });
     useOfflineStore.setState({ offline: true });
     queryClient.setQueryData(["me"], { id: "alice" });
+    useMutedStore.getState().setMutedIds("ws-1", ["c-2"]);
     useRecentActivityStore.getState().record({
       workspaceId: "ws-1",
       conversationId: "c-1",
@@ -69,6 +71,7 @@ describe("useSessionEndedSignOut", () => {
     expect(useOfflineStore.getState().offline).toBe(false);
     expect(queryClient.getQueryData(["me"])).toBeUndefined();
     expect(useRecentActivityStore.getState().entries).toEqual([]);
+    expect(useMutedStore.getState().mutedIds.size).toBe(0);
   });
 
   it("keeps the session through any other close, and stops listening once unmounted", () => {

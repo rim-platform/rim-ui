@@ -148,7 +148,7 @@ function setup({ seed = true }: { seed?: boolean } = {}) {
   );
   renderHook(
     () => {
-      useWorkspaceEvents("ws-1");
+      useWorkspaceEvents(["ws-1"]);
       useNotificationEventHandler();
     },
     { wrapper },

@@ -79,6 +79,14 @@ export function focusedAppWindow(): AppWindow | null {
   return null;
 }
 
+/** Whether any of RIM's windows is visible, so neither minimized nor hidden to the tray. */
+export function anyAppWindowVisible(): boolean {
+  return [...open.values()].some(({ win }) => {
+    const doc = win.document as Document | null;
+    return doc !== null && doc.visibilityState !== "hidden";
+  });
+}
+
 /** Makes a window the active one whenever it takes focus, or a press or a key. */
 function followFocus({ id, win }: AppWindow): () => void {
   const activate = () => setActiveWindow(id);
@@ -137,6 +145,37 @@ export function registerAppWindow(id: string, win: Window): () => void {
     open.delete(id);
     for (const cleanup of entry.cleanups.values()) cleanup();
     entry.cleanups.clear();
+  };
+}
+
+/**
+ * Follows {@link anyAppWindowVisible}.
+ *
+ * @param listener - Called with the new answer each time it changes, also as a window opens or
+ *   closes.
+ * @returns A function that stops it.
+ */
+export function onAppWindowsVisible(listener: (visible: boolean) => void): () => void {
+  let visible = anyAppWindowVisible();
+  let stopped = false;
+  const check = () => {
+    const now = anyAppWindowVisible();
+    if (stopped || now === visible) return;
+    visible = now;
+    listener(now);
+  };
+  const stop = onAppWindow(({ win }) => {
+    const doc = win.document;
+    doc.addEventListener("visibilitychange", check);
+    check();
+    return () => {
+      doc.removeEventListener("visibilitychange", check);
+      check();
+    };
+  });
+  return () => {
+    stopped = true;
+    stop();
   };
 }
 

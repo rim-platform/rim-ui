@@ -1,14 +1,19 @@
 /**
- * This relay's direct space, live from sign-in whichever space is open: its unread counts, its
- * unread notification count, its `workspaceEvents` subscription (restored on reconnect like the
- * open space's). Starts once `relayInfo` answers.
+ * This relay's direct space, counted from sign-in whichever space is open: its unread messages
+ * and its unread notifications. Starts once `relayInfo` answers.
  */
 
-import { useWorkspaceEvents } from "../../../core/events/useWorkspaceEvents";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useUnreadCounts } from "../../conversations/api/useUnreadCounts";
 import { useUnreadNotificationCount } from "../../notifications/api/useNotifications";
 import { useRelayStore } from "../state/useRelayStore";
+
+/** This relay's direct space id now; see {@link useLocalDirectSpaceId}. */
+export function localDirectSpaceId(): string | null {
+  return useAuthStore.getState().session
+    ? (useRelayStore.getState().info?.directSpaceId ?? null)
+    : null;
+}
 
 /** This relay's direct space id, once there is a session and `relayInfo` has answered. */
 export function useLocalDirectSpaceId(): string | null {
@@ -19,7 +24,6 @@ export function useLocalDirectSpaceId(): string | null {
 
 export function useDirectSpaceRuntime(): void {
   const directSpaceId = useLocalDirectSpaceId();
-  useWorkspaceEvents(directSpaceId);
   useUnreadCounts(directSpaceId ?? undefined);
   useUnreadNotificationCount(directSpaceId);
 }

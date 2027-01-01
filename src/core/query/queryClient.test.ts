@@ -1,6 +1,8 @@
 import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
+import { otherWindow, removeOtherWindows } from "../../test/otherWindow";
+import { registerAppWindow } from "../../shared/utils/appWindows";
 import { useToastStore } from "../../shared/toast";
 import { toast } from "../../shared/toast";
 import { AddressBlockedError, graphqlErrorMessage } from "../graphql/errors";
@@ -138,5 +140,58 @@ describe("query retries", () => {
     expect(queryFn).toHaveBeenCalledTimes(2);
     expect(observer.getCurrentResult().data).toBe("ok");
     stop();
+  });
+});
+
+describe("queries while the main window is hidden", () => {
+  let close: () => void;
+
+  /** Hides a window or shows it, as its page hears of it. */
+  function show(win: Window, state: DocumentVisibilityState) {
+    vi.spyOn(win.document, "visibilityState", "get").mockReturnValue(state);
+    win.document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    show(window, "visible");
+    close = registerAppWindow("small-1", otherWindow());
+  });
+
+  afterEach(() => {
+    close();
+    vi.restoreAllMocks();
+    removeOtherWindows();
+    window.document.dispatchEvent(new Event("visibilitychange"));
+    vi.useRealTimers();
+  });
+
+  it("go on polling and trying again while a small window is visible, and stop without one", async () => {
+    const client = createAppQueryClient();
+    client.mount();
+    const queryFn = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue("ok");
+    show(window, "hidden");
+    const stop = new QueryObserver(client, {
+      queryKey: ["polled"],
+      queryFn,
+      refetchInterval: 10_000,
+    }).subscribe(() => undefined);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(queryFn).toHaveBeenCalledTimes(3);
+
+    close();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(queryFn).toHaveBeenCalledTimes(3);
+    show(window, "visible");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(queryFn).toHaveBeenCalledTimes(4);
+    stop();
+    client.unmount();
   });
 });

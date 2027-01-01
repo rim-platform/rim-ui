@@ -6,7 +6,7 @@ import { usePresenceStore, PresenceStatus } from "./usePresenceStore";
 
 /**
  * Registers event bus handler for presence change events.
- * Call once at app startup (e.g. in WorkspaceShell).
+ * Call once at app startup (in LiveWorkspacesRuntime).
  */
 export function usePresenceEventHandler() {
   useEffect(() => {

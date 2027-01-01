@@ -56,6 +56,7 @@ import { useProjectsStore } from "../../../projects/state/useProjectsStore";
 import { useWrapUpStore } from "../../../projects/state/useWrapUpStore";
 import { useSmallWindowsStore } from "../../../windows/state/useSmallWindowsStore";
 import { SmallWindowsHost } from "../../../windows/components/SmallWindowsHost";
+import { useWorkspaceStore } from "../../../workspaces/state/useWorkspaceStore";
 import { useAgentProgramsStore, type AgentProgramProfile } from "../../state/useAgentProgramsStore";
 import {
   renameAgentSession,
@@ -156,12 +157,14 @@ describe("an agent session in a window of its own", () => {
         Promise.resolve({ enabled: true, listening: true, error: null, port: 47821 }),
     });
     useAgentProgramsStore.setState({ profiles: [PROFILE] });
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
     allowSmallWindows();
   });
 
   afterEach(async () => {
     unmount();
     resetSmallWindows();
+    useWorkspaceStore.setState({ workspaceId: null });
     await act(() => stopAllAgentSessions());
     useAgentSessionsStore.setState({ recent: [] });
     useAgentProgramsStore.setState({ profiles: [] });
@@ -386,6 +389,29 @@ describe("an agent session in a window of its own", () => {
       );
       expect(order).toEqual(["show on agent-session"]);
       expect(activeWindowId()).toBeNull();
+    });
+
+    it("answers them with no workspace open in the main window, whose own keys do nothing", async () => {
+      useDeviceKeybindStore.getState().add({
+        keystroke: "Ctrl+Alt+L",
+        commandId: "workspace.open_agent_sessions",
+        context: "GLOBAL",
+      });
+      await startInWindow();
+      act(() => useWorkspaceStore.setState({ workspaceId: null }));
+      await openTurn();
+      key({ key: "Escape" });
+      await waitFor(() => expect(cancels()).toBe(1));
+      expect(shell.show).not.toHaveBeenCalled();
+
+      const before = useShellStore.getState().mainSurface;
+      expect(key({ key: "l", ctrlKey: true, altKey: true })).toBe(false);
+      expect(shell.show).toHaveBeenCalledTimes(1);
+      expect(fireEvent.keyDown(document.body, { key: "l", ctrlKey: true, altKey: true })).toBe(
+        true,
+      );
+      await act(() => Promise.resolve());
+      expect(useShellStore.getState().mainSurface).toBe(before);
     });
 
     it("closes the handoff note with Escape before it cancels a turn", async () => {

@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe("useAllWorkspaceUnreadCounts", () => {
   it("fetches the counts of the other workspaces only, into their spaces", async () => {
-    renderHook(() => useAllWorkspaceUnreadCounts("ws-1"), { wrapper: TestProviders });
+    renderHook(() => useAllWorkspaceUnreadCounts(["ws-1"]), { wrapper: TestProviders });
 
     await waitFor(() =>
       expect(useUnreadStore.getState().spaceOf).toEqual({
@@ -48,5 +48,10 @@ describe("useAllWorkspaceUnreadCounts", () => {
       .sort();
     expect(fetched).toEqual(["ws-2", "ws-3"]);
     expect(useUnreadStore.getState().counts).toEqual({ "ws-2-conv": 2, "ws-3-conv": 2 });
+  });
+
+  it("leaves out every live workspace", async () => {
+    renderHook(() => useAllWorkspaceUnreadCounts(["ws-1", "ws-3"]), { wrapper: TestProviders });
+    await waitFor(() => expect(useUnreadStore.getState().spaceOf).toEqual({ "ws-2-conv": "ws-2" }));
   });
 });

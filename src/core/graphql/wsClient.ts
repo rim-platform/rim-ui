@@ -1,5 +1,6 @@
 import { createClient } from "graphql-ws";
 
+import { onAppWindowsVisible } from "../../shared/utils/appWindows";
 import { getApiOrigin, getWsEndpoint } from "./config";
 import { readEdgeRefusal, useEdgeStore, type EdgeRefusal } from "./edgeRefusals";
 import { ServerSocket, serverFetch } from "./serverFetch";
@@ -131,31 +132,28 @@ export function reconnectDelayMs(retries: number, refusal: EdgeRefusal): number 
 
 /**
  * Waits `delay` ms. An `interruptible` wait ends early when the browser regains network
- * connectivity or the tab becomes visible again, so the retry fires without the full backoff.
+ * connectivity or a RIM window becomes visible again, so the retry fires without the full backoff.
  */
 function pause(delay: number, interruptible: boolean): Promise<void> {
   return new Promise<void>((resolve) => {
     let settled = false;
+    let stopWatching = () => {};
 
     function done() {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       window.removeEventListener("online", done);
-      document.removeEventListener("visibilitychange", onVisible);
+      stopWatching();
       resolve();
-    }
-
-    function onVisible() {
-      if (document.visibilityState === "visible") {
-        done();
-      }
     }
 
     const timer = setTimeout(done, delay);
     if (!interruptible) return;
     window.addEventListener("online", done);
-    document.addEventListener("visibilitychange", onVisible);
+    stopWatching = onAppWindowsVisible((visible) => {
+      if (visible) done();
+    });
   });
 }
 

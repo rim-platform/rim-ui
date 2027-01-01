@@ -42,11 +42,14 @@ vi.mock("../../workspaces/api/useMyServers", () => ({
 }));
 
 import { WorkspaceRail } from "../../../shell/components/WorkspaceRail";
-import { useDirectSpaceRuntime } from "./useDirectSpaceRuntime";
+import { useWorkspaceEvents } from "../../../core/events/useWorkspaceEvents";
+import { useDirectSpaceRuntime, useLocalDirectSpaceId } from "./useDirectSpaceRuntime";
 
 /** What the shell runs from sign-in, with the workspace rail showing the badge. */
 function SignedInShell() {
   useDirectSpaceRuntime();
+  const directSpaceId = useLocalDirectSpaceId();
+  useWorkspaceEvents(directSpaceId ? [directSpaceId] : []);
   useUnreadEventHandler();
   return <WorkspaceRail />;
 }

@@ -231,12 +231,11 @@ export function handleE2eeEvent(event: WorkspaceEvent, workspaceId: string) {
 /**
  * Key packages, Welcomes and the note handler, for the signed-in account on this device, on
  * start and again whenever this device's keys change. A browser that comes back after a long
- * absence leaves or re-joins its groups first.
+ * absence leaves or re-joins its groups first. Call once, and before any
+ * {@link useWorkspaceEncryption}, whose effects need the session this one sets up.
  */
-export function useE2eeRuntime(workspaceId: string | null) {
+export function useE2eeRuntime() {
   const userId = useAuthStore((s) => s.session?.userId);
-  // Counts `deviceKeysChanged` signals, so the workspace's groups are looked at again.
-  const [keysVersion, setKeysVersion] = useState(0);
 
   useEffect(() => {
     if (!userId) return;
@@ -253,10 +252,7 @@ export function useE2eeRuntime(workspaceId: string | null) {
       await processWelcomes(session).catch(warn("joining"));
     };
     void tick();
-    const offKeysChanged = onDeviceKeysChanged(() => {
-      setKeysVersion((v) => v + 1);
-      void tick();
-    });
+    const offKeysChanged = onDeviceKeysChanged(() => void tick());
     const timer = setInterval(() => void tick(), KEY_PACKAGE_INTERVAL_MS);
     // Another tab of this browser may close and leave encryption to this one.
     const retry = setInterval(() => {
@@ -273,13 +269,22 @@ export function useE2eeRuntime(workspaceId: string | null) {
       cancelMembershipSyncs();
     };
   }, [userId]);
+}
 
-  // The workspace's encrypted conversations this device follows: pending changes, a group
-  // nobody created, the weekly self-update. A browser's store opens after the app's first sync,
-  // so it syncs then; a device whose keys changed looks again.
+/**
+ * The encrypted conversations of a live workspace that this device follows: pending changes, a
+ * group nobody created, the weekly self-update. A browser's store opens after the app's first
+ * sync, so it syncs then; a device whose keys changed looks again.
+ */
+export function useWorkspaceEncryption(workspaceId: string) {
+  const userId = useAuthStore((s) => s.session?.userId);
+  // Counts `deviceKeysChanged` signals, so the workspace's groups are looked at again.
+  const [keysVersion, setKeysVersion] = useState(0);
+  useEffect(() => onDeviceKeysChanged(() => setKeysVersion((v) => v + 1)), []);
+
   const webEncryption = useE2eeStore((s) => s.webEncryption);
   useEffect(() => {
-    if (!userId || !workspaceId) return;
+    if (!userId) return;
     void e2eeSession().then(async (session) => {
       if (!session) return;
       if (isWebAccount(session.account)) requestCacheSync(workspaceId);

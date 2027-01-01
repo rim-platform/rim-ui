@@ -11,7 +11,6 @@ import { UnlockScreen } from "../../features/auth/components/UnlockScreen";
 import { useUnlockGate } from "../../features/auth/runtime/unlockGate";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { usePendingPublicLinkReturn } from "../../features/auth/hooks/usePendingPublicLinkReturn";
-import { useWorkspaceEvents } from "../../core/events/useWorkspaceEvents";
 import { WorkspaceSelector } from "../../features/workspaces/components/WorkspaceSelector";
 import { WorkspaceWelcome } from "../../features/workspaces/components/WorkspaceWelcome";
 import { MessageTimeline } from "../../features/messages/components/MessageTimeline";
@@ -23,42 +22,21 @@ import { useAppKeybindMove } from "../../features/commands/runtime/appKeybindMov
 import { useMoveWorkspaceMacros } from "../../features/macros/runtime/macroMove";
 import { ShortcutsPanel } from "../../features/commands/components/ShortcutsPanel";
 import { QuickAccessAssigner } from "../../features/commands/components/QuickAccessAssigner";
-import { ConversationCommandHost } from "../../features/conversations/components/ConversationCommandHost";
 import { SearchOverlay } from "../../features/messages/components/SearchOverlay";
 import { ToastContainer } from "../../shared/toast";
 import { SmallWindowsHost } from "../../features/windows/components/SmallWindowsHost";
 import { AgentOverlay } from "../../features/agent/components/AgentOverlay";
-import { ConfirmCommandModal } from "../../features/agent/components/ConfirmCommandModal";
 import { useBlockedConversationsRuntime } from "../../features/relay/runtime/useBlockedConversationsRuntime";
-import { useUnreadCounts } from "../../features/conversations/api/useUnreadCounts";
-import { useAllWorkspaceUnreadCounts } from "../../features/conversations/api/useAllWorkspaceUnreadCounts";
-import { useWorkspaceAccessWatch } from "../../features/workspaces/hooks/useWorkspaceAccessWatch";
-import { useMutedConversations } from "../../features/conversations/api/useMutedConversations";
-import { useWorkspacePresence } from "../../features/presence/api/useWorkspacePresence";
-import { useMessageCacheSync } from "../../features/messages/runtime/messageCacheSync";
-import { useE2eeRuntime } from "../../features/e2ee/runtime/e2eeRuntime";
-import { useHeartbeat } from "../../features/presence/runtime/useHeartbeat";
-import { usePluginEvents } from "../../features/plugins/runtime/pluginEventBus";
 import { usePluginList } from "../../features/plugins/api/usePluginList";
 import { usePluginPrincipalSync } from "../../features/plugins/api/usePluginPrincipalSync";
 import { usePluginChatRelay } from "../../features/plugins/chat/usePluginChatRelay";
 import { useWebPluginRuntime } from "../../features/plugins/web/useWebPluginRuntime";
-import { useStatusExpiration } from "../../features/settings/hooks/useStatusExpiration";
 import { useRecentActivitySeed } from "../../features/conversations/state/useRecentActivitySeed";
 import { useUnreadEventHandler } from "../../features/conversations/state/useUnreadEventHandler";
-import { usePresenceEventHandler } from "../../features/presence/state/usePresenceEventHandler";
-import { useTypingEventHandler } from "../../features/messages/state/useTypingEventHandler";
 import { useNotificationEvents } from "../../features/notifications/runtime/useNotificationEvents";
 import { useNotificationEventHandler } from "../../features/notifications/runtime/useNotificationEventHandler";
 import { PluginSlotContainer } from "../../features/plugins/components/PluginSlotContainer";
-import { PluginCommandConfirmDialog } from "../../features/plugins/components/PluginCommandConfirmDialog";
-import { CommandArgumentsDialog } from "../../features/commands/components/CommandArgumentsDialog";
-import { ConversationActionConfirmHost } from "../../features/conversations/components/ConversationActionConfirmHost";
-import { AppCommandDialogs } from "../../features/commands/components/AppCommandDialogs";
 import { runCommandFromClick } from "../../features/commands/runtime/runFromClick";
-import { ManageCommandHost } from "../../features/commands/components/ManageCommandHost";
-import { WorkspaceActionDialogs } from "../../features/workspaces/components/WorkspaceActionDialogs";
-import { PluginSettingsDialogHost } from "../../features/plugins/components/PluginSettingsDialogHost";
 import { PluginDiscoveryPanel } from "../../features/plugins/registry/components/PluginDiscoveryPanel";
 import { RegistryHost } from "../../features/plugins/registry/components/RegistryHost";
 import { canShowPanels, type RunningPluginPanel } from "../../features/plugins/pluginPanels";
@@ -82,25 +60,16 @@ import { KeySetupStep } from "../../features/key-identity/components/KeySetupSte
 import { RecoveryKitBanner } from "../../features/key-identity/components/RecoveryKitBanner";
 import { StorageHealthBanner } from "../components/StorageHealthBanner";
 import { useRelayRuntime } from "../../features/relay/runtime/relayRuntime";
-import {
-  useDirectSpaceRuntime,
-  useLocalDirectSpaceId,
-} from "../../features/relay/runtime/useDirectSpaceRuntime";
-import { BlockPersonDialog } from "../../features/relay/components/BlockPersonDialog";
+import { useDirectSpaceRuntime } from "../../features/relay/runtime/useDirectSpaceRuntime";
 import { RelayNotices } from "../../features/relay/components/RelayNotices";
 import { ProbationBanner } from "../../features/limits/components/ProbationBanner";
 import { AccountDeletionBanner } from "../../features/account-deletion/components/AccountDeletionBanner";
 import { AuditLogPage } from "../../features/audit/components/AuditLogPage";
 import { AgentSessionPage } from "../../features/agents/components/sessions/AgentSessionPage";
 import { AgentSessionsPage } from "../../features/agents/components/sessions/AgentSessionsPage";
-import { AskAgentHost } from "../../features/agents/components/sessions/AskAgentDialogs";
-import { SendToCloudHost } from "../../features/agents/cloud/SendToCloudDialog";
 import { useCloudTaskPolling } from "../../features/agents/cloud/useCloudTaskPolling";
 import { useProjectSync } from "../../features/projects/api/useProjectSync";
-import { StartAgentSessionDialogHost } from "../../features/agents/components/sessions/StartAgentSessionDialog";
 import { HomePage } from "../../features/home/components/HomePage";
-import { NewProjectDialogHost } from "../../features/projects/components/NewProjectDialog";
-import { ProjectMenuHost } from "../../features/projects/components/ProjectMenu";
 import { ProjectPage } from "../../features/projects/components/ProjectPage";
 import { ProjectsPage } from "../../features/projects/components/ProjectsPage";
 import { UnreadsPage } from "../../features/unreads/components/UnreadsPage";
@@ -118,6 +87,8 @@ import { useObserveShellWidth, useShellWidth } from "../hooks/useShellWidth";
 import { ConversationSelectionRuntime } from "../../features/conversations/components/ConversationSelectionRuntime";
 import { NavDrawer } from "../components/NavDrawer";
 import { OverlayPanel } from "../components/OverlayPanel";
+import { DialogHosts } from "./DialogHosts";
+import { LiveWorkspacesRuntime } from "./LiveWorkspacesRuntime";
 import { MAIN_PANEL_PROPS } from "./mainPanelProps";
 import { PluginSidebar } from "./PluginSidebar";
 import { PluginPanelSlots } from "./PluginPanelSlots";
@@ -178,7 +149,11 @@ export function AppShell() {
   return <UnlockedShell />;
 }
 
-/** The app once the account is unlocked: the runtimes that read its data, and the workspace. */
+/**
+ * The app once the account is unlocked: the runtimes that read its data, and the workspace open in
+ * the main window. What the small windows need stays in one place whether or not a workspace is
+ * open there, so they stay open when it is left.
+ */
 function UnlockedShell() {
   useOfflineReconnect();
   useResumeDeviceLinks();
@@ -194,38 +169,53 @@ function UnlockedShell() {
   useWebPluginRuntime();
   useCloudTaskPolling();
   useProjectSync();
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  const zenMode = useShellStore((s) => s.zenMode);
-  const { capabilities } = useRuntime();
+  const workspaceOpen = useWorkspaceStore((s) => s.workspaceId !== null);
   // Where the app lands after sign-in or signup: back to a public link left for it.
   usePendingPublicLinkReturn(true);
 
-  if (!workspaceId) {
-    return (
-      <div className="flex h-screen flex-col bg-rim-void text-rim-text">
-        {capabilities.customTitleBar && <TitleBar />}
-        <AccountDeletionBanner />
-        <ProbationBanner />
-        <RecoveryKitBanner />
-        <StorageHealthBanner />
-        <RemovalNotices />
-        <div className="min-h-0 flex-1">
-          <WorkspaceSelector />
-        </div>
-        <KeySetupStep />
-        <ToastContainer />
-      </div>
-    );
-  }
-
   return (
     <div className="flex h-screen flex-col bg-rim-void text-rim-text">
+      <KeybindProvider>
+        <LiveWorkspacesRuntime />
+        {workspaceOpen ? <OpenWorkspace /> : <NoWorkspace />}
+        <DialogHosts />
+        <KeySetupStep />
+        <ToastContainer />
+        <SmallWindowsHost />
+      </KeybindProvider>
+    </div>
+  );
+}
+
+/** The main window while no workspace is open in it: the choice of one. */
+function NoWorkspace() {
+  const { capabilities } = useRuntime();
+  return (
+    <>
+      {capabilities.customTitleBar && <TitleBar />}
+      <AccountDeletionBanner />
+      <ProbationBanner />
+      <RecoveryKitBanner />
+      <StorageHealthBanner />
+      <RemovalNotices />
+      <div className="min-h-0 flex-1">
+        <WorkspaceSelector />
+      </div>
+    </>
+  );
+}
+
+/** The main window with a workspace open: its banners and the workspace. */
+function OpenWorkspace() {
+  const zenMode = useShellStore((s) => s.zenMode);
+  const { capabilities } = useRuntime();
+  return (
+    <>
       {/* The top bar is the title bar; zen mode hides it, so the plain one stands in. */}
       {capabilities.customTitleBar && zenMode && <TitleBar />}
       <OfflineBanner />
       <ConnectionBanner />
       <RelayNotices />
-      <BlockPersonDialog />
       <AccountDeletionBanner />
       <ProbationBanner />
       <RecoveryKitBanner />
@@ -235,8 +225,7 @@ function UnlockedShell() {
       <div className="flex min-h-0 flex-1">
         <WorkspaceShell />
       </div>
-      <KeySetupStep />
-    </div>
+    </>
   );
 }
 
@@ -303,24 +292,6 @@ function useNavDrawerTriggers() {
 
 function WorkspaceShell() {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
-  // This relay's direct space is subscribed from sign-in by `useDirectSpaceRuntime`.
-  const directSpaceId = useLocalDirectSpaceId();
-  const subscribedHere = workspaceId === directSpaceId ? null : workspaceId;
-  useWorkspaceEvents(subscribedHere);
-  useMessageCacheSync(workspaceId);
-  useE2eeRuntime(workspaceId);
-  useUnreadCounts(workspaceId ?? undefined);
-  useAllWorkspaceUnreadCounts(workspaceId);
-  useWorkspaceAccessWatch();
-  useMutedConversations(workspaceId ?? undefined);
-  useWorkspacePresence(workspaceId, directSpaceId);
-  const selfId = useAuthStore((s) => s.session?.userId ?? null);
-  useHeartbeat(workspaceId, selfId);
-  usePluginEvents();
-  useStatusExpiration();
-  usePresenceEventHandler();
-  useTypingEventHandler();
-
   const { capabilities } = useRuntime();
   const macWindowButtons = useMacWindowFrame();
   const mainSurface = useShellStore((s) => s.mainSurface);
@@ -382,7 +353,7 @@ function WorkspaceShell() {
   const onConversation = mainSurface.kind === "conversation";
 
   return (
-    <KeybindProvider>
+    <>
       <ConversationSelectionRuntime />
       <div
         ref={shellRef}
@@ -776,23 +747,8 @@ function WorkspaceShell() {
           <ShortcutsPanel />
           <SearchOverlay />
           <AgentOverlay />
-          <ConfirmCommandModal />
-          <PluginCommandConfirmDialog />
-          <CommandArgumentsDialog />
-          <StartAgentSessionDialogHost />
-          <NewProjectDialogHost />
-          <ProjectMenuHost />
-          <AskAgentHost />
-          <SendToCloudHost />
-          <ConversationActionConfirmHost />
-          <WorkspaceActionDialogs />
-          <AppCommandDialogs />
-          <PluginSettingsDialogHost />
           <RegistryHost />
           <QuickAccessAssigner />
-          <ConversationCommandHost />
-          <ManageCommandHost />
-          <ToastContainer />
         </div>
 
         <div
@@ -806,7 +762,6 @@ function WorkspaceShell() {
         </div>
         <FocusPulse />
       </div>
-      <SmallWindowsHost />
-    </KeybindProvider>
+    </>
   );
 }

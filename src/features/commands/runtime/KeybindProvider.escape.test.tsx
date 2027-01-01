@@ -74,6 +74,7 @@ describe("Escape on an agent session's page", () => {
     useRunningAgentSessionsStore.setState({ sessions: { s1: session } });
     useShellStore.getState().setMainSurface(PAGE);
     useDeviceKeybindStore.setState({ keybinds: [] });
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
   });
 
   afterEach(() => {

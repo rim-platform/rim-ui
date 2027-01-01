@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import {
+  useQueryClient,
+  type InfiniteData,
+  type InvalidateOptions,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import {
   handleMemberBanChanged,
@@ -28,6 +33,7 @@ import {
 import { handleE2eeEvent } from "../../features/e2ee/runtime/e2eeRuntime";
 import { setMessageFlagged } from "./messageFlag";
 import { hostOf } from "../../features/relay/state/useRelayStore";
+import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
 import { applyWorkspaceName } from "../../features/workspaces/state/workspaceName";
 import { useContactStore } from "../../features/relay/contacts/useContactStore";
 import { cachedMember, memberName } from "../../features/workspaces/api/memberName";
@@ -70,36 +76,75 @@ const WORKSPACE_EVENTS_QUERY = `
   }
 `;
 
-/**
- * Reconnect cache-invalidation strategy: events that occur *during* a WS
- * disconnect are lost (the subscription has no resume-since-cursor), so on
- * reconnect anything workspace-scoped that flows through `workspaceEvents`
- * may be stale. Only the active workspace's volatile server-state keys
- * (`VOLATILE_WORKSPACE_KEY_ROOTS` in `core/query/keys.ts`) are invalidated
- * rather than the whole cache, and the very first connect is skipped (initial
- * page load already fetches everything fresh).
- */
-export function useWorkspaceEvents(workspaceId: string | null) {
-  const qc = useQueryClient();
-  const unsubscribeRef = useRef<(() => void) | null>(null);
-  const workspaceIdRef = useRef(workspaceId);
-  workspaceIdRef.current = workspaceId;
-  const hasConnectedRef = useRef(false);
+/** Marks a workspace's volatile queries out of date, which reads those in use again. */
+function refreshWorkspace(qc: QueryClient, workspaceId: string, options?: InvalidateOptions) {
+  for (const root of VOLATILE_WORKSPACE_KEY_ROOTS) {
+    void qc.invalidateQueries({ queryKey: [root, workspaceId] }, options);
+  }
+}
 
-  // Invalidate the active workspace's volatile queries on WebSocket reconnect
-  // to catch up on missed events (see file-header comment for the strategy).
+/** Applies the events of one workspace as they arrive, until the returned function is called. */
+function subscribeWorkspace(qc: QueryClient, workspaceId: string): () => void {
+  logger.debug("[RIM:WS] Subscribing to workspace events for:", workspaceId);
+  return wsClient.subscribe<{ workspaceEvents: string }>(
+    {
+      query: WORKSPACE_EVENTS_QUERY,
+      variables: { workspaceId },
+    },
+    {
+      next: (result) => {
+        if (!result.data?.workspaceEvents) return;
+
+        try {
+          const event: WorkspaceEvent = JSON.parse(result.data.workspaceEvents);
+          applyWorkspaceEvent(event, qc, workspaceId);
+        } catch (err) {
+          logger.warn("[RIM:WS] Failed to parse event:", err);
+        }
+      },
+      error: (err) => {
+        if (reportSubscriptionLimit("[RIM:WS] workspaceEvents", err)) return;
+        // The session ended: the app signs out, nothing to report here.
+        if (isSessionEndedClose(err)) return;
+        logger.error("[RIM:WS] Subscription error:", err);
+      },
+      complete: () => {
+        logger.debug("[RIM:WS] Subscription completed");
+      },
+    },
+  );
+}
+
+/**
+ * Follows the events of a set of workspaces, with one subscription for each however often the set
+ * changes. Call once, as two calls naming the same workspace would apply its events twice.
+ *
+ * Events sent while nobody listened are lost (the subscription has no resume-since-cursor). So
+ * the volatile server state (`VOLATILE_WORKSPACE_KEY_ROOTS` in `core/query/keys.ts`) of a
+ * workspace that joins the set is read again, and that of every workspace in it when the
+ * WebSocket reconnects. The very first connect is no reconnect: the initial page load already
+ * fetches everything fresh.
+ *
+ * @param workspaceIds - The workspaces; one on another server has no subscription here.
+ */
+export function useWorkspaceEvents(workspaceIds: readonly string[]) {
+  const qc = useQueryClient();
+  const workspaceIdsRef = useRef(workspaceIds);
+  workspaceIdsRef.current = workspaceIds;
+  const hasConnectedRef = useRef(false);
+  /** What ends each subscription, by workspace id. */
+  const subscriptionsRef = useRef(new Map<string, () => void>());
+
   useEffect(() => {
     const unsubscribe = onWsConnected(() => {
       if (!hasConnectedRef.current) {
         hasConnectedRef.current = true; // initial connect — cache is already fresh
         return;
       }
-      const wsId = workspaceIdRef.current;
-      if (!wsId) return;
-      logger.debug("[RIM:WS] Reconnected — invalidating active-workspace volatile keys");
-      for (const root of VOLATILE_WORKSPACE_KEY_ROOTS) {
-        qc.invalidateQueries({ queryKey: [root, wsId] });
-      }
+      const ids = new Set(workspaceIdsRef.current);
+      if (ids.size === 0) return;
+      logger.debug("[RIM:WS] Reconnected — invalidating the live workspaces' volatile keys");
+      for (const id of ids) refreshWorkspace(qc, id);
       toast.success("Reconnected", {
         id: "ws-reconnect",
         description: "Real-time connection restored.",
@@ -109,52 +154,32 @@ export function useWorkspaceEvents(workspaceId: string | null) {
   }, [qc]);
 
   useEffect(() => {
+    const subscriptions = subscriptionsRef.current;
     // A space on another server reaches this app through the relay's `relayStream` instead.
-    if (!workspaceId || hostOf(workspaceId)) return;
-
-    // Names renamed while another workspace was open.
+    const wanted = new Set(workspaceIds.filter((id) => !hostOf(id)));
+    for (const [id, stop] of subscriptions) {
+      if (wanted.has(id)) continue;
+      stop();
+      subscriptions.delete(id);
+    }
+    const joined = [...wanted].filter((id) => !subscriptions.has(id));
+    if (joined.length === 0) return;
+    // Names renamed while nobody listened.
     void qc.invalidateQueries({ queryKey: queryKeys.myServers() });
+    for (const id of joined) {
+      subscriptions.set(id, subscribeWorkspace(qc, id));
+      // A read already on its way, as when the workspace has just opened, is not sent twice.
+      refreshWorkspace(qc, id, { cancelRefetch: false });
+    }
+  }, [workspaceIds, qc]);
 
-    logger.debug("[RIM:WS] Subscribing to workspace events for:", workspaceId);
-
-    // Clean up previous subscription
-    unsubscribeRef.current?.();
-
-    const cleanup = wsClient.subscribe<{ workspaceEvents: string }>(
-      {
-        query: WORKSPACE_EVENTS_QUERY,
-        variables: { workspaceId },
-      },
-      {
-        next: (result) => {
-          if (!result.data?.workspaceEvents) return;
-
-          try {
-            const event: WorkspaceEvent = JSON.parse(result.data.workspaceEvents);
-            applyWorkspaceEvent(event, qc, workspaceId);
-          } catch (err) {
-            logger.warn("[RIM:WS] Failed to parse event:", err);
-          }
-        },
-        error: (err) => {
-          if (reportSubscriptionLimit("[RIM:WS] workspaceEvents", err)) return;
-          // The session ended: the app signs out, nothing to report here.
-          if (isSessionEndedClose(err)) return;
-          logger.error("[RIM:WS] Subscription error:", err);
-        },
-        complete: () => {
-          logger.debug("[RIM:WS] Subscription completed");
-        },
-      },
-    );
-
-    unsubscribeRef.current = cleanup;
-
+  useEffect(() => {
+    const subscriptions = subscriptionsRef.current;
     return () => {
-      cleanup();
-      unsubscribeRef.current = null;
+      for (const stop of subscriptions.values()) stop();
+      subscriptions.clear();
     };
-  }, [workspaceId, qc]);
+  }, [qc]);
 }
 
 /**
@@ -193,6 +218,11 @@ function typingName(
     memberName(qc, workspaceId, event.user_id) ||
     "Someone"
   );
+}
+
+/** Whether the main window has `workspaceId` open, where its pipelines' toasts show. */
+function isOpenInMainWindow(workspaceId: string): boolean {
+  return useWorkspaceStore.getState().workspaceId === workspaceId;
 }
 
 /**
@@ -671,8 +701,10 @@ export function applyWorkspaceEvent(
         total !== undefined
           ? `${ran} of ${total} action${total !== 1 ? "s" : ""} ran${trigger}`
           : `${ran} action${ran !== 1 ? "s" : ""} ran${trigger}`;
-      const show = total !== undefined && ran < total ? toast.warning : toast.success;
-      show(`Pipeline "${event.pipeline_name}" fired`, { description });
+      if (isOpenInMainWindow(workspaceId)) {
+        const show = total !== undefined && ran < total ? toast.warning : toast.success;
+        show(`Pipeline "${event.pipeline_name}" fired`, { description });
+      }
       eventBus.emit<PipelineFiredEvent>(BUS_EVENTS.PIPELINE_FIRED, {
         workspaceId,
         pipelineId: event.pipeline_id,
@@ -694,9 +726,11 @@ export function applyWorkspaceEvent(
     case "PipelineSuspended": {
       // Refresh pipeline list so enabled status updates
       qc.invalidateQueries({ queryKey: queryKeys.pipelines(workspaceId) });
-      toast.error(`Pipeline "${event.pipeline_name}" suspended`, {
-        description: event.reason,
-      });
+      if (isOpenInMainWindow(workspaceId)) {
+        toast.error(`Pipeline "${event.pipeline_name}" suspended`, {
+          description: event.reason,
+        });
+      }
       eventBus.emit<PipelineSuspendedEvent>(BUS_EVENTS.PIPELINE_SUSPENDED, {
         workspaceId,
         pipelineId: event.pipeline_id,

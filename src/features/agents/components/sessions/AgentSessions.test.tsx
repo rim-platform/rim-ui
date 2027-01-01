@@ -173,10 +173,12 @@ describe("agent session screens", () => {
       Promise.resolve(names.map((name) => (name === "fake-agent" ? "/usr/bin/fake-agent" : null))),
     );
     useAgentProgramsStore.setState({ profiles: [PROFILE] });
+    useWorkspaceStore.setState({ workspaceId: "ws-1" });
   });
 
   afterEach(async () => {
     await act(() => stopAllAgentSessions());
+    useWorkspaceStore.setState({ workspaceId: null });
     useAgentSessionsStore.setState({ recent: [] });
     useAgentProgramsStore.setState({ profiles: [] });
     useConnectedAgentsStore.setState({ agents: [] });

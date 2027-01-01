@@ -4,8 +4,10 @@ import { otherWindow, removeOtherWindows } from "../../test/otherWindow";
 import {
   activeAppWindow,
   activeWindowId,
+  anyAppWindowVisible,
   appWindows,
   onAppWindow,
+  onAppWindowsVisible,
   registerAppWindow,
   setActiveWindow,
 } from "./appWindows";
@@ -130,5 +132,36 @@ describe("windowHasFocus with two windows", () => {
     hasFocus.mockReturnValue(false);
     main.mockReturnValue(true);
     expect([windowHasFocus(), mainWindowHasFocus()]).toEqual([true, true]);
+  });
+});
+
+describe("whether any of RIM's windows is visible", () => {
+  function show(win: Window, state: DocumentVisibilityState) {
+    vi.spyOn(win.document, "visibilityState", "get").mockReturnValue(state);
+    win.document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  it("is told as the first one shows and the last one hides or closes", () => {
+    show(window, "visible");
+    const told = vi.fn();
+    const stop = onAppWindowsVisible(told);
+    const { win, close } = open("small-1");
+
+    show(window, "hidden");
+    expect(anyAppWindowVisible()).toBe(true);
+    expect(told).not.toHaveBeenCalled();
+
+    show(win, "hidden");
+    show(win, "visible");
+    close();
+    expect(anyAppWindowVisible()).toBe(false);
+    // One that opens while the main window is hidden.
+    open("small-2");
+    expect(told.mock.calls).toEqual([[false], [true], [false], [true]]);
+
+    stop();
+    show(window, "visible");
+    show(window, "hidden");
+    expect(told).toHaveBeenCalledTimes(4);
   });
 });

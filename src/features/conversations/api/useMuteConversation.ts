@@ -44,7 +44,7 @@ export function refreshAfterMute(qc: QueryClient, serverId: string, conversation
  * unmuted again when the server refuses; the mute's caches are read again either way.
  */
 export async function muteConversation(qc: QueryClient, vars: MuteConversationVars): Promise<void> {
-  useMutedStore.getState().mute(vars.conversationId);
+  useMutedStore.getState().mute(vars.serverId, vars.conversationId);
   try {
     await graphqlClient.request(MUTE_CONVERSATION, {
       input: {
@@ -75,7 +75,7 @@ export async function unmuteConversation(
       input: { serverId: vars.serverId, conversationId: vars.conversationId },
     });
   } catch (err) {
-    useMutedStore.getState().mute(vars.conversationId);
+    useMutedStore.getState().mute(vars.serverId, vars.conversationId);
     throw err;
   } finally {
     refreshAfterMute(qc, vars.serverId, vars.conversationId);

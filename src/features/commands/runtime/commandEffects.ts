@@ -156,16 +156,17 @@ const MEMBER_CHANGE: CommandEffect = {
 };
 
 function muteEffect(muted: boolean): CommandEffect {
-  const set = (conversationId: string, on: boolean) => {
-    if (on) useMutedStore.getState().mute(conversationId);
+  const set = (workspaceId: string, conversationId: string, on: boolean) => {
+    if (on) useMutedStore.getState().mute(workspaceId, conversationId);
     else useMutedStore.getState().unmute(conversationId);
   };
   return {
     before: (call) => {
+      const workspaceId = workspaceOf(call);
       const conversationId = conversationOf(call);
-      if (!conversationId) return;
-      set(conversationId, muted);
-      return () => set(conversationId, !muted);
+      if (!workspaceId || !conversationId) return;
+      set(workspaceId, conversationId, muted);
+      return () => set(workspaceId, conversationId, !muted);
     },
     settled: inConversation((workspaceId, conversationId) =>
       refreshAfterMute(queryClient, workspaceId, conversationId),

@@ -13,19 +13,19 @@ describe("useMuteConversation optimistic updates", () => {
   });
 
   it("mute adds conversationId to mutedIds", () => {
-    useMutedStore.getState().mute("conv-1");
+    useMutedStore.getState().mute("ws-1", "conv-1");
     expect(useMutedStore.getState().mutedIds.has("conv-1")).toBe(true);
   });
 
   it("unmute removes conversationId from mutedIds", () => {
-    useMutedStore.getState().mute("conv-1");
+    useMutedStore.getState().mute("ws-1", "conv-1");
     useMutedStore.getState().unmute("conv-1");
     expect(useMutedStore.getState().mutedIds.has("conv-1")).toBe(false);
   });
 
   it("mute is idempotent", () => {
-    useMutedStore.getState().mute("conv-1");
-    useMutedStore.getState().mute("conv-1");
+    useMutedStore.getState().mute("ws-1", "conv-1");
+    useMutedStore.getState().mute("ws-1", "conv-1");
     expect(useMutedStore.getState().mutedIds.size).toBe(1);
   });
 
@@ -35,9 +35,9 @@ describe("useMuteConversation optimistic updates", () => {
   });
 
   it("supports muting multiple conversations", () => {
-    useMutedStore.getState().mute("conv-1");
-    useMutedStore.getState().mute("conv-2");
-    useMutedStore.getState().mute("conv-3");
+    useMutedStore.getState().mute("ws-1", "conv-1");
+    useMutedStore.getState().mute("ws-1", "conv-2");
+    useMutedStore.getState().mute("ws-1", "conv-3");
     expect(useMutedStore.getState().mutedIds.size).toBe(3);
   });
 });
