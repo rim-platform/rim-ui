@@ -1,6 +1,7 @@
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { focusManager, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 
 import { toast } from "../../shared/toast";
+import { anyAppWindowVisible, onAppWindowsVisible } from "../../shared/utils/appWindows";
 import {
   AddressBlockedError,
   disabledFeatureOf,
@@ -73,5 +74,12 @@ export function createAppQueryClient(): QueryClient {
   });
   return client;
 }
+
+// Polls run and failed queries are tried again while any RIM window is visible, not only the main
+// one, whose document is the only one the query library looks at by itself.
+focusManager.setEventListener((setFocused) => {
+  setFocused(anyAppWindowVisible());
+  return onAppWindowsVisible(setFocused);
+});
 
 export const queryClient = createAppQueryClient();

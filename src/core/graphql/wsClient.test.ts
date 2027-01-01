@@ -9,6 +9,8 @@ vi.mock("graphql-ws", () => ({
   })),
 }));
 
+import { registerAppWindow } from "../../shared/utils/appWindows";
+import { otherWindow, removeOtherWindows } from "../../test/otherWindow";
 import { useEdgeStore } from "./edgeRefusals";
 import { ServerSocket } from "./serverFetch";
 import { setSessionSecret } from "./sessionSecret";
@@ -236,6 +238,21 @@ describe("wsClient reconnection", () => {
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(0);
     expect(over()).toBe(true);
+  });
+
+  it("cuts a wait short when a small window shows while the main one is hidden", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    attempt(true);
+    const over = startWait(3);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over()).toBe(false);
+
+    const close = registerAppWindow("small-1", otherWindow());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over()).toBe(true);
+    close();
+    removeOtherWindows();
+    vi.restoreAllMocks();
   });
 
   it("does not probe after a connection that had opened", async () => {
