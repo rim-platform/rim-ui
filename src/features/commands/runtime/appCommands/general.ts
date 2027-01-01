@@ -6,7 +6,10 @@ import { queryClient } from "../../../../core/query/queryClient";
 import { logger } from "../../../../core/logger";
 import { toast } from "../../../../shared/toast";
 import { chooseWorkspace } from "../../../../shell/navigation/chooseWorkspace";
-import { useShellStore } from "../../../../shell/state/useShellStore";
+import { shownSessionKey, useShellStore } from "../../../../shell/state/useShellStore";
+import { activeWindowId } from "../../../../shared/utils/appWindows";
+import { openSessionWindow } from "../../../agents/runtime/openSessionWindow";
+import { mainChatView } from "../../../chat-view/mainChatView";
 import { findCachedConversation } from "../../../conversations/api/useConversation";
 import type { ConversationSummary } from "../../../conversations/types";
 import { directPeerId } from "../../../conversations/utils";
@@ -29,6 +32,8 @@ import {
   settingsTabCommandId,
   type SettingsTab,
 } from "../../../settings/settingsTabs";
+import { canOpenChatWindow, openChatWindow } from "../../../windows/runtime/openChatWindow";
+import { canOpenWindows } from "../../../windows/runtime/windowWords";
 import { useSettingsSearchStore } from "../../../settings/state/useSettingsSearchStore";
 
 import { openLogFolder } from "../../../updater/api/logFolderApi";
@@ -42,7 +47,7 @@ import {
   updateReady,
   updaterAvailable,
 } from "./generalAvailability";
-import { DISCOVER_PLUGINS_COMMAND_ID } from "./generalDefinitions";
+import { DISCOVER_PLUGINS_COMMAND_ID, OPEN_IN_WINDOW_COMMAND_ID } from "./generalDefinitions";
 import { showWorkspace, targetWorkspaceOf } from "./targetWorkspace";
 
 export { GENERAL_ARGUMENT_PROMPTS, GENERAL_COMMANDS } from "./generalDefinitions";
@@ -255,6 +260,27 @@ const settingsTabHandlers: Record<string, Handler> = Object.fromEntries(
   ]),
 );
 
+/** Opens the chat or the agent session the main window shows in a window of its own. */
+function openInWindow(): void {
+  if (!canOpenWindows()) {
+    toast.info("Windows of their own open in the desktop app.");
+    return;
+  }
+  if (activeWindowId() !== null) {
+    toast.info("This is already in its own window.");
+    return;
+  }
+  const shell = useShellStore.getState();
+  const sessionKey = shownSessionKey(shell);
+  const { workspaceId, conversationId } = mainChatView.getState();
+  if (sessionKey !== null) openSessionWindow(sessionKey);
+  else if (shell.mainSurface.kind !== "conversation" || !workspaceId || !conversationId) {
+    toast.info("Open a conversation or an agent session first.");
+  } else if (canOpenChatWindow(workspaceId, conversationId)) {
+    openChatWindow(workspaceId, conversationId);
+  } else toast.info("Accept the invitation first.");
+}
+
 /** What each of {@link GENERAL_COMMANDS} does, by command id. */
 export const GENERAL_HANDLERS: Record<string, Handler> = {
   ...settingsTabHandlers,
@@ -279,10 +305,12 @@ export const GENERAL_HANDLERS: Record<string, Handler> = {
     openIfModerator("workspace", args, commandContext),
   "workspace.open_join_requests": (args, commandContext) =>
     openIfModerator("workspace-moderation", args, commandContext),
+  [OPEN_IN_WINDOW_COMMAND_ID]: openInWindow,
   "people.set_status": () => useAppDialogStore.getState().open("status"),
-  "people.view_profile": (args) => {
+  "people.view_profile": (args, commandContext) => {
     const userId = stringArg(args, "userId", "user_id");
-    if (userId) useAppDialogStore.getState().open("profile", userId);
+    const workspaceId = targetWorkspaceOf(undefined, commandContext);
+    if (userId) useAppDialogStore.getState().open("profile", userId, workspaceId);
   },
   "people.message": (args) => {
     const userId = stringArg(args, "userId", "user_id");

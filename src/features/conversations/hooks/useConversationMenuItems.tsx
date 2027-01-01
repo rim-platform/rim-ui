@@ -21,6 +21,8 @@ import { isDirectSpace, useRelayStore } from "../../relay/state/useRelayStore";
 import { hasAgent } from "../../agents/hooks/useHasAgent";
 import { CONNECT_AGENT } from "../../commands/runtime/appCommands/agentCommandIds";
 import { useLensStore } from "../../lenses/state/useLensStore";
+import { focusChatWindow } from "../../windows/runtime/chatWindow";
+import { chatWindowItems } from "../../windows/runtime/openChatWindow";
 import { useServerInfo } from "../../updater/hooks/useServerInfo";
 import type { ServerMember } from "../../workspaces/api/useServerMembers";
 import { useCanModerate, useIsGuest, useMyServerRole } from "../../workspaces/api/useMyServerRole";
@@ -145,14 +147,16 @@ export function useConversationMenuItems(workspaceId: string | null): {
       const isDm = conversation.conversationType === ConversationTypeEnum.DIRECT;
       const archived = isChannel && conversation.isArchived;
       const peer = isDm ? peerOf(conversation) : undefined;
-      // Opens the conversation of a sidebar row, unless it is the one shown already.
+      // Opens the conversation of a sidebar row, unless it is the one shown already; one in a
+      // window of its own comes forward there.
       const show = () => {
+        if (focusChatWindow(serverId, conversationId)) return;
         if (!isShownConversation(serverId, conversationId)) {
           openConversation(conversationId, serverId);
         }
       };
 
-      const items: DropdownMenuItem[] = [];
+      const items: DropdownMenuItem[] = header ? [] : chatWindowItems(serverId, conversationId);
 
       if (isChannel && !conversation.isMember && !conversation.isPrivate && !archived && !isGuest) {
         items.push({

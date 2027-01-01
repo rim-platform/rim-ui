@@ -3,9 +3,9 @@ import { useCallback } from "react";
 import { CONTEXT_ARGUMENTS } from "../../../../sdk/plugin-sdk/src/manifestRules";
 import { shownConversationId } from "../../../shell/state/shownConversation";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useChatView } from "../../chat-view/useChatView";
+import { activeChatView, type ChatView } from "../../chat-view/chatView";
+import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { openThreadId } from "../../threads/api/openThreadId";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 
 /** What a plugin command runs against: the workspace, conversation, thread and selected message. */
 export interface PluginInvocationContext {
@@ -48,12 +48,22 @@ function compact(context: PluginInvocationContext): PluginInvocationContext {
 }
 
 /**
- * The context the user is in: the workspace, the conversation shown and the thread open beside
- * it. While another page is shown there is no conversation.
+ * The conversation a view is on: in the main window also one it says is in a window of its own,
+ * but none while another page is shown.
+ */
+function conversationIn(view: ChatView): string | null {
+  if (view.windowId === null) return shownConversationId(useShellStore.getState());
+  return view.getState().conversationId;
+}
+
+/**
+ * The context the user is in, in the window they used last: the workspace, the conversation shown
+ * and the thread open beside it. While another page is shown there is no conversation.
  */
 export function currentPluginContext(): PluginInvocationContext {
-  const workspaceId = useWorkspaceStore.getState().workspaceId ?? undefined;
-  const conversationId = shownConversationId(useShellStore.getState()) ?? undefined;
+  const view = activeChatView();
+  const workspaceId = view.getState().workspaceId ?? undefined;
+  const conversationId = conversationIn(view) ?? undefined;
   return compact({
     workspaceId,
     conversationId,
@@ -136,7 +146,8 @@ export function withContextArguments(
  */
 export function useRunnableHere(): (requiredContext: readonly string[]) => boolean {
   const workspaceId = useChatView((s) => s.workspaceId) ?? undefined;
-  const conversationId = useChatView((s) => (s.shown ? s.conversationId : null)) ?? undefined;
+  const view = useChatViewApi();
+  const conversationId = useChatView(() => conversationIn(view)) ?? undefined;
   return useCallback(
     (requiredContext) => contextArguments(requiredContext, { workspaceId, conversationId }).ok,
     [workspaceId, conversationId],

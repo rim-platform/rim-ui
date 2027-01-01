@@ -12,12 +12,6 @@ vi.mock("../../../core/graphql/client", () => ({
   },
 }));
 
-vi.mock("../../workspaces/state/useWorkspaceStore", () => ({
-  useWorkspaceStore: {
-    getState: vi.fn(() => ({ workspaceId: "ws-1" })),
-  },
-}));
-
 vi.mock("../../macros/api/useMacros", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../macros/api/useMacros")>();
   return {
@@ -46,6 +40,9 @@ import { getSlashCommandSuggestions, isSlashCommand, SLASH_COMMANDS } from "./sl
 const mockGraphqlRequest = vi.mocked(graphqlClient.request);
 const mockFetchMacroByName = vi.mocked(fetchMacroByName);
 const mockToast = vi.mocked(toast);
+
+/** Where the message box the macro is typed in writes. */
+const CONTEXT = { workspaceId: "ws-1" };
 
 describe("slashCommands (extra coverage)", () => {
   beforeEach(() => {
@@ -141,7 +138,7 @@ describe("slashCommands (extra coverage)", () => {
     const macroHandler = SLASH_COMMANDS.find((c) => c.command === "/macro")!.handler!;
 
     it("does nothing for empty args", () => {
-      macroHandler("   ");
+      macroHandler("   ", CONTEXT);
       expect(mockFetchMacroByName).not.toHaveBeenCalled();
     });
 
@@ -156,7 +153,7 @@ describe("slashCommands (extra coverage)", () => {
         executeMacro: { status: "SUCCESS", message: "Done" },
       });
 
-      macroHandler("deploy-all");
+      macroHandler("deploy-all", CONTEXT);
 
       await vi.waitFor(() => {
         expect(mockFetchMacroByName).toHaveBeenCalledWith("ws-1", "deploy-all");
@@ -175,7 +172,7 @@ describe("slashCommands (extra coverage)", () => {
     it("shows error toast when macro not found", async () => {
       mockFetchMacroByName.mockResolvedValueOnce(null);
 
-      macroHandler("nonexistent");
+      macroHandler("nonexistent", CONTEXT);
 
       await vi.waitFor(() => {
         expect(mockToast.error).toHaveBeenCalledWith('Macro not found: "nonexistent"');
@@ -185,7 +182,7 @@ describe("slashCommands (extra coverage)", () => {
     it("shows error toast on network failure", async () => {
       mockFetchMacroByName.mockRejectedValueOnce(new Error("Network error"));
 
-      macroHandler("deploy-all");
+      macroHandler("deploy-all", CONTEXT);
 
       await vi.waitFor(() => {
         expect(mockToast.error).toHaveBeenCalledWith("Failed to execute macro: Network error");
@@ -203,7 +200,7 @@ describe("slashCommands (extra coverage)", () => {
         executeMacro: { status: "SUCCESS", message: "OK" },
       });
 
-      macroHandler("test-macro");
+      macroHandler("test-macro", CONTEXT);
 
       await vi.waitFor(() => {
         expect(mockToast.success).toHaveBeenCalledWith('Macro "test-macro" executed');
@@ -221,7 +218,7 @@ describe("slashCommands (extra coverage)", () => {
         executeMacro: { status: "ERROR", message: "Step 2 failed" },
       });
 
-      macroHandler("broken-macro");
+      macroHandler("broken-macro", CONTEXT);
 
       await vi.waitFor(() => {
         expect(mockToast.error).toHaveBeenCalledWith('Macro "broken-macro" failed', {
@@ -260,7 +257,7 @@ describe("slashCommands (extra coverage)", () => {
           .mockResolvedValueOnce(held)
           .mockResolvedValueOnce({ executeMacro: { status: "SUCCESS", message: "Done" } });
 
-        macroHandler("purge");
+        macroHandler("purge", CONTEXT);
 
         const request = await openedDialog();
         expect(request).toMatchObject({ initiator: "user", toolName: 'Run macro "purge"' });
@@ -282,7 +279,7 @@ describe("slashCommands (extra coverage)", () => {
       it("runs nothing and shows no toast when the user cancels", async () => {
         mockGraphqlRequest.mockResolvedValueOnce(held);
 
-        macroHandler("purge");
+        macroHandler("purge", CONTEXT);
 
         await openedDialog();
         useConfirmationModalStore.getState().reject();

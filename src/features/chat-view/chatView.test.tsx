@@ -3,12 +3,19 @@ import { act, render, screen } from "@testing-library/react";
 
 import { useShellStore } from "../../shell/state/useShellStore";
 import { registerAppWindow, setActiveWindow } from "../../shared/utils/appWindows";
+import { asked } from "../../test/fakeDesktopWindows";
+import {
+  allowSmallWindows,
+  openedSmallWindow,
+  resetSmallWindows,
+} from "../../test/fakeSmallWindows";
 import { otherWindow, removeOtherWindows } from "../../test/otherWindow";
 import { useMembersPanelStore } from "../conversations/state/useMembersPanelStore";
 import { isShownConversation } from "../conversations/hooks/useOpenConversation";
 import { useLensStore } from "../lenses/state/useLensStore";
 import { openMessage } from "../messages/runtime/openMessage";
 import { useSearchOverlayStore } from "../messages/state/useSearchOverlayStore";
+import { openSmallWindow } from "../windows/runtime/smallWindows";
 import { useWorkspaceStore } from "../workspaces/state/useWorkspaceStore";
 import {
   activeChatView,
@@ -20,6 +27,16 @@ import {
 } from "./chatView";
 import { mainChatView } from "./mainChatView";
 import { ChatViewContext, useChatView } from "./useChatView";
+
+vi.mock("@tauri-apps/api/window", async () => {
+  const { fakeWindowModule } = await import("../../test/fakeDesktopWindows");
+  return fakeWindowModule;
+});
+
+vi.mock("@tauri-apps/api/event", async () => {
+  const { fakeEventModule } = await import("../../test/fakeDesktopWindows");
+  return fakeEventModule;
+});
 
 const SMALL = { workspaceId: "ws-2", conversationId: "c-small" };
 const cleanups: (() => void)[] = [];
@@ -48,6 +65,7 @@ afterEach(() => {
     useLensStore.setState({ lensPickerOpen: false });
     useSearchOverlayStore.getState().close();
   });
+  resetSmallWindows();
   removeOtherWindows();
 });
 
@@ -173,8 +191,22 @@ describe("finding a view", () => {
 });
 
 describe("openMessage", () => {
-  it("highlights a message in the small window that shows its conversation", () => {
-    const view = smallView();
+  /** Opens the window of `c-small`, with its view. */
+  async function ownWindow() {
+    allowSmallWindows();
+    openSmallWindow({ kind: "chat", ...SMALL });
+    const { id, win } = await openedSmallWindow();
+    const view = createChatView({ ...SMALL, windowId: id, win });
+    cleanups.push(addChatView(view));
+    return { id, view };
+  }
+
+  it.each([
+    ["a small window", "main keeps its chat", { workspaceId: "ws-1", conversationId: "c-main" }],
+    ["the main window", "main selects it too", SMALL],
+  ])("highlights a message in the window of its chat, asked in %s: %s", async (from, _, main) => {
+    const { id, view } = await ownWindow();
+    setActiveWindow(from === "a small window" ? id : null);
     openMessage({ ...SMALL, messageId: "m-2", rootMessageId: "m-1" });
     expect(view.getState()).toMatchObject({
       highlightedMessageId: "m-2",
@@ -182,11 +214,11 @@ describe("openMessage", () => {
       selectedRootMessageId: "m-1",
     });
     expect(mainChatView.getState()).toMatchObject({
-      workspaceId: "ws-1",
-      conversationId: "c-main",
+      ...main,
       highlightedMessageId: null,
       isThreadOpen: false,
     });
+    await vi.waitFor(() => expect(asked).toContain(`${id} setFocus`));
   });
 
   it("opens any other conversation in the main window", () => {

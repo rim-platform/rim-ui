@@ -175,37 +175,27 @@ describe("closeTopPanel", () => {
     expect(shell().navDrawerOpen).toBe(true);
   });
 
-  it("closes a small window's chat panels one at a time, and none of the main window's", () => {
+  it("closes a small window's search, then the one panel over its chat, and nothing of the main window's", () => {
     const view = createChatView({
       workspaceId: "ws-1",
       conversationId: "conv-2",
       windowId: "small-1",
       win: window,
     });
-    const openPanels = () => {
-      const chat = view.getState();
-      return {
-        search: chat.searchOpen,
-        members: chat.membersOpen,
-        thread: chat.isThreadOpen,
-        pinned: chat.pinnedPanelOpen,
-      };
-    };
     useShellStore.getState().setSelectedConversationId("conv-1");
     useShellStore.getState().openThreadForMessage("root-1");
     expect(hasPanelToClose(view)).toBe(false);
     view.setPinnedPanelOpen(true);
     view.openThreadForMessage("root-2");
+    expect(view.getState()).toMatchObject({ isThreadOpen: true, pinnedPanelOpen: false });
     view.setMembersOpen(true);
+    expect(view.getState()).toMatchObject({ membersOpen: true, isThreadOpen: false });
     view.openSearch({ kind: "all" });
 
-    const open = { search: true, members: true, thread: true, pinned: true };
-    for (const panel of ["search", "members", "thread", "pinned"] as const) {
-      expect(openPanels()).toEqual(open);
-      expect(closeTopPanel(view)).toBe(true);
-      open[panel] = false;
-    }
-    expect(openPanels()).toEqual(open);
+    expect(closeTopPanel(view)).toBe(true);
+    expect(view.getState()).toMatchObject({ searchOpen: false, membersOpen: true });
+    expect(closeTopPanel(view)).toBe(true);
+    expect(view.getState().membersOpen).toBe(false);
     expect(closeTopPanel(view)).toBe(false);
     expect(useShellStore.getState().isThreadOpen).toBe(true);
   });

@@ -20,6 +20,7 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { useSettingsSearchStore } from "../../settings/state/useSettingsSearchStore";
 import { viewOfChat, type ChatView } from "../../chat-view/chatView";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
+import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useMembersPanelStore } from "../../conversations/state/useMembersPanelStore";
 import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
@@ -73,6 +74,7 @@ import { openWorkspaceAction, workspaceCommandOffered } from "../../workspaces/w
 import { refuseBlockedConversation } from "../../relay/inbox/blockedCreators";
 import { QUIT_COMMAND_ID } from "../../desktop-shell/availability";
 import { requestQuit } from "../../desktop-shell/state/useQuitConfirmStore";
+import { activeWindowId } from "../../../shared/utils/appWindows";
 import { copyToClipboard } from "../../../shared/ui/contextMenu/menuActions";
 import { findCachedConversation } from "../../conversations/api/useConversation";
 import {
@@ -229,6 +231,12 @@ function onUnreadsPage(run: (controls: UnreadsPageControls) => void): boolean {
   if (!controls) return false;
   run(controls);
   return true;
+}
+
+/** Goes to a conversation of the open workspace that has unread messages. */
+function openUnreadConversation(conversationId: string): void {
+  if (goToChosenChat(useWorkspaceStore.getState().workspaceId, conversationId)) return;
+  useShellStore.getState().setSelectedConversationId(conversationId);
 }
 
 function openUnreads(): void {
@@ -399,6 +407,7 @@ const localHandlers: Record<string, LocalHandler> = {
     const conversationId = argString(args, "conversationId", "conversation_id");
     if (!args || !conversationId) return;
     if (refuseBlockedConversation(spaceOf(args), conversationId)) return;
+    if (goToChosenChat(useWorkspaceStore.getState().workspaceId, conversationId)) return;
     const shell = useShellStore.getState();
     shell.setMainSurface({ kind: "conversation" });
     shell.setSelectedConversationId(conversationId);
@@ -458,7 +467,7 @@ const localHandlers: Record<string, LocalHandler> = {
     const currentIdx = current ? allIds.indexOf(current) : -1;
     // Find the first unread channel after the current position
     const after = unread.find((id) => allIds.indexOf(id) > currentIdx);
-    useShellStore.getState().setSelectedConversationId(after ?? unread[0]);
+    openUnreadConversation(after ?? unread[0]);
   },
   "workspace.previous_unread_channel": () => {
     const unread = getCachedUnreadConversationIds();
@@ -471,7 +480,7 @@ const localHandlers: Record<string, LocalHandler> = {
     const currentIdx = current ? allIds.indexOf(current) : allIds.length;
     // The last unread conversation before the current position, wrapping to the last one.
     const before = [...unread].reverse().find((id) => allIds.indexOf(id) < currentIdx);
-    useShellStore.getState().setSelectedConversationId(before ?? unread[unread.length - 1]);
+    openUnreadConversation(before ?? unread[unread.length - 1]);
   },
   "workspace.go_back": () => {
     if (!goBack()) toast.info("Nothing to go back to");
@@ -504,8 +513,9 @@ const localHandlers: Record<string, LocalHandler> = {
     }
     useAgentStore.getState().open();
   },
+  // In the main window its own panels close before those of a chat it says is in its own window.
   "workspace.close_panel": (_args, commandContext) =>
-    closeTopPanel(viewOfChat(commandContext))
+    (activeWindowId() === null && closeTopPanel()) || closeTopPanel(viewOfChat(commandContext))
       ? undefined
       : { status: "ERROR", message: "No panel is open", payload: null, followUpCommands: [] },
   "workspace.reopen_last_thread": (_args, commandContext) => {

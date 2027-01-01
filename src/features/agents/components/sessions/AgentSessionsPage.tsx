@@ -10,9 +10,11 @@ import { cn } from "../../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../../shared/utils/formatTime";
 import type { AgentSession, AgentSessionStatus } from "../../acp/agentSession";
 import { DESKTOP_ONLY_MESSAGE } from "../../acp/agentRunner";
+import { InOwnWindowIcon } from "../../../windows/components/InOwnWindowIcon";
+import { IN_OWN_WINDOW } from "../../../windows/runtime/windowWords";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
 import { openSessionWindow, sessionWindowItems } from "../../runtime/openSessionWindow";
-import { IN_OWN_WINDOW, useSessionWindow } from "../../runtime/sessionWindow";
+import { useSessionWindow } from "../../runtime/sessionWindow";
 import { CloudTasksPanel } from "../../cloud/CloudTasksPanel";
 import { useCloudTasksStore } from "../../cloud/useCloudTasksStore";
 import { useAgentProgramsStore } from "../../state/useAgentProgramsStore";
@@ -28,7 +30,7 @@ import {
   type RecentAgentSession,
 } from "../../state/useAgentSessionsStore";
 import { useStartAgentSessionStore } from "../../state/useStartAgentSessionStore";
-import { BackgroundCount, InOwnWindowIcon, SessionStatusChip } from "./sessionParts";
+import { BackgroundCount, SessionStatusChip } from "./sessionParts";
 import { SessionRenameField, useRestoreRenameFocus } from "./SessionRename";
 import { useSessionProject, type SessionProject } from "./useSessionProject";
 import { useStatuses } from "./useSessionStatuses";

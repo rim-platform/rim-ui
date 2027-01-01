@@ -12,6 +12,7 @@ import { NewChannelDialog } from "../../features/conversations/components/NewCha
 import { NewMessagePicker } from "../../features/conversations/components/NewMessagePicker";
 import { useConversationDialogStore } from "../../features/conversations/state/useConversationDialogStore";
 import { useIsDirectSpace } from "../../features/relay/state/useRelayStore";
+import { goToChosenChat, useChatWindow } from "../../features/windows/runtime/chatWindow";
 import { useShellStore } from "../state/useShellStore";
 
 export function ToolPanel() {
@@ -31,8 +32,12 @@ export function ToolPanel() {
   // The members panel takes over the tool panel while a conversation is open in the inbox.
   const isOwner = useIsOwner(workspaceId ?? undefined);
   const inDirectSpace = useIsDirectSpace(workspaceId);
+  const inOwnWindow = useChatWindow(workspaceId, selectedConversationId) !== null;
   const showMembers =
-    membersOpen && activePanel === "inbox" && Boolean(workspaceId && selectedConversationId);
+    membersOpen &&
+    activePanel === "inbox" &&
+    Boolean(workspaceId && selectedConversationId) &&
+    !inOwnWindow;
   const showDirectory = !showMembers && directoryOpen && activePanel === "inbox" && !isGuest;
 
   return (
@@ -102,6 +107,7 @@ export function ToolPanel() {
         open={showNewMessage}
         onClose={() => setShowNewMessage(false)}
         onCreated={(conversationId) => {
+          goToChosenChat(workspaceId, conversationId);
           setSelectedConversationId(conversationId);
           setActivePanel("inbox");
           setShowNewMessage(false);

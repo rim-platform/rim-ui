@@ -118,7 +118,7 @@ describe("plugins reading the web app's encrypted store", () => {
 
   it("get the same answer through the message service", async () => {
     const service = createMessageService({
-      workspaceId: () => WS,
+      workspaces: () => [WS],
       encrypted: async (_ws, id) => id === CONV,
       cache: () => webChatCache(account),
       post: async () => "unused",
@@ -255,7 +255,7 @@ describe("plugins reading the web app's encrypted store", () => {
   it("answers notCached for a conversation not stored yet, and starts storing it", async () => {
     const other = "0192f000-0000-7000-8000-00000000c0d4";
     const service = createMessageService({
-      workspaceId: () => WS,
+      workspaces: () => [WS],
       encrypted: async () => true,
       cache: () => webChatCache(account),
       post: async () => "unused",

@@ -9,8 +9,19 @@ import type { ConversationSummaryPage } from "../../conversations/types";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useContactStore } from "../contacts/useContactStore";
 import { useRelayStore } from "../state/useRelayStore";
+import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
+import { openSmallWindow } from "../../windows/runtime/smallWindows";
+import { allowSmallWindows, resetSmallWindows } from "../../../test/fakeSmallWindows";
 import { useBlockPersonStore } from "./useBlockPersonStore";
 
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeEventModule,
+);
 const blockPrincipal = vi.hoisted(() => vi.fn());
 const requestCacheSync = vi.hoisted(() => vi.fn());
 const toastSuccess = vi.hoisted(() => vi.fn());
@@ -124,6 +135,19 @@ describe("blockPerson", () => {
     expect(keys).toContainEqual(queryKeys.relayContacts);
     expect(keys).toContainEqual(["conversations"]);
     expect(keys).toContainEqual(["dmRequests"]);
+  });
+
+  it("closes the window of a conversation the block hid, and no other", async () => {
+    allowSmallWindows();
+    const qc = new QueryClient();
+    await primeList(qc, "home", page("dm", "other"), page("other"));
+    openSmallWindow({ kind: "chat", workspaceId: "home", conversationId: "dm" });
+    openSmallWindow({ kind: "chat", workspaceId: "home", conversationId: "other" });
+    await blockPerson(qc, target);
+    const left = useSmallWindowsStore.getState().windows.map(({ content }) => content);
+    expect(left).toEqual([{ kind: "chat", workspaceId: "home", conversationId: "other" }]);
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
   });
 
   it("leaves the open conversation alone when the block hid another", async () => {

@@ -5,6 +5,7 @@ import { removalAccountKey, removalMessage, useRemovalNotices } from "./useRemov
 import { queryKeys } from "../../../core/query/keys";
 import { toast } from "../../../shared/toast";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { closeChatWindows } from "../../windows/runtime/chatWindow";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useMembersPanelStore } from "../../conversations/state/useMembersPanelStore";
 import type { ServerMember } from "../api/useServerMembers";
@@ -78,15 +79,16 @@ export function forgetDeparture(workspaceId: string): void {
 }
 
 /**
- * Drops a workspace the viewer is no longer in: removes it from `myServers` and, when it is
- * open, clears the selection (the workspace selector then opens the next workspace, or the
- * empty state). Safe to call again for the same workspace.
+ * Drops a workspace the viewer is no longer in: removes it from `myServers`, closes the windows of
+ * its chats and, when it is open, clears the selection (the workspace selector then opens the next
+ * workspace, or the empty state). Safe to call again for the same workspace.
  */
 export function leaveWorkspace(qc: QueryClient, workspaceId: string): void {
   qc.setQueryData<CachedServer[]>(queryKeys.myServers(), (old) =>
     old?.filter((server) => server.id !== workspaceId),
   );
   useShellStore.getState().forgetPlaceOutside((place) => place.workspaceId === workspaceId);
+  closeChatWindows({ workspaceId });
   if (useWorkspaceStore.getState().workspaceId === workspaceId) {
     useMembersPanelStore.getState().setOpen(false);
     useMemberDirectoryStore.getState().setOpen(false);

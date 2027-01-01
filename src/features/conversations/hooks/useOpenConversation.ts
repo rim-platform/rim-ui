@@ -2,14 +2,18 @@ import { useCallback } from "react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { viewOfChat } from "../../chat-view/chatView";
+import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 
 /**
- * Selects a conversation and brings the conversation surface forward in compose mode. Given
- * the conversation's `workspaceId`, it switches to that workspace first when another is open.
+ * Opens a conversation the person chose: selects it and brings the conversation surface forward
+ * in compose mode. Given the conversation's `workspaceId`, it switches to that workspace first
+ * when another is open. One in a window of its own comes forward there, which is all when it was
+ * chosen in a small window.
  */
 export function showConversation(conversationId: string, workspaceId?: string): void {
   const workspaces = useWorkspaceStore.getState();
+  if (goToChosenChat(workspaceId ?? workspaces.workspaceId, conversationId)) return;
   if (workspaceId && workspaces.workspaceId !== workspaceId) {
     workspaces.setWorkspaceId(workspaceId);
   }

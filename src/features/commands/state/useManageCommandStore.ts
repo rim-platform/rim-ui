@@ -30,9 +30,10 @@ export type RequestAction = "accept" | "ignore" | "read-first" | "report" | "blo
 
 interface ManageCommandState {
   request: ManageRequest | null;
-  /** The workspace that was open when the request was made. */
+  /** The workspace the request is for. */
   workspaceId: string | null;
-  open: (request: ManageRequest) => void;
+  /** Opens `request` for `workspaceId`, the one open when left out. */
+  open: (request: ManageRequest, workspaceId?: string) => void;
   close: () => void;
 }
 
@@ -40,6 +41,7 @@ interface ManageCommandState {
 export const useManageCommandStore = create<ManageCommandState>((set) => ({
   request: null,
   workspaceId: null,
-  open: (request) => set({ request, workspaceId: useWorkspaceStore.getState().workspaceId }),
+  open: (request, workspaceId) =>
+    set({ request, workspaceId: workspaceId ?? useWorkspaceStore.getState().workspaceId }),
   close: () => set({ request: null }),
 }));

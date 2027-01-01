@@ -37,7 +37,10 @@ export interface ChatViewState {
   searchScope: SearchScope;
 }
 
-/** What can be done to a view. */
+/**
+ * What can be done to a view. In a small window the members list, the thread, the pinned messages
+ * and Bots in this channel take each other's place.
+ */
 export interface ChatViewActions {
   /** Shows the conversation itself in the view, in place of a page over it. */
   showChat: () => void;
@@ -100,6 +103,19 @@ const EMPTY = {
   searchScope: { kind: "all" },
 } satisfies Partial<ChatViewState>;
 
+/** The state with none of the panels that cover the chat in a small window. */
+function withoutPanels(state: ChatViewState): Partial<ChatViewState> {
+  return {
+    isThreadOpen: false,
+    selectedRootMessageId: null,
+    ...(state.isThreadOpen ? { lastClosedThreadId: state.selectedRootMessageId } : {}),
+    pinnedPanelOpen: false,
+    botsPanelOpen: false,
+    membersOpen: false,
+    invitingIn: null,
+  };
+}
+
 /**
  * Makes the view of a small window that shows one conversation. Commands find it once it is added
  * with {@link addChatView}.
@@ -120,6 +136,9 @@ export function createChatView(options: {
     shown: true,
   }));
   const set = (change: Partial<ChatViewState>) => store.setState(change);
+  /** Shows one panel over the chat in place of any other. */
+  const showPanel = (panel: Partial<ChatViewState>) =>
+    store.setState((state) => ({ ...withoutPanels(state), ...panel }));
   return {
     windowId,
     get document() {
@@ -129,7 +148,7 @@ export function createChatView(options: {
     subscribe: store.subscribe,
     showChat: () => {},
     openThreadForMessage: (rootMessageId) =>
-      set({ isThreadOpen: true, selectedRootMessageId: rootMessageId }),
+      showPanel({ isThreadOpen: true, selectedRootMessageId: rootMessageId }),
     closeThread: () =>
       store.setState((state) => ({
         isThreadOpen: false,
@@ -141,13 +160,13 @@ export function createChatView(options: {
     setHighlightedMessageId: (highlightedMessageId) => set({ highlightedMessageId }),
     setNavigationMode: (navigationMode) => set({ navigationMode }),
     setPinnedPanelOpen: (open) =>
-      set(open ? { pinnedPanelOpen: true, botsPanelOpen: false } : { pinnedPanelOpen: false }),
+      open ? showPanel({ pinnedPanelOpen: true }) : set({ pinnedPanelOpen: false }),
     setBotsPanelOpen: (open) =>
-      set(open ? { botsPanelOpen: true, pinnedPanelOpen: false } : { botsPanelOpen: false }),
+      open ? showPanel({ botsPanelOpen: true }) : set({ botsPanelOpen: false }),
     setShowInviteDialog: (showInviteDialog) => set({ showInviteDialog }),
     setMembersOpen: (open) =>
-      set(open ? { membersOpen: true } : { membersOpen: false, invitingIn: null }),
-    openInvite: (invitingIn) => set({ membersOpen: true, invitingIn }),
+      open ? showPanel({ membersOpen: true }) : set({ membersOpen: false, invitingIn: null }),
+    openInvite: (invitingIn) => showPanel({ membersOpen: true, invitingIn }),
     closeInvite: () => set({ invitingIn: null }),
     setLensPickerOpen: (lensPickerOpen) => set({ lensPickerOpen }),
     openSearch: (searchScope, searchQuery = "") =>

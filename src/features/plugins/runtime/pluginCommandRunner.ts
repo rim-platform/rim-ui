@@ -23,7 +23,9 @@ import {
   argumentPromptName,
   runLocalCommandForCaller,
 } from "../../commands/runtime/commandDispatcher";
-import { currentCommandContext } from "../../commands/runtime/commandContext";
+import { viewOfChat } from "../../chat-view/chatView";
+import { mainChatView } from "../../chat-view/mainChatView";
+import { commandContextIn } from "../../commands/runtime/commandContext";
 import { withClientLabel, LOCAL_COMMANDS } from "../../commands/runtime/localCommands";
 import { offeredLocalCommands } from "../../commands/runtime/offeredLocalCommands";
 import { CONFIRMATION_STALE } from "../../commands/runtime/humanConfirmation";
@@ -102,7 +104,7 @@ export interface RunnerDeps {
   serverCommands(context: CommandContextInput): Promise<CommandDefinition[]>;
   /** The app commands offered here. */
   appCommands(): readonly CommandDefinition[];
-  /** The person's current context. */
+  /** The person's context in the main window, where a plugin's panels are. */
   context(): CommandContextInput;
   /** Sends `executeCommand` with initiator `PLUGIN`. */
   execute(input: {
@@ -149,7 +151,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * The context a plugin's run acts in: the person's workspace, conversation and thread, never
  * their selected message or focused surface, with ids in `args` in place of the person's. A
  * conversation from the args drops the person's thread, and a workspace from the args drops
- * the person's conversation, since neither belongs to the place the args name.
+ * the person's conversation, since neither belongs to the place the args name. A conversation in
+ * a window of its own is in the workspace that window shows.
  */
 export function pluginCommandContext(
   current: CommandContextInput,
@@ -159,7 +162,11 @@ export function pluginCommandContext(
   const conversationId = argString(args, ...CONTEXT_ARGUMENTS.conversationId);
   const threadId = argString(args, ...CONTEXT_ARGUMENTS.threadId);
   const context: CommandContextInput = {};
-  const workspace = workspaceId ?? current.workspaceId;
+  const own = conversationId ? viewOfChat({ conversationId }) : null;
+  const workspace =
+    workspaceId ??
+    (own && own.windowId !== null ? own.getState().workspaceId : null) ??
+    current.workspaceId;
   if (workspace) context.workspaceId = workspace;
   const conversation =
     conversationId ??
@@ -446,7 +453,7 @@ const appRunner = createPluginCommandRunner({
     return lists.flat();
   },
   appCommands: () => offeredLocalCommands(new Set()),
-  context: () => currentCommandContext(),
+  context: () => commandContextIn(mainChatView),
   execute: async ({ commandId, args, commandContext, confirmation }) => {
     const refusal = await relativeBanRefusal(commandId, args, commandContext.workspaceId);
     if (refusal) return { status: "ERROR", message: refusal };

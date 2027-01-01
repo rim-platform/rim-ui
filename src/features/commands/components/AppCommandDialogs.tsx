@@ -19,7 +19,8 @@ export function AppCommandDialogs() {
   const userId = useAppDialogStore((s) => s.userId);
   const statusAt = useAppDialogStore((s) => s.statusAt);
   const close = useAppDialogStore((s) => s.close);
-  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
+  const profileIn = useAppDialogStore((s) => s.profileIn);
+  const openWorkspaceId = useWorkspaceStore((s) => s.workspaceId);
   switch (dialog) {
     case "signOut":
       return <SignOutDialog open onClose={close} />;
@@ -30,7 +31,7 @@ export function AppCommandDialogs() {
     case "profile":
       return userId ? (
         <ProfileCard
-          workspaceId={workspaceId}
+          workspaceId={profileIn ?? openWorkspaceId}
           userId={userId}
           anchorRect={new DOMRect(window.innerWidth / 2 - 100, 120, 200, 0)}
           onClose={close}

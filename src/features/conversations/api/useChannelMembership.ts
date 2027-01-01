@@ -11,6 +11,7 @@ import type {
 import { queryKeys } from "../../../core/query/keys";
 import { CONVERSATION_FIELDS } from "../../../graphql/fragments/conversation";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { closeChatWindows } from "../../windows/runtime/chatWindow";
 import { clearLeaving, markLeaving } from "../state/pendingLeaves";
 import { useMembersPanelStore } from "../state/useMembersPanelStore";
 import type { ConversationSummary } from "../types";
@@ -97,12 +98,13 @@ export function startLeaving(conversationId: string): void {
 }
 
 /**
- * Closes a conversation the viewer has left when it is the open one, with its members panel; the
- * conversation list then opens its first conversation.
+ * Closes a conversation the viewer has left: its own window, and when it is the open one its
+ * members panel too; the conversation list then opens its first conversation.
  */
 export function closeLeftConversation(conversationId: string): void {
   const shell = useShellStore.getState();
   shell.forgetPlaceOutside((place) => place.conversationId === conversationId);
+  closeChatWindows({ conversationId });
   if (shell.selectedConversationId !== conversationId) return;
   useMembersPanelStore.getState().setOpen(false);
   shell.setSelectedConversationId(null);

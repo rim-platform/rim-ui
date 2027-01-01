@@ -122,7 +122,7 @@ beforeEach(() => {
     follow: vi.fn(async () => undefined),
   };
   chat = {
-    workspaceId: () => "the-open-workspace",
+    workspaces: () => ["the-open-workspace"],
     encrypted: vi.fn(async () => false),
     cache: () => cache as unknown as ChatCache,
     post: vi.fn(async () => "posted"),

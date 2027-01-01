@@ -8,17 +8,19 @@ import type {
 } from "../../../core/events/busEvents";
 import { useUnreadStore } from "./useUnreadStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
-import { useShellStore } from "../../../shell/state/useShellStore";
+import { focusedAppWindow } from "../../../shared/utils/appWindows";
+import { viewOfChat } from "../../chat-view/chatView";
 
 /**
- * Whether `conversationId` is on screen now: selected, with the conversation view as the main
- * surface. A conversation stays selected under Home, Unreads or Settings, where nobody reads it.
+ * Whether `conversationId` is where the person reads it now: on screen in the main window, or in
+ * a window of its own that has focus. A conversation stays selected under Home, Unreads or
+ * Settings, where nobody reads it.
  */
 export function isConversationShown(conversationId: string): boolean {
-  const shell = useShellStore.getState();
-  return (
-    shell.selectedConversationId === conversationId && shell.mainSurface.kind === "conversation"
-  );
+  const view = viewOfChat({ conversationId });
+  const { shown, conversationId: its } = view.getState();
+  if (!shown || its !== conversationId) return false;
+  return view.windowId === null || focusedAppWindow()?.id === view.windowId;
 }
 
 /**
@@ -26,7 +28,7 @@ export function isConversationShown(conversationId: string): boolean {
  * is not open is read as usual when it next opens.
  */
 export function holdIfOpen(conversationId: string): void {
-  if (useShellStore.getState().selectedConversationId === conversationId) {
+  if (viewOfChat({ conversationId }).getState().conversationId === conversationId) {
     useUnreadStore.getState().setHeld(conversationId);
   }
 }

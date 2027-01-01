@@ -10,6 +10,7 @@ import { logger } from "../../../core/logger";
 import { queryKeys } from "../../../core/query/keys";
 import { CONVERSATION_FIELDS } from "../../../graphql/fragments/conversation";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { closeChatWindows } from "../../windows/runtime/chatWindow";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { refreshGroups } from "../../e2ee/runtime/groups";
 import { e2eeSession } from "../../e2ee/runtime/session";
@@ -85,6 +86,7 @@ function patchInbox(
 export function leaveInvitation(qc: QueryClient, workspaceId: string, conversationId: string) {
   const shell = useShellStore.getState();
   shell.forgetPlaceOutside((place) => place.conversationId === conversationId);
+  closeChatWindows({ workspaceId, conversationId });
   if (shell.selectedConversationId === conversationId) {
     useMembersPanelStore.getState().setOpen(false);
     shell.setSelectedConversationId(null);

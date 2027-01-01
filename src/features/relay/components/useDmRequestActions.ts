@@ -9,7 +9,7 @@ import { toast } from "../../../shared/toast";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { leaveConversation } from "../../conversations/api/useChannelMembership";
 import { fetchConversation } from "../../conversations/api/useConversation";
-import { selectDirectConversation } from "../../conversations/state/directSelection";
+import { showConversation } from "../../conversations/hooks/useOpenConversation";
 import { processWelcomes } from "../../e2ee/runtime/groups";
 import { e2eeSession } from "../../e2ee/runtime/session";
 import { requestCacheSync } from "../../messages/runtime/messageCacheSync";
@@ -20,6 +20,7 @@ import {
   reportDmRequest,
   type DmRequestView,
 } from "../api/relayApi";
+import { closeChatWindows } from "../../windows/runtime/chatWindow";
 import { resolveIdentity } from "../contacts/identity";
 import { rememberRelays } from "../contacts/knownRelays";
 import { relayCrypto } from "../crypto/relayCrypto";
@@ -117,8 +118,10 @@ export function useDmRequestActions(request: DmRequestView, options: DmRequestAc
   }
 
   function closeView() {
+    if (!options.closeOnDismiss) return;
     const shell = useShellStore.getState();
-    if (options.closeOnDismiss && shell.selectedConversationId === request.conversationId) {
+    closeChatWindows({ conversationId: request.conversationId });
+    if (shell.selectedConversationId === request.conversationId) {
       shell.setSelectedConversationId(null);
     }
   }
@@ -150,8 +153,7 @@ export function useDmRequestActions(request: DmRequestView, options: DmRequestAc
     const session = await e2eeSession();
     if (session) await processWelcomes(session).catch(() => []);
     requestCacheSync(spaceId, [request.conversationId]);
-    selectDirectConversation(spaceId, request.conversationId);
-    useShellStore.getState().setMainSurface({ kind: "conversation" });
+    showConversation(request.conversationId, spaceId);
   }
 
   async function blockSender() {

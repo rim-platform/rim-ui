@@ -13,6 +13,7 @@ import { accountMacrosOn, fetchMacroStepCommands } from "../../macros/api/useAcc
 import { executeAsPerson, fetchCommandList } from "../api/useCommands";
 import type { CommandDefinition, CommandResult, CommandSurface } from "../types";
 import { currentCommandContext, type CommandContextTarget } from "./commandContext";
+import { goToCommandWindow } from "./commandWindow";
 import { dispatchCommand, hasLocalHandler, LOCAL_ACTION_PAYLOAD } from "./commandDispatcher";
 import { showCommandOutcome } from "./commandOutcome";
 import type { ConfirmationSubject } from "./humanConfirmation";
@@ -169,6 +170,7 @@ export async function runCommandFromClick(
 ): Promise<ClickOutcome> {
   const commandContext = currentCommandContext(options.target);
   const workspaceId = commandContext.workspaceId ?? undefined;
+  goToCommandWindow(commandId, commandContext, args);
   const hasArgs = args !== undefined && Object.keys(args).length > 0;
   // Given arguments reach the server even past this app's handler; saved ones may still lack some.
   const typedArgs = hasArgs;

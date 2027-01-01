@@ -19,11 +19,11 @@ import {
  * The context a macro run sends, which the server hands to every step.
  *
  * @param workspaceId - The workspace the macro runs in.
- * @returns The selected workspace's open conversation, open thread and focused surface when
- *   `workspaceId` is the selected workspace; only `workspaceId` otherwise.
+ * @param current - The context it was started in.
+ * @returns The context's open conversation, open thread and focused surface when `workspaceId` is
+ *   its workspace; only `workspaceId` otherwise.
  */
-function macroContext(workspaceId: string): CommandContextInput {
-  const current = currentCommandContext();
+function macroContext(workspaceId: string, current: CommandContextInput): CommandContextInput {
   return current.workspaceId === workspaceId ? current : { workspaceId };
 }
 
@@ -32,15 +32,16 @@ function macroContext(workspaceId: string): CommandContextInput {
  * how it went. The server holds a macro with a
  * dangerous step until the user confirms it in the confirmation dialog; the confirmed run sends
  * the context the first call sent, read once when the run starts. `commands` is the registry
- * the dialog reads step sensitivities from.
+ * the dialog reads step sensitivities from, and `current` the context it was started in.
  */
 export async function runLegacyMacro(
   macro: Pick<Macro, "id" | "name" | "steps">,
   workspaceId: string,
   commands: readonly CommandDefinition[] | undefined,
+  current: CommandContextInput = currentCommandContext(),
 ): Promise<void> {
   const stepIds = macro.steps.map((step) => step.commandId);
-  const commandContext = macroContext(workspaceId);
+  const commandContext = macroContext(workspaceId, current);
   try {
     const outcome = await runWithHumanConfirmation(
       async (confirmation) => {

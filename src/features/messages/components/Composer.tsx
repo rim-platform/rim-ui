@@ -710,7 +710,7 @@ function MessageComposer(
       if (matchedCommand?.handler) {
         const args = trimmed.slice(matchedCommand.command.length).trim();
         if (args) {
-          matchedCommand.handler(args);
+          matchedCommand.handler(args, commandContextIn(view));
           setText("");
           if (debounceRef.current) clearTimeout(debounceRef.current);
           draftStore.getState().clearDraft(textKey);

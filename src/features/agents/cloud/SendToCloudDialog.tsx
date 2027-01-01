@@ -4,6 +4,8 @@ import { toast } from "../../../shared/toast";
 import { Button } from "../../../shared/ui/Button";
 import { cn } from "../../../shared/ui/cn";
 import { Dialog } from "../../../shared/ui/Dialog";
+import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { OUTSIDE_AGENT_ARM_MS } from "../../agent/components/ConfirmCommandModal/confirmGuards";
 import { useAuthStore } from "../../auth/state/useAuthStore";
@@ -106,7 +108,11 @@ export function SendToCloudHost() {
   const open = useSendToCloudStore((s) => s.open);
   const subject = useSendToCloudStore((s) => s.subject);
   if (!open) return null;
-  return <SendToCloudDialog subject={subject} />;
+  return (
+    <InActiveWindow>
+      <SendToCloudDialog subject={subject} />
+    </InActiveWindow>
+  );
 }
 
 /** Everything the person chose in the first step, kept while they review. */
@@ -280,6 +286,7 @@ function ComposeStep({
     postHint: useId(),
   };
   const [repoTouched, setRepoTouched] = useState(false);
+  const { win } = useOwnWindow();
   const instructionRef = useRef<HTMLTextAreaElement>(null);
   const parsed = parseRepository(draft.repository);
   const length = lengthOf(text);
@@ -310,15 +317,15 @@ function ComposeStep({
     };
     fit();
     let live = true;
-    void document.fonts?.ready.then(() => {
+    void win.document.fonts?.ready.then(() => {
       if (live) fit();
     });
-    window.addEventListener("resize", fit);
+    win.addEventListener("resize", fit);
     return () => {
       live = false;
-      window.removeEventListener("resize", fit);
+      win.removeEventListener("resize", fit);
     };
-  }, [draft.instruction]);
+  }, [draft.instruction, win]);
 
   return (
     <Dialog open title="Send to a cloud agent" maxWidth="max-w-xl" onClose={closeSendToCloud}>

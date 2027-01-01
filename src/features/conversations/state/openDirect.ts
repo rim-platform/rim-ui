@@ -13,6 +13,8 @@ import { useRelayStore } from "../../relay/state/useRelayStore";
 import type { DirectMember } from "../../relay/conversations/startDirect";
 import { fetchServerMembers, type ServerMember } from "../../workspaces/api/useServerMembers";
 import { continueInMainWindow } from "../../windows/runtime/showMainWindow";
+import { viewOfChat } from "../../chat-view/chatView";
+import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { inboxQueryOptions } from "../api/useInboxConversations";
 import type { ConversationSummary } from "../types";
@@ -158,7 +160,10 @@ export async function openDirectWith(target: DirectDraft): Promise<void> {
   let opened: string | null = null;
   try {
     opened = await openDirect(target);
-    if (opened !== null) continueInMainWindow();
+    // A conversation in a window of its own has come forward there.
+    if (opened !== null && viewOfChat({ conversationId: opened }).windowId === null) {
+      continueInMainWindow();
+    }
   } finally {
     opening -= 1;
     if (opening === 0) {
@@ -213,6 +218,7 @@ async function openDirect(target: DirectDraft): Promise<string | null> {
   const existing = await workspaceDirect(target.workspaceId, target.otherUserId).catch(
     () => undefined,
   );
+  if (existing && goToChosenChat(target.workspaceId, existing.id)) return existing.id;
   if (useWorkspaceStore.getState().workspaceId !== target.workspaceId) {
     useWorkspaceStore.getState().setWorkspaceId(target.workspaceId);
   }

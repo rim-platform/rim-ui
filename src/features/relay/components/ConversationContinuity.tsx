@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History } from "lucide-react";
 
-import { selectDirectConversation } from "../../conversations/state/directSelection";
+import { useChatViewApi } from "../../chat-view/useChatView";
+import { showDirectInPlace } from "../../conversations/state/directSelection";
 import { fetchConversationPredecessor, type PredecessorView } from "../api/relayApi";
 import { useIsDirectSpace, useRelayStore } from "../state/useRelayStore";
 
@@ -28,6 +29,7 @@ export function ConversationContinuity({
   conversationId: string;
 }) {
   const qc = useQueryClient();
+  const chat = useChatViewApi();
   const direct = useIsDirectSpace(workspaceId);
   const here = useRelayStore(
     (s) => s.spaces[workspaceId]?.hostServerId ?? s.info?.serverId ?? null,
@@ -56,7 +58,7 @@ export function ConversationContinuity({
           <button
             type="button"
             className="text-rim-accent hover:underline"
-            onClick={() => selectDirectConversation(space, predecessor.conversationId)}
+            onClick={() => showDirectInPlace(chat, space, predecessor.conversationId)}
           >
             Show earlier messages
           </button>
@@ -82,7 +84,7 @@ export function ConversationContinuity({
       <button
         type="button"
         className="text-rim-accent hover:underline"
-        onClick={() => view && selectDirectConversation(successorSpace, view.id)}
+        onClick={() => view && showDirectInPlace(chat, successorSpace, view.id)}
       >
         Open it
       </button>

@@ -24,7 +24,7 @@ import {
 import { SEND_MESSAGE_MUTATION } from "../../messages/api/useMessages";
 import { requestCacheSync, syncNow } from "../../messages/runtime/messageCacheSync";
 import { REPLY_TO_MESSAGE_MUTATION } from "../../threads/api/useReplyToMessage";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { liveWorkspaces } from "../../workspaces/state/liveWorkspaces";
 import { browserPluginStore } from "../web/browserPluginStore";
 import { provisionalPrincipalId } from "../web/principal";
 import { ErrorCode, RpcError } from "../web/rpc";
@@ -243,9 +243,21 @@ async function recordEncryptedReads(pluginId: string, count: number): Promise<vo
   }
 }
 
+/**
+ * The live workspaces, the main window's first; given a conversation, those whose lists hold it
+ * come before the others.
+ */
+function chatWorkspaces(conversationId?: string): readonly string[] {
+  const live = liveWorkspaces();
+  if (conversationId === undefined || live.length < 2) return live;
+  const holds = (id: string) =>
+    findCachedConversation(queryClient, id, conversationId) !== undefined;
+  return [...live.filter(holds), ...live.filter((id) => !holds(id))];
+}
+
 /** What the message service uses in this app. */
 export const appChatDeps: ChatDeps = {
-  workspaceId: () => useWorkspaceStore.getState().workspaceId,
+  workspaces: chatWorkspaces,
   encrypted: conversationEncrypted,
   cache: chatCache,
   post: postAsUser,

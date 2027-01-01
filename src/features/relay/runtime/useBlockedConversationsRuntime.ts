@@ -12,6 +12,8 @@ import { processWelcomes } from "../../e2ee/runtime/groups";
 import { e2eeSession } from "../../e2ee/runtime/session";
 import { requestCacheSync } from "../../messages/runtime/messageCacheSync";
 import { invalidateNotificationInbox } from "../../notifications/api/useNotifications";
+import { chatsInWindows, closeChatWindows } from "../../windows/runtime/chatWindow";
+import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { blockedPrincipalsQuery } from "../api/useBlockedPrincipals";
 import {
@@ -64,6 +66,15 @@ function onChanged(qc: QueryClient, prev: BySpace, next: BySpace): void {
   }
 }
 
+/** Says why a conversation that was on screen is gone, unless the person just blocked someone here. */
+function sayHidden(spaceId: string, conversationId: string, principalId: string): void {
+  if (blockedHereJustNow(principalId)) return;
+  toast.info("Conversation hidden", {
+    id: `blocked-conversation:${conversationId}`,
+    description: `You blocked ${blockedPersonName(spaceId, principalId)}. It comes back when you unblock them in Settings > Direct messages, under Blocked people.`,
+  });
+}
+
 /** Leaves a hidden conversation: to this relay's Direct messages, saying why when it was on screen. */
 function closeHidden(spaceId: string, conversationId: string, principalId: string): void {
   const onScreen = useShellStore.getState().mainSurface.kind === "conversation";
@@ -73,16 +84,17 @@ function closeHidden(spaceId: string, conversationId: string, principalId: strin
   } else {
     useShellStore.getState().setSelectedConversationId(null);
   }
-  if (onScreen && !blockedHereJustNow(principalId)) {
-    toast.info("Conversation hidden", {
-      id: `blocked-conversation:${conversationId}`,
-      description: `You blocked ${blockedPersonName(spaceId, principalId)}. It comes back when you unblock them in Settings > Direct messages, under Blocked people.`,
-    });
-  }
+  if (onScreen) sayHidden(spaceId, conversationId, principalId);
 }
 
-/** Closes the open conversation when it is one that is hidden. */
+/** Closes the open conversation when it is one that is hidden, and the windows of others. */
 function check(): void {
+  for (const { chat } of chatsInWindows()) {
+    const principalId = blockedPrincipalOf(chat.workspaceId, chat.conversationId);
+    if (principalId && closeChatWindows(chat)) {
+      sayHidden(chat.workspaceId, chat.conversationId, principalId);
+    }
+  }
   const spaceId = useWorkspaceStore.getState().workspaceId;
   const conversationId = useShellStore.getState().selectedConversationId;
   const principalId = blockedPrincipalOf(spaceId, conversationId);
@@ -140,6 +152,7 @@ export function useBlockedConversationsRuntime(): void {
       useShellStore.subscribe(check),
       useWorkspaceStore.subscribe(check),
       useBlockedConversations.subscribe(check),
+      useSmallWindowsStore.subscribe(check),
     ];
     check();
     return () => unsubscribes.forEach((unsubscribe) => unsubscribe());

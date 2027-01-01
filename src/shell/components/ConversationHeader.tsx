@@ -1,5 +1,5 @@
 import { useRef, useEffect, useCallback } from "react";
-import { ArrowLeft, Hash, Pin, Search, SquareTerminal, UserPlus } from "lucide-react";
+import { ArrowLeft, ExternalLink, Hash, Pin, Search, SquareTerminal, UserPlus } from "lucide-react";
 
 import { useLensStore } from "../../features/lenses/state/useLensStore";
 import { useHasAgent } from "../../features/agents/hooks/useHasAgent";
@@ -50,6 +50,8 @@ import { useIsDirectSpace, useRelayStore } from "../../features/relay/state/useR
 import { detectPlatform } from "../../core/runtime/runtime";
 import { cannotAskAbout } from "../../features/agents/runtime/askContext";
 import { ASK_AGENT_ABOUT_CONVERSATION } from "../../features/commands/runtime/appCommands/agentCommandIds";
+import { openChatWindow } from "../../features/windows/runtime/openChatWindow";
+import { canOpenWindows, OPEN_IN_NEW_WINDOW } from "../../features/windows/runtime/windowWords";
 import { useShellWidth } from "../hooks/useShellWidth";
 import { cn } from "../../shared/ui/cn";
 import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
@@ -96,7 +98,9 @@ function DraftDirectHeader({ draft }: { draft: DirectDraft }) {
   );
 }
 
+/** The header of the conversation in view; in a window of its own the title bar has the name. */
 function SelectedConversationHeader() {
+  const ownWindow = useChatViewApi().windowId !== null;
   const workspaceId = useChatView((s) => s.workspaceId);
   const conversationId = useChatView((s) => s.conversationId);
   const currentUserId = useAuthStore((s) => s.session?.userId);
@@ -211,15 +215,18 @@ function SelectedConversationHeader() {
     <div
       className={cn(
         "flex items-center justify-between border-b border-rim-line px-4",
-        narrow
-          ? "h-auto min-h-10 flex-wrap gap-y-1 py-1"
-          : "h-10 @max-[550px]/conversation:h-auto @max-[550px]/conversation:min-h-10 @max-[550px]/conversation:flex-wrap @max-[550px]/conversation:gap-y-1 @max-[550px]/conversation:py-1",
+        ownWindow
+          ? "min-h-10 gap-3 py-1"
+          : narrow
+            ? "h-auto min-h-10 flex-wrap gap-y-1 py-1"
+            : "h-10 @max-[550px]/conversation:h-auto @max-[550px]/conversation:min-h-10 @max-[550px]/conversation:flex-wrap @max-[550px]/conversation:gap-y-1 @max-[550px]/conversation:py-1",
       )}
     >
       <div
         className={cn(
-          "flex min-w-0 items-center gap-3 @max-[550px]/conversation:w-full",
-          narrow && "w-full",
+          "flex min-w-0 items-center gap-3",
+          ownWindow ? "flex-1" : "@max-[550px]/conversation:w-full",
+          narrow && !ownWindow && "w-full",
         )}
       >
         <BackToWorkspaceButton />
@@ -231,14 +238,16 @@ function SelectedConversationHeader() {
             size="sm"
             presenceStatus={presenceStatus ?? null}
           />
-        ) : conversation ? (
+        ) : ownWindow ? null : conversation ? (
           <ChannelIcon conversation={conversation} className="h-5 w-5 text-rim-text-muted" />
         ) : conversationId ? (
           <Hash className="h-5 w-5 text-rim-text-muted" />
         ) : null}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="truncate text-sm font-medium text-rim-text">
+            <h2
+              className={cn("truncate text-sm font-medium text-rim-text", ownWindow && "sr-only")}
+            >
               {displayTitle ?? (conversationId ? "Untitled" : "No conversation")}
             </h2>
             {isChannel && conversation && (
@@ -302,7 +311,9 @@ function SelectedConversationHeader() {
         </div>
       </div>
       {conversationId && (
-        <div className="flex max-w-full flex-wrap items-center gap-1">
+        <div
+          className={cn("flex max-w-full items-center gap-1", ownWindow ? "shrink-0" : "flex-wrap")}
+        >
           {conversation && workspaceId && !viewerInvited && hasAgent && (
             <AskAgentButton
               workspaceId={workspaceId}
@@ -323,6 +334,9 @@ function SelectedConversationHeader() {
             <ConversationSearchButton displayTitle={displayTitle} isChannel={isChannel} />
           )}
           {conversation && workspaceId && !viewerInvited && (
+            <OpenInWindowButton workspaceId={workspaceId} conversationId={conversationId} />
+          )}
+          {conversation && workspaceId && !viewerInvited && (
             <ConversationActionsMenu workspaceId={workspaceId} conversation={conversation} />
           )}
         </div>
@@ -340,7 +354,7 @@ function SelectedConversationHeader() {
  * Returns to the workspace and conversation the shown DM was opened from; renders nothing when
  * it was not opened from one, that workspace is no longer the viewer's, or in a small window.
  */
-function BackToWorkspaceButton() {
+export function BackToWorkspaceButton() {
   const origin = useApplicableDirectOrigin();
   const { data: servers } = useMyServers();
   const spaces = useRelayStore((s) => s.spaces);
@@ -499,6 +513,34 @@ function ChannelBotsLine({
         </button>
       )}
     </span>
+  );
+}
+
+/** Moves the chat into a window of its own, in the desktop app; nothing in a window that is one. */
+function OpenInWindowButton({
+  workspaceId,
+  conversationId,
+}: {
+  workspaceId: string;
+  conversationId: string;
+}) {
+  const inMainWindow = useChatViewApi().windowId === null;
+  if (!inMainWindow || !canOpenWindows()) return null;
+  return (
+    <HoverTooltip
+      content={
+        <span className="text-xs text-rim-text whitespace-nowrap">{OPEN_IN_NEW_WINDOW}</span>
+      }
+    >
+      <button
+        type="button"
+        onClick={() => openChatWindow(workspaceId, conversationId)}
+        aria-label={OPEN_IN_NEW_WINDOW}
+        className="rounded-lg p-1.5 text-rim-text-muted transition hover:bg-white/5 hover:text-rim-text"
+      >
+        <ExternalLink className="h-4 w-4" />
+      </button>
+    </HoverTooltip>
   );
 }
 

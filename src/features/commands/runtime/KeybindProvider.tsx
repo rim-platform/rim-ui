@@ -12,7 +12,8 @@ import {
 } from "../../agents/runtime/sessionTurn";
 import { sessionWindowOf } from "../../agents/runtime/sessionWindow";
 import { showWrapUp, useWrapUpStore } from "../../projects/state/useWrapUpStore";
-import { showMainWindow } from "../../windows/runtime/showMainWindow";
+import { activeChatView } from "../../chat-view/chatView";
+import { continueInMainWindow } from "../../windows/runtime/showMainWindow";
 import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useCommands, useExecuteCommandMutation } from "../api/useCommands";
@@ -27,13 +28,14 @@ import { dispatchCommand } from "./commandDispatcher";
 import { showCommandOutcome } from "./commandOutcome";
 import { showCommandRefusal } from "./refusal";
 import { currentCommandContext } from "./commandContext";
+import { goToCommandWindow } from "./commandWindow";
 import { useCommandStore } from "../state/useCommandStore";
 import { useCommandResultStore } from "../state/useCommandResultStore";
 import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStore";
 import { useAgentStore } from "../../agent/state/useAgentStore";
 import { isTextEntry } from "../../../shared/ui/focusNavigation";
 import { hostDialogOpen } from "../../../shared/ui/hostDialogs";
-import { onAppWindow, setActiveWindow, type AppWindow } from "../../../shared/utils/appWindows";
+import { activeWindowId, onAppWindow, type AppWindow } from "../../../shared/utils/appWindows";
 import { isElement } from "../../../shared/utils/realm";
 import { useEffectiveKeybinds } from "./effectiveKeybinds";
 import { vimModeEnabled } from "../state/useKeybindProfileStore";
@@ -165,7 +167,12 @@ function Keybinds({ workspaceOpen }: { workspaceOpen: boolean }) {
     const keystroke = parseKeystroke(event);
     if (!keystroke) return;
 
-    const context = inSmallWindow ? "GLOBAL" : surfaceToContext(focusedSurface);
+    // The chat of a small window, or `null` in the main window and where a session is shown.
+    const chat = inSmallWindow ? activeChatView() : null;
+    const inChatWindow = chat !== null && chat.windowId !== null;
+    const inSessionWindow = inSmallWindow && !inChatWindow;
+    const surface = inChatWindow ? chat.getState().focusedSurface : focusedSurface;
+    const context = inSessionWindow ? "GLOBAL" : surfaceToContext(surface);
 
     // In a text field, a key that types a character and the text-editing chords stay with the
     // field: only a binding made for that very context can take one. Other keys match the
@@ -209,7 +216,7 @@ function Keybinds({ workspaceOpen }: { workspaceOpen: boolean }) {
         event.target.closest("[data-suggestions-open], [data-owns-escape]")
       )
         return;
-      if (inSmallWindow) {
+      if (inSessionWindow) {
         const does = escapeInSmallWindow(event, win, isTextInput);
         if (does === "leave") return;
         if (does === "eat") {
@@ -221,7 +228,12 @@ function Keybinds({ workspaceOpen }: { workspaceOpen: boolean }) {
         presetArgs = undefined;
       }
     }
-    if (commandId === "workspace.close_panel") {
+    // Escape closes the panel in front in a chat's window, never the window; its search closes
+    // itself, as an overlay does.
+    if (commandId === "workspace.close_panel" && inChatWindow) {
+      if (hostOverlayOpen(win) || chat.getState().searchOpen || !hasPanelToClose(chat)) return;
+    }
+    if (commandId === "workspace.close_panel" && !inSmallWindow) {
       const shell = useShellStore.getState();
       const overlayOpen =
         useCommandStore.getState().isCommandPaletteOpen ||
@@ -268,10 +280,13 @@ function Keybinds({ workspaceOpen }: { workspaceOpen: boolean }) {
     event.preventDefault();
     event.stopPropagation();
 
-    // What a small window's session does not answer runs in the main window, as a key there does.
-    if (inSmallWindow && !SMALL_WINDOW_COMMAND_IDS.has(commandId)) {
-      setActiveWindow(null);
-      showMainWindow();
+    // The command acts where the key was pressed, also when it goes on in another window, as what
+    // a small window does not answer does in the main one. A retry runs there too, wherever the
+    // person is by then.
+    const commandContext = currentCommandContext();
+    if (inSessionWindow && !SMALL_WINDOW_COMMAND_IDS.has(commandId)) continueInMainWindow();
+    goToCommandWindow(commandId, commandContext, presetArgs);
+    if (inSmallWindow && activeWindowId() === null) {
       if (!workspaceOpen) return;
       if (hostDialogOpen() && !keybindAnswersWaitingAgent(commandId)) return;
     }
@@ -293,8 +308,6 @@ function Keybinds({ workspaceOpen }: { workspaceOpen: boolean }) {
       return;
     }
 
-    // A retry runs where the key was pressed, wherever the person is by then.
-    const commandContext = currentCommandContext();
     const run = (args: Record<string, unknown> | undefined) => {
       // The arguments it ran with, with any the argument form asked for.
       let ranWith = args;

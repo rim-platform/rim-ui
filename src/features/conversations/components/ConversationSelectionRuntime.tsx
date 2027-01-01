@@ -1,15 +1,36 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { queryKeys } from "../../../core/query/keys";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import type { MessagesPage } from "../../messages/api/useMessages";
+import { viewOfChat } from "../../chat-view/chatView";
 import { useDirectInbox } from "../../relay/api/useDirectInbox";
 import { useIsDirectSpace } from "../../relay/state/useRelayStore";
+import { windowShowing } from "../../windows/runtime/smallWindows";
+import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useJoinedChannels } from "../api/useChannels";
 import { useInboxConversations } from "../api/useInboxConversations";
+import { markLeftRead } from "../state/conversationLeft";
 import { useUnreadStore } from "../state/useUnreadStore";
+import type { ConversationSummary } from "../types";
+
+/** Whether a conversation is in a window of its own, which the main window only says. */
+function hasOwnWindow(conversationId: string): boolean {
+  return viewOfChat({ conversationId }).windowId !== null;
+}
+
+/**
+ * The first of `conversations` that has no window of its own, for the main window to open by
+ * itself.
+ */
+function useFirstHere(conversations: readonly ConversationSummary[]): string | null {
+  const windows = useSmallWindowsStore((s) => s.windows);
+  const first = conversations.find(
+    ({ serverId: workspaceId, id: conversationId }) =>
+      !windowShowing(windows, { kind: "chat", workspaceId, conversationId }),
+  );
+  return first?.id ?? null;
+}
 
 /**
  * What follows the open conversation, whether or not the conversation list is on screen: the
@@ -26,7 +47,8 @@ export function ConversationSelectionRuntime() {
   useEffect(() => {
     const previous = leftFrom.current;
     leftFrom.current = selectedId;
-    if (previous && previous !== selectedId) useUnreadStore.getState().clearHeld(previous);
+    if (!previous || previous === selectedId || hasOwnWindow(previous)) return;
+    useUnreadStore.getState().clearHeld(previous);
   }, [selectedId]);
 
   return direct ? <DirectSelection /> : <WorkspaceSelection />;
@@ -43,47 +65,24 @@ function WorkspaceSelection() {
     () => (channelsData?.items ?? []).filter((c) => !c.isArchived),
     [channelsData],
   );
-  const messages = useMemo(() => inboxData?.items ?? [], [inboxData]);
+  const first = useFirstHere(
+    useMemo(() => [...channels, ...(inboxData?.items ?? [])], [channels, inboxData]),
+  );
   const qc = useQueryClient();
 
   // A plugin panel the user has open stays over the conversation that opens.
   useEffect(() => {
-    if (!selectedId && !draftOpen) {
-      const first = channels[0] ?? messages[0];
-      if (first) {
-        useShellStore.getState().setSelectedConversationId(first.id, { keepPluginPanel: true });
-      }
-    }
-  }, [selectedId, draftOpen, channels, messages]);
+    if (selectedId || draftOpen || !first) return;
+    useShellStore.getState().setSelectedConversationId(first, { keepPluginPanel: true });
+  }, [selectedId, draftOpen, first]);
 
-  // Snapshots the watermark of the conversation being left and clears its unread count locally.
-  // A conversation its host still counts as unread stays so: there the read marker is the line,
-  // and only reading to the end or marking it read moves it.
+  // The conversation being left is read, but for one that was in a window of its own.
   const previousId = useRef<string | null>(null);
   useEffect(() => {
     const prevId = previousId.current;
     previousId.current = selectedId;
     if (!prevId || !workspaceId || prevId === selectedId) return;
-
-    const unread = useUnreadStore.getState();
-    const space = unread.spaceOf[prevId] ?? workspaceId;
-    if (unread.countSources[space] === "markers" && (unread.counts[prevId] ?? 0) > 0) {
-      unread.clearWatermark(prevId);
-      return;
-    }
-
-    const cached = qc.getQueryData<{ pages: MessagesPage[] }>(
-      queryKeys.messages(workspaceId, prevId),
-    );
-    if (cached?.pages && cached.pages.length > 0) {
-      // The first page holds the newest messages, and its last item is the newest of them.
-      const newestPage = cached.pages[0];
-      const lastItem = newestPage?.items?.[newestPage.items.length - 1];
-      if (lastItem?.sentAt) {
-        useUnreadStore.getState().setWatermark(prevId, lastItem.sentAt);
-      }
-    }
-    useUnreadStore.getState().markRead(prevId);
+    if (!hasOwnWindow(prevId)) markLeftRead(qc, workspaceId, prevId);
   }, [selectedId, workspaceId, qc]);
 
   return null;
@@ -95,12 +94,12 @@ function DirectSelection() {
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const selectedId = useShellStore((s) => s.selectedConversationId);
   const draftOpen = useShellStore((s) => s.draftDirect !== null);
+  const first = useFirstHere(
+    useMemo(() => items.filter((c) => c.serverId === workspaceId), [items, workspaceId]),
+  );
   useEffect(() => {
-    if (selectedId || draftOpen) return;
-    const first = items.find((c) => c.serverId === workspaceId);
-    if (first) {
-      useShellStore.getState().setSelectedConversationId(first.id, { keepPluginPanel: true });
-    }
-  }, [selectedId, draftOpen, items, workspaceId]);
+    if (selectedId || draftOpen || !first) return;
+    useShellStore.getState().setSelectedConversationId(first, { keepPluginPanel: true });
+  }, [selectedId, draftOpen, first]);
   return null;
 }

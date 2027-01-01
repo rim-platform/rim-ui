@@ -19,7 +19,7 @@ import { messageAuthorView, useMessageMembers } from "../../messages/hooks/useMe
 import { notificationConversationLabel } from "../../notifications/labels";
 import { jumpToNotification } from "../../notifications/runtime/jumpToNotification";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
-import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { showConversation } from "../../conversations/hooks/useOpenConversation";
 import { GROUP_PAGE_SIZE, useUnreadGroupMessages } from "../api/useUnreadGroupMessages";
 import type { UnreadGroup } from "../api/useUnreadGroups";
 
@@ -221,11 +221,7 @@ export function UnreadGroupSection({
           });
           return;
         }
-        const workspaces = useWorkspaceStore.getState();
-        if (workspaces.workspaceId !== space.id) workspaces.setWorkspaceId(space.id);
-        const shell = useShellStore.getState();
-        shell.setMainSurface({ kind: "conversation" });
-        shell.setSelectedConversationId(conversationId);
+        showConversation(conversationId, space.id);
       },
     };
   }, [newestAt, left, firstId, space.id, conversationId, onMark, qc]);

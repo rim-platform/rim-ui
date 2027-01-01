@@ -1,5 +1,3 @@
-import { ExternalLink } from "lucide-react";
-
 import { cn } from "../../../../shared/ui/cn";
 import type { AgentSessionStatus } from "../../acp/agentSession";
 import { BACKGROUND_TITLE, STATUS_LABELS } from "./sessionText";
@@ -37,16 +35,5 @@ export function BackgroundCount({ sessionKey }: { sessionKey: string }) {
         {count}
       </span>
     )
-  );
-}
-
-/** Marks a session in a list whose page is in a window of its own. */
-export function InOwnWindowIcon() {
-  return (
-    <ExternalLink
-      role="img"
-      aria-label="In its own window"
-      className="h-3.5 w-3.5 shrink-0 text-rim-text-muted"
-    />
   );
 }

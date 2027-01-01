@@ -26,8 +26,11 @@ const STANDUP: AccountMacro = {
   steps: [],
 };
 
+/** Where the message box the macro is typed in writes. */
+const CONTEXT = { workspaceId: "ws-2", conversationId: "c-2" };
+
 function typeMacro(name: string) {
-  isSlashCommand("/macro")?.handler?.(name);
+  isSlashCommand("/macro")?.handler?.(name, CONTEXT);
 }
 
 afterEach(() => {
@@ -42,7 +45,7 @@ describe("/macro where the home server keeps the person's macros", () => {
 
     typeMacro("morning standup");
 
-    await vi.waitFor(() => expect(mocks.runMacro).toHaveBeenCalledWith("user.standup"));
+    await vi.waitFor(() => expect(mocks.runMacro).toHaveBeenCalledWith("user.standup", CONTEXT));
     expect(mocks.runLegacyMacro).not.toHaveBeenCalled();
   });
 

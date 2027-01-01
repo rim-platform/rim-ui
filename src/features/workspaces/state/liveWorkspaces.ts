@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { useSmallWindowsStore } from "../../windows/state/useSmallWindowsStore";
 import { useWorkspaceStore } from "./useWorkspaceStore";
 
 let current: readonly string[] = [];
@@ -15,6 +16,9 @@ export function liveWorkspaces(): readonly string[] {
   const ids = new Set<string>();
   const open = useWorkspaceStore.getState().workspaceId;
   if (open) ids.add(open);
+  for (const { content } of useSmallWindowsStore.getState().windows) {
+    if (content.kind === "chat") ids.add(content.workspaceId);
+  }
 
   const next = [...ids];
   if (next.length !== current.length || next.some((id, i) => id !== current[i])) current = next;
@@ -23,7 +27,8 @@ export function liveWorkspaces(): readonly string[] {
 
 /** Calls `listener` whenever {@link liveWorkspaces} may have changed. */
 function subscribe(listener: () => void): () => void {
-  return useWorkspaceStore.subscribe(listener);
+  const stops = [useWorkspaceStore.subscribe(listener), useSmallWindowsStore.subscribe(listener)];
+  return () => stops.forEach((stop) => stop());
 }
 
 /** {@link liveWorkspaces}, rendering again when they change. */
