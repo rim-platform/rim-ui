@@ -7,6 +7,7 @@ import { logger } from "../../../../core/logger";
 import { toast } from "../../../../shared/toast";
 import { chooseWorkspace } from "../../../../shell/navigation/chooseWorkspace";
 import { shownSessionKey, useShellStore } from "../../../../shell/state/useShellStore";
+import { appWindow } from "../../../../shared/utils/appWindow";
 import { activeWindowId } from "../../../../shared/utils/appWindows";
 import { openSessionWindow } from "../../../agents/runtime/openSessionWindow";
 import { mainChatView } from "../../../chat-view/mainChatView";
@@ -70,14 +71,14 @@ function openSettings(tab: string): void {
   useShellStore.getState().setMainSurface({ kind: "settings", tab });
 }
 
-/** Runs `action` on the desktop window, or logs why it could not. */
+/** Runs `action` on the desktop window the person used last, or logs why it could not. */
 async function onWindow(
   name: string,
   action: (window: import("@tauri-apps/api/window").Window) => Promise<void>,
 ): Promise<void> {
   try {
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await action(getCurrentWindow());
+    const target = await appWindow(activeWindowId() ?? undefined);
+    if (target) await action(target);
   } catch (error) {
     logger.warn(`[RIM:desktop] ${name} failed:`, error);
   }

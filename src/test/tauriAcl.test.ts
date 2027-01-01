@@ -92,11 +92,8 @@ describe("the main window's command access list", () => {
 });
 
 describe("the capability files", () => {
-  it("are one for the main window and one for the small windows", () => {
-    expect(readdirSync(join(ROOT, "src-tauri/capabilities")).sort()).toEqual([
-      "default.json",
-      "small-windows.json",
-    ]);
+  it("are one, for the main window, so a small window can ask the app for nothing", () => {
+    expect(readdirSync(join(ROOT, "src-tauri/capabilities"))).toEqual(["default.json"]);
   });
 
   it("let the main window act on RIM's windows", () => {
@@ -111,16 +108,6 @@ describe("the capability files", () => {
       "core:window:allow-set-focus",
       "core:window:allow-unminimize",
       "core:window:allow-show",
-    ]);
-    expect(remote).toBeUndefined();
-  });
-
-  it("let a small window only be moved and maximized by its title bar", () => {
-    const { windows, permissions, remote } = capability("small-windows");
-    expect(windows).toEqual(["small-*"]);
-    expect(permissions).toEqual([
-      "core:window:allow-start-dragging",
-      "core:window:allow-internal-toggle-maximize",
     ]);
     expect(remote).toBeUndefined();
   });

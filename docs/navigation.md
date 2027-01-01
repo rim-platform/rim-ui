@@ -92,8 +92,8 @@ first, and a new message needs its first message sent.
 The window has the whole chat: the messages, the message box, and a thread, the members, the
 pinned messages, the bots or the search over the messages, one at a time. <kbd>Escape</kbd> closes
 those and never the window. Its title names the chat and how many messages came while the window
-was behind. A keystroke for something in the chat works there; any other brings the main window
-forward first. Commands and macros run with the window's own workspace, whichever one the main
+was behind. A keystroke for something in the chat works there, and one that minimizes, maximizes or
+closes a window acts on this one; any other brings the main window forward first. Commands and macros run with the window's own workspace, whichever one the main
 window has open.
 
 A chat is in one place at a time. Meanwhile the main window says "This chat is in its own window"

@@ -371,6 +371,20 @@ describe("an agent session in a window of its own", () => {
       expect(shell.show).not.toHaveBeenCalled();
     });
 
+    it("minimizes the window it is pressed in", async () => {
+      useDeviceKeybindStore
+        .getState()
+        .add({ keystroke: "Ctrl+Alt+M", commandId: "app.minimize_window", context: "GLOBAL" });
+      await startInWindow();
+      const { id } = onlySmallWindow();
+      await waitFor(() => expect(asked).toContain(`${id} setFocus`));
+      asked.length = 0;
+      shell.show.mockClear();
+      key({ key: "m", ctrlKey: true, altKey: true });
+      await waitFor(() => expect(asked).toEqual([`${id} minimize`]));
+      expect(shell.show).not.toHaveBeenCalled();
+    });
+
     it("runs any other command in the main window, which comes forward first", async () => {
       useDeviceKeybindStore.getState().add({
         keystroke: "Ctrl+Alt+L",

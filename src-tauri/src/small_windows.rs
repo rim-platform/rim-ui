@@ -1,6 +1,7 @@
 //! The main window, and the small windows its page opens beside it. A small window starts as an
 //! empty page linked to the main one, which draws into it: both share one JavaScript context,
-//! and the small window makes no command calls of its own but those that move it.
+//! and the small window makes no command calls of its own. The main page moves it and presses its
+//! window buttons for it.
 
 use tauri::utils::config::WindowConfig;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent};
@@ -8,7 +9,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 
 use crate::desktop_shell::MAIN_WINDOW;
 
-/// What the label of every small window starts with; `capabilities/small-windows.json` names it.
+/// What the label of every small window starts with. No capability file names it.
 const LABEL_PREFIX: &str = "small-";
 
 /// The most digits a small window's number has.

@@ -446,6 +446,23 @@ describe("its commands and keys", () => {
     expect(shell.show).toHaveBeenCalledTimes(1);
   });
 
+  it("minimize, maximize and close the window they are pressed in", async () => {
+    bind("Alt+M", "app.minimize_window");
+    bind("Alt+X", "app.toggle_maximize_window");
+    bind("Alt+C", "app.close_window");
+    renderApp();
+    const chat = await openWindow("ws-2", "c-far");
+    asked.length = 0;
+    press(chat.win, "m");
+    await waitFor(() => expect(asked).toEqual([`${chat.id} minimize`]));
+    press(chat.win, "x");
+    await waitFor(() => expect(asked).toContain(`${chat.id} toggleMaximize`));
+    press(chat.win, "c");
+    await waitFor(() => expect(useSmallWindowsStore.getState().windows).toHaveLength(0));
+    expect(asked.filter((what) => what.startsWith("main"))).toEqual([]);
+    expect(shell.show).not.toHaveBeenCalled();
+  });
+
   it("sends a server command with the chat it was started on", async () => {
     serve({ "mutation ExecuteCommand": () => commandSucceeded() });
     serveHostCommands("ws-2", [backendCommand("notifications.clear_mute")]);

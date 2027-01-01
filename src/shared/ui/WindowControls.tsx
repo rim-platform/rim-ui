@@ -1,15 +1,10 @@
+import { appWindow } from "../utils/appWindow";
 import { cn } from "./cn";
 
 interface WindowControlsProps {
   /** The label of the window they act on; the main one when left out. */
   label?: string;
   className?: string;
-}
-
-/** The desktop app's window labelled `label`, or the one this page is in. */
-async function appWindow(label: string | undefined) {
-  const { getCurrentWindow, Window } = await import("@tauri-apps/api/window");
-  return label === undefined ? getCurrentWindow() : Window.getByLabel(label);
 }
 
 /** The minimize, maximize and close buttons of a desktop window the app frames itself. */

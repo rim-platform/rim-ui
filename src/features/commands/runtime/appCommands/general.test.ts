@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   backUpHistoryNow: vi.fn(),
   openLogFolder: vi.fn(),
   window: { minimize: vi.fn(), toggleMaximize: vi.fn(), close: vi.fn() },
+  smallWindow: { minimize: vi.fn(), toggleMaximize: vi.fn(), close: vi.fn() },
   platform: "web" as "web" | "desktop",
 }));
 
@@ -25,7 +26,12 @@ vi.mock("../../../history-archive/backUpNow", () => ({
   backUpHistoryNow: mocks.backUpHistoryNow,
 }));
 vi.mock("../../../updater/api/logFolderApi", () => ({ openLogFolder: mocks.openLogFolder }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => mocks.window }));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => mocks.window,
+  Window: {
+    getByLabel: (label: string) => Promise.resolve(label === "small-1" ? mocks.smallWindow : null),
+  },
+}));
 vi.mock("../../../../core/runtime/runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../core/runtime/runtime")>();
   return { ...actual, detectPlatform: () => mocks.platform };
@@ -34,6 +40,7 @@ vi.mock("../../../../core/runtime/runtime", async (importOriginal) => {
 import { ServerMemberRoleGql } from "../../../../core/graphql/generated/schema-types";
 import { queryKeys } from "../../../../core/query/keys";
 import { queryClient } from "../../../../core/query/queryClient";
+import { registerAppWindow, setActiveWindow } from "../../../../shared/utils/appWindows";
 import { useShellStore } from "../../../../shell/state/useShellStore";
 import { commandOfferedHere } from "../../../agent/agentAvailability";
 import { useAuthStore } from "../../../auth/state/useAuthStore";
@@ -387,6 +394,23 @@ describe("desktop commands", () => {
     await vi.waitFor(() => expect(mocks.window.close).toHaveBeenCalled());
     run("app.open_log_folder");
     await vi.waitFor(() => expect(mocks.openLogFolder).toHaveBeenCalled());
+  });
+
+  it.each([
+    ["app.minimize_window", "minimize"],
+    ["app.toggle_maximize_window", "toggleMaximize"],
+    ["app.close_window", "close"],
+  ] as const)("runs %s on the small window the person is in", async (id, method) => {
+    mocks.window[method].mockClear();
+    const unregister = registerAppWindow("small-1", window);
+    setActiveWindow("small-1");
+    try {
+      run(id);
+      await vi.waitFor(() => expect(mocks.smallWindow[method]).toHaveBeenCalledTimes(1));
+      expect(mocks.window[method]).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
   });
 
   it("backs up the history", () => {

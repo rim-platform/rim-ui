@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "../../shared/ui/cn";
 import { WindowControls } from "../../shared/ui/WindowControls";
 import { useMacWindowFrame } from "../hooks/useMacWindowFrame";
+import { useWindowDrag } from "../hooks/useWindowDrag";
 
 interface TitleBarProps {
   /** The label of the window it belongs to; the main one when left out. */
@@ -22,10 +23,14 @@ interface TitleBarProps {
 export function TitleBar({ label, title, detail }: TitleBarProps) {
   const mac = useMacWindowFrame();
   const named = title !== undefined;
+  const drag = useWindowDrag(label);
+  const region = (value: true | "deep") =>
+    label === undefined ? { "data-tauri-drag-region": value } : {};
 
   return (
     <div
-      data-tauri-drag-region
+      {...region(true)}
+      {...drag}
       className={cn(
         "flex shrink-0 items-center justify-end border-b border-rim-line bg-rim-void",
         mac || named ? "h-12" : "h-8",
@@ -33,14 +38,14 @@ export function TitleBar({ label, title, detail }: TitleBarProps) {
     >
       {mac && (
         <div
-          data-tauri-drag-region
+          {...region(true)}
           data-testid="window-buttons-inset"
           className={cn("h-full w-[78px] shrink-0", !named && "mr-auto")}
         />
       )}
       {named && (
         <div
-          data-tauri-drag-region="deep"
+          {...region("deep")}
           className={cn("min-w-0 flex-1 cursor-default select-none pr-2", !mac && "pl-4")}
         >
           <h1 className="truncate text-sm font-medium text-rim-text">{title}</h1>
