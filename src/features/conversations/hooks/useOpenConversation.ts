@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { viewOfChat } from "../../chat-view/chatView";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 
 /**
@@ -26,12 +27,8 @@ export function useOpenConversation() {
   );
 }
 
-/** Whether the conversation surface shows `conversationId` of `workspaceId` now. */
+/** Whether `conversationId` of `workspaceId` is on screen now, in the main window or its own. */
 export function isShownConversation(workspaceId: string, conversationId: string): boolean {
-  const shell = useShellStore.getState();
-  return (
-    useWorkspaceStore.getState().workspaceId === workspaceId &&
-    shell.selectedConversationId === conversationId &&
-    shell.mainSurface.kind === "conversation"
-  );
+  const view = viewOfChat({ workspaceId, conversationId }).getState();
+  return view.shown && view.workspaceId === workspaceId && view.conversationId === conversationId;
 }
