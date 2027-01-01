@@ -377,6 +377,23 @@ The workspace then shows in the rail after this server's own, under the name its
 and everything it shows is loaded through the forward path. A person with no workspace here
 opens their first one elsewhere.
 
+### Who the viewer is there
+
+Another server knows the viewer under a user id of its own, so the signed-in user id
+(`useAuthStore`) names them only in spaces of this server. In a space elsewhere, a direct space
+included, they are the entry of its `serverMembers` with their principal id
+(`workspaces/state/viewerId.ts`). Anything compared with, or sent as, a user id of a workspace
+or conversation (a message's author, a DM's members, an event's `user_id`) asks that module with
+the space's id: `useViewerId(spaceId)` in a component, `useViewerIds(spaceIds)` for a list over
+several spaces, `viewerIdIn(spaceId)` outside React, and `whenViewerKnown(spaceId, qc, handle)`
+for an event. For a space of this server each answers the signed-in user id at once. For one
+elsewhere the answer is `undefined` until the member list is read, which the hooks,
+`loadViewerId` and `whenViewerKnown` do; it never falls back to the signed-in id. While it is
+`undefined`, the app treats nothing as the viewer's own or as someone else's: a message offers
+neither Edit and Delete nor Report, a DM has no other person yet, and no read receipt goes out.
+Encryption goes by principal ids and keeps the account's own id in what it stores
+(`e2ee/runtime/members.ts`, `ownUserId`).
+
 ## Delegations
 
 A delegation lets the relay carry one workspace's traffic between this device and the
