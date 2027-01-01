@@ -42,6 +42,7 @@ import {
 } from "../../e2ee/utils/timeline";
 import { useDirectReadReceipt } from "../../read-receipts/api/readReceipts";
 import { ReadReceiptsNotice } from "../../read-receipts/components/ReadReceiptsNotice";
+import { useMessageTicks } from "../../read-receipts/hooks/useMessageTicks";
 import { useSendReadReceipt } from "../../read-receipts/hooks/useSendReadReceipt";
 import { useConversation } from "../../conversations/api/useConversation";
 import { useDmRequestPending } from "../../conversations/api/useDmRequestPending";
@@ -175,6 +176,13 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
   );
   const { data: receipt } = useDirectReadReceipt(workspaceId, conversationId, isDirect);
   const hasReceipts = isDirect && Boolean(receipt) && !incomingRequest;
+  const peerUserId = isDirect ? directPeerId(conversation, currentUserId) : undefined;
+  const ticksOf = useMessageTicks({
+    viewerId: currentUserId,
+    peerUserId,
+    peerName: peerUserId ? memberLookup.resolve(peerUserId).displayName : "",
+    peerReadUpTo: receipt?.peerReadUpTo,
+  });
 
   const isAtBottomRef = useRef(true);
   // The hooks below come before the ones that own what these read.
@@ -223,7 +231,7 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
       items: shownItems,
       isLensActive,
       currentUserId,
-      peerUserId: isDirect && conversation ? directPeerId(conversation, currentUserId) : undefined,
+      peerUserId,
       isOnScreen: isEndOnScreen,
       enabled: hasReceipts && (!onAnotherServer || pendingRequests !== undefined),
     },
@@ -634,6 +642,7 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
                       view={{
                         message: msg,
                         replyTo,
+                        ticks: ticksOf(msg),
                         author: messageAuthorView(msg, member, {
                           ownDomain: memberLookup.ownDomain,
                           inDirectSpace,

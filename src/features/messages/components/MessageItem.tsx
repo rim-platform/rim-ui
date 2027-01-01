@@ -21,6 +21,7 @@ import { MessageEditForm } from "./message-item/MessageEditForm";
 import { BotBadge } from "../../workspaces/components/MemberBadges";
 import { MessageAvatar, MessageHeader } from "./message-item/MessageHeader";
 import { MessageReactions } from "./message-item/MessageReactions";
+import { MessageTicks } from "./message-item/MessageTicks";
 import { ReplyQuote } from "./message-item/ReplyQuote";
 import type { MessageTextVariant } from "./message-item/MessageBody";
 import { MessagePostedVia } from "../../../core/graphql/generated/schema-types";
@@ -50,6 +51,7 @@ export const MessageItem = memo(function MessageItem({
     message,
     author,
     replyTo,
+    ticks,
     isSelected,
     isHighlighted,
     isDeleteConfirming,
@@ -201,6 +203,26 @@ export const MessageItem = memo(function MessageItem({
       </div>
     ) : null;
 
+  // With ticks the hover actions and then the ticks end the message itself, above its reactions.
+  // The actions take the height of a line, so the ticks stay level with the last one, and the row
+  // is as high as one without ticks.
+  const ticksMark =
+    ticks && !isDeleted && !isEditing ? (
+      <MessageTicks state={ticks.state} reader={ticks.reader} />
+    ) : null;
+  const withTicks = (body: React.ReactNode) =>
+    ticksMark ? (
+      <div className="min-h-6">
+        <div className="flex items-start gap-1.5">
+          <div className="min-w-0 flex-1">{body}</div>
+          {hoverActions && <div className="flex h-5 shrink-0 items-center">{hoverActions}</div>}
+          {ticksMark}
+        </div>
+      </div>
+    ) : (
+      body
+    );
+
   const rowProps = {
     id: `message-${messageId}`,
     "data-message-id": messageId,
@@ -252,30 +274,36 @@ export const MessageItem = memo(function MessageItem({
           </div>
         ) : (
           <div className="min-w-0 flex-1">
-            {replyQuote}
-            {covered(
-              <FoldableText
-                messageId={messageId}
-                onToggle={handlers.onFoldToggle}
-                // An edited message's last paragraph flows inline, so the marker follows its text.
-                innerClassName={message.editedAt ? "[&>.prose-rim>p:last-child]:inline" : undefined}
-              >
-                <MessageText {...textProps("inline")} />
-                {message.editedAt && (
-                  <>
-                    {" "}
-                    <EditedMark editedAt={message.editedAt} />
-                    <br />
-                  </>
+            {withTicks(
+              <>
+                {replyQuote}
+                {covered(
+                  <FoldableText
+                    messageId={messageId}
+                    onToggle={handlers.onFoldToggle}
+                    // An edited message's last paragraph flows inline, so the marker follows its text.
+                    innerClassName={
+                      message.editedAt ? "[&>.prose-rim>p:last-child]:inline" : undefined
+                    }
+                  >
+                    <MessageText {...textProps("inline")} />
+                    {message.editedAt && (
+                      <>
+                        {" "}
+                        <EditedMark editedAt={message.editedAt} />
+                        <br />
+                      </>
+                    )}
+                  </FoldableText>,
                 )}
-              </FoldableText>,
+                {!isCovered && media}
+              </>,
             )}
-            {!isCovered && media}
             {reactions}
             {threadSummary}
           </div>
         )}
-        {hoverActions}
+        {!ticksMark && hoverActions}
       </div>
     );
   }
@@ -322,62 +350,62 @@ export const MessageItem = memo(function MessageItem({
         />
       )}
       <div className="min-w-0 flex-1">
-        {hideAuthorLine ? (
-          // Grouped continuation: inline timestamp prefix (compact) or on hover (comfortable)
-          isCompact ? (
-            <div className="flex items-baseline gap-1.5">
-              <span className="shrink-0 text-xs text-rim-text-faint">
-                {formatShortTime(message.sentAt)}
-              </span>
-              {agentMark}
-              <div className="min-w-0 flex-1">
+        {withTicks(
+          <>
+            {hideAuthorLine ? (
+              // Grouped continuation: inline timestamp prefix (compact) or on hover (comfortable)
+              isCompact ? (
+                <div className="flex items-baseline gap-1.5">
+                  <span className="shrink-0 text-xs text-rim-text-faint">
+                    {formatShortTime(message.sentAt)}
+                  </span>
+                  {agentMark}
+                  <div className="min-w-0 flex-1">
+                    {replyQuote}
+                    {content("compact")}
+                  </div>
+                </div>
+              ) : (
+                <div className="relative">
+                  {/* In the gutter beside the text: the time on hover, then an agent's mark, level
+                      with the first line when the time takes two. */}
+                  <span className="absolute right-full top-0.5 mr-1.5 flex items-center gap-1">
+                    <span className="text-right text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
+                      {formatShortTime(message.sentAt)}
+                    </span>
+                    {agentMark && <span className="flex h-4 self-start">{agentMark}</span>}
+                  </span>
+                  {replyQuote}
+                  {content("grouped")}
+                </div>
+              )
+            ) : (
+              // First in group or ungrouped: full header
+              <>
+                <MessageHeader
+                  authorId={message.authorId}
+                  author={author}
+                  sentAt={message.sentAt}
+                  isPinned={message.isPinned}
+                  forwardedFromMessageId={message.forwardedFromMessageId}
+                  forwardedFrom={message.forwardedFrom}
+                  encrypted={encrypted}
+                  beforeEncryption={message.beforeEncryption}
+                  postedByAgent={postedByAgent}
+                  onNavigateToForwardedSource={handlers.onNavigateToForwardedSource}
+                  bindUserContextMenu={bindUserContextMenu}
+                />
                 {replyQuote}
-                {content("compact")}
-              </div>
-            </div>
-          ) : (
-            <div className="relative">
-              {/* In the gutter beside the text: the time on hover, then an agent's mark, level with the
-                  first line when the time takes two. */}
-              <span className="absolute right-full top-0.5 mr-1.5 flex items-center gap-1">
-                <span className="text-right text-xs text-rim-text-faint opacity-0 transition-opacity group-hover:opacity-100">
-                  {formatShortTime(message.sentAt)}
-                </span>
-                {agentMark && <span className="flex h-4 self-start">{agentMark}</span>}
-              </span>
-              {replyQuote}
-              {content("grouped")}
-            </div>
-          )
-        ) : (
-          // First in group or ungrouped: full header
-          <>
-            <MessageHeader
-              authorId={message.authorId}
-              author={author}
-              sentAt={message.sentAt}
-              isPinned={message.isPinned}
-              forwardedFromMessageId={message.forwardedFromMessageId}
-              forwardedFrom={message.forwardedFrom}
-              encrypted={encrypted}
-              beforeEncryption={message.beforeEncryption}
-              postedByAgent={postedByAgent}
-              onNavigateToForwardedSource={handlers.onNavigateToForwardedSource}
-              bindUserContextMenu={bindUserContextMenu}
-            />
-            {replyQuote}
-            {content("full")}
-          </>
+                {content("full")}
+              </>
+            )}
+            {!isDeleted && !isCovered && media}
+          </>,
         )}
-        {!isDeleted && (
-          <>
-            {!isCovered && media}
-            {reactions}
-          </>
-        )}
+        {!isDeleted && reactions}
         {threadSummary}
       </div>
-      {hoverActions}
+      {!ticksMark && hoverActions}
     </div>
   );
 }, areMessageItemPropsEqual);

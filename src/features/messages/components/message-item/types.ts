@@ -112,12 +112,22 @@ export interface ReplyQuoteView {
   excerpt: string;
 }
 
+/** How far a message the viewer sent in a direct conversation got. */
+export interface MessageTicksView {
+  /** `sent` once the server has it, `read` once the other person's read receipt covers it. */
+  state: "sent" | "read";
+  /** The other person's name; empty while it is not known. */
+  reader: string;
+}
+
 /** Everything a row needs to render, as plain data. */
 export interface MessageViewModel {
   message: MessageItemMessage;
   author: MessageAuthorView;
   /** Set when the message replies to another one. */
   replyTo?: ReplyQuoteView | null;
+  /** Set on the viewer's own messages in a direct conversation's timeline. */
+  ticks?: MessageTicksView | null;
   isSelected?: boolean;
   /** Briefly flashed after a search/permalink jump. */
   isHighlighted?: boolean;

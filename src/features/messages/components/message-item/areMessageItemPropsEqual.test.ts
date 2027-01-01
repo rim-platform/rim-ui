@@ -48,6 +48,20 @@ describe("areMessageItemPropsEqual", () => {
     );
   });
 
+  it("detects ticks that turn blue, and the reader's new name", () => {
+    const sent = makeProps({ ticks: { state: "sent", reader: "Bob" } });
+    expect(
+      areMessageItemPropsEqual(sent, makeProps({ ticks: { state: "sent", reader: "Bob" } })),
+    ).toBe(true);
+    expect(areMessageItemPropsEqual(makeProps(), sent)).toBe(false);
+    for (const ticks of [
+      { state: "read", reader: "Bob" },
+      { state: "sent", reader: "Robert" },
+    ] as const) {
+      expect(areMessageItemPropsEqual(sent, makeProps({ ticks }))).toBe(false);
+    }
+  });
+
   it("re-renders when editedAt changes", () => {
     const base = makeProps();
     const edited = makeProps({

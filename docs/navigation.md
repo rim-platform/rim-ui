@@ -117,6 +117,25 @@ After a restart or an unlock the chats that had a window then get it back at the
 ten of them, without taking focus from the main window. One you closed stays closed, and signing
 out forgets them all. A chat on a server RIM cannot reach yet follows once it can.
 
+## Read ticks in direct messages
+
+Each message you send in a one-to-one direct message has ticks at its right. One grey tick means
+the server has it, and two blue ones mean the other person has read it. Groups, channels and
+threads have none, and RIM never shows when a message was read.
+
+They see the same for what you read, so RIM asks you first: a notice above the message box, once,
+with **Got it** and **Turn off**. Nothing is sent before you answer. **Show when messages are read**
+in **Settings > Direct messages** changes it later. With it off nobody sees what you have read, and
+you see one tick on everything you send.
+
+You have read a message when the end of the conversation was on screen for a second, in the window
+that has focus and with no lens on, or when you press **Mark as read** on the **New messages** line.
+Marking conversations as read from a menu or with a command, and an agent doing so, tells nobody.
+Neither does a message request you have not accepted, or a message RIM could not decrypt or verify.
+
+One tick can also mean that the other person turned this off, or that their app or a server is older.
+RIM does not say which. Both your server and the one the conversation is on have to support it.
+
 ## Ways in
 
 | Place | Control | Command |

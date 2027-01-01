@@ -38,6 +38,17 @@ describe("isUncovered", () => {
     }
   });
 
+  it("asks the window the element is in", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const own = frame.contentDocument!;
+    const far = own.body.appendChild(own.createElement("div"));
+    vi.spyOn(far, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 200));
+    own.elementFromPoint = () => far;
+    elementFromPoint.mockReturnValue(panel);
+    expect(isUncovered(far)).toBe(true);
+    expect(elementFromPoint).not.toHaveBeenCalled();
+  });
+
   it("is false for no element and for one that takes no space", () => {
     elementFromPoint.mockReturnValue(list);
     expect(isUncovered(null)).toBe(false);

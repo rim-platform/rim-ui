@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, createEvent, fireEvent, screen, within } from "@testing-library/react";
 
+import { focusManager } from "@tanstack/react-query";
 import { renderWithProviders as render } from "../../../test/utils";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
@@ -1625,11 +1626,14 @@ describe("MessageTimeline — removal lines", () => {
 describe("MessageTimeline — read receipts", () => {
   /** The person's saved choice; null until they answer the notice. */
   let choice: boolean | null;
+  /** How far the server says the other person has read. */
+  let peerRead: string | null;
   const NOTICE = /two blue ticks mean a message was read/;
 
   beforeEach(() => {
     vi.useFakeTimers();
     choice = true;
+    peerRead = null;
     cover.on = false;
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     queryClient.setQueryData(
@@ -1640,7 +1644,7 @@ describe("MessageTimeline — read receipts", () => {
       "query MyReadReceipts": () => ({ myDmSettings: { readReceipts: choice } }),
       "mutation SetMyReadReceipts": (vars) => ({ setMyReadReceipts: { readReceipts: vars.on } }),
       "query DirectReadReceipt": () => ({
-        directReadReceipt: { peerReadUpTo: null, myReadUpTo: null },
+        directReadReceipt: { peerReadUpTo: peerRead, myReadUpTo: null },
       }),
       "mutation SendReadReceipt": () => ({ sendReadReceipt: true }),
     });
@@ -1825,5 +1829,75 @@ describe("MessageTimeline — read receipts", () => {
     refresh();
     await wait(RECEIPT_DELAY_MS * 1.2);
     expect(sentUpTo()).toEqual([items[2].sentAt]);
+  });
+
+  describe("ticks", () => {
+    /** The ticks on each message, as a screen reader hears them; `null` for a row without. */
+    function ticks(): (string | null)[] {
+      return [...document.querySelectorAll("[data-message-id]")].map(
+        (row) => row.querySelector("[data-ticks]")?.textContent ?? null,
+      );
+    }
+
+    const items = range(0, 4).map((m, i) => ({ ...m, authorId: i === 1 ? "bob" : "me" }));
+
+    beforeEach(() => {
+      messageItem.real = true;
+      setMessages(items);
+    });
+
+    it("turn blue on the viewer's own messages up to where the other person has read", async () => {
+      peerRead = items[2].sentAt;
+      render(<MessageTimeline />);
+      await wait(1);
+      expect(ticks()).toEqual([
+        expect.stringMatching(/^Read/u),
+        null,
+        expect.stringMatching(/^Read/u),
+        "Sent",
+      ]);
+
+      // Coming back to the window reads the receipts again.
+      peerRead = items[3].sentAt;
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await wait(1);
+      expect(ticks()[3]).toMatch(/^Read/u);
+      focusManager.setFocused(undefined);
+    });
+
+    it("stay at one when the viewer's choice is off, or not made yet", async () => {
+      for (const answer of [false, null]) {
+        choice = answer;
+        queryClient.removeQueries({ queryKey: queryKeys.myReadReceipts });
+        peerRead = items[3].sentAt;
+        const { unmount } = render(<MessageTimeline />);
+        await wait(1);
+        expect(ticks()).toEqual(["Sent", null, "Sent", "Sent"]);
+        unmount();
+      }
+    });
+
+    it("stay at one on a server without read receipts", async () => {
+      queryClient.setQueryData(queryKeys.serverInfo, fakeServerInfo({}, { capabilities: [] }));
+      render(<MessageTimeline />);
+      await wait(1);
+      expect(ticks()).toEqual(["Sent", null, "Sent", "Sent"]);
+      expect(callsTo(requestMock, "query DirectReadReceipt")).toEqual([]);
+    });
+
+    it("are not shown in a group or a channel", async () => {
+      for (const conversationType of [ConversationTypeEnum.GROUP, ConversationTypeEnum.CHANNEL]) {
+        dmRequest.conversation = makeConversation({
+          id: "conv-1",
+          conversationType,
+          memberIds: ["me", "bob"],
+        });
+        const { unmount } = render(<MessageTimeline />);
+        await wait(1);
+        expect(ticks()).toEqual([null, null, null, null]);
+        unmount();
+      }
+    });
   });
 });

@@ -3,8 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { logger } from "../../../core/logger";
 import { queryKeys } from "../../../core/query/keys";
+import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { isAfter } from "../../../shared/utils/timestamps";
-import { windowHasFocus } from "../../../shared/utils/windowFocus";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
 import type { TimelineMessage } from "../../e2ee/utils/timeline";
@@ -64,7 +64,7 @@ interface Second {
 /**
  * Tells the other member of a direct conversation how far the viewer has read. A receipt goes out
  * in two cases only: the viewer stayed {@link RECEIPT_DELAY_MS} without a break with the end of
- * the timeline on screen, in a focused window, with no lens and not marking by hand; or they
+ * the timeline on screen, while the window it is in has focus, with no lens and not marking by hand; or they
  * pressed "Mark as read" on the "New messages" line (`sendNow`).
  *
  * While a message is due and the window has focus, one second follows another, and one that both
@@ -87,6 +87,7 @@ export function useSendReadReceipt({
   enabled,
 }: UseSendReadReceiptOptions) {
   const qc = useQueryClient();
+  const { win } = useOwnWindow();
   const { data: choice } = useMyReadReceipts();
   const held = useUnreadStore((s) => (conversationId ? Boolean(s.held[conversationId]) : false));
   const countSource = useUnreadStore((s) =>
@@ -113,6 +114,12 @@ export function useSendReadReceipt({
   const secondRef = useRef<Second | null>(null);
   // By conversation id, how far the receipt on its way reads.
   const sendingRef = useRef(new Map<string, string>());
+
+  /** Whether the person is at the window the conversation is in; another of RIM's is not enough. */
+  const isAtWindow = useCallback(
+    () => win.document.visibilityState === "visible" && win.document.hasFocus(),
+    [win],
+  );
 
   const cancel = useCallback(() => {
     if (secondRef.current) clearTimeout(secondRef.current.timer);
@@ -171,10 +178,10 @@ export function useSendReadReceipt({
       s.target &&
       s.workspaceId &&
       s.conversationId &&
-      windowHasFocus() &&
+      isAtWindow() &&
       isDue(s.workspaceId, s.conversationId, s.target.sentAt),
     );
-  }, [isDue]);
+  }, [isDue, isAtWindow]);
 
   /** Starts a second, unless one runs or there is nothing to wait for. */
   const schedule = useCallback(() => {
@@ -236,19 +243,20 @@ export function useSendReadReceipt({
   }, [held, countSource, markReadByHand, schedule, cancel]);
 
   useEffect(() => {
+    const doc = win.document;
     const handleVisibilityChange = () => {
-      if (windowHasFocus()) schedule();
+      if (isAtWindow()) schedule();
       else cancel();
     };
-    window.addEventListener("focus", schedule);
-    window.addEventListener("blur", cancel);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    win.addEventListener("focus", schedule);
+    win.addEventListener("blur", cancel);
+    doc.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      window.removeEventListener("focus", schedule);
-      window.removeEventListener("blur", cancel);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      win.removeEventListener("focus", schedule);
+      win.removeEventListener("blur", cancel);
+      doc.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [schedule, cancel]);
+  }, [schedule, cancel, win, isAtWindow]);
 
   /** Called on every scroll: leaving the bottom spoils the running second, returning starts anew. */
   const onScrollPosition = useCallback(

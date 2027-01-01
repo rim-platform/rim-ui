@@ -13,6 +13,7 @@ vi.mock("../api/receiptAllowed", () => ({ receiptAllowed }));
 import { queryKeys } from "../../../core/query/keys";
 import { queryClient } from "../../../core/query/queryClient";
 import { fakeServerInfo } from "../../../test/serverInfo";
+import { OwnWindowContext } from "../../../shared/ui/ownWindow";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { callsTo, routeRequests } from "../../conversations/__fixtures__/conversations";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
@@ -50,7 +51,7 @@ function setChoice(choice: ReadReceiptsChoice | undefined) {
   else queryClient.setQueryData(queryKeys.myReadReceipts, choice);
 }
 
-function renderSender(overrides: Partial<Props> = {}) {
+function renderSender(overrides: Partial<Props> = {}, smallWindow?: Window) {
   const initialProps: Props = {
     conversationId: "conv-1",
     items: [message(0), message(1)],
@@ -70,7 +71,11 @@ function renderSender(overrides: Partial<Props> = {}) {
     {
       initialProps,
       wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <OwnWindowContext.Provider
+          value={smallWindow ? { id: "small-1", win: smallWindow } : { id: null, win: window }}
+        >
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </OwnWindowContext.Provider>
       ),
     },
   );
@@ -215,6 +220,27 @@ describe("useSendReadReceipt: by staying", () => {
     page.focused = true;
     act(() => void window.dispatchEvent(new Event("focus")));
     await expectSentAfterFullSecond(at(1));
+  });
+
+  it("goes by the focus of the small window the chat is in, not by the main one's", async () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const small = frame.contentWindow!;
+    const own = { focused: false };
+    vi.spyOn(small.document, "hasFocus").mockImplementation(() => own.focused);
+    vi.spyOn(small.document, "visibilityState", "get").mockReturnValue("visible");
+    const { unmount } = renderSender({}, small);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await expectWaiting();
+
+    page.focused = false;
+    own.focused = true;
+    act(() => void small.dispatchEvent(new Event("focus")));
+    await wait(900);
+    act(() => void window.dispatchEvent(new Event("blur")));
+    await wait(100);
+    expect(sentUpTo()).toEqual([at(1)]);
+    unmount();
+    frame.remove();
   });
 
   it("starts over when the window loses focus just before the second ends", async () => {
