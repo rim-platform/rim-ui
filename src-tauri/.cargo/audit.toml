@@ -28,16 +28,17 @@
 # Remove once those crates release on `curve25519-dalek` 5.1 or later; revisit at once if the
 # toolchain ever moves to nightly.
 #
-# RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741 — a D-Bus message can cut the app
-# off from D-Bus, use up its memory or cause a panic in `zbus` and `zvariant` (all three fixed in
-# `zbus` 5.19.2 and `zvariant` 5.15.2). The copies the desktop app links are on those versions.
-# The `zbus` 4.4.0 and `zvariant` 4.2.0 copies, which have no fixed 4.x, are in Cargo.lock only
-# through `secret-service` 4.0, an optional dependency of `keyring` 3.6 behind its
+# RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741 and RUSTSEC-2026-0752 — a D-Bus message
+# can cut the app off from D-Bus, use up its memory or cause a panic in `zbus` and `zvariant`, and
+# a deadlock can stop a `zbus` service from answering (the first three fixed in `zbus` 5.19.2 and
+# `zvariant` 5.15.2, the last in `zbus` 5.19.3). The copies the desktop app links are on those
+# versions. The `zbus` 4.4.0 and `zvariant` 4.2.0 copies, which have no fixed 4.x, are in
+# Cargo.lock only through `secret-service` 4.0, an optional dependency of `keyring` 3.6 behind its
 # `async-secret-service` feature. The app enables `sync-secret-service`, which uses
 # `dbus-secret-service` instead, so `cargo tree --workspace --target all --all-features` with
 # `-i zbus@4.4.0` or `-i zvariant@4.2.0` finds nothing and neither copy is ever compiled. The
 # ignores are by id, so the CI `Cargo Audit (src-tauri)` job also fails when Cargo.lock holds a 5.x
-# `zbus` before 5.19.2 or a 5.x `zvariant` before 5.15.2, or when a 4.x copy of either is part of
+# `zbus` before 5.19.3 or a 5.x `zvariant` before 5.15.2, or when a 4.x copy of either is part of
 # the build. Remove once `keyring` no longer names `zbus` 4.
 [advisories]
 ignore = [
@@ -46,4 +47,5 @@ ignore = [
     "RUSTSEC-2026-0724",
     "RUSTSEC-2026-0740",
     "RUSTSEC-2026-0741",
+    "RUSTSEC-2026-0752",
 ]
