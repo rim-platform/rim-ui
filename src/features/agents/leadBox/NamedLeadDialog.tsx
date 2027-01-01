@@ -49,6 +49,7 @@ export function NamedLeadDialog({
     <Dialog
       open
       title={people.length > 0 ? `Who is "${shown}"?` : question}
+      maxWidth="max-w-md"
       focusPanel
       onClose={onClose}
     >

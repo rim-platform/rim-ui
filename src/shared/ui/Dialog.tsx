@@ -200,7 +200,7 @@ export function Dialog({
           tabIndex={focusPanel ? -1 : undefined}
           onKeyDown={handleKeyDown}
           className={cn(
-            "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-xl border border-rim-line bg-rim-panel p-5 outline-none",
+            "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-xl border border-rim-line bg-rim-panel p-5",
             maxWidth,
           )}
         >

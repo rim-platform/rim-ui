@@ -139,7 +139,7 @@ function describe(row: AtRow): { key: string; name: string; label: string; detai
     detail: (
       <>
         Write to this lead
-        {status === "working" && " · Works"}
+        {status === "working" && " · Working"}
         {status === "waiting" && <span className="text-rim-warm"> · Waits for you</span>}
       </>
     ),
