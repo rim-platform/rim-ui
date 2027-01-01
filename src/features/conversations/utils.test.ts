@@ -8,6 +8,7 @@ import {
 import {
   canEditChannelTopic,
   canInviteTo,
+  directPeerId,
   type InviteViewer,
   memberCountLabel,
   postingAllows,
@@ -55,6 +56,17 @@ describe("untitledGroupName", () => {
 
   it("is null when nobody else is in the group", () => {
     expect(untitledGroupName({ memberIds: ["me"] }, "me", resolve)).toBeNull();
+  });
+});
+
+describe("directPeerId", () => {
+  it("is the other person in any order, invited or joined, and nobody while the viewer is not known", () => {
+    expect(directPeerId({ memberIds: ["me", "bo"], pendingMemberIds: [] }, "me")).toBe("bo");
+    expect(directPeerId({ memberIds: ["bo", "me"], pendingMemberIds: [] }, "me")).toBe("bo");
+    expect(directPeerId({ memberIds: ["me"], pendingMemberIds: ["bo"] }, "me")).toBe("bo");
+    expect(directPeerId({ memberIds: ["bo", "me"], pendingMemberIds: [] }, undefined)).toBe(
+      undefined,
+    );
   });
 });
 

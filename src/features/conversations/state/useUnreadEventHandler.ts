@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { queryClient } from "../../../core/query/queryClient";
 import { eventBus } from "../../../core/events/eventBus";
 import { BUS_EVENTS } from "../../../core/events/busEvents";
 import type {
@@ -7,9 +8,9 @@ import type {
   UnreadRewoundEvent,
 } from "../../../core/events/busEvents";
 import { useUnreadStore } from "./useUnreadStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { focusedAppWindow } from "../../../shared/utils/appWindows";
 import { viewOfChat } from "../../chat-view/chatView";
+import { whenViewerKnown } from "../../workspaces/state/viewerId";
 
 /**
  * Whether `conversationId` is where the person reads it now: on screen in the main window, or in
@@ -42,13 +43,15 @@ export function useUnreadEventHandler() {
     const unsubIncrement = eventBus.on<UnreadIncrementEvent>(
       BUS_EVENTS.UNREAD_INCREMENT,
       (payload) => {
-        const currentUserId = useAuthStore.getState().session?.userId;
-        const isOwnMessage = payload.authorId === currentUserId;
-        const isActiveConversation = isConversationShown(payload.conversationId);
+        // One whose author cannot be told from the viewer counts; the server's counts correct it.
+        whenViewerKnown(payload.workspaceId, queryClient, (viewerId) => {
+          const isOwnMessage = payload.authorId === viewerId;
+          const isActiveConversation = isConversationShown(payload.conversationId);
 
-        if (!isOwnMessage && !isActiveConversation) {
-          useUnreadStore.getState().increment(payload.conversationId, payload.workspaceId);
-        }
+          if (!isOwnMessage && !isActiveConversation) {
+            useUnreadStore.getState().increment(payload.conversationId, payload.workspaceId);
+          }
+        });
       },
     );
 

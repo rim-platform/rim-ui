@@ -36,13 +36,16 @@ vi.mock("../api/useSessionHydration", () => ({
 // consistently null ensures the form is always rendered during tests.
 const sessionEnded = vi.hoisted(() => ({ value: false }));
 vi.mock("../state/useAuthStore", () => ({
-  useAuthStore: (
-    selector: (s: {
-      session: null;
-      sessionEnded: boolean;
-      setSession: typeof mockSetSession;
-    }) => unknown,
-  ) => selector({ session: null, sessionEnded: sessionEnded.value, setSession: mockSetSession }),
+  useAuthStore: Object.assign(
+    (
+      selector: (s: {
+        session: null;
+        sessionEnded: boolean;
+        setSession: typeof mockSetSession;
+      }) => unknown,
+    ) => selector({ session: null, sessionEnded: sessionEnded.value, setSession: mockSetSession }),
+    { subscribe: () => () => undefined },
+  ),
 }));
 
 // Default server config: INVITE_ONLY

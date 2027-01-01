@@ -3,8 +3,8 @@ import { gql } from "graphql-request";
 
 import { graphqlClient } from "../../../core/graphql/client";
 import { queryKeys } from "../../../core/query/keys";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { MEMBER_TIMEOUT_CHANGED, serverHasCapability } from "../../updater/api/serverCapabilities";
+import { useViewerId } from "../state/viewerId";
 
 const MY_TIMEOUT_REASON = gql`
   query MyTimeoutReason($serverId: ID!) {
@@ -25,7 +25,7 @@ export function useMyTimeoutReason(
   until: string | null,
 ): string | null {
   const ws = workspaceId ?? undefined;
-  const userId = useAuthStore((s) => s.session?.userId);
+  const userId = useViewerId(ws);
   const { data } = useQuery({
     queryKey: queryKeys.myTimeoutReason(ws, until),
     enabled: Boolean(ws && until && userId),

@@ -67,6 +67,8 @@ export const ConversationItem = memo(function ConversationItem({
   let otherMemberStatusText: string | null | undefined;
   if (conv.conversationType === ConversationTypeEnum.DIRECT) {
     otherMemberId = directPeerId(conv, currentUserId);
+    // On another server the members tell who the viewer is, and so who the other person is.
+    if (!currentUserId) displayTitle ||= "";
   }
   if (!displayTitle && conv.conversationType === ConversationTypeEnum.GROUP) {
     displayTitle =

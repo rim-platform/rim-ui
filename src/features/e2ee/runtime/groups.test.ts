@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   ackWelcomes: vi.fn(),
@@ -46,9 +46,12 @@ vi.mock("./members", async (importOriginal) => ({
 
 import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
+import { ownRemoteMember, startWithRemoteSpaces } from "../../../test/remoteSpace";
+import { useRelayStore } from "../../relay/state/useRelayStore";
 import { E2eeCommandError } from "../api/e2eeCommands";
 import { useE2eeStore } from "../state/useE2eeStore";
 import {
+  allMembersReady,
   commitPendingChanges,
   createGroup,
   createGroupLocked,
@@ -573,6 +576,28 @@ describe("createGroup", () => {
       expect(api.submitCommit).toHaveBeenCalledTimes(2);
       expect(notReadyMembers).toHaveBeenCalledWith([alice, bob]);
     });
+  });
+});
+
+describe("allMembersReady", () => {
+  afterEach(() => useRelayStore.getState().reset());
+
+  const own = { userId: "u-me", username: "me", principalId: "rimp1_me" };
+
+  it("asks about the viewer under the id the workspace's server knows them by", async () => {
+    serverMembers.fetchServerMembers.mockResolvedValue([alice, own]);
+    expect(await allMembersReady(session, "ws", ["u-a"])).toBe(true);
+    expect(notReadyMembers).toHaveBeenLastCalledWith([alice, own]);
+
+    queryClient.clear();
+    startWithRemoteSpaces({ ws: "workspace" });
+    serverMembers.fetchServerMembers.mockResolvedValue([alice, ownRemoteMember]);
+    expect(await allMembersReady(session, "ws", ["u-a"])).toBe(true);
+    expect(notReadyMembers).toHaveBeenLastCalledWith([alice, ownRemoteMember]);
+
+    queryClient.clear();
+    serverMembers.fetchServerMembers.mockResolvedValue([alice]);
+    expect(await allMembersReady(session, "ws", ["u-a"])).toBe(false);
   });
 });
 

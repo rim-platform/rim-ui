@@ -9,10 +9,11 @@ import { queryKeys } from "../../../core/query/keys";
 import { fetchKeyLog } from "../../key-identity/api/keyIdentity";
 import { resolveIdentity } from "../../relay/contacts/identity";
 import { relayUrlsFor } from "../../relay/contacts/knownRelays";
-import { useRelayStore } from "../../relay/state/useRelayStore";
+import { hostOf, useRelayStore } from "../../relay/state/useRelayStore";
 import { fetchServerMembers, type ServerMember } from "../../workspaces/api/useServerMembers";
 import { fetchPrincipalDevices, type DirectoryPrincipal } from "../api/e2eeApi";
 import type { DirectoryInput } from "../api/e2eeCommands";
+import type { E2eeSession } from "./session";
 
 /** How a member list is read: `fresh` fetches it now (and caches it) instead of a recent copy. */
 export interface MemberRead {
@@ -29,6 +30,19 @@ export function workspaceMembers(
     queryFn: () => fetchServerMembers(workspaceId),
     staleTime: fresh ? 0 : 60_000,
   });
+}
+
+/**
+ * This device's user's id in the workspace: the account's own on this server, and the member with
+ * its principal id on another. `undefined` when that member list does not name it.
+ */
+export async function ownUserId(
+  session: E2eeSession,
+  workspaceId: string,
+): Promise<string | undefined> {
+  if (!hostOf(workspaceId)) return session.userId;
+  const members = await workspaceMembers(workspaceId);
+  return members.find((m) => m.principalId === session.principalId)?.userId;
 }
 
 /** The members of a conversation (user ids), with their principal ids where they have one. */

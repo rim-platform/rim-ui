@@ -31,6 +31,8 @@ export interface PresenceChangedEvent {
 }
 
 export interface TypingStartedEvent {
+  /** The space whose event this is. */
+  workspaceId: string;
   conversationId: string;
   userId: string;
   /** The name to show for the typist, resolved when the event arrives. */

@@ -6,7 +6,6 @@ import { detectPlatform } from "../../../../core/runtime/runtime";
 import { toast } from "../../../../shared/toast";
 import { AGENT_DESKTOP_ONLY_MESSAGE } from "../../../agent/agentAvailability";
 import { useAgentEncryptedStore } from "../../../agent/state/useAgentEncryptedStore";
-import { useAuthStore } from "../../../auth/state/useAuthStore";
 import { viewOfChat } from "../../../chat-view/chatView";
 import { findCachedConversation } from "../../../conversations/api/useConversation";
 import {
@@ -33,6 +32,7 @@ import type { KnownServerInfo } from "../../../updater/api/serverInfoApi";
 import { useUnreadsPageStore } from "../../../unreads/state/useUnreadsPageStore";
 import type { ServerDetail } from "../../../workspaces/api/useWorkspace";
 import { isGuest } from "../../../workspaces/role";
+import { viewerIdIn } from "../../../workspaces/state/viewerId";
 import type { CommandDefinition } from "../../types";
 import { currentCommandContext } from "../commandContext";
 import type { LocalHandler } from "../commandDispatcher";
@@ -124,7 +124,7 @@ function answerInvitation(commandContext: Record<string, unknown> | undefined, a
   if (
     !conversationId ||
     !conversation ||
-    !isInvited(conversation, useAuthStore.getState().session?.userId)
+    !isInvited(conversation, viewerIdIn(conversation.serverId))
   ) {
     toast.info(OPEN_AN_INVITATION);
     return;
@@ -327,7 +327,7 @@ export const CONVERSATION_HANDLERS: Record<string, LocalHandler> = {
     const allowed =
       conversation !== undefined &&
       canInviteTo(conversation, {
-        userId: useAuthStore.getState().session?.userId,
+        userId: viewerIdIn(conversation.serverId),
         role: roleIn(conversation.serverId),
         inDirectSpace: isDirectSpace(conversation.serverId),
         defaultWorkspaceId: info?.defaultWorkspace,
@@ -368,12 +368,7 @@ export const CONVERSATION_HANDLERS: Record<string, LocalHandler> = {
       toast.error("This workspace's server does not support marking unread yet");
       return;
     }
-    void markConversationUnread(
-      queryClient,
-      serverId,
-      conversationId,
-      useAuthStore.getState().session?.userId,
-    );
+    void markConversationUnread(queryClient, serverId, conversationId, viewerIdIn(serverId));
   },
   "chat.apply_lens": (_args, commandContext) => openLensPicker(commandContext),
   "chat.clear_lens": (_args, commandContext) => {

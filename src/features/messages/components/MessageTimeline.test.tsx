@@ -3,6 +3,7 @@ import { act, cleanup, createEvent, fireEvent, screen, within } from "@testing-l
 
 import { focusManager } from "@tanstack/react-query";
 import { renderWithProviders as render } from "../../../test/utils";
+import { ownRemoteMember, REMOTE_USER_ID, startWithRemoteSpaces } from "../../../test/remoteSpace";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useConversationDialogStore } from "../../conversations/state/useConversationDialogStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
@@ -534,6 +535,9 @@ afterEach(() => {
   dmRequest.pending = false;
   dmRequest.conversation = undefined;
   removalsState.removals = [];
+  requestMock.mockImplementation(() => new Promise(() => {}));
+  useRelayStore.getState().reset();
+  useAuthStore.setState({ session: null });
 });
 
 describe("MessageTimeline handler stability", () => {
@@ -1275,6 +1279,38 @@ describe("MessageTimeline — the menu of an own message for a moderator", () =>
     expect(within(menu).queryByText("Moderation")).toBeNull();
   });
 
+  it("offers them in a workspace on another server, and neither they nor Report before the viewer is known there", async () => {
+    messageMenu.real = true;
+    startWithRemoteSpaces({ "ws-1": "workspace" });
+    queryClient.setQueryData(queryKeys.serverInfo, fakeServerInfo({}, { capabilities: [] }));
+    let answer: () => void = () => {};
+    const members = new Promise<void>((resolve) => (answer = resolve));
+    routeRequests(requestMock, {
+      "query ServerMembers": () => members.then(() => ({ serverMembers: [ownRemoteMember] })),
+    });
+    setMessages([makeMessage(0), makeMessage(1, { authorId: REMOTE_USER_ID, author: null })]);
+    render(<MessageTimeline />);
+    const list = screen.getByRole("listbox", { name: "Messages" });
+    act(() => useShellStore.setState({ navigationMode: true }));
+    const offered = () =>
+      ["Edit message", "Delete message…", "Report message…"].filter((name) =>
+        within(screen.getByRole("menu")).queryByRole("menuitem", { name }),
+      );
+
+    fireEvent.keyDown(list, { key: "ContextMenu" });
+    expect(offered()).toEqual([]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    fireEvent.keyDown(list, { key: "ContextMenu" });
+    expect(offered()).toEqual(["Edit message", "Delete message…"]);
+    expect(within(screen.getByRole("menu")).queryByText("Moderation")).toBeNull();
+  });
+
   it("still offers a moderator's actions on another member's message", () => {
     messageMenu.real = true;
     setMessages([makeMessage(0, { authorId: "me", author: null }), makeMessage(1)]);
@@ -1628,12 +1664,15 @@ describe("MessageTimeline — read receipts", () => {
   let choice: boolean | null;
   /** How far the server says the other person has read. */
   let peerRead: string | null;
+  /** What a host on another server answers for its members. */
+  let hostMembers: unknown[] | Promise<unknown[]>;
   const NOTICE = /two blue ticks mean a message was read/;
 
   beforeEach(() => {
     vi.useFakeTimers();
     choice = true;
     peerRead = null;
+    hostMembers = [{ userId: "bob", principalId: "rimp1_bob" }, ownRemoteMember];
     cover.on = false;
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     queryClient.setQueryData(
@@ -1647,6 +1686,7 @@ describe("MessageTimeline — read receipts", () => {
         directReadReceipt: { peerReadUpTo: peerRead, myReadUpTo: null },
       }),
       "mutation SendReadReceipt": () => ({ sendReadReceipt: true }),
+      "query ServerMembers": async () => ({ serverMembers: await hostMembers }),
     });
     dmRequest.conversation = makeConversation({
       id: "conv-1",
@@ -1807,10 +1847,15 @@ describe("MessageTimeline — read receipts", () => {
     expect(sentUpTo()).toEqual([]);
   });
 
-  it("waits for the requests to load in a conversation on another server", async () => {
-    incoming.requests = undefined;
-    useRelayStore.setState({
-      spaces: { "ws-1": { id: "ws-1", hostServerId: "rims1_host", kind: "direct" } as never },
+  /** Makes the open conversation a DM on another server, with `memberIds` in that order. */
+  function onAnotherServer(memberIds = [REMOTE_USER_ID, "bob"]) {
+    startWithRemoteSpaces({ "ws-1": "direct" });
+    dmRequest.conversation = makeConversation({
+      id: "conv-1",
+      title: null,
+      conversationType: ConversationTypeEnum.DIRECT,
+      memberIds,
+      memberCount: 2,
     });
     queryClient.setQueryData(queryKeys.hostCapabilities("rims1_host"), [READ_RECEIPTS]);
     queryClient.setQueryData(queryKeys.serverMembers("ws-1"), [
@@ -1819,6 +1864,11 @@ describe("MessageTimeline — read receipts", () => {
     queryClient.setQueryData(queryKeys.myBlockedPrincipals, []);
     queryClient.setQueryData(queryKeys.dmRequests("PENDING"), []);
     queryClient.setQueryData(queryKeys.dmRequests("IGNORED"), []);
+  }
+
+  it("waits for the requests to load in a conversation on another server", async () => {
+    incoming.requests = undefined;
+    onAnotherServer();
     const items = fromBob(0, 3);
     setMessages(items);
     render(<MessageTimeline />);
@@ -1828,6 +1878,30 @@ describe("MessageTimeline — read receipts", () => {
     incoming.requests = [];
     refresh();
     await wait(RECEIPT_DELAY_MS * 1.2);
+    expect(sentUpTo()).toEqual([items[2].sentAt]);
+  });
+
+  it("passes over the viewer's own messages in a conversation on another server", async () => {
+    onAnotherServer();
+    const items = [...fromBob(0, 2), makeMessage(2, { authorId: REMOTE_USER_ID })];
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 2.2);
+    expect(sentUpTo()).toEqual([items[1].sentAt]);
+  });
+
+  it("sends nothing on another server while its members do not say who the viewer is", async () => {
+    onAnotherServer();
+    let answer: (members: unknown[]) => void = () => {};
+    hostMembers = new Promise((resolve) => (answer = resolve));
+    const items = fromBob(0, 3);
+    setMessages(items);
+    render(<MessageTimeline />);
+    await wait(RECEIPT_DELAY_MS * 3);
+    expect(sentUpTo()).toEqual([]);
+
+    answer([{ userId: "bob", principalId: "rimp1_bob" }, ownRemoteMember]);
+    await wait(RECEIPT_DELAY_MS * 2.2);
     expect(sentUpTo()).toEqual([items[2].sentAt]);
   });
 
@@ -1877,6 +1951,23 @@ describe("MessageTimeline — read receipts", () => {
         unmount();
       }
     });
+
+    it.each([
+      ["first", [REMOTE_USER_ID, "bob"]],
+      ["last", ["bob", REMOTE_USER_ID]],
+    ])(
+      "are on the viewer's messages in a DM on another server that lists them %s",
+      async (_place, memberIds) => {
+        onAnotherServer(memberIds);
+        setMessages(
+          items.map((m) => (m.authorId === "me" ? { ...m, authorId: REMOTE_USER_ID } : m)),
+        );
+        peerRead = items[2].sentAt;
+        render(<MessageTimeline />);
+        await wait(1);
+        expect(ticks()).toEqual(["Read by bob", null, "Read by bob", "Sent"]);
+      },
+    );
 
     it("stay at one on a server without read receipts", async () => {
       queryClient.setQueryData(queryKeys.serverInfo, fakeServerInfo({}, { capabilities: [] }));

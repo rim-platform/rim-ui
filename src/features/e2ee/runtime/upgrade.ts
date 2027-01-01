@@ -7,7 +7,7 @@
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
 import { fetchConversationGroup } from "../api/e2eeApi";
 import { createGroup } from "./groups";
-import { conversationMembers, notReadyMembers } from "./members";
+import { conversationMembers, notReadyMembers, ownUserId } from "./members";
 import { pinnedEncrypted } from "./pins";
 import type { E2eeSession } from "./session";
 
@@ -20,7 +20,7 @@ export interface UpgradeCandidate {
   encryptedAt: string | null;
 }
 
-/** Whether `userId`'s desktop may upgrade the conversation. */
+/** Whether the desktop of `userId`, a user id of its workspace, may upgrade the conversation. */
 export function upgradeEligible(conversation: UpgradeCandidate, userId: string): boolean {
   const { conversationType, createdBy, memberIds } = conversation;
   if (conversationType === ConversationTypeEnum.DIRECT) return true;
@@ -45,7 +45,9 @@ export async function upgradeIfReady(
   const members = await conversationMembers(workspaceId, conversation.memberIds);
   const { names } = await notReadyMembers(members);
   if (!checked(names)) return names;
-  if (names.length === 0 && upgradeEligible(conversation, session.userId)) {
+  if (names.length > 0) return names;
+  const ownId = await ownUserId(session, workspaceId);
+  if (ownId && upgradeEligible(conversation, ownId)) {
     await createGroup(session, workspaceId, conversation.id);
   }
   return names;

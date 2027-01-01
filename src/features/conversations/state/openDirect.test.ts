@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { ownRemoteMember, REMOTE_USER_ID, startWithRemoteSpaces } from "../../../test/remoteSpace";
 import { useAuthStore } from "../../auth/state/useAuthStore";
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
 import { useRelayStore } from "../../relay/state/useRelayStore";
@@ -150,6 +151,25 @@ describe("openDirectWithMember", () => {
       workspaceId: "ws-1",
       otherUserId: "u-eve",
     });
+  });
+
+  it("finds the DM of a workspace on another server by the viewer's id there", async () => {
+    startWithRemoteSpaces({ "ws-1": "workspace" });
+    queryClient.setQueryData(queryKeys.serverMembers("ws-1"), [
+      { userId: "u-eve", username: "eve", displayName: "", principalId: null },
+      ownRemoteMember,
+    ]);
+    const dm = makeConversation({
+      id: "dm-eve",
+      conversationType: ConversationTypeEnum.DIRECT,
+      memberIds: ["u-eve", REMOTE_USER_ID],
+    });
+    queryClient.setQueryData(queryKeys.conversations("ws-1"), {
+      ...emptyInbox.inboxConversations,
+      items: [dm],
+    });
+    await openDirectWithMember("u-eve");
+    expect(useShellStore.getState().selectedConversationId).toBe("dm-eve");
   });
 
   it("opens the draft when the conversation list cannot be read", async () => {

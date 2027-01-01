@@ -106,6 +106,8 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
   its npm package there, with RIM's own Node.js.
 - Desktop app: an agent session still stopping while you sign out no longer appears in the recent
   sessions of the account that signs in next, and the start dialog closes at sign-out.
+- In a workspace or a DM on another server, RIM knows which messages are your own: you can edit and
+  delete them, and are no longer offered to report them. They don't count as unread for you either.
 
 ### Security
 

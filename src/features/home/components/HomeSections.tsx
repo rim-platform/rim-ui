@@ -5,7 +5,6 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "../../../shared/ui/cn";
 import { formatRelativeTime } from "../../../shared/utils/formatTime";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
 import { durationOf, runCounts, type AgentRun } from "../../agents/runtime/runs";
@@ -16,6 +15,7 @@ import { jumpToNotification } from "../../notifications/runtime/jumpToNotificati
 import { principalUserId } from "../../workspaces/api/memberName";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { openWorkspace } from "../openWorkspace";
 import type { FailedWorkspace } from "../api/useHomeMentions";
 import type { WaitingRow } from "../api/useHomeWaiting";
@@ -79,7 +79,7 @@ export function MentionRow({
   const qc = useQueryClient();
   const markRead = useMarkNotificationsRead();
   const memberLookup = useMemberLookup(item.serverId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(item.serverId);
   const resolveName = (userId: string) => memberLookup.resolve(userId).displayName;
   const mentionName = (id: string) =>
     resolveName(principalUserId(qc, item.serverId, id) ?? id) || undefined;

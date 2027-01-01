@@ -7,11 +7,11 @@ import { useUnreadStore } from "../state/useUnreadStore";
 import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { useIsGuest, useMyServerRole } from "../../workspaces/api/useMyServerRole";
 import { useIsDefaultWorkspace } from "../../workspaces/hooks/useIsDefaultWorkspace";
 import { canCreateChannel } from "../../workspaces/role";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { usePrefetchMessages } from "../../../core/events/usePrefetchMessages";
 import type { DropdownMenuItem } from "../../../shared/ui/DropdownMenu";
 import { isContextMenuKey, useContextMenu } from "../../../shared/ui/contextMenu/useContextMenu";
@@ -64,7 +64,7 @@ function WorkspaceConversationList() {
     draftDirect && "workspaceId" in draftDirect && draftDirect.workspaceId === workspaceId
       ? draftDirect
       : null;
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
   const unreadCounts = useUnreadStore((s) => s.counts);
   const allUnread = Object.values(unreadCounts).reduce((total, count) => total + count, 0);

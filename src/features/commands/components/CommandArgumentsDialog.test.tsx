@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -11,9 +11,6 @@ const names: Record<string, string> = { "u-sam": "Sam", "u-alex": "Alex", me: "M
 
 vi.mock("../../workspaces/api/useServerMembers", () => ({
   useServerMembers: () => ({ data: members, isPending: false }),
-}));
-vi.mock("../../workspaces/api/useCurrentUser", () => ({
-  useCurrentUser: () => ({ data: { id: "me" } }),
 }));
 vi.mock("../../workspaces/hooks/useMemberLookup", () => ({
   useMemberLookup: () => ({
@@ -41,6 +38,7 @@ vi.mock("../../home/api/useHomeWorkspaces", () => ({
 }));
 
 import { CommandArgumentType } from "../../../core/graphql/generated/schema-types";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useCommandArgumentsStore } from "../state/useCommandArgumentsStore";
 import type { CommandArgumentInfo } from "../types";
 import { CommandArgumentsDialog } from "./CommandArgumentsDialog";
@@ -70,6 +68,8 @@ afterEach(() => {
 });
 
 describe("CommandArgumentsDialog", () => {
+  beforeEach(() => useAuthStore.setState({ session: { userId: "me" } }));
+
   it("shows the command's title and a labelled field with its hint", () => {
     render(<CommandArgumentsDialog />);
     void ask(

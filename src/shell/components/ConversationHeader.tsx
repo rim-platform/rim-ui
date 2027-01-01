@@ -22,7 +22,6 @@ import {
 import { useTopicEditStore } from "../../features/conversations/state/useTopicEditStore";
 import { useShellStore, type DirectDraft } from "../state/useShellStore";
 import { draftSpaceId, useDraftPeer } from "../../features/conversations/hooks/useDraftPeer";
-import { useAuthStore } from "../../features/auth/state/useAuthStore";
 import { useMemberLookup } from "../../features/workspaces/hooks/useMemberLookup";
 import { updateConversationTopic } from "../../features/conversations/api/useUpdateTopic";
 import { queryClient } from "../../core/query/queryClient";
@@ -46,6 +45,7 @@ import {
   workspaceNameOf,
 } from "../../features/conversations/state/directOrigin";
 import { useMyServers } from "../../features/workspaces/api/useMyServers";
+import { useViewerId } from "../../features/workspaces/state/viewerId";
 import { useIsDirectSpace, useRelayStore } from "../../features/relay/state/useRelayStore";
 import { detectPlatform } from "../../core/runtime/runtime";
 import { cannotAskAbout } from "../../features/agents/runtime/askContext";
@@ -103,7 +103,7 @@ function SelectedConversationHeader() {
   const ownWindow = useChatViewApi().windowId !== null;
   const workspaceId = useChatView((s) => s.workspaceId);
   const conversationId = useChatView((s) => s.conversationId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
   const { data: workspace } = useWorkspace(workspaceId ?? undefined);
   const { data: conversation } = useConversation(workspaceId, conversationId);
@@ -134,6 +134,8 @@ function SelectedConversationHeader() {
   let dmOtherUserId: string | undefined;
   if (conversation && conversation.conversationType === ConversationTypeEnum.DIRECT) {
     dmOtherUserId = directPeerId(conversation, currentUserId);
+    // On another server the members tell who the viewer is, and so who the other person is.
+    if (!currentUserId) displayTitle ||= "";
     if (dmOtherUserId && !displayTitle) {
       displayTitle = memberLookup.resolve(dmOtherUserId).displayName;
     }

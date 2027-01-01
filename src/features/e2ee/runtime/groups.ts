@@ -16,6 +16,7 @@ import { queryKeys } from "../../../core/query/keys";
 import { trackConversation } from "../../messages/api/messageCache";
 import { syncNow } from "../../messages/runtime/messageCacheSync";
 import type { ServerMember } from "../../workspaces/api/useServerMembers";
+import { isOwnEntry } from "../../workspaces/state/viewerId";
 import {
   ackWelcomes,
   CIPHER_SUITE,
@@ -43,7 +44,13 @@ import {
 } from "../api/e2eeCommands";
 import { useE2eeStore } from "../state/useE2eeStore";
 import { forgetAbsence } from "./feedInputs";
-import { conversationMembers, directoryFor, notReadyMembers, type MemberRead } from "./members";
+import {
+  conversationMembers,
+  directoryFor,
+  notReadyMembers,
+  ownUserId,
+  type MemberRead,
+} from "./members";
 import { directPair, pinConversation } from "./pins";
 import { serialize } from "./serialize";
 import type { E2eeSession } from "./session";
@@ -620,7 +627,7 @@ export async function createGroupLocked(
   }
   attempt = await createGroupOnce(session, workspaceId, conversationId, which);
   if (attempt.result !== "membersMissing") return { created: attempt.created, notReady: [] };
-  const others = attempt.members.filter((m) => m.userId !== session.userId);
+  const others = attempt.members.filter((m) => !isOwnEntry(m, session));
   const { names } = await notReadyMembers(others);
   return { created: false, notReady: names };
 }
@@ -796,8 +803,11 @@ export async function allMembersReady(
   userIds: string[],
 ): Promise<boolean> {
   if (!session) return false;
-  const members = await conversationMembers(workspaceId, [...userIds, session.userId]);
-  if (members.length !== new Set([...userIds, session.userId]).size) return false;
+  const ownId = await ownUserId(session, workspaceId);
+  if (!ownId) return false;
+  const everyone = [...userIds, ownId];
+  const members = await conversationMembers(workspaceId, everyone);
+  if (members.length !== new Set(everyone).size) return false;
   const { names } = await notReadyMembers(members);
   return names.length === 0;
 }

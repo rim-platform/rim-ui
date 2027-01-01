@@ -40,6 +40,7 @@ import { useSettingsSearchStore } from "../../../settings/state/useSettingsSearc
 import { openLogFolder } from "../../../updater/api/logFolderApi";
 import { useUpdaterStore } from "../../../updater/state/useUpdaterStore";
 import { useWorkspaceStore } from "../../../workspaces/state/useWorkspaceStore";
+import { viewerIdIn } from "../../../workspaces/state/viewerId";
 import { useAppDialogStore } from "../../state/useAppDialogStore";
 import { useQuickAccessStore } from "../../state/useQuickAccessStore";
 import {
@@ -107,7 +108,7 @@ async function checkForUpdates(): Promise<void> {
 
 /** The name a DM's other person goes by in its workspace's cached member list, if known. */
 function directPeerName(conversation: ConversationSummary): string | undefined {
-  const peerId = directPeerId(conversation, useAuthStore.getState().session?.userId);
+  const peerId = directPeerId(conversation, viewerIdIn(conversation.serverId));
   const peer = queryClient
     .getQueryData<ServerMember[]>(queryKeys.serverMembers(conversation.serverId))
     ?.find((m) => m.userId === peerId);

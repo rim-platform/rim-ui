@@ -2,12 +2,12 @@ import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 
 import { Avatar } from "../../../shared/ui/Avatar";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { usePresenceStore } from "../../presence/state/usePresenceStore";
 import { AddContactButton } from "../../relay/components/AddContactButton";
 import { useServerMembers, type ServerMember } from "../api/useServerMembers";
 import { ServerMemberRoleGql } from "../role";
 import { useUserContextMenu } from "../hooks/useUserContextMenu";
+import { useViewerId } from "../state/viewerId";
 import { BotBadge, RoleBadge, TimeoutMarker } from "./MemberBadges";
 import { MemberMenuButton } from "./MemberMenuButton";
 
@@ -35,7 +35,7 @@ interface WorkspaceMemberDirectoryProps {
  */
 export function WorkspaceMemberDirectory({ workspaceId, onClose }: WorkspaceMemberDirectoryProps) {
   const { data: members, isPending, isError } = useServerMembers(workspaceId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const [filter, setFilter] = useState("");
   const userMenu = useUserContextMenu({ workspaceId });
 

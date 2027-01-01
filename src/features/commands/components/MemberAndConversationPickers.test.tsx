@@ -27,9 +27,6 @@ const ownTargets = vi.fn();
 vi.mock("../../workspaces/api/useServerMembers", () => ({
   useServerMembers: () => ({ data: members, isPending: false }),
 }));
-vi.mock("../../workspaces/api/useCurrentUser", () => ({
-  useCurrentUser: () => ({ data: { id: "me" } }),
-}));
 vi.mock("../../workspaces/hooks/useMemberLookup", () => ({
   useMemberLookup: () => ({
     resolve: (id: string) => ({ displayName: names[id] ?? id, handleView: null, avatarUrl: null }),
@@ -86,6 +83,7 @@ vi.mock("./paletteTargets", () => ({
 }));
 
 import { CommandArgumentType } from "../../../core/graphql/generated/schema-types";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import {
   readFields,
   toFieldValue,
@@ -166,6 +164,7 @@ function selectOptions(label: string) {
 }
 
 beforeEach(() => {
+  useAuthStore.setState({ session: { userId: "me" } });
   conversation.mockReset();
   conversation.mockReturnValue({ data: undefined });
   canModerate.mockReset();

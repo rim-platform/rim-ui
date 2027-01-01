@@ -5,8 +5,8 @@ import { graphqlClient } from "../../../core/graphql/client";
 import { queryKeys } from "../../../core/query/keys";
 import { useCustomEmojis } from "../api/useCustomEmojis";
 import type { CustomEmoji } from "../api/useCustomEmojis";
-import { useCurrentUser } from "../../workspaces/api/useCurrentUser";
 import { useIsOwner } from "../../workspaces/api/useMyServerRole";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { cn } from "../../../shared/ui/cn";
 import { CustomEmojiImage } from "./CustomEmojiImage";
 
@@ -58,12 +58,12 @@ interface EmojiManagementProps {
  */
 export function EmojiManagement({ serverId }: EmojiManagementProps) {
   const { emojis, isLoading } = useCustomEmojis(serverId);
-  const { data: me } = useCurrentUser();
+  const viewerId = useViewerId(serverId);
   const isOwner = useIsOwner(serverId ?? undefined);
 
   const canDelete = useCallback(
-    (emoji: CustomEmoji) => isOwner || emoji.uploadedBy === me?.id,
-    [isOwner, me?.id],
+    (emoji: CustomEmoji) => isOwner || (viewerId !== undefined && emoji.uploadedBy === viewerId),
+    [isOwner, viewerId],
   );
   const [name, setName] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

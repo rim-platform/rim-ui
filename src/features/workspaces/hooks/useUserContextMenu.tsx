@@ -10,7 +10,6 @@ import {
 } from "../../../shared/ui/contextMenu/useContextMenu";
 import { queryClient } from "../../../core/query/queryClient";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import type { ConversationSummary } from "../../conversations/types";
 import { conversationLabel } from "../../conversations/utils";
@@ -41,6 +40,7 @@ import {
 } from "../role";
 import { TIMEOUT_PRESETS, isTimeoutActive } from "../timeout";
 import { ProfileCard } from "../components/ProfileCard";
+import { useIsRemoteSpace, useViewerId } from "../state/viewerId";
 import { useMemberLookup } from "./useMemberLookup";
 
 /** A person a context menu opens on, as the surface showing them knows them. */
@@ -110,8 +110,9 @@ type Overlay =
  * Moderator who may act on them a Moderation section with Change role, Time out or Clear
  * timeout, Delete messages (on a server that deletes a person's messages), Kick and Ban. On a
  * former member an Owner or Moderator gets only Delete messages there. On the viewer: View
- * profile, Set status, Copy @username and Settings. Items the viewer cannot use are left out;
- * the server re-checks every action.
+ * profile, Set status, Copy @username and Settings. While the viewer's id in a workspace of
+ * another server is not known, everyone has only View profile and Copy @username. Items the
+ * viewer cannot use are left out; the server re-checks every action.
  */
 export function useUserContextMenu({
   workspaceId,
@@ -119,7 +120,8 @@ export function useUserContextMenu({
   onRemoveFromConversation,
 }: UseUserContextMenuOptions): UserContextMenu {
   const controller = useContextMenu();
-  const viewerId = useAuthStore((s) => s.session?.userId);
+  const viewerId = useViewerId(workspaceId);
+  const inRemoteSpace = useIsRemoteSpace(workspaceId);
   const viewerRole = useMyServerRole(workspaceId ?? undefined);
   const { data: members } = useServerMembers(workspaceId ?? undefined);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
@@ -134,6 +136,7 @@ export function useUserContextMenu({
   const getItems = (target: UserMenuTarget, anchor: Element): DropdownMenuItem[] => {
     if (!workspaceId) return [];
     const { userId } = target;
+    const viewerUnknown = inRemoteSpace && viewerId === undefined;
     const info = memberLookup.resolve(userId);
     const member = members?.find((m) => m.userId === userId);
     const name = target.displayName ?? info.displayName;
@@ -158,7 +161,7 @@ export function useUserContextMenu({
           setOverlay({ kind: "status", position: { x: rect.left, y: rect.bottom } });
         },
       });
-    } else if (!isBot) {
+    } else if (!isBot && !viewerUnknown) {
       items.push({
         id: "send-message",
         label: "Send message",
@@ -185,6 +188,7 @@ export function useUserContextMenu({
       });
       return items;
     }
+    if (viewerUnknown) return items;
 
     const principalId = isBot ? undefined : member?.principalId;
     if (principalId && myPrincipalId && principalId !== myPrincipalId && contacts.data) {

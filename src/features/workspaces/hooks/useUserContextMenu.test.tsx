@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 
+import { ownRemoteMember, REMOTE_USER_ID, startWithRemoteSpaces } from "../../../test/remoteSpace";
 import { createTestQueryClient } from "../../../test/utils";
 import {
   clearServedCommands,
@@ -234,6 +235,35 @@ describe("useUserContextMenu", () => {
     serve(MEMBER);
     await renderPerson(MEMBER, { userId: "me" });
     expect(openMenu()).toEqual(["View profile", "Set status…", "Copy @username", "Settings"]);
+  });
+
+  it("knows the viewer on another server, and offers nothing to do to anyone before it does", async () => {
+    startWithRemoteSpaces({ "ws-1": "workspace" });
+    serve(OWNER);
+    const there = { ...workspaceMembers[0], ...ownRemoteMember, memberRole: OWNER };
+    let listed = [{ ...there, principalId: null as string | null }];
+    const routed = requestMock.getMockImplementation()!;
+    requestMock.mockImplementation((document: unknown, ...rest: unknown[]) =>
+      String(document).includes("query ServerMembers")
+        ? Promise.resolve({ serverMembers: listed })
+        : routed(document, ...rest),
+    );
+    const qc = await renderPerson(OWNER, { userId: REMOTE_USER_ID });
+    fireEvent.contextMenu(screen.getByTestId("person"));
+    expect(itemsOf(screen.getByRole("menu"))).toEqual(["View profile", "Copy @username"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    listed = [there];
+    await qc.invalidateQueries({ queryKey: queryKeys.serverMembers("ws-1") });
+    await waitFor(() => {
+      fireEvent.contextMenu(screen.getByTestId("person"));
+      expect(itemsOf(screen.getByRole("menu"))).toEqual([
+        "View profile",
+        "Set status…",
+        "Copy @username",
+        "Settings",
+      ]);
+    });
   });
 
   it("opens from the ContextMenu key and from Shift+F10", async () => {

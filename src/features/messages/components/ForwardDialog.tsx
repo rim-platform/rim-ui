@@ -9,7 +9,6 @@ import { toast } from "../../../shared/toast";
 import { useChannels } from "../../conversations/api/useChannels";
 import { useInboxConversations } from "../../conversations/api/useInboxConversations";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useForwardMessageMutation } from "../api/useForwardMessage";
 import { useSendMessageMutation, type MessagesPage } from "../api/useMessages";
 import { queryKeys } from "../../../core/query/keys";
@@ -19,6 +18,7 @@ import { detectPlatform } from "../../../core/runtime/runtime";
 import { sendEncrypted } from "../../e2ee/runtime/send";
 import { toUserMentions } from "../../e2ee/utils/content";
 import { useServerMembers } from "../../workspaces/api/useServerMembers";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import type { ConversationSummary } from "../../conversations/types";
 import { directPeerId, isInvited, untitledGroupName } from "../../conversations/utils";
 
@@ -51,7 +51,7 @@ export function ForwardDialog({
   const [focusedIndex, setFocusedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const { win } = useOwnWindow();
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId);
   const forwardMessage = useForwardMessageMutation();
   const sendMessage = useSendMessageMutation();

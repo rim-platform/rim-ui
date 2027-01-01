@@ -1,7 +1,7 @@
 import { showInvisibleCharacters } from "../../agents/runtime/invisibleCharacters";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { notificationConversationLabel } from "../../notifications/labels";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { useConversation } from "../api/useConversation";
 
 /**
@@ -12,7 +12,7 @@ export function useConversationName(
   workspaceId: string | null,
   conversationId: string | null,
 ): string | null {
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
   const { data: conversation } = useConversation(workspaceId, conversationId);
   if (!conversation) return null;

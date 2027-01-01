@@ -11,7 +11,6 @@ import type { MessagesPage } from "../../../../core/types/messages";
 import { detectPlatform, getRuntimeCapabilities } from "../../../../core/runtime/runtime";
 import { toast } from "../../../../shared/toast";
 import { useShellStore } from "../../../../shell/state/useShellStore";
-import { useAuthStore } from "../../../auth/state/useAuthStore";
 import { findCachedConversation } from "../../../conversations/api/useConversation";
 import { directPeerId } from "../../../conversations/utils";
 import type { DmRequestView } from "../../../relay/api/relayApi";
@@ -19,6 +18,7 @@ import { incomingRequestOf } from "../../../relay/components/useDmRequestActions
 import { isDirectSpace } from "../../../relay/state/useRelayStore";
 import { clearMessageFlagOptions } from "../../../workspaces/api/useModeration";
 import { useWorkspaceStore } from "../../../workspaces/state/useWorkspaceStore";
+import { viewerIdIn } from "../../../workspaces/state/viewerId";
 import { CommandArgumentType } from "../../../../core/graphql/generated/schema-types";
 import type { CommandArgumentInfo, CommandDefinition } from "../../types";
 import { currentCommandContext } from "../commandContext";
@@ -278,7 +278,7 @@ function conversationOf(commandContext: Record<string, unknown> | undefined) {
 function contextPerson(commandContext: Record<string, unknown> | undefined): string | undefined {
   const { conversation } = conversationOf(commandContext);
   if (conversation?.conversationType !== ConversationTypeEnum.DIRECT) return undefined;
-  return directPeerId(conversation, useAuthStore.getState().session?.userId);
+  return directPeerId(conversation, viewerIdIn(conversation.serverId));
 }
 
 /**

@@ -11,9 +11,9 @@ import { queryKeys } from "../../../core/query/keys";
 import { CONVERSATION_FIELDS } from "../../../graphql/fragments/conversation";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { closeChatWindows } from "../../windows/runtime/chatWindow";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { refreshGroups } from "../../e2ee/runtime/groups";
 import { e2eeSession } from "../../e2ee/runtime/session";
+import { useViewerIdentity } from "../../workspaces/state/viewerId";
 import { clearLeaving, markLeaving } from "../state/pendingLeaves";
 import { useMembersPanelStore } from "../state/useMembersPanelStore";
 import type { ConversationSummary, ConversationSummaryPage } from "../types";
@@ -40,7 +40,10 @@ const DECLINE_CONVERSATION_INVITE = gql`
 export interface InvitationState {
   /** The conversation as the inbox lists it, when the viewer holds an invitation to it. */
   invitation: ConversationSummary | null;
-  /** The inbox answered (or failed): until then nobody knows whether this is an invitation. */
+  /**
+   * The inbox answered (or failed), and the viewer's id in the workspace is looked up: until then
+   * nobody knows whether this is an invitation.
+   */
   known: boolean;
 }
 
@@ -53,14 +56,14 @@ export function useInvitation(
   workspaceId: string | null | undefined,
   conversationId: string | null | undefined,
 ): InvitationState {
-  const userId = useAuthStore((s) => s.session?.userId);
+  const { viewerId, isLoading: viewerLoading } = useViewerIdentity(workspaceId);
   const { data, isPending } = useQuery({
     ...inboxQueryOptions(workspaceId ?? undefined),
     refetchOnMount: false,
     select: (page: ConversationSummaryPage) =>
-      page.items.find((c) => c.id === conversationId && isInvited(c, userId)) ?? null,
+      page.items.find((c) => c.id === conversationId && isInvited(c, viewerId)) ?? null,
   });
-  return { invitation: data ?? null, known: !isPending };
+  return { invitation: data ?? null, known: !isPending && !viewerLoading };
 }
 
 /** Replace or drop one conversation in the inbox list. */

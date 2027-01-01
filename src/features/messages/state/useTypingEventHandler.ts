@@ -2,8 +2,9 @@ import { useEffect } from "react";
 import { eventBus } from "../../../core/events/eventBus";
 import { BUS_EVENTS } from "../../../core/events/busEvents";
 import type { TypingStartedEvent, TypingStoppedEvent } from "../../../core/events/busEvents";
+import { hostOf } from "../../relay/state/useRelayStore";
+import { loadViewerId, viewerIdIn } from "../../workspaces/state/viewerId";
 import { useTypingStore } from "./useTypingStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 
 /**
  * Registers the event bus handlers for typing indicator starts and stops.
@@ -12,8 +13,13 @@ import { useAuthStore } from "../../auth/state/useAuthStore";
 export function useTypingEventHandler() {
   useEffect(() => {
     const offStarted = eventBus.on<TypingStartedEvent>(BUS_EVENTS.TYPING_STARTED, (payload) => {
-      const currentUserId = useAuthStore.getState().session?.userId;
-      if (payload.userId !== currentUserId) {
+      const viewerId = viewerIdIn(payload.workspaceId);
+      if (viewerId === undefined && hostOf(payload.workspaceId)) {
+        // Who types is not known yet; the next keystrokes show once it is.
+        void loadViewerId(payload.workspaceId);
+        return;
+      }
+      if (payload.userId !== viewerId) {
         useTypingStore
           .getState()
           .addTyping(payload.conversationId, payload.userId, payload.username);

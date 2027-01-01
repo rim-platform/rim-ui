@@ -23,13 +23,13 @@ import { toast } from "../../../shared/toast";
 import { formatRelativeTime } from "../../../shared/utils/formatTime";
 import { graphqlErrorMessage } from "../../../core/graphql/errors";
 import { NotificationReason } from "../../../core/graphql/generated/schema-types";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { runCommandFromClick } from "../../commands/runtime/runFromClick";
 import { isMuteActive, useMutedConversations } from "../../conversations/api/useMutedConversations";
 import { plainMessagePreview } from "../../messages/utils/snippetText";
 import { DmRequestInbox } from "../../relay/components/DmRequestInbox";
 import { principalUserId } from "../../workspaces/api/memberName";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import {
   useMarkNotificationsRead,
   useNotifications,
@@ -93,7 +93,7 @@ export function NotificationsPanel({ workspaceId, onClose }: NotificationsPanelP
   const markRead = useMarkNotificationsRead();
   const [markingAll, setMarkingAll] = useState(false);
   const memberLookup = useMemberLookup(workspaceId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
 
   const blocked = useBlockedConversationIds(workspaceId);
 

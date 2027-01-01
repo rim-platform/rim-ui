@@ -75,6 +75,7 @@ import { NotReadyError } from "../../relay/conversations/startDirect";
 import { composerShown, directDraftKey, directOpening } from "../../conversations/state/openDirect";
 import { EncryptedConversationError, PinnedEncryptedError } from "../../e2ee/runtime/pins";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useShellStore, type DirectDraft } from "../../../shell/state/useShellStore";
 import { detectPlatform } from "../../../core/runtime/runtime";
@@ -353,7 +354,7 @@ function MessageComposer(
     [projects, workspaceId, conversationId],
   );
   const leads = useOfferedLeads(workspaceId, conversationId ?? "");
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const sendBlocked = Boolean(encryption?.sendBlock);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
   // A timed-out viewer reads but cannot write; slow mode spaces out members' messages

@@ -6,7 +6,6 @@ import { authorNameOf, messageAuthorView, useMessageMembers } from "../hooks/use
 import { useMessageNavigation } from "../hooks/useMessageNavigation";
 import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
 import { useShellStore } from "../../../shell/state/useShellStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useMemberLookup } from "../../workspaces/hooks/useMemberLookup";
 import { rememberHandles } from "../../workspaces/state/useKnownHandles";
 import { useUserContextMenu } from "../../workspaces/hooks/useUserContextMenu";
@@ -72,6 +71,7 @@ import { usePostingRights } from "../../conversations/api/useChannelPosting";
 import { InviteTeamCard } from "./InviteTeamCard";
 import { useCanModerate } from "../../workspaces/api/useMyServerRole";
 import { useClearMessageFlag } from "../../workspaces/api/useModeration";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import {
   NavigationHints,
   NewMessagesDivider,
@@ -98,7 +98,7 @@ export function MessageTimeline() {
 function usePendingPeer(): string | null {
   const workspaceId = useChatView((s) => s.workspaceId);
   const conversationId = useChatView((s) => s.conversationId);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const { data: conversation } = useConversation(workspaceId, conversationId);
   const pending = useDmRequestPending(workspaceId, conversationId);
   return pending && conversation ? (directPeerId(conversation, currentUserId) ?? null) : null;
@@ -115,7 +115,7 @@ function Timeline({ pendingPeerId }: { pendingPeerId: string | null }) {
   const editingMessageId = useChatView((s) => s.editingMessageId);
   const displayDensity = useShellStore((s) => s.displayDensity);
   const navigationMode = useChatView((s) => s.navigationMode);
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(workspaceId);
   const clearLens = useLensStore((s) => s.setActiveLens);
   const memberLookup = useMemberLookup(workspaceId ?? undefined);
   const inDirectSpace = useIsDirectSpace(workspaceId);

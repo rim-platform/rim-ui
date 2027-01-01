@@ -51,8 +51,11 @@ export function selectedMessageActions(
     const message = source.current.itemsById.get(messageId);
     return message && !message.isDeleted && !isTimelineNotice(message) ? message : null;
   };
-  const isOwn = (authorId: string) =>
-    source.current.currentUserId !== undefined && authorId === source.current.currentUserId;
+  /** Whether the viewer is `authorId`, `undefined` while that is not known. */
+  const isOwn = (authorId: string) => {
+    const { currentUserId } = source.current;
+    return currentUserId === undefined ? undefined : authorId === currentUserId;
+  };
   return {
     conversationId,
     textOf: (messageId) => {
@@ -73,7 +76,7 @@ export function selectedMessageActions(
     },
     report: (messageId) => {
       const message = actionable(messageId);
-      if (!message || isOwn(message.authorId)) return false;
+      if (!message || isOwn(message.authorId) !== false) return false;
       source.current.report({
         messageId,
         messageText: message.text ?? "",

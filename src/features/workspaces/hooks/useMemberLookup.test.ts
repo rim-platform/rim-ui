@@ -14,6 +14,8 @@ vi.mock("../api/useServerMembers", () => ({
 import { useMemberLookup } from "./useMemberLookup";
 import { useCurrentUser } from "../api/useCurrentUser";
 import { useServerMembers } from "../api/useServerMembers";
+import { ownRemoteMember, REMOTE_USER_ID, startWithRemoteSpaces } from "../../../test/remoteSpace";
+import { useAuthStore } from "../../auth/state/useAuthStore";
 import { useRelayStore } from "../../relay/state/useRelayStore";
 import { useKnownHandles } from "../state/useKnownHandles";
 
@@ -114,6 +116,26 @@ describe("useMemberLookup", () => {
     expect(info.username).toBe("alice");
     expect(info.role).toBe(ServerMemberRoleGql.MODERATOR);
     expect(info.isCurrentUser).toBe(false);
+  });
+
+  it("knows the viewer in a space on another server by the id that server gave them", () => {
+    startWithRemoteSpaces({ away: "workspace" });
+    vi.mocked(useCurrentUser).mockReturnValue({
+      data: { id: "me", username: "me", displayName: "Me User" },
+    } as ReturnType<typeof useCurrentUser>);
+    vi.mocked(useServerMembers).mockReturnValue({ data: undefined } as ReturnType<
+      typeof useServerMembers
+    >);
+    const { result, rerender } = renderHook(() => useMemberLookup("away"));
+    expect(result.current.map.size).toBe(0);
+
+    vi.mocked(useServerMembers).mockReturnValue({
+      data: [ownRemoteMember],
+    } as unknown as ReturnType<typeof useServerMembers>);
+    rerender();
+    expect(result.current.resolve(REMOTE_USER_ID).isCurrentUser).toBe(true);
+    expect(result.current.map.has("me")).toBe(false);
+    useAuthStore.setState({ session: null });
   });
 
   it("gives nobody a workspace role in the direct space", () => {

@@ -141,7 +141,7 @@ function MessageRow({
   onReply,
   onEdit,
 }: {
-  isOwnMessage: boolean;
+  isOwnMessage: boolean | undefined;
   message?: MessageItem;
   threadId?: string;
   onReply?: (messageId: string) => void;
@@ -184,7 +184,7 @@ function MessageRow({
 /** Renders the row, waits for the viewer's role, and opens the menu with a right click. */
 async function renderMenu(
   role: ServerMemberRoleGql,
-  isOwnMessage: boolean,
+  isOwnMessage: boolean | undefined,
   message?: MessageItem,
   threadId?: string,
   onReply?: (messageId: string) => void,
@@ -699,6 +699,13 @@ describe("useMessageContextMenu — reactions, copying and the thread panel", ()
     select(range);
     fireEvent.contextMenu(screen.getByTestId("row"));
     expect(labels()).not.toContain("Copy selection");
+  });
+
+  it("offers no edit, delete or report while whose message it is is not known", async () => {
+    serve(ServerMemberRoleGql.MODERATOR);
+    await renderMenu(ServerMemberRoleGql.MODERATOR, undefined);
+    expect(labels()).toContain("Copy text");
+    expect(labels().filter((label) => /^(Edit|Delete|Report)/u.test(label))).toEqual([]);
   });
 
   it("forwards from the main timeline with chat.forward_message on that message", async () => {

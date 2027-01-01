@@ -8,9 +8,9 @@ import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
 import { useOwnWindow } from "../../../shared/ui/ownWindow";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { OUTSIDE_AGENT_ARM_MS } from "../../agent/components/ConfirmCommandModal/confirmGuards";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { postAsUser } from "../../plugins/chat/appMessageService";
 import { ToggleSwitch } from "../../settings/components/ToggleSwitch";
+import { useViewerId } from "../../workspaces/state/viewerId";
 import { showInvisibleCharacters } from "../runtime/invisibleCharacters";
 import {
   claudeRoutines,
@@ -724,7 +724,7 @@ function ReviewStep({
   const provider = draft.provider!;
   const github = provider === "github";
   const company = providerName(provider);
-  const me = useAuthStore((s) => s.session?.userId ?? null);
+  const me = useViewerId(subject?.workspaceId);
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const repository = parseRepository(draft.repository);

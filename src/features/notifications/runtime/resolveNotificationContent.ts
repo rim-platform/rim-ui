@@ -5,15 +5,15 @@ import { graphqlClient } from "../../../core/graphql/client";
 import { logger } from "../../../core/logger";
 import { queryKeys } from "../../../core/query/keys";
 import { ConversationTypeEnum } from "../../../core/graphql/generated/schema-types";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { findCachedConversation } from "../../conversations/api/useConversation";
 import { plainMessagePreview } from "../../messages/utils/snippetText";
 import { mentionedMemberName } from "../../workspaces/api/memberName";
 import { fetchServerMembers, type ServerMember } from "../../workspaces/api/useServerMembers";
-import { buildMemberLookup } from "../../workspaces/hooks/useMemberLookup";
+import { buildMemberLookup, type CurrentUser } from "../../workspaces/hooks/useMemberLookup";
 import { useKnownHandles } from "../../workspaces/state/useKnownHandles";
+import { viewerIdIn } from "../../workspaces/state/viewerId";
 import { useContactStore } from "../../relay/contacts/useContactStore";
-import { isDirectSpace } from "../../relay/state/useRelayStore";
+import { hostOf, isDirectSpace } from "../../relay/state/useRelayStore";
 import { ENCRYPTED_MESSAGE_TEXT, storedTextSoon } from "../api/storedText";
 import {
   authorDisplayName,
@@ -175,15 +175,17 @@ export async function resolveNotificationContent(
         })
         .catch(() => undefined)
     : qc.getQueryData<ServerMember[]>(membersKey);
+  const currentUserId = viewerIdIn(workspaceId, qc);
+  const me = qc.getQueryData<CurrentUser>(queryKeys.me);
   const lookup = buildMemberLookup({
-    me: qc.getQueryData(queryKeys.me),
+    me,
+    viewerId: hostOf(workspaceId) ? currentUserId : me?.id,
     members,
     aliases: useContactStore.getState().aliases,
     handles: useKnownHandles.getState().byUser,
     inDirectSpace: isDirectSpace(workspaceId),
   });
   const resolveName = (userId: string) => lookup.resolve(userId).displayName || "Someone";
-  const currentUserId = useAuthStore.getState().session?.userId;
   const authorName =
     authorDisplayName(message?.author) ??
     (message?.authorId ? resolveName(message.authorId) : "Someone");

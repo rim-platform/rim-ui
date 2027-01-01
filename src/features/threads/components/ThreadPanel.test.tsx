@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent, waitFor, within } from "@testing-librar
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { server } from "../../../test/mocks/server";
+import { ownRemoteMember, startWithRemoteSpaces } from "../../../test/remoteSpace";
 import { createTestQueryClient } from "../../../test/utils";
 import { ServerMemberRoleGql } from "../../../core/graphql/generated/schema-types";
 import { queryKeys } from "../../../core/query/keys";
@@ -175,6 +176,31 @@ describe("ThreadPanel — message context menu", () => {
       "Edit message",
       "Delete message…",
     ]);
+  });
+
+  it("knows the viewer's replies in a workspace on another server by their id there", async () => {
+    startWithRemoteSpaces({ "ws-1": "workspace" }, "me-at-home");
+    serve(ServerMemberRoleGql.MEMBER, {
+      "query ServerMembers": () => ({
+        serverMembers: [
+          ...workspaceMembers.filter((m) => m.userId !== "me"),
+          { ...ownRemoteMember, userId: "me" },
+        ],
+      }),
+    });
+    const qc = await renderPanel();
+    await waitFor(() => expect(qc.getQueryData(queryKeys.serverMembers("ws-1"))).toBeDefined());
+    fireEvent.contextMenu(screen.getByText("my reply"));
+    expect(labels()).toContain("Edit message");
+    expect(labels()).toContain("Delete message…");
+    expect(labels()).not.toContain("Report message…");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    const pane = document.querySelector('[data-panel="threadPane"]') as HTMLElement;
+    pane.focus();
+    fireEvent.keyDown(pane, { key: "e" });
+    expect(editBox()?.value).toBe("my new reply");
+    useRelayStore.getState().reset();
   });
 
   it("edits the viewer's reply in place from its menu", async () => {

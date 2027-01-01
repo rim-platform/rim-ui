@@ -81,13 +81,21 @@ export function fetchServerMembers(serverId: string): Promise<ServerMember[]> {
   });
 }
 
-export function useServerMembers(serverId?: string) {
-  return useQuery({
+/** The member list query of a workspace, as every reader of it asks. */
+export function serverMembersQuery(serverId: string) {
+  return {
     queryKey: queryKeys.serverMembers(serverId),
-    enabled: Boolean(serverId),
+    queryFn: () => fetchServerMembers(serverId),
     staleTime: 60_000,
     // Runs offline too: the desktop app answers from its saved copy (offlineSnapshot.ts).
-    networkMode: "offlineFirst",
-    queryFn: () => fetchServerMembers(serverId!),
+    networkMode: "offlineFirst" as const,
+  };
+}
+
+export function useServerMembers(serverId?: string) {
+  return useQuery({
+    ...serverMembersQuery(serverId!),
+    queryKey: queryKeys.serverMembers(serverId),
+    enabled: Boolean(serverId),
   });
 }

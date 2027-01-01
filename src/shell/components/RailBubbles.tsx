@@ -7,7 +7,6 @@ import {
   useAgentSessionRows,
   type AgentSessionRow,
 } from "../../features/agents/components/sessions/useAgentSessionRows";
-import { useAuthStore } from "../../features/auth/state/useAuthStore";
 import { selectDirectConversation } from "../../features/conversations/state/directSelection";
 import { useMutedStore } from "../../features/conversations/state/useMutedStore";
 import { useUnreadStore } from "../../features/conversations/state/useUnreadStore";
@@ -21,6 +20,7 @@ import { chatWindowItems } from "../../features/windows/runtime/openChatWindow";
 import { IN_OWN_WINDOW } from "../../features/windows/runtime/windowWords";
 import { useMemberLookup } from "../../features/workspaces/hooks/useMemberLookup";
 import { useWorkspaceStore } from "../../features/workspaces/state/useWorkspaceStore";
+import { useViewerId, useViewerIds } from "../../features/workspaces/state/viewerId";
 import { ConversationTypeEnum, NotificationLevel } from "../../core/graphql/generated/schema-types";
 import { Avatar } from "../../shared/ui/Avatar";
 import { cn } from "../../shared/ui/cn";
@@ -55,7 +55,7 @@ export function RailBubbles() {
  */
 function DirectBubbles() {
   const { items } = useDirectInbox();
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const viewerIn = useViewerIds(items.map((c) => c.serverId));
   const counts = useUnreadStore((s) => s.counts);
   const mutedIds = useMutedStore((s) => s.mutedIds);
   const blocked = useBlockedConversations((s) => s.bySpace);
@@ -71,7 +71,7 @@ function DirectBubbles() {
         (counts[c.id] ?? 0) > 0 &&
         c.effectiveNotificationLevel !== NotificationLevel.NONE &&
         !mutedIds.has(c.id) &&
-        !isInvited(c, currentUserId) &&
+        !isInvited(c, viewerIn(c.serverId)) &&
         !blocked[c.serverId]?.[c.id] &&
         !(c.serverId === workspaceId && c.id === shownId),
     )
@@ -94,7 +94,7 @@ function DirectBubble({
   conversation: ConversationSummary;
   unread: number;
 }) {
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(conversation.serverId);
   const memberLookup = useMemberLookup(conversation.serverId);
   const name = showInvisibleCharacters(
     notificationConversationLabel(

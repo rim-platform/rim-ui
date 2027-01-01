@@ -10,9 +10,9 @@ import { useLenses, useDeleteLensMutation } from "../api/useLenses";
 import type { ChannelLens } from "../api/useLenses";
 import { useLensStore } from "../state/useLensStore";
 import { useChatView, useChatViewApi } from "../../chat-view/useChatView";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { LensEditor } from "./LensEditor";
 import { toast } from "../../../shared/toast";
+import { useViewerId } from "../../workspaces/state/viewerId";
 
 interface LensPickerProps {
   serverId: string;
@@ -103,7 +103,7 @@ function LensPickerDropdown({
 }: LensPickerDropdownProps) {
   const { data: lenses, isPending, isError } = useLenses(serverId, conversationId);
   const deleteLens = useDeleteLensMutation();
-  const currentUserId = useAuthStore((s) => s.session?.userId);
+  const currentUserId = useViewerId(serverId);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingLens, setEditingLens] = useState<ChannelLens | null>(null);
@@ -252,7 +252,7 @@ function LensPickerDropdown({
           lenses.map((lens) => {
             const currentIndex = activeLensId ? itemIndex + 1 : itemIndex;
             itemIndex++;
-            const isOwn = lens.createdBy === currentUserId;
+            const isOwn = currentUserId !== undefined && lens.createdBy === currentUserId;
             const isActive = lens.id === activeLensId;
 
             return (

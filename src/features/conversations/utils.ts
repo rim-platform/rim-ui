@@ -162,7 +162,10 @@ export function postingAllows(
   return (kind === "thread" || kind === "reaction") && posting.allowsThreads;
 }
 
-/** Whether `userId` holds an invitation to the conversation rather than its membership. */
+/**
+ * Whether `userId`, a user id of the conversation's space, holds an invitation to the
+ * conversation rather than its membership.
+ */
 export function isInvited(
   conversation: Pick<ConversationSummary, "pendingMemberIds">,
   userId: string | null | undefined,
@@ -170,11 +173,17 @@ export function isInvited(
   return userId ? pendingMembersOf(conversation).includes(userId) : false;
 }
 
-/** The person a DM is with: its other member, or the one invited and not joined yet. */
+/**
+ * The person a DM is with: its other member, or the one invited and not joined yet.
+ *
+ * @param userId - The viewer's user id in the DM's space; while it is not known, neither is the
+ *   other person.
+ */
 export function directPeerId(
   conversation: Pick<ConversationSummary, "memberIds" | "pendingMemberIds">,
   userId: string | null | undefined,
 ): string | undefined {
+  if (!userId) return undefined;
   const people = [...conversation.memberIds, ...pendingMembersOf(conversation)];
   return people.find((id) => id !== userId) ?? people[0];
 }
