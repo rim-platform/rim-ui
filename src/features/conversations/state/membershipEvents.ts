@@ -5,8 +5,9 @@ import { queryKeys } from "../../../core/query/keys";
 import { toast } from "../../../shared/toast";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { closeChatWindows } from "../../windows/runtime/chatWindow";
 import { invalidateConversationQueries } from "../api/useChannelMembership";
-import { findCachedConversation } from "../api/useConversation";
+import { knownConversation } from "../api/useConversation";
 import type { ConversationSummary, ConversationSummaryPage } from "../types";
 import { conversationLabel } from "../utils";
 import { isLeaving } from "./pendingLeaves";
@@ -58,8 +59,8 @@ export function handleMemberAddedToConversation(
 
 /**
  * Someone left or was removed. For the viewer, the conversation leaves the sidebar at once and,
- * if it is open, the shell returns to the workspace home with a toast (unless the viewer is
- * leaving on purpose, which shows its own toast).
+ * if it is open, its own window closes and the shell returns to the workspace home with a toast
+ * (unless the viewer is leaving on purpose, which shows its own toast).
  */
 export function handleMemberRemovedFromConversation(
   qc: QueryClient,
@@ -72,19 +73,21 @@ export function handleMemberRemovedFromConversation(
     return;
   }
 
-  const cached = findCachedConversation(qc, workspaceId, conversationId);
+  const cached = knownConversation(qc, workspaceId, conversationId);
   dropFromList(qc, queryKeys.joinedChannels(workspaceId), conversationId);
   dropFromList(qc, queryKeys.conversations(workspaceId), conversationId);
 
   const shell = useShellStore.getState();
   shell.forgetPlaceOutside((place) => place.conversationId === conversationId);
-  if (shell.selectedConversationId === conversationId) {
+  const hadWindow = closeChatWindows({ workspaceId, conversationId });
+  const selected = shell.selectedConversationId === conversationId;
+  if (selected) {
     useMembersPanelStore.getState().setOpen(false);
     shell.setSelectedConversationId(null);
-    if (!isLeaving(conversationId)) {
-      const label = cached ? conversationLabel(cached) : "this conversation";
-      toast.info(`You are no longer a member of ${label}`);
-    }
+  }
+  if ((selected || hadWindow) && !isLeaving(conversationId)) {
+    const label = cached ? conversationLabel(cached) : "this conversation";
+    toast.info(`You are no longer a member of ${label}`);
   }
 
   invalidateConversationQueries(qc, workspaceId, conversationId);

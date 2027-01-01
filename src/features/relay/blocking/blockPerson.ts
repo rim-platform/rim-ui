@@ -10,6 +10,7 @@ import { queryKeys } from "../../../core/query/keys";
 import { queryClient } from "../../../core/query/queryClient";
 import { toast } from "../../../shared/toast";
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { closeChatWindows } from "../../windows/runtime/chatWindow";
 import { useUnreadStore } from "../../conversations/state/useUnreadStore";
 import type { ConversationSummaryPage } from "../../conversations/types";
 import { requestCacheSync } from "../../messages/runtime/messageCacheSync";
@@ -124,7 +125,8 @@ export async function refreshAfterBlockChange(
 
 /**
  * Blocks `target` on the relay, then refreshes the lists so what the block hides leaves them,
- * and closes the open conversation when it was one of those. Says so in a toast either way.
+ * and closes the open conversation, and the windows of others, when they were among those. Says so
+ * in a toast either way.
  * @returns whether the block was made
  */
 export async function blockPerson(qc: QueryClient, target: BlockTarget): Promise<boolean> {
@@ -138,6 +140,9 @@ export async function blockPerson(qc: QueryClient, target: BlockTarget): Promise
   await qc.invalidateQueries({ queryKey: queryKeys.myBlockedPrincipals });
   await qc.invalidateQueries({ queryKey: queryKeys.relayContacts });
   const { gone } = await refreshAfterBlockChange(qc);
+  for (const [spaceId, ids] of gone) {
+    for (const id of ids) closeChatWindows({ workspaceId: spaceId, conversationId: id });
+  }
   const workspaceId = useWorkspaceStore.getState().workspaceId;
   const selected = useShellStore.getState().selectedConversationId;
   if (workspaceId && selected && gone.get(workspaceId)?.has(selected)) {
