@@ -132,12 +132,17 @@ export function samePosting(a: AgentPosting, b: AgentPosting): boolean {
   return a.kind === b.kind && !postingAllowsMore(a, b) && !postingAllowsMore(b, a);
 }
 
+/** The words that notify everyone in a channel when written after an `@`, in any case. */
+export const NOTIFYING_WORDS: readonly string[] = ["channel", "here"];
+
+const NOTIFYING_MENTION = new RegExp(`@(?:${NOTIFYING_WORDS.join("|")})`, "i");
+
 /**
  * Whether a message could notify everyone in the channel. Matches `@channel` and `@here` anywhere
  * in the text, inside other words too, so nothing the server counts as one is missed.
  */
 export function notifiesEveryone(text: string): boolean {
-  return /@(channel|here)/i.test(text);
+  return NOTIFYING_MENTION.test(text);
 }
 
 /** The most messages an agent posts without asking within {@link POST_WINDOW_MS}. */

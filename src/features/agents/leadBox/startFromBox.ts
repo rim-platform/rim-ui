@@ -28,7 +28,8 @@ import {
   useRunningAgentSessionsStore,
 } from "../state/useAgentSessionsStore";
 import { setAbout, untilOpen } from "../state/useAskAgentStore";
-import { useLeadBoxStore, useLeadStartStore, type LeadStart } from "./useLeadBoxStore";
+import { setLeadStart, useLeadBoxStore, useLeadStartStore } from "./useLeadBoxStore";
+import { setLeadOrigin, type LeadOrigin } from "./useLeadOriginsStore";
 
 /** What a start says when the lead's program ended before it could be prompted. */
 export const ENDED_BEFORE_TASK = "The lead's session ended before it got the task.";
@@ -50,13 +51,6 @@ const running = new Map<string, AbortController>();
 /** Raised at each account lock, so that a start of the account before touches nothing after it. */
 let generation = 0;
 
-function setStart(key: string, start: LeadStart | null): void {
-  useLeadStartStore.setState((state) => {
-    const { [key]: _before, ...starts } = state.starts;
-    return { starts: start === null ? starts : { ...starts, [key]: start } };
-  });
-}
-
 function projectWithId(projectId: string | null): Project | undefined {
   return useProjectsStore.getState().projects.find((project) => project.id === projectId);
 }
@@ -68,6 +62,11 @@ export function projectMayRead(project: Project | undefined, subject: AskSubject
     project.local.agentsRead &&
     placeCovers(project.about.places, subject.workspaceId, subject.conversationId)
   );
+}
+
+/** Where a lead given a link to `subject` was started. */
+function originOf({ workspaceId, conversationId, messageId }: AskSubject): LeadOrigin {
+  return { workspaceId, conversationId, rootMessageId: messageId };
 }
 
 /** Resolves once `signal` aborts. */
@@ -100,7 +99,7 @@ export async function startFromBox(
 ): Promise<void> {
   if (running.has(key) || useLeadStartStore.getState().starts[key]?.state === "starting") return;
   const box = useLeadBoxStore.getState().boxes[key];
-  if (!box || box.text.trim() === "") return;
+  if (!box || box.sessionKey !== null || box.text.trim() === "") return;
   const { projectId, teamId, text } = box;
   const team = projectWithId(projectId)?.local.teams.teams.find((item) => item.id === teamId);
   const teamName = team?.name ?? "";
@@ -110,11 +109,11 @@ export async function startFromBox(
   const controller = new AbortController();
   const { signal } = controller;
   running.set(key, controller);
-  setStart(key, { state: "starting" });
+  setLeadStart(key, { state: "starting" });
   const locked = () => generation !== startedIn;
   const fail = (message: string, sessionKey: string | null) => {
     running.delete(key);
-    setStart(key, { state: "failed", message, sessionKey });
+    setLeadStart(key, { state: "failed", message, sessionKey });
   };
 
   let sessionKey: string | null = null;
@@ -137,6 +136,7 @@ export async function startFromBox(
       return;
     }
     sessionKey = result.value;
+    setLeadOrigin(sessionKey, originOf(subject));
     // The lead's page shows the line until a task takes the instructions.
     if (team && (team.leadInstructions !== "" || box.instructions !== null)) {
       setLeadInstructions(sessionKey, box.instructions);
@@ -187,7 +187,7 @@ export async function startFromBox(
   const startedKey = sessionKey;
   if (useLeadBoxStore.getState().boxes[key]?.text === text) useLeadBoxStore.getState().close(key);
   running.delete(key);
-  setStart(key, null);
+  setLeadStart(key, null);
   toast.success(`Started a lead in ${showInvisibleCharacters(teamName)}.`, {
     action: { label: "Open", onClick: () => openAgentSession(startedKey) },
   });
@@ -200,7 +200,7 @@ export async function startFromBox(
 export function cancelBoxStart(key: string): void {
   running.get(key)?.abort();
   running.delete(key);
-  setStart(key, null);
+  setLeadStart(key, null);
 }
 
 /**
@@ -211,6 +211,7 @@ export function cancelBoxStart(key: string): void {
 export function fillLeadFromBox(key: string, sessionKey: string, subject: AskSubject): void {
   const box = useLeadBoxStore.getState().boxes[key];
   if (!box) return;
+  setLeadOrigin(sessionKey, originOf(subject));
   useRunningAgentSessionsStore.setState((state) => ({
     fillComposer: { ...state.fillComposer, [sessionKey]: box.text.trim() },
   }));

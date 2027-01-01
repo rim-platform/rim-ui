@@ -8,9 +8,13 @@ import {
   NO_LEAD_TEAMS,
   NO_LEADS_IN_DIRECT,
   NO_LEADS_IN_ENCRYPTED,
+  atRows,
   leadBoxRefusal,
+  offeredLeads,
   offeredTeams,
+  readAtLine,
   readLeadLine,
+  type OfferedLead,
   type OfferedTeam,
 } from "./leadTeams";
 
@@ -142,5 +146,142 @@ describe("leadBoxRefusal", () => {
     ["no teams", { hasTeams: false }, NO_LEAD_TEAMS],
   ])("refuses %s", (_where, change, sentence) => {
     expect(leadBoxRefusal({ ...fine, ...change })).toBe(sentence);
+  });
+});
+
+function lead(title: string, fields: Partial<OfferedLead> = {}): OfferedLead {
+  return {
+    sessionKey: title.toLowerCase(),
+    title,
+    projectId: "relay",
+    projectName: "Relay",
+    teamId: "t1",
+    teamName: "Backend",
+    status: "ready",
+    ...fields,
+  };
+}
+
+/** Whether an `@` line is complete, and the names and tasks it can mean, leads first. */
+function at(text: string, teams: OfferedTeam[], leads: OfferedLead[] = []) {
+  const line = readAtLine(text, teams, leads);
+  if (!line) return null;
+  return [
+    line.complete,
+    ...line.leads.map((match) => [match.lead.title, match.task]),
+    ...line.teams.map((match) => [`${match.team.projectName}/${match.team.teamName}`, match.task]),
+  ];
+}
+
+describe("readAtLine", () => {
+  const TEAMS = [team("Front"), team("Front end"), team("Backend")];
+
+  it("is none for a text that does not start with @", () => {
+    for (const text of ["", "front", " @front", "hi @front", "a@front.example"]) {
+      expect(at(text, TEAMS)).toBeNull();
+    }
+  });
+
+  it("lists the names a part of one starts, with its spaces, in any case", () => {
+    expect(at("@", TEAMS)).toEqual([
+      false,
+      ["Relay/Front", ""],
+      ["Relay/Front end", ""],
+      ["Relay/Backend", ""],
+    ]);
+    expect(at("@BACK", TEAMS)).toEqual([false, ["Relay/Backend", ""]]);
+    expect(at("@front e", [team("Front end")])).toEqual([false, ["Relay/Front end", ""]]);
+    expect(at("@nobody", TEAMS)).toEqual([false]);
+    expect(at("@fronts fix", TEAMS)).toEqual([false]);
+  });
+
+  it("takes the longest whole name, and the rest as the task", () => {
+    expect(at("@front fix it", TEAMS)).toEqual([true, ["Relay/Front", "fix it"]]);
+    expect(at("@FRONT END  fix\nit ", TEAMS)).toEqual([true, ["Relay/Front end", "fix\nit"]]);
+    expect(at("@front", TEAMS)).toEqual([true, ["Relay/Front", ""]]);
+    expect(readAtLine("@fRoNt fix", TEAMS, [])?.name).toBe("fRoNt");
+    expect(readAtLine("@fro", TEAMS, [])?.name).toBeNull();
+  });
+
+  it("ends a name at punctuation, which is not part of the task", () => {
+    for (const mark of [",", ".", ":", ";", "!", "?", "..."]) {
+      expect(at(`@backend${mark} fix it`, TEAMS)).toEqual([true, ["Relay/Backend", "fix it"]]);
+    }
+    expect(at("@backend.example", TEAMS)).toEqual([true, ["Relay/Backend", "example"]]);
+    expect(at("@backend-example", TEAMS)).toEqual([false]);
+  });
+
+  it("gives every team and lead of exactly the name", () => {
+    const teams = [team("Backend"), team("backend", "Site"), team("Back")];
+    const leads = [lead("Backend"), lead("Backend lead")];
+    expect(at("@backend go", teams, leads)).toEqual([
+      true,
+      ["Backend", "go"],
+      ["Relay/Backend", "go"],
+      ["Site/backend", "go"],
+    ]);
+    expect(at("@backend lead go", teams, leads)).toEqual([true, ["Backend lead", "go"]]);
+  });
+
+  it("never means a name that notifies everyone", () => {
+    const teams = [team("Here"), team("channel"), team("Channel ops"), team("Hereford")];
+    expect(at("@here fix it", teams, [lead("HERE")])).toEqual([false]);
+    expect(at("@channel", teams)).toEqual([false]);
+    expect(at("@here", teams)).toEqual([false]);
+    expect(at("@her", teams)).toEqual([false, ["Relay/Hereford", ""]]);
+  });
+});
+
+describe("atRows", () => {
+  const TEAMS = [team("Front"), team("Front end"), team("Ops")];
+  const rows = (text: string, caret = text.length, leads: OfferedLead[] = []) =>
+    atRows(text, caret, TEAMS, leads).map((row) =>
+      row.kind === "team" ? [row.team.teamName, row.task] : [row.lead.title, row.task],
+    );
+
+  it("lists leads, then teams, three at most", () => {
+    expect(rows("@", 1, [lead("Sync"), lead("Oauth")])).toEqual([
+      ["Sync", ""],
+      ["Oauth", ""],
+      ["Front", ""],
+    ]);
+  });
+
+  it("closes once the name has ended", () => {
+    expect(rows("@ops")).toEqual([["Ops", ""]]);
+    for (const text of ["@ops ", "@ops, ", "@ops:x", "@ops fix", "hi @ops", "ops"]) {
+      expect(rows(text)).toEqual([]);
+    }
+  });
+
+  it("keeps what is written after the caret as the task", () => {
+    expect(rows("@o fix it", 2)).toEqual([["Ops", "fix it"]]);
+    expect(rows("@ops, fix it", 3)).toEqual([["Ops", "fix it"]]);
+    expect(rows("@fix it", 1).map(([, task]) => task)).toEqual(["fix it", "fix it", "fix it"]);
+  });
+});
+
+describe("offeredLeads", () => {
+  it("offers the live ones, those started from the channel first, then by title", () => {
+    const leads = [
+      lead("Zoo"),
+      lead("Ant", { status: "working" }),
+      lead("Gone", { status: "ended" }),
+      lead("Broke", { status: "failed" }),
+      lead("Here", { status: "waiting" }),
+      lead("Elsewhere", { status: "starting" }),
+    ];
+    const origin = { workspaceId: "ws-1", conversationId: "conv-1", rootMessageId: "root-1" };
+    const origins = {
+      here: origin,
+      gone: origin,
+      elsewhere: { ...origin, conversationId: "conv-2" },
+    };
+    expect(offeredLeads(leads, origins, "ws-1", "conv-1").map(({ title }) => title)).toEqual([
+      "Here",
+      "Ant",
+      "Elsewhere",
+      "Zoo",
+    ]);
   });
 });
