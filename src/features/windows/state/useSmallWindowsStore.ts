@@ -1,7 +1,9 @@
 import { create } from "zustand";
 
 /** What a small window shows. */
-export type SmallWindowContent = { kind: "agent-session"; key: string };
+export type SmallWindowContent =
+  | { kind: "agent-session"; key: string }
+  | { kind: "chat"; workspaceId: string; conversationId: string };
 
 /** A small window this page opened and draws in. */
 export interface SmallWindow {

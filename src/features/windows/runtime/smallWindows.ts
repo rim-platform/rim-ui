@@ -25,7 +25,10 @@ let asked = 0;
 const undo = new Map<string, () => void>();
 
 function sameContent(a: SmallWindowContent, b: SmallWindowContent): boolean {
-  return a.kind === b.kind && a.key === b.key;
+  if (a.kind === "agent-session") return b.kind === "agent-session" && a.key === b.key;
+  return (
+    b.kind === "chat" && a.workspaceId === b.workspaceId && a.conversationId === b.conversationId
+  );
 }
 
 /** The small window among `windows` that shows `content`. */
