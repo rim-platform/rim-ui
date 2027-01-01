@@ -1,3 +1,5 @@
+import { onAppWindow } from "../utils/appWindows";
+import { isElement, isSelect } from "../utils/realm";
 import { isTextEntry } from "./focusNavigation";
 
 /**
@@ -20,20 +22,22 @@ function onKeyDown(event: KeyboardEvent): void {
   const command = undoCommandFor(event);
   if (command === null) return;
   const target = event.target;
-  if (!(target instanceof Element) || target instanceof HTMLSelectElement) return;
+  if (!isElement(target) || isSelect(target)) return;
   if (!isTextEntry(target)) return;
   event.preventDefault();
-  document.execCommand(command);
+  target.ownerDocument.execCommand(command);
 }
 
 /**
- * Makes Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo in text fields. WebKitGTK, the Linux
- * desktop app's webview, gives text fields copy, paste and select all on their keys but not undo
- * and redo, although it keeps their history.
+ * Makes Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo in the text fields of every RIM window.
+ * WebKitGTK, the Linux desktop app's webview, gives text fields copy, paste and select all on
+ * their keys but not undo and redo, although it keeps their history.
  *
- * @returns A function that removes the listener.
+ * @returns A function that removes the listeners.
  */
 export function installTextUndoKeys(): () => void {
-  window.addEventListener("keydown", onKeyDown);
-  return () => window.removeEventListener("keydown", onKeyDown);
+  return onAppWindow(({ win }) => {
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  });
 }

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight } from "lucide-react";
+import { isHTMLElement } from "../utils/realm";
 import { cn } from "./cn";
+import { useOwnWindow } from "./ownWindow";
 import { placePanel } from "./placePanel";
 import { Z } from "./zIndex";
 import { keystrokeLabel } from "../../features/commands/runtime/keystrokeLabel";
@@ -350,21 +352,24 @@ export function DropdownMenu({
   scroll,
 }: DropdownMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const { win } = useOwnWindow();
 
   // Focus the menu; on close, focus goes back where it was unless something else took it.
   useEffect(() => {
-    const previous = document.activeElement;
+    const doc = win.document;
+    const previous = doc.activeElement;
     const menu = menuRef.current;
     menu?.focus();
     return () => {
-      const active = document.activeElement;
-      const focusLost = !active || active === document.body || Boolean(menu?.contains(active));
-      if (focusLost && previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      const active = doc.activeElement;
+      const focusLost = !active || active === doc.body || Boolean(menu?.contains(active));
+      if (focusLost && isHTMLElement(previous) && previous.isConnected) previous.focus();
     };
-  }, []);
+  }, [win]);
 
   // Close on click outside; a submenu is inside the menu's element.
   useEffect(() => {
+    const doc = win.document;
     function handleClick(e: MouseEvent) {
       const target = e.target as Node;
       if (anchorRef?.current?.contains(target)) return;
@@ -372,24 +377,25 @@ export function DropdownMenu({
         onClose();
       }
     }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [onClose, anchorRef]);
+    doc.addEventListener("mousedown", handleClick);
+    return () => doc.removeEventListener("mousedown", handleClick);
+  }, [onClose, anchorRef, win]);
 
   // Close when the user scrolls outside the menu; a scroll the app makes leaves it open.
   useEffect(() => {
+    const doc = win.document;
     function handleUserScroll(e: Event) {
       if (menuRef.current?.contains(e.target as Node)) return;
       onClose();
     }
     const options = { capture: true, passive: true };
-    document.addEventListener("wheel", handleUserScroll, options);
-    document.addEventListener("touchmove", handleUserScroll, options);
+    doc.addEventListener("wheel", handleUserScroll, options);
+    doc.addEventListener("touchmove", handleUserScroll, options);
     return () => {
-      document.removeEventListener("wheel", handleUserScroll, options);
-      document.removeEventListener("touchmove", handleUserScroll, options);
+      doc.removeEventListener("wheel", handleUserScroll, options);
+      doc.removeEventListener("touchmove", handleUserScroll, options);
     };
-  }, [onClose]);
+  }, [onClose, win]);
 
   return createPortal(
     <MenuPanel
@@ -405,6 +411,6 @@ export function DropdownMenu({
       zIndex={zIndex}
       scroll={scroll}
     />,
-    document.body,
+    win.document.body,
   );
 }

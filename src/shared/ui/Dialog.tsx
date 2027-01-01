@@ -1,11 +1,25 @@
 import { useEffect, useRef, useCallback, useId } from "react";
 import { X } from "lucide-react";
+import { isHTMLElement } from "../utils/realm";
 import { cn } from "./cn";
 import { trackOpenDialog } from "./hostDialogs";
+import { useOwnWindow } from "./ownWindow";
 import { Z } from "./zIndex";
 
-/** The open dialogs, the one on top last: only it answers Escape. */
-const openDialogStack: symbol[] = [];
+/** The open dialogs of each document, the one on top last: only it answers Escape. */
+const openDialogStacks = new WeakMap<Document, symbol[]>();
+
+/** The open dialogs of `doc`, the one on top last. */
+function openDialogStack(doc: Document): symbol[] {
+  const stack = openDialogStacks.get(doc) ?? [];
+  openDialogStacks.set(doc, stack);
+  return stack;
+}
+
+/** Stops the page behind a dialog from scrolling, or lets it scroll again. */
+function lockScroll(doc: Document, locked: boolean): void {
+  doc.body.style.overflow = locked ? "hidden" : "";
+}
 
 interface DialogProps {
   open: boolean;
@@ -41,6 +55,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const Heading = `h${titleLevel}` as const;
+  const { win } = useOwnWindow();
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
   const wasOpenRef = useRef(false);
@@ -55,7 +70,7 @@ export function Dialog({
   // Saved while rendering, because a child's `autoFocus` takes focus before any effect runs. A
   // render that is thrown away and repeated saves the same element, so this stays safe.
   /* eslint-disable react-hooks/refs */
-  if (open && !wasOpenRef.current) previousFocusRef.current = document.activeElement;
+  if (open && !wasOpenRef.current) previousFocusRef.current = win.document.activeElement;
   wasOpenRef.current = open;
   /* eslint-enable react-hooks/refs */
 
@@ -63,67 +78,71 @@ export function Dialog({
   // focus goes back where it was, or into the dialog still open if that element is gone.
   useEffect(() => {
     if (!open) return;
-    document.body.style.overflow = "hidden";
+    const doc = win.document;
+    lockScroll(doc, true);
     // Next frame, focus the first focusable unless focus is already inside (e.g. `autoFocus`)
-    const frame = requestAnimationFrame(() => {
+    const frame = win.requestAnimationFrame(() => {
       const panel = panelRef.current;
-      if (!panel || panel.contains(document.activeElement)) return;
+      if (!panel || panel.contains(doc.activeElement)) return;
       panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
     });
     return () => {
-      cancelAnimationFrame(frame);
-      document.body.style.overflow = "";
+      win.cancelAnimationFrame(frame);
+      lockScroll(doc, false);
       // Focus went with the panel. Leave it if something else, such as the next dialog, took it.
       // Kept, not cleared: a development build runs this cleanup once right after mounting, and
       // the real close still needs the element.
       const previous = previousFocusRef.current;
-      if (document.activeElement && document.activeElement !== document.body) return;
-      if (previous instanceof HTMLElement && previous.isConnected && previous !== document.body) {
+      if (doc.activeElement && doc.activeElement !== doc.body) return;
+      if (isHTMLElement(previous) && previous.isConnected && previous !== doc.body) {
         previous.focus();
         return;
       }
-      const dialogs = document.querySelectorAll(DIALOG_SELECTOR);
+      const dialogs = doc.querySelectorAll(DIALOG_SELECTOR);
       dialogs[dialogs.length - 1]?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
     };
-  }, [open]);
+  }, [open, win]);
 
   // Plugin frames go inert while a host dialog is open.
   useEffect(() => {
     if (!open) return;
-    return trackOpenDialog();
-  }, [open]);
+    return trackOpenDialog(win);
+  }, [open, win]);
 
   // Close on Escape, only the dialog on top: one opened over another closes alone.
   useEffect(() => {
     if (!open) return;
+    const doc = win.document;
+    const stack = openDialogStack(doc);
     const entry = Symbol("dialog");
-    openDialogStack.push(entry);
+    stack.push(entry);
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape" || openDialogStack[openDialogStack.length - 1] !== entry) return;
+      if (e.key !== "Escape" || stack[stack.length - 1] !== entry) return;
       if (!persistentRef.current) onCloseRef.current();
     }
-    document.addEventListener("keydown", handleKeyDown);
+    doc.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      openDialogStack.splice(openDialogStack.indexOf(entry), 1);
+      doc.removeEventListener("keydown", handleKeyDown);
+      stack.splice(stack.indexOf(entry), 1);
     };
-  }, [open]);
+  }, [open, win]);
 
   // Focus lost to the page, when the element it was on is removed: Tab brings it back in.
   useEffect(() => {
     if (!open) return;
+    const doc = win.document;
     function handleLostFocus(e: KeyboardEvent) {
-      if (e.key !== "Tab" || document.activeElement !== document.body) return;
-      const dialogs = document.querySelectorAll(DIALOG_SELECTOR);
+      if (e.key !== "Tab" || doc.activeElement !== doc.body) return;
+      const dialogs = doc.querySelectorAll(DIALOG_SELECTOR);
       if (dialogs[dialogs.length - 1] !== panelRef.current) return;
       const first = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       if (!first) return;
       e.preventDefault();
       first.focus();
     }
-    document.addEventListener("keydown", handleLostFocus);
-    return () => document.removeEventListener("keydown", handleLostFocus);
-  }, [open]);
+    doc.addEventListener("keydown", handleLostFocus);
+    return () => doc.removeEventListener("keydown", handleLostFocus);
+  }, [open, win]);
 
   // Focus trap
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -134,14 +153,15 @@ export function Dialog({
 
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
+    const active = panelRef.current.ownerDocument.activeElement;
 
     if (e.shiftKey) {
-      if (document.activeElement === first) {
+      if (active === first) {
         e.preventDefault();
         last.focus();
       }
     } else {
-      if (document.activeElement === last) {
+      if (active === last) {
         e.preventDefault();
         first.focus();
       }

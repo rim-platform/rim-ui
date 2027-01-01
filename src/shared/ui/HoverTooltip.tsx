@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useOwnWindow } from "./ownWindow";
 import { Z } from "./zIndex";
 
 interface HoverTooltipProps {
@@ -28,6 +29,7 @@ export function HoverTooltip({
   children,
   disabled = false,
 }: HoverTooltipProps) {
+  const { win } = useOwnWindow();
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number; flipBelow: boolean }>({
     x: 0,
@@ -41,19 +43,19 @@ export function HoverTooltip({
   const tooltipId = useId();
   const triggerRef = useRef<HTMLElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
-  const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showTimerRef = useRef<number | null>(null);
+  const graceTimerRef = useRef<number | null>(null);
 
   const clearTimers = useCallback(() => {
     if (showTimerRef.current) {
-      clearTimeout(showTimerRef.current);
+      win.clearTimeout(showTimerRef.current);
       showTimerRef.current = null;
     }
     if (graceTimerRef.current) {
-      clearTimeout(graceTimerRef.current);
+      win.clearTimeout(graceTimerRef.current);
       graceTimerRef.current = null;
     }
-  }, []);
+  }, [win]);
 
   // Clean up timers on unmount
   useEffect(() => clearTimers, [clearTimers]);
@@ -68,7 +70,7 @@ export function HoverTooltip({
     const flipBelow = rect.top < tooltipHeight + 14;
     const x = Math.max(
       8,
-      Math.min(rect.left + rect.width / 2 - tooltipWidth / 2, window.innerWidth - tooltipWidth - 8),
+      Math.min(rect.left + rect.width / 2 - tooltipWidth / 2, win.innerWidth - tooltipWidth - 8),
     );
 
     setPosition({
@@ -76,40 +78,40 @@ export function HoverTooltip({
       y: flipBelow ? rect.bottom + 6 : rect.top - 6,
       flipBelow,
     });
-  }, []);
+  }, [win]);
 
   useLayoutEffect(() => {
     if (!visible) return;
     computePosition();
-    window.addEventListener("resize", computePosition);
-    window.addEventListener("scroll", computePosition, true);
+    win.addEventListener("resize", computePosition);
+    win.addEventListener("scroll", computePosition, true);
     return () => {
-      window.removeEventListener("resize", computePosition);
-      window.removeEventListener("scroll", computePosition, true);
+      win.removeEventListener("resize", computePosition);
+      win.removeEventListener("scroll", computePosition, true);
     };
-  }, [visible, content, computePosition]);
+  }, [visible, content, computePosition, win]);
 
   const show = useCallback(() => {
     clearTimers();
-    showTimerRef.current = setTimeout(() => {
+    showTimerRef.current = win.setTimeout(() => {
       computePosition();
       setVisible(true);
     }, delay);
-  }, [clearTimers, computePosition, delay]);
+  }, [clearTimers, computePosition, delay, win]);
 
   const startGrace = useCallback(() => {
     clearTimers();
-    graceTimerRef.current = setTimeout(() => {
+    graceTimerRef.current = win.setTimeout(() => {
       setVisible(false);
     }, gracePeriod);
-  }, [clearTimers, gracePeriod]);
+  }, [clearTimers, gracePeriod, win]);
 
   const cancelGrace = useCallback(() => {
     if (graceTimerRef.current) {
-      clearTimeout(graceTimerRef.current);
+      win.clearTimeout(graceTimerRef.current);
       graceTimerRef.current = null;
     }
-  }, []);
+  }, [win]);
 
   const handleTriggerEnter = useCallback(() => {
     cancelGrace();
@@ -118,11 +120,11 @@ export function HoverTooltip({
 
   const handleTriggerLeave = useCallback(() => {
     if (showTimerRef.current) {
-      clearTimeout(showTimerRef.current);
+      win.clearTimeout(showTimerRef.current);
       showTimerRef.current = null;
     }
     startGrace();
-  }, [startGrace]);
+  }, [startGrace, win]);
 
   const handleTooltipEnter = useCallback(() => {
     cancelGrace();
@@ -147,7 +149,7 @@ export function HoverTooltip({
     maxWidth: "calc(100vw - 16px)",
     overflowWrap: "anywhere",
     zIndex: Z.POPOVER,
-    ...(position.flipBelow ? { top: position.y } : { bottom: window.innerHeight - position.y }),
+    ...(position.flipBelow ? { top: position.y } : { bottom: win.innerHeight - position.y }),
   };
 
   // Extract existing event handlers from the child element
@@ -201,7 +203,7 @@ export function HoverTooltip({
           >
             {content}
           </div>,
-          document.body,
+          win.document.body,
         )}
     </>
   );

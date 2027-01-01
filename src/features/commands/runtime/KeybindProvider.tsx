@@ -27,6 +27,7 @@ import { useSearchOverlayStore } from "../../messages/state/useSearchOverlayStor
 import { useAgentStore } from "../../agent/state/useAgentStore";
 import { isTextEntry } from "../../../shared/ui/focusNavigation";
 import { hostDialogOpen } from "../../../shared/ui/hostDialogs";
+import { isElement } from "../../../shared/utils/realm";
 import { useEffectiveKeybinds } from "./effectiveKeybinds";
 import { vimModeEnabled } from "../state/useKeybindProfileStore";
 import { toast } from "../../../shared/toast";
@@ -135,7 +136,7 @@ export function KeybindProvider({ children }: KeybindProviderProps) {
     if (match.commandId === "workspace.close_panel") {
       // A composer's open suggestion list, or an inline prompt that answers Escape, takes it first.
       if (
-        event.target instanceof Element &&
+        isElement(event.target) &&
         event.target.closest("[data-suggestions-open], [data-owns-escape]")
       )
         return;

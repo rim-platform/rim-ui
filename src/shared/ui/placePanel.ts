@@ -1,3 +1,5 @@
+import { windowOf } from "../utils/realm";
+
 /** Gap between the viewport edge and a menu pushed back inside it. */
 const VIEWPORT_MARGIN = 8;
 
@@ -7,8 +9,7 @@ const VIEWPORT_MARGIN = 8;
  */
 export function placePanel(panel: HTMLElement, x: number, y: number, flipX?: number) {
   const rect = panel.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const { innerWidth: vw, innerHeight: vh } = windowOf(panel);
 
   if (x + rect.width > vw) {
     x = flipX !== undefined ? flipX - rect.width : vw - rect.width - VIEWPORT_MARGIN;

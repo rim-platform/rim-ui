@@ -1,14 +1,16 @@
 import { toast } from "../../toast";
+import { activeAppWindow } from "../../utils/appWindows";
 import type { DropdownMenuItem } from "../DropdownMenu";
 import { isSafeLinkUrl } from "../markdown/safeUrl";
 
 /**
- * Copies `text` to the clipboard and says whether it worked.
+ * Copies `text` to the clipboard and says whether it worked. It goes through the window the
+ * person is in, since a webview lets only a focused page write.
  *
  * @param copied - What the toast says once it is copied.
  */
 export function copyToClipboard(text: string, copied = "Copied to clipboard"): void {
-  const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+  const clipboard = activeAppWindow().win.navigator.clipboard as Clipboard | undefined;
   if (!clipboard) {
     toast.error("The clipboard is not available");
     return;

@@ -1,5 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
+import { isHTMLElement, isInput, isSelect, isTextArea } from "../utils/realm";
+
 const TABBABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
@@ -24,12 +26,10 @@ const NON_TEXT_INPUT_TYPES = new Set([
 
 /** Whether keys pressed in `element` type into it: a text field, a select or editable content. */
 export function isTextEntry(element: Element | null): boolean {
-  if (!(element instanceof HTMLElement)) return false;
+  if (!isHTMLElement(element)) return false;
   if (element.isContentEditable) return true;
-  if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
-    return true;
-  }
-  if (element instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(element.type);
+  if (isTextArea(element) || isSelect(element)) return true;
+  if (isInput(element)) return !NON_TEXT_INPUT_TYPES.has(element.type);
   return false;
 }
 
@@ -106,7 +106,7 @@ export function handleVerticalStripKeys(event: ReactKeyboardEvent<HTMLElement>):
   const items = tabbableWithin(event.currentTarget).filter(
     (item) => !isTextEntry(item) && !item.closest(OVERLAY_SELECTOR),
   );
-  if (stepFocus(items, document.activeElement, step) || items.length > 0) {
+  if (stepFocus(items, target.ownerDocument.activeElement, step) || items.length > 0) {
     event.preventDefault();
   }
 }
