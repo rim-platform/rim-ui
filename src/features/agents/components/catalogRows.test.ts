@@ -6,7 +6,9 @@ import { diskUseLine, offerLine, usesLine } from "./catalogRows";
 
 const OFFER = { version: "0.102.0", license: "proprietary", source: "github.com/x" };
 
-function entry(presetId: string, installed: boolean): CatalogEntry {
+const FROM_NPM = ["codex", "gemini-cli", "github-copilot"];
+
+function entry(presetId: string, installed: boolean, onNode = FROM_NPM): CatalogEntry {
   return {
     presetId,
     name: presetId,
@@ -18,6 +20,7 @@ function entry(presetId: string, installed: boolean): CatalogEntry {
           program: `/a/${presetId}`,
           args: [],
           installedAt: 1,
+          runsOnNode: onNode.includes(presetId),
           diskBytes: null,
         }
       : null,
@@ -66,6 +69,10 @@ describe("catalogRows", () => {
     expect(diskUseLine(catalog(["gemini-cli"], { node }), ACP_PRESETS)).toBe(
       "Agents installed by RIM use 1.2 GB on this computer, including Node.js 26.13.0 (214 MB), " +
         "used by Gemini CLI.",
+    );
+    const onNode = [entry("claude-code", true, ["claude-code"]), entry("codex", true)];
+    expect(diskUseLine(catalog([], { agents: onNode, node }), ACP_PRESETS)).toContain(
+      "shared by Claude Code and Codex.",
     );
     expect(
       diskUseLine(catalog([], { node: { version: "26.13.0", diskBytes: null } }), ACP_PRESETS),

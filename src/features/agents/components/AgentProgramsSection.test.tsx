@@ -100,10 +100,10 @@ const INSTALLED_CLAUDE = {
   installedAt: 1_762_768_800_000,
 };
 
-/** A change to one catalog entry; a size or a disk use left out is not known. */
+/** A change to one catalog entry; a size or a disk use left out is not known, nor is Node.js used. */
 interface EntryChange {
   available?: (Omit<AvailableAgent, "size"> & Partial<Pick<AvailableAgent, "size">>) | null;
-  installed?: (InstalledAgent & { diskBytes?: number | null }) | null;
+  installed?: (InstalledAgent & { runsOnNode?: boolean; diskBytes?: number | null }) | null;
   problem?: string | null;
 }
 
@@ -129,7 +129,9 @@ function catalog(
       presetId,
       name,
       available: available === null ? null : { size: null, ...available },
-      installed: change.installed ? { diskBytes: null, ...change.installed } : null,
+      installed: change.installed
+        ? { runsOnNode: false, diskBytes: null, ...change.installed }
+        : null,
       problem: change.problem ?? null,
     };
   });
@@ -401,6 +403,7 @@ describe("AgentProgramsSection", () => {
                 program: node,
                 args: ["/data/agents/codex/2.6.0/x.js"],
                 installedAt: 1_762_768_800_000,
+                runsOnNode: true,
                 diskBytes: 474_400_000,
               },
             },
@@ -411,6 +414,7 @@ describe("AgentProgramsSection", () => {
                 program: node,
                 args: ["/data/agents/gemini-cli/0.67.0/g.js", "--acp"],
                 installedAt: 1_762_768_800_000,
+                runsOnNode: true,
               },
             },
           },

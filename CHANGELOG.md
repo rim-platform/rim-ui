@@ -95,6 +95,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - Desktop app: a team's lead that waits for its workers is also told of one that finished, failed or
   started waiting for you before the wait began. Such a worker could go unnoticed, and a wait for
   several workers could end early once one of them was done.
+- Desktop app, on Windows: RIM can install Claude Code again. The registry RIM reads no longer has a
+  Windows build of it, so Settings said "Not available on this computer". RIM now installs it from
+  its npm package there, with RIM's own Node.js.
 - Desktop app: an agent session still stopping while you sign out no longer appears in the recent
   sessions of the account that signs in next, and the start dialog closes at sign-out.
 

@@ -411,6 +411,7 @@ fn the_page_types_have_their_field_names() {
                     args: vec!["/a/x.js".into()],
                     installed_at: 7,
                 },
+                runs_on_node: true,
                 disk_bytes: Some(433),
             }),
             problem: None,
@@ -437,6 +438,7 @@ fn the_page_types_have_their_field_names() {
                 "installed": {
                     "presetId": "codex",
                     "version": "1",
+                    "runsOnNode": true,
                     "program": "/a/node",
                     "args": ["/a/x.js"],
                     "installedAt": 7,
@@ -994,6 +996,61 @@ async fn an_npm_agent_installs_with_rims_node() {
     assert_eq!(state::read(&h.root().join(state::FILE_NAME)).0.node, None);
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn claude_code_installs_from_npm_until_it_has_an_archive_here() {
+    let Some(h) = Harness::new() else { return };
+    if h.platform.ends_with("-musl") {
+        return;
+    }
+    let package = "@agentclientprotocol/claude-agent-acp";
+    let archive_url = |version: &str| {
+        format!("https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v{version}/c.tar.gz")
+    };
+    let on_node = |catalog: Catalog| {
+        let installed = catalog.agents[0].installed.as_ref().unwrap();
+        (installed.runs_on_node, catalog.node.is_some())
+    };
+    let mut entry = binary_agent(
+        "claude-acp",
+        "0.1.0",
+        "another-computer",
+        serde_json::json!({ "archive": archive_url("0.1.0"), "cmd": "./claude-agent-acp", "sha256": sha(b"") }),
+    );
+    entry["distribution"]["npx"] = serde_json::json!({ "package": format!("{package}@0.1.0") });
+    h.registry(vec![entry]);
+    h.npm_package(
+        package,
+        serde_json::json!({ "0.1.0": { "dist": { "unpackedSize": 12_000 } } }),
+    );
+    let (agent, _) = install_retrying(&h, "claude-code").await;
+    let node = h.root().join(NODE_FOLDER).join("1.0.0/bin/node");
+    assert_eq!(agent.program, node.to_string_lossy());
+    assert!(agent.args[0].contains("node_modules/@agentclientprotocol/claude-agent-acp/"));
+    let (_, message, _) = lock(&h.answers.last).clone().unwrap();
+    assert!(message.contains(&format!("from npm package {package}")));
+    assert!(message.contains("It also downloads Node.js 1.0.0"));
+    assert_eq!(on_node(h.installer.catalog().await), (true, true));
+
+    let archive = tar_gz(&[Item::File("./claude-agent-acp", FAKE_AGENT, 0o755)]);
+    h.server
+        .put(&github_path(&archive_url("0.2.0")), archive.clone());
+    h.registry(vec![binary_agent(
+        "claude-acp",
+        "0.2.0",
+        &h.platform,
+        serde_json::json!({ "archive": archive_url("0.2.0"), "cmd": "./claude-agent-acp", "sha256": sha(&archive) }),
+    )]);
+    let (updated, replaced) = install_retrying(&h, "claude-code").await;
+    assert_eq!(replaced.unwrap().program, agent.program);
+    assert!(updated
+        .program
+        .ends_with("claude-code/0.2.0/claude-agent-acp"));
+    assert_eq!(h.runner.allowed().len(), 1);
+    assert_eq!(on_node(h.installer.catalog().await), (false, false));
+    assert!(!h.root().join(NODE_FOLDER).exists(), "nothing runs on it");
+}
+
 /// Serves npm's metadata of `name` on `server` with `versions`, the last one tagged `latest`.
 fn serve_npm(server: &FileServer, name: &str, versions: serde_json::Value) {
     let latest = versions
@@ -1357,7 +1414,7 @@ async fn installs_all_five_for_real() {
         };
         let seconds = started.elapsed().as_secs_f64();
         let size = folder_size(&root.join(preset.id));
-        let node_bin = preset.is_npm().then(|| {
+        let node_bin = AgentInstaller::runs_on_node(&root, &agent).then(|| {
             node::node_bin(&AgentInstaller::node_dir(
                 &root,
                 &installer.sources.node.version,

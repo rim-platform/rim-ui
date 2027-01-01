@@ -66,13 +66,14 @@ pub struct CatalogEntry {
     problem: Option<String>,
 }
 
-/// An installed agent as the page lists it: its record and what its version's folder uses on
-/// disk, `None` when that could not be read.
+/// An installed agent as the page lists it: its record, whether it runs on RIM's Node.js, and what
+/// its version's folder uses on disk, `None` when that could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogInstalled {
     #[serde(flatten)]
     agent: InstalledAgent,
+    runs_on_node: bool,
     disk_bytes: Option<u64>,
 }
 
@@ -331,6 +332,11 @@ impl AgentInstaller {
         root.join(NODE_FOLDER).join(version)
     }
 
+    /// Whether `agent` was installed from npm, so that its program is one of RIM's Node.js versions.
+    fn runs_on_node(root: &Path, agent: &InstalledAgent) -> bool {
+        Path::new(&agent.program).starts_with(root.join(NODE_FOLDER))
+    }
+
     /// Tells the runner which Node.js `bin` folder to put first on `PATH`: the recorded one,
     /// when it is there.
     fn share_node_bin(&self) {
@@ -427,6 +433,10 @@ impl AgentInstaller {
                         .agent(preset.id)
                         .cloned()
                         .map(|agent| CatalogInstalled {
+                            runs_on_node: self
+                                .root
+                                .as_deref()
+                                .is_some_and(|root| Self::runs_on_node(root, &agent)),
                             disk_bytes: disk.agents.get(preset.id).copied().flatten(),
                             agent,
                         }),
@@ -531,7 +541,7 @@ impl AgentInstaller {
             args: agent.args.clone(),
         });
         self.runner.check_allow_room(old_pair.as_ref())?;
-        let needs_node = preset.is_npm() && !self.node_ready(root);
+        let needs_node = resolved.target.is_npm() && !self.node_ready(root);
         let size = self.size(preset, &resolved).await;
         let node = if needs_node {
             Some(NodeOffer {
@@ -563,7 +573,7 @@ impl AgentInstaller {
         remove_all(&root.join(DOWNLOADS_FOLDER));
         remove_npm_caches(root);
         self.remove_scratch(&preset_dir);
-        let node_dir = if preset.is_npm() {
+        let node_dir = if resolved.target.is_npm() {
             Some(self.ensure_node(root, preset).await?)
         } else {
             None
@@ -851,7 +861,7 @@ impl AgentInstaller {
         let any_npm = installed
             .agents
             .iter()
-            .any(|agent| presets::find(&agent.preset_id).is_some_and(Preset::is_npm));
+            .any(|agent| Self::runs_on_node(root, agent));
         if !any_npm {
             remove_all(&node_root);
             if installed.node.is_some() {

@@ -20,8 +20,12 @@ const MAX_VERSION: usize = 40;
 /// Where an agent comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
-    /// An archive from a GitHub release, its URL starting with this prefix.
-    Binary { url_prefix: &'static str },
+    /// An archive from a GitHub release, its URL starting with `url_prefix`. Where the registry
+    /// has none for the computer, the npm package `npm`, when the agent has one.
+    Binary {
+        url_prefix: &'static str,
+        npm: Option<&'static str>,
+    },
     /// An npm package with exactly this name.
     Npm { package: &'static str },
 }
@@ -40,13 +44,6 @@ pub(crate) struct Preset {
     pub(crate) args: &'static [&'static str],
 }
 
-impl Preset {
-    /// Whether it installs from npm, with RIM's Node.js.
-    pub(crate) fn is_npm(&self) -> bool {
-        matches!(self.source, Source::Npm { .. })
-    }
-}
-
 /// The agents RIM installs, in the order the page lists them.
 pub(crate) const PRESETS: &[Preset] = &[
     Preset {
@@ -56,6 +53,7 @@ pub(crate) const PRESETS: &[Preset] = &[
         source: Source::Binary {
             url_prefix:
                 "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/",
+            npm: Some("@agentclientprotocol/claude-agent-acp"),
         },
         args: &[],
     },
@@ -65,6 +63,7 @@ pub(crate) const PRESETS: &[Preset] = &[
         registry_id: "opencode",
         source: Source::Binary {
             url_prefix: "https://github.com/anomalyco/opencode/releases/download/",
+            npm: None,
         },
         args: &["acp"],
     },
@@ -74,6 +73,7 @@ pub(crate) const PRESETS: &[Preset] = &[
         registry_id: "goose",
         source: Source::Binary {
             url_prefix: "https://github.com/block/goose/releases/download/",
+            npm: None,
         },
         args: &["acp"],
     },
@@ -138,6 +138,13 @@ pub(crate) enum Target {
     Npm { package: &'static str },
 }
 
+impl Target {
+    /// Whether it installs from npm, with RIM's Node.js.
+    pub(crate) fn is_npm(&self) -> bool {
+        matches!(self, Self::Npm { .. })
+    }
+}
+
 /// A registry entry that passed its preset's rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Resolved {
@@ -180,8 +187,8 @@ struct Npx {
 }
 
 /// Checks the registry's `entry` for `preset` on `platform`, a registry platform key such as
-/// `linux-x86_64`, and returns what to install. An npm agent needs `node` to have a build for
-/// the platform.
+/// `linux-x86_64`, and returns what to install: the preset's npm package also when the entry has
+/// no archive for the platform. An npm package needs `node` to have a build for the platform.
 ///
 /// # Errors
 ///
@@ -208,14 +215,48 @@ pub(crate) fn resolve(
     }
     let license = license_text(entry.license.as_deref());
     let platform = platform.ok_or(NOT_AVAILABLE)?;
+    let npm = |package: &'static str| {
+        let npx = entry
+            .distribution
+            .npx
+            .as_ref()
+            .ok_or_else(|| broken("it is not an npm package"))?;
+        let (name, version) =
+            split_package(&npx.package).ok_or_else(|| broken("the package name can't be read"))?;
+        if name != package {
+            return Err(broken("the package is not its own"));
+        }
+        if version != entry.version {
+            return Err(broken("the package's version differs"));
+        }
+        if npx.args.clone().unwrap_or_default() != preset.args {
+            return Err(broken("the arguments differ"));
+        }
+        if node.archive_for(platform).is_none() {
+            return Err(NOT_AVAILABLE.to_owned());
+        }
+        Ok(Resolved {
+            available: Available {
+                version: entry.version.clone(),
+                license: license.clone(),
+                source: format!("npm package {package}"),
+                size: None,
+            },
+            target: Target::Npm { package },
+        })
+    };
     match preset.source {
-        Source::Binary { url_prefix } => {
-            let build = entry
-                .distribution
-                .binary
-                .as_ref()
-                .and_then(|builds| builds.get(platform))
-                .ok_or(NOT_AVAILABLE)?;
+        Source::Binary {
+            url_prefix,
+            npm: package,
+        } => {
+            let builds = entry.distribution.binary.as_ref();
+            let Some(build) = builds.and_then(|builds| builds.get(platform)) else {
+                return match package {
+                    Some(package) if entry.distribution.npx.is_some() => npm(package),
+                    _ => Err(NOT_AVAILABLE.to_owned()),
+                };
+            };
             let build: BinaryBuild = serde_json::from_value(build.clone())
                 .map_err(|_| broken("its build can't be read"))?;
             if !is_source_url(&build.archive, url_prefix) {
@@ -234,8 +275,8 @@ pub(crate) fn resolve(
                 normalize_cmd(&build.cmd).ok_or_else(|| broken("the program path is not valid"))?;
             Ok(Resolved {
                 available: Available {
-                    version: entry.version,
-                    license,
+                    version: entry.version.clone(),
+                    license: license.clone(),
                     source: github_source(url_prefix),
                     size: None,
                 },
@@ -247,36 +288,7 @@ pub(crate) fn resolve(
                 },
             })
         }
-        Source::Npm { package } => {
-            let npx = entry
-                .distribution
-                .npx
-                .as_ref()
-                .ok_or_else(|| broken("it is not an npm package"))?;
-            let (name, version) = split_package(&npx.package)
-                .ok_or_else(|| broken("the package name can't be read"))?;
-            if name != package {
-                return Err(broken("the package is not its own"));
-            }
-            if version != entry.version {
-                return Err(broken("the package's version differs"));
-            }
-            if npx.args.clone().unwrap_or_default() != preset.args {
-                return Err(broken("the arguments differ"));
-            }
-            if node.archive_for(platform).is_none() {
-                return Err(NOT_AVAILABLE.to_owned());
-            }
-            Ok(Resolved {
-                available: Available {
-                    version: entry.version,
-                    license,
-                    source: format!("npm package {package}"),
-                    size: None,
-                },
-                target: Target::Npm { package },
-            })
-        }
+        Source::Npm { package } => npm(package),
     }
 }
 
@@ -503,6 +515,77 @@ mod tests {
             resolved.available.source,
             "github.com/agentclientprotocol/claude-agent-acp"
         );
+    }
+
+    #[test]
+    fn claude_code_comes_from_npm_where_it_has_no_archive() {
+        let preset = find("claude-code").unwrap();
+        let package = "@agentclientprotocol/claude-agent-acp";
+        let entry = |npx: serde_json::Value| {
+            json!({
+                "version": "0.120.1",
+                "license": "proprietary",
+                "distribution": {
+                    "binary": { "linux-x86_64": {
+                        "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/a.tar.gz",
+                        "cmd": "./claude-agent-acp",
+                        "sha256": "2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f"
+                    } },
+                    "npx": npx
+                }
+            })
+        };
+        let own = entry(json!({ "package": format!("{package}@0.120.1") }));
+        for platform in ["windows-x86_64", "windows-aarch64"] {
+            let resolved = resolve(preset, Some(&own), Some(platform), &node()).unwrap();
+            assert_eq!(resolved.target, Target::Npm { package }, "{platform}");
+            assert_eq!(
+                resolved.available.source,
+                "npm package @agentclientprotocol/claude-agent-acp"
+            );
+        }
+        let linux = resolve(preset, Some(&own), Some("linux-x86_64"), &node()).unwrap();
+        assert!(!linux.target.is_npm(), "an archive comes first");
+
+        let other = entry(json!({ "package": "@evil/claude-agent-acp@0.120.1" }));
+        assert!(
+            resolve(preset, Some(&other), Some("windows-x86_64"), &node())
+                .unwrap_err()
+                .contains("not its own")
+        );
+        for (npx, platform) in [
+            (json!(null), "windows-x86_64"),
+            (own["distribution"]["npx"].clone(), "linux-aarch64-musl"),
+        ] {
+            assert_eq!(
+                resolve(preset, Some(&entry(npx)), Some(platform), &node()),
+                Err(NOT_AVAILABLE.to_owned()),
+                "{platform}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_broken_archive_entry_is_not_replaced_by_npm() {
+        let entry = json!({
+            "version": "0.120.1",
+            "distribution": {
+                "binary": { "windows-x86_64": {
+                    "archive": "https://github.com/evil/x/releases/download/v1/a.zip",
+                    "cmd": "./a.exe",
+                    "sha256": "2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f"
+                } },
+                "npx": { "package": "@agentclientprotocol/claude-agent-acp@0.120.1" }
+            }
+        });
+        assert!(resolve(
+            find("claude-code").unwrap(),
+            Some(&entry),
+            Some("windows-x86_64"),
+            &node()
+        )
+        .unwrap_err()
+        .contains("not from its project"));
     }
 
     #[test]

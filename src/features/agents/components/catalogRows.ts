@@ -108,16 +108,17 @@ export function diskUseLine(
   catalog: InstallerCatalog,
   presets: readonly AcpPreset[],
 ): string | null {
-  const installed = presets.filter((preset) =>
-    catalog.agents.some((entry) => entry.presetId === preset.id && entry.installed !== null),
-  );
+  const installed = presets.flatMap((preset) => {
+    const agent = catalog.agents.find((entry) => entry.presetId === preset.id)?.installed;
+    return agent ? [{ name: preset.name, runsOnNode: agent.runsOnNode }] : [];
+  });
   if (installed.length === 0 && catalog.node === null) return null;
   let line = `Agents installed by RIM use ${formatSize(catalog.totalBytes)} on this computer`;
   const { node } = catalog;
   if (node !== null) {
     line += `, including Node.js ${node.version}`;
     if (node.diskBytes !== null) line += ` (${formatSize(node.diskBytes)})`;
-    const onNode = installed.filter((preset) => preset.runsOnNode).map((preset) => preset.name);
+    const onNode = installed.filter((agent) => agent.runsOnNode).map((agent) => agent.name);
     if (onNode.length === 1) line += `, used by ${onNode[0]}`;
     if (onNode.length > 1) line += `, shared by ${names(onNode)}`;
   }

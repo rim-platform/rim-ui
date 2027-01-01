@@ -18,8 +18,6 @@ export interface AcpPreset {
   setupArgs: string[] | null;
   /** How to sign in to it, for when RIM can't do it from the agent's own answer. */
   signIn: string;
-  /** Whether RIM installs it as an npm package that runs on RIM's own Node.js. */
-  runsOnNode: boolean;
   /** How it works with commands in the background, or `null` when RIM doesn't ask it to. */
   background: AgentBackground | null;
 }
@@ -41,7 +39,6 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: [],
     setupArgs: null,
     signIn: "Sign in once: run claude in a terminal and log in.",
-    runsOnNode: false,
     background: {
       instructions:
         "Run any command that you expect to take more than a few seconds in the background, then end your reply, so that the person can send you the next message while it runs. When the command ends, continue with its result.",
@@ -55,7 +52,6 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: [],
     setupArgs: null,
     signIn: "Sign in once: run codex login in a terminal, or set CODEX_API_KEY.",
-    runsOnNode: true,
     background: {
       instructions:
         "When a command may take more than a few seconds, start it as a normal command with a short yield time and end your reply while it keeps running in its terminal session, so that the person can send you the next message. Never detach it yourself with &, nohup, setsid, disown or a similar way: the app shows the person only the commands that run in your own terminal sessions, and can stop only those.",
@@ -69,7 +65,6 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: ["--acp"],
     setupArgs: null,
     signIn: "Sign in once: run gemini in a terminal and log in.",
-    runsOnNode: true,
     background: null,
   },
   {
@@ -79,7 +74,6 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: ["--acp"],
     setupArgs: null,
     signIn: "Sign in once: run copilot in a terminal and use /login. Needs a GitHub Copilot plan.",
-    runsOnNode: true,
     background: null,
   },
   {
@@ -89,7 +83,6 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: ["acp"],
     setupArgs: ["auth", "login"],
     signIn: "Sign in once: run opencode auth login in a terminal.",
-    runsOnNode: false,
     background: null,
   },
   {
@@ -99,7 +92,6 @@ export const ACP_PRESETS: readonly AcpPreset[] = [
     args: ["acp"],
     setupArgs: ["configure"],
     signIn: "Set it up once: run goose configure in a terminal.",
-    runsOnNode: false,
     background: null,
   },
 ];
