@@ -1,8 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { WorkspaceEvent } from "../../../core/events/types";
-import { queryKeys } from "../../../core/query/keys";
-import { useAuthStore } from "../../auth/state/useAuthStore";
+import { whenViewerKnown } from "../../workspaces/state/viewerId";
 import { advanceReceipt } from "../api/readReceipts";
 
 type ReadReceiptAdvancedEvent = Extract<WorkspaceEvent, { type: "ReadReceiptAdvanced" }>;
@@ -16,9 +15,9 @@ export function handleReadReceiptAdvanced(
   workspaceId: string,
   event: ReadReceiptAdvancedEvent,
 ): void {
-  const viewer =
-    useAuthStore.getState().session?.userId ?? qc.getQueryData<{ id: string }>(queryKeys.me)?.id;
-  if (!viewer) return;
-  const side = event.user_id === viewer ? "myReadUpTo" : "peerReadUpTo";
-  advanceReceipt(qc, workspaceId, event.conversation_id, side, event.read_up_to);
+  whenViewerKnown(workspaceId, qc, (viewer) => {
+    if (!viewer) return;
+    const side = event.user_id === viewer ? "myReadUpTo" : "peerReadUpTo";
+    advanceReceipt(qc, workspaceId, event.conversation_id, side, event.read_up_to);
+  });
 }

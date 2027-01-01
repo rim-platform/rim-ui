@@ -13,11 +13,13 @@ import { parseEventRole } from "../role";
 import { useMemberDirectoryStore } from "./useMemberDirectoryStore";
 import { useTimeoutStore } from "./useTimeoutStore";
 import { useWorkspaceStore } from "./useWorkspaceStore";
+import { whenViewerKnown } from "./viewerId";
 
 /**
  * Realtime handlers for workspace membership events, called from `useWorkspaceEvents`.
  */
 
+/** The signed-in account's user id, as this server's events name it. */
 function currentUserId(qc: QueryClient): string | undefined {
   return (
     useAuthStore.getState().session?.userId ?? qc.getQueryData<{ id: string }>(queryKeys.me)?.id
@@ -46,18 +48,20 @@ export function handleMemberRoleChanged(
   roleName: string,
 ): void {
   qc.invalidateQueries({ queryKey: queryKeys.serverMembers(workspaceId) });
-  if (userId !== currentUserId(qc)) return;
+  whenViewerKnown(workspaceId, qc, (viewerId) => {
+    if (userId !== viewerId) return;
 
-  const role = parseEventRole(roleName);
-  if (role) {
-    qc.setQueryData<CachedServerDetail>(queryKeys.server(workspaceId), (old) =>
-      old ? { ...old, viewerRole: role } : old,
-    );
-  }
-  qc.invalidateQueries({ queryKey: queryKeys.server(workspaceId) });
-  qc.invalidateQueries({ queryKey: queryKeys.channels(workspaceId) });
-  qc.invalidateQueries({ queryKey: queryKeys.conversations(workspaceId) });
-  qc.invalidateQueries({ queryKey: ["commands"] });
+    const role = parseEventRole(roleName);
+    if (role) {
+      qc.setQueryData<CachedServerDetail>(queryKeys.server(workspaceId), (old) =>
+        old ? { ...old, viewerRole: role } : old,
+      );
+    }
+    qc.invalidateQueries({ queryKey: queryKeys.server(workspaceId) });
+    qc.invalidateQueries({ queryKey: queryKeys.channels(workspaceId) });
+    qc.invalidateQueries({ queryKey: queryKeys.conversations(workspaceId) });
+    qc.invalidateQueries({ queryKey: ["commands"] });
+  });
 }
 
 /** Workspaces this client is leaving or deleting: the `MemberLeft` it sends needs no toast. */
@@ -190,10 +194,11 @@ export function handleMemberTimeoutChanged(
   qc.setQueryData<ServerMember[]>(queryKeys.serverMembers(workspaceId), (old) =>
     old?.map((m) => (m.userId === userId ? { ...m, timeoutUntil: until } : m)),
   );
-  if (userId === currentUserId(qc)) {
+  whenViewerKnown(workspaceId, qc, (viewerId) => {
+    if (userId !== viewerId) return;
     if (until) qc.setQueryData(queryKeys.myTimeoutReason(workspaceId, until), reason ?? null);
     useTimeoutStore.getState().clearTimeout(workspaceId);
-  }
+  });
   void qc.invalidateQueries({ queryKey: queryKeys.serverMembers(workspaceId) });
 }
 

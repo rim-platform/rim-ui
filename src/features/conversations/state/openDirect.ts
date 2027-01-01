@@ -5,7 +5,6 @@ import { queryKeys } from "../../../core/query/keys";
 import { toast } from "../../../shared/toast";
 import { useShellStore, type DirectDraft } from "../../../shell/state/useShellStore";
 import { useDraftStore } from "../../messages/state/useDraftStore";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { blockedPrincipalIds } from "../../relay/inbox/blockedCreators";
 import { directSpaceIdsOf, supersededConversations } from "../../relay/api/useDirectInbox";
 import type { PredecessorView } from "../../relay/api/relayApi";
@@ -16,6 +15,7 @@ import { continueInMainWindow } from "../../windows/runtime/showMainWindow";
 import { viewOfChat } from "../../chat-view/chatView";
 import { goToChosenChat } from "../../windows/runtime/chatWindow";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { loadViewerId } from "../../workspaces/state/viewerId";
 import { inboxQueryOptions } from "../api/useInboxConversations";
 import type { ConversationSummary } from "../types";
 import { pendingMembersOf } from "../utils";
@@ -36,7 +36,7 @@ async function workspaceDirect(
   workspaceId: string,
   otherUserId: string,
 ): Promise<ConversationSummary | undefined> {
-  const me = useAuthStore.getState().session?.userId;
+  const me = await loadViewerId(workspaceId);
   const pair = new Set([me, otherUserId]);
   return (await inboxOf(workspaceId)).find((c) => {
     if (c.conversationType !== ConversationTypeEnum.DIRECT) return false;

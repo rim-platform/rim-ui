@@ -13,6 +13,7 @@ import { useTypingStore } from "./useTypingStore";
 
 function started(userId: string, username: string) {
   eventBus.emit<TypingStartedEvent>(BUS_EVENTS.TYPING_STARTED, {
+    workspaceId: "ws-1",
     conversationId: "conv-1",
     userId,
     username,

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-import { useAuthStore } from "../../auth/state/useAuthStore";
+import { queryClient } from "../../../core/query/queryClient";
+import { whenViewerKnown } from "../../workspaces/state/viewerId";
 
 /** Most places the log keeps. */
 export const RECENT_ACTIVITY_LIMIT = 20;
@@ -19,7 +20,7 @@ interface RecentActivityState {
   entries: RecentActivityEntry[];
   /** Counts the messages recorded, so a walk through the log can tell that a new one arrived. */
   revision: number;
-  /** Move the place of a message to the front. Does nothing for a message of the signed-in user. */
+  /** Move the place of a message to the front. Does nothing for a message of the viewer. */
   record: (place: Omit<RecentActivityEntry, "at"> & { authorId: string; at?: number }) => void;
   /** Add places to the end of the log, leaving the ones it already has as they are. */
   seed: (places: readonly RecentActivityEntry[]) => void;
@@ -38,15 +39,17 @@ export const useRecentActivityStore = create<RecentActivityState>((set) => ({
   entries: [],
   revision: 0,
   record: ({ authorId, at, ...place }) => {
-    if (authorId === useAuthStore.getState().session?.userId) return;
     const entry: RecentActivityEntry = { ...place, at: at ?? Date.now() };
-    set((state) => ({
-      entries: [entry, ...state.entries.filter((e) => !samePlace(e, entry))].slice(
-        0,
-        RECENT_ACTIVITY_LIMIT,
-      ),
-      revision: state.revision + 1,
-    }));
+    whenViewerKnown(place.workspaceId, queryClient, (viewerId) => {
+      if (authorId === viewerId) return;
+      set((state) => ({
+        entries: [entry, ...state.entries.filter((e) => !samePlace(e, entry))].slice(
+          0,
+          RECENT_ACTIVITY_LIMIT,
+        ),
+        revision: state.revision + 1,
+      }));
+    });
   },
   seed: (places) =>
     set((state) => {

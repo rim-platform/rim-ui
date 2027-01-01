@@ -596,6 +596,7 @@ export function applyWorkspaceEvent(
 
     case "TypingStarted": {
       eventBus.emit<TypingStartedEvent>(BUS_EVENTS.TYPING_STARTED, {
+        workspaceId,
         conversationId: event.conversation_id,
         userId: event.user_id,
         username: typingName(qc, workspaceId, event),

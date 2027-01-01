@@ -4,9 +4,9 @@ import { BUS_EVENTS, type NotificationDueBusEvent } from "../../../core/events/b
 import { eventBus } from "../../../core/events/eventBus";
 import type { WorkspaceEvent } from "../../../core/events/types";
 import { queryKeys } from "../../../core/query/keys";
-import { useAuthStore } from "../../auth/state/useAuthStore";
 import { isDirectSpace } from "../../relay/state/useRelayStore";
 import { liveWorkspaces } from "../../workspaces/state/liveWorkspaces";
+import { whenViewerKnown } from "../../workspaces/state/viewerId";
 import {
   invalidateNotificationInbox,
   invalidateUnreadNotificationCount,
@@ -18,12 +18,6 @@ import {
  */
 
 type NotificationDueEvent = Extract<WorkspaceEvent, { type: "NotificationDue" }>;
-
-function currentUserId(qc: QueryClient): string | undefined {
-  return (
-    useAuthStore.getState().session?.userId ?? qc.getQueryData<{ id: string }>(queryKeys.me)?.id
-  );
-}
 
 /**
  * The server stored a notification for the viewer: refresh that workspace's badges and inbox, then
@@ -74,6 +68,7 @@ export function handleViewerMembershipChange(
   workspaceId: string,
   userId: string,
 ): void {
-  if (userId !== currentUserId(qc)) return;
-  invalidateNotificationInbox(qc, workspaceId);
+  whenViewerKnown(workspaceId, qc, (viewerId) => {
+    if (userId === viewerId) invalidateNotificationInbox(qc, workspaceId);
+  });
 }
