@@ -1,7 +1,7 @@
 /**
  * The notices of agent sessions: when one starts waiting for the person, or a turn ends. Away
- * from the RIM window it is a desktop notification; at the window, away from that session's page,
- * it is a toast in the app; never both. They name the agent and the session's title, never
+ * from RIM's windows it is a desktop notification; at one of them, unless it shows that session,
+ * it is a toast there; never both. They name the agent and the session's title, never
  * anything from the transcript, and follow the device's notification settings and the open
  * workspace's pause and quiet hours.
  */
@@ -12,13 +12,15 @@ import { queryClient } from "../../../core/query/queryClient";
 import { queryKeys } from "../../../core/query/keys";
 import { detectPlatform } from "../../../core/runtime/runtime";
 import { toast, useToastStore } from "../../../shared/toast/useToastStore";
-import { windowHasFocus } from "../../../shared/utils/windowFocus";
+import { focusedAppWindow } from "../../../shared/utils/appWindows";
 import { useShellStore } from "../../../shell/state/useShellStore";
 import type { NotificationSettingsData } from "../../notifications/api/useNotificationSettings";
 import { isPauseActive, toTimeInput } from "../../notifications/rules";
 import { showDesktopNotification } from "../../notifications/runtime/desktopNotification";
 import { useNotificationSettingsStore } from "../../notifications/state/useNotificationSettingsStore";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
+import { openAgentSession } from "../components/sessions/sessionText";
+import { sessionWindowOf } from "./sessionWindow";
 
 /** What a session notification is about. */
 export interface AgentSessionNotice {
@@ -100,10 +102,19 @@ export function agentNoticesQuiet(now: Date = new Date()): boolean {
   return isPauseActive(settings, now.getTime()) || inQuietHours(settings.dnd, now);
 }
 
-/** Whether the main surface shows the page of the session with `key`. */
+/** Whether one of RIM's windows shows the page of the session with `key`. */
 export function isViewingAgentSession(key: string): boolean {
   const surface = useShellStore.getState().mainSurface;
-  return surface.kind === "agent-session" && surface.key === key;
+  return sessionWindowOf(key) !== null || (surface.kind === "agent-session" && surface.key === key);
+}
+
+/**
+ * Whether one window shows the page of the session with `key`.
+ *
+ * @param windowId - The small window's id, or `null` for the main window.
+ */
+function windowShowsSession(windowId: string | null, key: string): boolean {
+  return sessionWindowOf(key) === windowId && isViewingAgentSession(key);
 }
 
 /** The id of a session's toast, so a newer notice of it replaces the one showing. */
@@ -119,16 +130,17 @@ export function dismissAgentSessionToast(key: string): void {
 }
 
 /**
- * Tells the person about the notice: a toast with Open while they are at the window and not on
- * that session's page, a desktop notification while they are away from the window, and nothing
+ * Tells the person about the notice: a toast with Open while they are at a RIM window that does
+ * not show that session's page, a desktop notification while they are away from RIM, and nothing
  * while notifications are held back.
  */
 export function notifyAgentSession(notice: AgentSessionNotice): void {
   if (detectPlatform() !== "desktop" || typeof document === "undefined") return;
   if (agentNoticesQuiet()) return;
   const { title, body } = formatAgentSessionNotice(notice);
-  if (windowHasFocus()) {
-    if (isViewingAgentSession(notice.key)) return;
+  const focused = focusedAppWindow();
+  if (focused) {
+    if (windowShowsSession(focused.id, notice.key)) return;
     // A notice of another kind replaces the one showing, in its own colour.
     useToastStore.getState().remove(toastId(notice.key));
     const show = notice.kind === "waiting" ? toast.warning : toast.info;
@@ -138,8 +150,7 @@ export function notifyAgentSession(notice: AgentSessionNotice): void {
       action: {
         label: "Open",
         ariaLabel: `Open ${body}`,
-        onClick: () =>
-          useShellStore.getState().setMainSurface({ kind: "agent-session", key: notice.key }),
+        onClick: () => openAgentSession(notice.key),
       },
     });
     return;

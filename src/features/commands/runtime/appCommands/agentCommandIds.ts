@@ -90,3 +90,16 @@ export const ONCE_PER_PRESS_COMMAND_IDS: ReadonlySet<string> = new Set([
   TOGGLE_AGENT_SESSION,
   OPEN_AGENT_SESSIONS_MENU,
 ]);
+
+/**
+ * The commands a keybind runs in a small window, on the session shown there. Any other runs in
+ * the main window.
+ */
+export const SMALL_WINDOW_COMMAND_IDS: ReadonlySet<string> = new Set([
+  CANCEL_AGENT_TURN,
+  STOP_AGENT_SESSION,
+  RENAME_AGENT_SESSION,
+  WRAP_UP_PROJECT,
+  STOP_TEAM,
+  START_LEAD_SESSION,
+]);

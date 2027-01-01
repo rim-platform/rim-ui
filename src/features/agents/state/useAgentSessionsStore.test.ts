@@ -16,7 +16,10 @@ vi.mock("../../notifications/runtime/desktopNotification", () => ({
   showDesktopNotification: notifications.show,
 }));
 const focus = vi.hoisted(() => ({ current: false }));
-vi.mock("../../../shared/utils/windowFocus", () => ({ windowHasFocus: () => focus.current }));
+vi.mock("../../../shared/utils/appWindows", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../shared/utils/appWindows")>()),
+  focusedAppWindow: () => (focus.current ? { id: null, win: window } : null),
+}));
 vi.mock("../../../core/runtime/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../core/runtime/runtime")>()),
   detectPlatform: () => "desktop",

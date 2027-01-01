@@ -29,4 +29,5 @@ vi.mock("@tauri-apps/api/window", () => ({
     toggleMaximize: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
   })),
+  Window: { getByLabel: vi.fn(() => Promise.resolve(null)) },
 }));

@@ -10,6 +10,7 @@ import { useShellStore } from "../../../shell/state/useShellStore";
 import { toast } from "../../../shared/toast";
 import { isFullPath } from "../../agents/acp/agentPrograms";
 import { DESKTOP_ONLY_MESSAGE } from "../../agents/acp/agentRunner";
+import { openAgentSession } from "../../agents/components/sessions/sessionText";
 import {
   sessionModelName,
   type AgentSession,
@@ -289,6 +290,6 @@ export function fillBriefPrompt(): void {
       fillComposer: { ...state.fillComposer, [key]: prompt },
       focusComposerKey: key,
     }));
-    if (chosen) useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+    if (chosen) openAgentSession(key);
   });
 }

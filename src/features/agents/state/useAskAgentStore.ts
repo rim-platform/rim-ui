@@ -8,8 +8,8 @@
 import { create } from "zustand";
 
 import { onVaultLock } from "../../../core/accountVault/accountVault";
-import { useShellStore } from "../../../shell/state/useShellStore";
 import type { AgentSession } from "../acp/agentSession";
+import { openAgentSession } from "../components/sessions/sessionText";
 import type { AskSubject } from "../runtime/askContext";
 import { listenForMissingGrants, type MissingGrant } from "../runtime/grantRefusals";
 import { grantMayCover, withChannelGrant } from "../runtime/grants";
@@ -161,7 +161,7 @@ async function continueAsk(key: string, subject: AskSubject): Promise<void> {
   if (agentSessionOf(key) !== session) return;
   setAbout(key, subject);
   useRunningAgentSessionsStore.setState({ focusComposerKey: key });
-  useShellStore.getState().setMainSurface({ kind: "agent-session", key });
+  openAgentSession(key);
 }
 
 /**

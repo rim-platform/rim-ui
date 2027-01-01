@@ -1,3 +1,4 @@
+import { InActiveWindow } from "../../../shared/ui/InActiveWindow";
 import { useConversationActionConfirmStore } from "../state/useConversationActionConfirmStore";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
@@ -7,5 +8,9 @@ export function ConversationActionConfirmHost() {
   const confirm = useConversationActionConfirmStore((s) => s.confirm);
   const cancel = useConversationActionConfirmStore((s) => s.cancel);
   if (!request) return null;
-  return <ConfirmActionDialog {...request} danger onConfirm={confirm} onClose={cancel} />;
+  return (
+    <InActiveWindow>
+      <ConfirmActionDialog {...request} danger onConfirm={confirm} onClose={cancel} />
+    </InActiveWindow>
+  );
 }

@@ -4,6 +4,7 @@ import { toast } from "../../../../shared/toast";
 import { Button } from "../../../../shared/ui/Button";
 import { cn } from "../../../../shared/ui/cn";
 import { Dialog } from "../../../../shared/ui/Dialog";
+import { InActiveWindow } from "../../../../shared/ui/InActiveWindow";
 import { commandLine } from "../../acp/acpPresets";
 import { isFullPath } from "../../acp/agentPrograms";
 import { randomSuffix } from "../../acp/workerFolder";
@@ -42,7 +43,11 @@ export function StartAgentSessionDialogHost() {
   const open = useStartAgentSessionStore((s) => s.open);
   const close = useStartAgentSessionStore((s) => s.close);
   if (!open) return null;
-  return <StartAgentSessionDialog onClose={close} />;
+  return (
+    <InActiveWindow>
+      <StartAgentSessionDialog onClose={close} />
+    </InActiveWindow>
+  );
 }
 
 /** `names` joined with commas and a final "and". */

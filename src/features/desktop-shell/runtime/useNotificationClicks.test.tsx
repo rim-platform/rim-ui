@@ -17,6 +17,14 @@ const plugin = vi.hoisted(() => ({
   handler: null as null | ((event: unknown) => void),
   unregister: vi.fn(() => Promise.resolve()),
 }));
+vi.mock(
+  "@tauri-apps/api/window",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeWindowModule,
+);
+vi.mock(
+  "@tauri-apps/api/event",
+  async () => (await import("../../../test/fakeDesktopWindows")).fakeEventModule,
+);
 vi.mock("@tauri-apps/plugin-notification", () => ({
   onAction: vi.fn((cb: (event: unknown) => void) => {
     plugin.handler = cb;
@@ -25,7 +33,14 @@ vi.mock("@tauri-apps/plugin-notification", () => ({
 }));
 
 import { useShellStore } from "../../../shell/state/useShellStore";
+import { asked } from "../../../test/fakeDesktopWindows";
+import {
+  allowSmallWindows,
+  openedSmallWindow,
+  resetSmallWindows,
+} from "../../../test/fakeSmallWindows";
 import { useAuthStore } from "../../auth/state/useAuthStore";
+import { openSmallWindow } from "../../windows/runtime/smallWindows";
 import { useWorkspaceStore } from "../../workspaces/state/useWorkspaceStore";
 import { useNotificationClicks } from "./useNotificationClicks";
 
@@ -109,6 +124,20 @@ describe("useNotificationClicks", () => {
       kind: "agent-session",
       key: "session-7",
     });
+  });
+
+  it("only brings the session's own window forward when it has one", async () => {
+    allowSmallWindows();
+    openSmallWindow({ kind: "agent-session", key: "session-7" });
+    const { id } = await openedSmallWindow();
+    const before = useShellStore.getState().mainSurface;
+    await mount();
+    await click({ rimAgentSession: { key: "session-7" } });
+    await waitFor(() => expect(asked).toContain(`${id} setFocus`));
+    expect(showCalls()).toHaveLength(0);
+    expect(useShellStore.getState().mainSurface).toBe(before);
+    resetSmallWindows();
+    vi.mocked(window.open).mockRestore();
   });
 
   it("switches workspace first when the message is in another one", async () => {

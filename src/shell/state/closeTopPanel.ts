@@ -1,3 +1,4 @@
+import { sessionWindowOf } from "../../features/agents/runtime/sessionWindow";
 import { useAgentSessionsMenuStore } from "../../features/agents/state/useAgentSessionsMenuStore";
 import { useMembersPanelStore } from "../../features/conversations/state/useMembersPanelStore";
 import { useNotificationsPanelStore } from "../../features/notifications/state/useNotificationsPanelStore";
@@ -30,11 +31,13 @@ function topPanelClose(): (() => void) | null {
   // A main-area plugin panel takes the page's place, and covers the thread beside it.
   if (shell.activePluginPanel?.slot === "main_area" && !shell.activePluginPanel.besidePage)
     return shell.closePluginPanel;
-  // Over a session's page in a narrower window, its handoff note panel closes first.
+  // Over a session's page in a narrower window, its handoff note panel closes first, unless the
+  // session is in a window of its own.
   const sessionKey = shell.mainSurface.kind === "agent-session" ? shell.mainSurface.key : null;
   if (
     sessionKey !== null &&
     shell.shellWidth !== "wide" &&
+    sessionWindowOf(sessionKey) === null &&
     useWrapUpStore.getState().wrapUps[sessionKey]?.shown
   ) {
     return () => showWrapUp(sessionKey, false);

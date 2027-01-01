@@ -1,14 +1,22 @@
 import { cn } from "./cn";
 
 interface WindowControlsProps {
+  /** The label of the window they act on; the main one when left out. */
+  label?: string;
   className?: string;
 }
 
-export function WindowControls({ className }: WindowControlsProps) {
+/** The desktop app's window labelled `label`, or the one this page is in. */
+async function appWindow(label: string | undefined) {
+  const { getCurrentWindow, Window } = await import("@tauri-apps/api/window");
+  return label === undefined ? getCurrentWindow() : Window.getByLabel(label);
+}
+
+/** The minimize, maximize and close buttons of a desktop window the app frames itself. */
+export function WindowControls({ label, className }: WindowControlsProps) {
   async function handleMinimize() {
     try {
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
-      await getCurrentWindow().minimize();
+      await (await appWindow(label))?.minimize();
     } catch (e) {
       console.error("WindowControls: minimize failed", e);
     }
@@ -16,8 +24,7 @@ export function WindowControls({ className }: WindowControlsProps) {
 
   async function handleMaximize() {
     try {
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
-      await getCurrentWindow().toggleMaximize();
+      await (await appWindow(label))?.toggleMaximize();
     } catch (e) {
       console.error("WindowControls: toggleMaximize failed", e);
     }
@@ -25,8 +32,7 @@ export function WindowControls({ className }: WindowControlsProps) {
 
   async function handleClose() {
     try {
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
-      await getCurrentWindow().close();
+      await (await appWindow(label))?.close();
     } catch (e) {
       console.error("WindowControls: close failed", e);
     }

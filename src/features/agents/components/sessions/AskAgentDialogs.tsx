@@ -1,5 +1,6 @@
 import { Button } from "../../../../shared/ui/Button";
 import { Dialog } from "../../../../shared/ui/Dialog";
+import { InActiveWindow } from "../../../../shared/ui/InActiveWindow";
 import type { AgentSession } from "../../acp/agentSession";
 import { askChipLabel } from "../../runtime/askContext";
 import { showInvisibleCharacters } from "../../runtime/invisibleCharacters";
@@ -28,7 +29,11 @@ export function AskAgentHost() {
   return (
     <>
       {choosing && <ChooseSessionDialog />}
-      {offer && <GrantOfferDialog offer={offer} />}
+      {offer && (
+        <InActiveWindow>
+          <GrantOfferDialog offer={offer} />
+        </InActiveWindow>
+      )}
     </>
   );
 }
