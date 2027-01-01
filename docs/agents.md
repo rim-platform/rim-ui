@@ -553,7 +553,9 @@ sessions. **Show plan limits** in **Settings > Agents > Agent sessions** turns t
 **RIM's tools.** When **Let agents on this computer connect** is on and the agent can reach an
 MCP server over HTTP, the session gets RIM's tools under the agent RIM connected for the program,
 with what you granted it and nothing more. Otherwise the session says that RIM's tools are off, or
-that the agent can't use them, and the agent works with its own tools only.
+that the agent can't use them, and the agent works with its own tools only. The server they come
+from is called `rim-session`, so a server named `rim` in the agent's own settings, which has its own
+grants, is never used in its place. In Claude Code it is called `rim` and takes that server's place.
 
 **Notifications.** When an agent starts waiting for your answer, or finishes a turn, while the RIM
 window isn't in front, the desktop shows "<agent> is waiting for you" or "<agent> finished", with

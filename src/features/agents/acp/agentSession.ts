@@ -74,8 +74,15 @@ export type AgentSessionStatus = "starting" | "ready" | "working" | "waiting" | 
  */
 export type RimToolsState = "available" | "bridge_off" | "agent_cannot" | "no_identity";
 
-/** The name of RIM's MCP server in a session outside projects. */
+/** The name of RIM's MCP server in Claude Code's sessions outside projects, over its own `rim`. */
 export const RIM_SERVER_NAME = "rim";
+
+/**
+ * The name of RIM's MCP server in every other agent's session outside projects. The agent's own
+ * settings can hold a server named `rim`, with another identity, and some agents use that one in
+ * place of the session's when the names are the same.
+ */
+export const SESSION_SERVER_NAME = "rim-session";
 
 /** The name of RIM's MCP server in a project session, apart from any server the agent has. */
 export const PROJECT_SERVER_NAME = "rim-project";
@@ -691,7 +698,11 @@ export class AgentSession {
           ? [
               {
                 type: "http",
-                name: projectSession ? projectServerName(turnedOff) : RIM_SERVER_NAME,
+                name: projectSession
+                  ? projectServerName(turnedOff)
+                  : profile.presetId === CLAUDE_CODE_PRESET
+                    ? RIM_SERVER_NAME
+                    : SESSION_SERVER_NAME,
                 url: `http://127.0.0.1:${bridge.port}/mcp`,
                 headers: [{ name: "Authorization", value: `Bearer ${reader.token}` }],
               },

@@ -152,7 +152,7 @@ describe("AgentSession", () => {
       mcpServers: [
         {
           type: "http",
-          name: "rim",
+          name: "rim-session",
           url: "http://127.0.0.1:47821/mcp",
           headers: [{ name: "Authorization", value: `Bearer ${TOKEN}` }],
         },
@@ -163,6 +163,15 @@ describe("AgentSession", () => {
     expect(subject.currentModeId).toBe("ask");
     expect(seen).toEqual(["starting", "ready"]);
     expect(JSON.stringify(subject.getSnapshot())).not.toContain(TOKEN);
+  });
+
+  it.each([
+    ["claude-code", "rim"],
+    ["codex", "rim-session"],
+  ])("names RIM's server for %s outside a project %s", async (presetId, name) => {
+    scriptAgent();
+    await session().start({ profile: { ...PROFILE, presetId }, cwd: "/p" });
+    expect(agent.requests("session/new")[0].params).toMatchObject({ mcpServers: [{ name }] });
   });
 
   it("opens the session without RIM's tools while agents may not connect", async () => {
@@ -1346,7 +1355,7 @@ describe("AgentSession", () => {
       mcpServers: [
         {
           type: "http",
-          name: "rim",
+          name: "rim-session",
           url: "http://127.0.0.1:47821/mcp",
           headers: [{ name: "Authorization", value: `Bearer ${TOKEN}` }],
         },
