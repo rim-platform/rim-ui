@@ -490,6 +490,19 @@ messages** or a workspace on the rail opens that place, a workspace with its con
 where you were. What you typed and haven't sent, the cursor and the scroll position are kept
 while the app runs, and never stored.
 
+**A session in its own window.** **Open in new window**, the button in the session's bar, moves the
+session's page into a small window beside RIM's main one. So does the same item in the right-click
+menu of a session in **Agent sessions** and in the top bar's menu of sessions. The small window has
+the whole page: the transcript, the agent's requests, the settings and the prompt with what you had
+typed. Its title says so when the agent waits for you. <kbd>Escape</kbd> there cancels the turn and
+never closes the window, and a keybind for anything but that session brings the main window forward
+first. A link to the session's project, or to the lead of a worker, opens in the main window too.
+
+A session is in one place at a time. Meanwhile its page in the main window says "This session is in
+its own window", with **Show window**, and **Bring it back here**, which closes the small window. In
+the lists such a session has a small icon, and opening it brings its window forward. Closing the
+small window never stops the session; signing out and quitting RIM close every small window.
+
 **The agent's settings.** Under the header, the session shows the settings the agent offers, such
 as its model, reasoning effort or mode, each as a list with the agent's name for it, the model
 first. Changing one asks the agent, which answers with all its settings as they now are; when it
@@ -528,7 +541,9 @@ window isn't in front, the desktop shows "<agent> is waiting for you" or "<agent
 the session's title and nothing else from the session. While RIM is in front but you're not on
 that session, the same words show as a notice in the app with **Open** instead, never both. On
 the session itself nothing shows. They follow your notification settings, and the open
-workspace's pause and quiet hours. Choosing one opens the session.
+workspace's pause and quiet hours. Choosing one opens the session, or brings forward the small
+window it is in. RIM is in front when its main window or a small one is, and the notice shows in the
+one you used last.
 
 The same sessions show on the workspace rail as round buttons under **Direct messages**: up to four
 that wait for your answer or finished or ended since you last had them open, without the one whose

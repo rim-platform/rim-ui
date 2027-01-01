@@ -45,6 +45,9 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 - New direct messages show as round bubbles on the workspace rail, under **Direct messages**, with
   the person's picture and the number of unread messages. In the desktop app an agent session that
   finished or needs you shows there too. Click one to open it. Muted conversations show none.
+- Desktop app: an agent session can open in a small window of its own, with **Open in new window**
+  in its bar or in the right-click menu of a session in the lists. Closing that window leaves the
+  session running.
 
 ### Changed
 
