@@ -73,7 +73,7 @@ describe("sendEncrypted", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.fetchConversationGroup.mockResolvedValue({
-      mlsGroup: { pendingRemoves: [] },
+      mlsGroup: { pendingAdds: [], pendingRemoves: [] },
     });
     commands.encryptMessage.mockResolvedValue(outgoing(1));
     commands.settleMessage.mockResolvedValue({ unsentBody: null });
@@ -128,13 +128,77 @@ describe("sendEncrypted", () => {
       .mockRejectedValueOnce(graphqlError("MLS_COMMIT_REQUIRED"))
       .mockResolvedValueOnce({ id: outgoing(1).messageId });
     api.fetchConversationGroup
-      .mockResolvedValueOnce({ mlsGroup: { pendingRemoves: [] } })
-      .mockResolvedValueOnce({ mlsGroup: { pendingRemoves: [{ deviceId: "gone" }] } });
+      .mockResolvedValueOnce({ mlsGroup: { pendingAdds: [], pendingRemoves: [] } })
+      .mockResolvedValueOnce({
+        mlsGroup: { pendingAdds: [], pendingRemoves: [{ deviceId: "gone" }] },
+      });
 
     await sendEncrypted("ws", "conv", { body: "after the removal", author });
 
     expect(groups.commitPendingLocked).toHaveBeenCalledTimes(1);
     expect(api.sendEncryptedMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds a waiting device before encrypting, so it can read the message", async () => {
+    api.fetchConversationGroup.mockResolvedValue({
+      mlsGroup: {
+        pendingAdds: [{ deviceId: "dev-new", hasKeyPackage: true }],
+        pendingRemoves: [],
+      },
+    });
+    api.sendEncryptedMessage.mockResolvedValue({ id: outgoing(1).messageId });
+
+    await sendEncrypted("ws", "conv", { body: "welcome back", author });
+
+    expect(groups.commitPendingLocked).toHaveBeenCalledTimes(1);
+    expect(groups.commitPendingLocked.mock.invocationCallOrder[0]).toBeLessThan(
+      commands.encryptMessage.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("sends the message when a waiting device cannot be added", async () => {
+    api.fetchConversationGroup.mockResolvedValue({
+      mlsGroup: {
+        pendingAdds: [{ deviceId: "dev-new", hasKeyPackage: true }],
+        pendingRemoves: [],
+      },
+    });
+    groups.commitPendingLocked.mockRejectedValueOnce(new Error("no key package"));
+    api.sendEncryptedMessage.mockResolvedValue({ id: outgoing(1).messageId });
+
+    await expect(sendEncrypted("ws", "conv", { body: "still sent", author })).resolves.toBe(
+      outgoing(1).messageId,
+    );
+  });
+
+  it("stops the message when a pending removal cannot be committed", async () => {
+    api.fetchConversationGroup.mockResolvedValue({
+      mlsGroup: {
+        pendingAdds: [{ deviceId: "dev-new", hasKeyPackage: true }],
+        pendingRemoves: [{ deviceId: "gone" }],
+      },
+    });
+    groups.commitPendingLocked.mockRejectedValueOnce(new Error("offline"));
+
+    await expect(sendEncrypted("ws", "conv", { body: "held", author })).rejects.toThrow("offline");
+    expect(commands.encryptMessage).not.toHaveBeenCalled();
+  });
+
+  it("commits nothing for a device without a key package or for this device", async () => {
+    api.fetchConversationGroup.mockResolvedValue({
+      mlsGroup: {
+        pendingAdds: [
+          { deviceId: "dev-not-ready", hasKeyPackage: false },
+          { deviceId: "DEV-ME", hasKeyPackage: true },
+        ],
+        pendingRemoves: [],
+      },
+    });
+    api.sendEncryptedMessage.mockResolvedValue({ id: outgoing(1).messageId });
+
+    await sendEncrypted("ws", "conv", { body: "hi", author });
+
+    expect(groups.commitPendingLocked).not.toHaveBeenCalled();
   });
 
   it("creates the group first when the encrypted conversation has none yet", async () => {
@@ -236,7 +300,9 @@ describe("sendEncrypted", () => {
 describe("editEncrypted", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.fetchConversationGroup.mockResolvedValue({ mlsGroup: { pendingRemoves: [] } });
+    api.fetchConversationGroup.mockResolvedValue({
+      mlsGroup: { pendingAdds: [], pendingRemoves: [] },
+    });
     commands.encryptMessage.mockResolvedValue(outgoing(1));
     commands.settleMessage.mockResolvedValue({ unsentBody: null });
     fetchLinkPreview.mockResolvedValue(null);

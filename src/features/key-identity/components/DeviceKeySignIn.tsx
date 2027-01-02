@@ -345,6 +345,14 @@ function RecoverAccountForm({
         account&apos;s new device with a new identity key, and every other device and session of the
         account is signed out.
       </p>
+      <p
+        role="note"
+        className="rounded-[10px] border border-rim-warm/40 bg-rim-warm/10 px-3 py-2.5 text-xs text-rim-warm"
+      >
+        The new keys can&apos;t open encrypted messages sent before the recovery. They come back
+        only from a history archive you set up earlier, or when someone who still has them sends
+        them again.
+      </p>
       <label className="block text-[13px] font-medium text-rim-text">
         Recovery kit or phrase
         <textarea

@@ -84,8 +84,9 @@ store. Without an answer from the server the cached copy shows.
 
 `sendEncrypted` (and `editEncrypted`) run under the conversation's lock:
 
-1. Catch up (the loop above for this conversation). No group yet: create it. Pending removals:
-   commit them first.
+1. Catch up (the loop above for this conversation). No group yet: create it. Pending removals,
+   and pending adds with a key package: commit them first, so a new device reads the message.
+   Adds that cannot be committed do not stop the message; pending removals do.
 2. Encrypt files on the Tauri side (`e2ee_attachment_encrypt`: the secret stays there until the
    message is encrypted) and fetch link previews (`e2ee_link_preview`). A preview is fetched only
    from the public internet, under the server's outbound address policy (`src-tauri/src/outbound.rs`):
