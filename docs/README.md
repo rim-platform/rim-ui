@@ -9,6 +9,8 @@ them.
 
 - `getting-started.md`: from a fresh install to a first conversation: the account and its
   recovery kit, the first workspace, channels, DMs and requests, the shell, and a second device.
+- `try-with-an-agent.md`: the short path for a first test: a server or the public one, the app, and
+  a coding agent that answers a bug report in a channel.
 - `commands-and-automation.md`: commands and their sensitivity, the command palette, keybinds,
   macros, pipelines, workspace state and how the assistant runs commands.
 - `ai-agent.md`: the assistant built into the desktop app, and which one you need, the assistant
