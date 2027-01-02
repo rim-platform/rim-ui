@@ -22,6 +22,12 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, after RIM restarted itself to finish an update, the programs it starts (coding agents,
+  their shells, plugins) no longer load libraries from the AppImage of the earlier start. Programs
+  such as Chromium could fail to open from an agent session until RIM was quit and started again.
+
 ## [0.0.20] - 2027-01-02
 
 ### Added
