@@ -1,7 +1,7 @@
 //! The environment for programs the desktop app starts: inside a Linux AppImage, without the
 //! AppImage's own directories, so system programs load system libraries.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 /// Variables the AppImage launcher points into its mount, as colon-separated lists or single paths.
@@ -25,8 +25,37 @@ const APPIMAGE_VARS: &[&str] = &[
     "GI_TYPELIB_PATH",
 ];
 
-/// What to change in a child's environment so it does not see the AppImage mount `appdir`:
-/// for each variable of [`APPIMAGE_VARS`] in `vars` that names a path under `appdir`, the
+/// How many random characters the AppImage launcher ends a mount directory's name with.
+const MOUNT_SUFFIX_LEN: usize = 6;
+
+/// A mount directory's name without its random end, the same for every start of one AppImage:
+/// `.mount_rim.ap` for `.mount_rim.apKoHiBl`. `None` for any other name.
+fn mount_stem(name: &OsStr) -> Option<&str> {
+    let name = name.to_str()?;
+    let stem = name.get(..name.len().checked_sub(MOUNT_SUFFIX_LEN)?)?;
+    stem.starts_with(".mount_").then_some(stem)
+}
+
+/// Whether `entry` is in the AppImage mount `appdir`, or in the mount of another start of the same
+/// AppImage: an app that restarts itself passes its variables on to the one that replaces it.
+fn in_appimage_mount(entry: &Path, appdir: &Path) -> bool {
+    if entry.starts_with(appdir) {
+        return true;
+    }
+    let (Some(parent), Some(stem)) = (appdir.parent(), appdir.file_name().and_then(mount_stem))
+    else {
+        return false;
+    };
+    entry
+        .strip_prefix(parent)
+        .ok()
+        .and_then(|rest| rest.components().next())
+        .and_then(|first| mount_stem(first.as_os_str()))
+        == Some(stem)
+}
+
+/// What to change in a child's environment so it does not see the AppImage mounted at `appdir`:
+/// for each variable of [`APPIMAGE_VARS`] in `vars` that names a path [`in_appimage_mount`], the
 /// value with those entries removed, or `None` to unset it when nothing is left.
 pub(crate) fn host_env_changes(
     vars: impl IntoIterator<Item = (OsString, OsString)>,
@@ -43,7 +72,7 @@ pub(crate) fn host_env_changes(
         let entries: Vec<_> = std::env::split_paths(&value).collect();
         let kept: Vec<_> = entries
             .iter()
-            .filter(|entry| !entry.starts_with(appdir))
+            .filter(|entry| !in_appimage_mount(entry, appdir))
             .cloned()
             .collect();
         if kept.len() == entries.len() {
@@ -173,6 +202,49 @@ mod tests {
             "/tmp/.mount_rimX"
         )
         .is_empty());
+    }
+
+    #[test]
+    fn strips_entries_of_an_earlier_start_of_the_same_appimage() {
+        let result = changes(
+            &[
+                (
+                    "LD_LIBRARY_PATH",
+                    "/tmp/.mount_rim.apKoHiBl/usr/lib/:/tmp/.mount_rim.apPBbgma/usr/lib/",
+                ),
+                (
+                    "PATH",
+                    "/tmp/.mount_rim.apKoHiBl/usr/bin:/tmp/.mount_rim.apPBbgma/usr/bin:/usr/bin",
+                ),
+                ("PERLLIB", "/tmp/.mount_rim.apPBbgma/usr/share/perl5/"),
+            ],
+            "/tmp/.mount_rim.apKoHiBl",
+        );
+        assert_eq!(
+            result,
+            vec![
+                ("LD_LIBRARY_PATH".into(), None),
+                ("PATH".into(), Some("/usr/bin".into())),
+                ("PERLLIB".into(), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_entries_of_other_appimages_and_folders() {
+        for entry in [
+            "/tmp/.mount_editorKoHiBl/usr/bin",
+            "/tmp/rim.apPBbgma/usr/bin",
+            "/opt/.mount_rim.apPBbgma/usr/bin",
+            "/tmp/nested/.mount_rim.apPBbgma/usr/bin",
+            "/tmp",
+        ] {
+            assert!(
+                changes(&[("PATH", entry)], "/tmp/.mount_rim.apKoHiBl").is_empty(),
+                "{entry}"
+            );
+        }
+        assert!(changes(&[("PATH", "/opt/other/usr/bin")], "/opt/squashfs-root").is_empty());
     }
 
     #[test]
