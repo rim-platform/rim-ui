@@ -25,6 +25,9 @@ The product vision and the server live in the separate `rim-server` repository.
   workspace. Creating an account needs no email. The relay is a test run, with no promise that it
   stays up or keeps your data
   ([a first test run](https://rim-platform.org/docs/operations/relay-public.html#a-first-test-run)).
+- **With an account on another server**: you can join the RIM community workspace from it, without
+  a second account. Press **+** (**Add workspace**), choose **Join Existing** and paste
+  `https://relay.rim-platform.org/join/rim_pjl_Oc-zE4sVSLeVtt5VAU7gnQ`.
 - **What needs the desktop app**: [coding agents](docs/agents.md), the assistant, plugins
   that run programs on your computer, and the history archive. See [Download](#download) below.
 - **On your own server**: [Self-hosting](https://rim-platform.org/docs/self-hosting.html) covers
