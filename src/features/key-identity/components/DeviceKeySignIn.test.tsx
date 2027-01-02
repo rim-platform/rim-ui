@@ -409,6 +409,14 @@ describe("RecoverAccount", () => {
     await userEvent.paste(kit);
   }
 
+  it("says before recovering that earlier encrypted messages will not open", async () => {
+    wrap(<RecoverAccount onSuccess={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: /recover an account/i }));
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /can't open encrypted messages sent before the recovery.*history archive/i,
+    );
+  });
+
   it("recovers with a pasted v2 kit and the password the person knows", async () => {
     api.recoverDeviceKeys.mockResolvedValue(ACCOUNT);
     api.signInWithPassword.mockResolvedValue(SIGNED_IN);

@@ -22,6 +22,17 @@ deployment runs the web client at `RIM_WEB_VERSION`, apart from the server's `RI
 
 ## [Unreleased]
 
+### Changed
+
+- **Recover an account** says before you start that encrypted messages sent before the recovery
+  come back only from a history archive, or when someone sends them again.
+
+### Fixed
+
+- A message sent to an encrypted DM or group while someone's recovered or newly linked device
+  waited to be added could never be read on that device. RIM now adds waiting devices that are
+  set up for encryption before it sends.
+
 ## [0.0.20] - 2027-01-02
 
 ### Added

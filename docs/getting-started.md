@@ -500,7 +500,8 @@ When a device is lost:
    with its recovery kit". Paste the kit or type the phrase, check the account id, name the device
    and choose **Recover account**. The device becomes your account's new device with a new
    identity key, and every other device and session is signed out. Recovery gives back the
-   account, not its encrypted messages: those come back only from the history archive.
+   account, not the encrypted messages sent before it: those come back only from the history
+   archive, or when someone who still has them sends them again.
 
 ## Next
 

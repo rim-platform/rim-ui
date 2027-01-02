@@ -1,11 +1,12 @@
 /**
  * The encrypted send path: messages, thread replies, timeline replies, forwards and edits.
  *
- * Before sending, the device runs the client loop and commits pending changes (the server
- * refuses a message while removals are pending). The plaintext is stored under the message id
- * this device chose (UUID v7) before the envelope leaves; `STALE_EPOCH` sends the same content
- * again in the newer epoch with the same id. Attachments are encrypted first and uploaded once
- * the message exists; link previews are fetched here, by the sender only.
+ * Before sending, the device runs the client loop and commits pending changes: the server
+ * refuses a message while removals are pending, and a device still waiting to be added could
+ * never read the message. The plaintext is stored under the message id this device chose (UUID
+ * v7) before the envelope leaves; `STALE_EPOCH` sends the same content again in the newer epoch
+ * with the same id. Attachments are encrypted first and uploaded once the message exists; link
+ * previews are fetched here, by the sender only.
  */
 
 import { getApiOrigin } from "../../../core/graphql/config";
@@ -113,8 +114,10 @@ async function linkPreviews(body: string): Promise<DraftInput["linkPreviews"]> {
 }
 
 /**
- * Make sure the group exists and nothing blocks a message: the loop, then pending removes. A
- * group that cannot be created because members have no device set up stops the send, naming them.
+ * Make sure the group exists, nothing blocks a message and every device that can be added reads
+ * it: the loop, then pending removes and adds. A group that cannot be created because members
+ * have no device set up stops the send, naming them. Adds alone never stop it: one that fails is
+ * logged and waits for the next membership sync.
  */
 async function prepare(session: E2eeSession, workspaceId: string, conversationId: string) {
   await catchUp(session, workspaceId, conversationId);
@@ -126,8 +129,17 @@ async function prepare(session: E2eeSession, workspaceId: string, conversationId
     }
     return;
   }
-  if (info.mlsGroup.pendingRemoves.length > 0) {
+  const { pendingAdds, pendingRemoves } = info.mlsGroup;
+  if (pendingRemoves.length > 0) {
     await commitPendingLocked(session, workspaceId, conversationId);
+    return;
+  }
+  const me = session.deviceId.toLowerCase();
+  if (!pendingAdds.some((d) => d.hasKeyPackage && d.deviceId.toLowerCase() !== me)) return;
+  try {
+    await commitPendingLocked(session, workspaceId, conversationId);
+  } catch (err) {
+    logger.warn("[RIM:e2ee] waiting devices could not be added before a message:", err);
   }
 }
 
